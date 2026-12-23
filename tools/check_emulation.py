@@ -1410,6 +1410,48 @@ def main() -> None:
     _, wp_pwr_deny = mcp_tool("adamant_system_power", {"action": "reboot"}, token=web_cap)
     require(wp_pwr_deny["isError"] and wp_pwr_deny["data"]["status"] == 404, f"Web sub-agent must get 404 on /sys: {wp_pwr_deny}")
 
+    # REST must enforce the same seal as MCP, and only root may read instance_id (the default root token).
+    rest_port = 53900
+
+    def rest(method: str, path: str, body: str = "", token: str = INSTANCE_ID):
+        nonlocal rest_port
+        rest_port += 1
+        raw = (
+            f"{method} {path} HTTP/1.1\r\nHost: adamant.local\r\nAuthorization: Bearer {token}\r\n"
+            f"Content-Length: {len(body)}\r\n\r\n{body}"
+        ).encode("ascii")
+        status, _, reply = sim.http_exchange(raw, rest_port)
+        return status, reply.decode("utf-8", errors="replace")
+
+    _, zero_res = mcp_tool("adamant_factotum", {"op": "mint_cap", "ns_mask": 1, "rights": 0})
+    zero_cap = zero_res["data"]["token"]
+    denied = [
+        (zero_cap, "POST", "/_adamant/config", '{"rotate_token":"delegated-takeover"}', 404),
+        (zero_cap, "POST", "/_baifai/config", '{"rotate_token":"delegated-takeover"}', 404),
+        (zero_cap, "GET", "/_adamant/status", "", 403),
+        (zero_cap, "PUT", "/_adamant/site/index.html", "pwn", 403),
+        (zero_cap, "DELETE", "/_adamant/site/index.html", "", 403),
+        (zero_cap, "GET", "/_adamant/site/index.html", "", 403),
+        (zero_cap, "POST", "/_adamant/commit", "{}", 403),
+        (zero_cap, "POST", "/_adamant/rollback", "{}", 403),
+        (web_cap, "PUT", "/_adamant/kv/pwn", "1", 404),
+        (web_cap, "GET", "/_adamant/kv/db/stock", "", 404),
+        (web_cap, "POST", "/_adamant/power", '{"action":"reboot"}', 404),
+        (web_cap, "POST", "/_adamant/config", "{}", 404),
+    ]
+    for tok, method, path, body, want in denied:
+        got, reply = rest(method, path, body, tok)
+        require(got == want, f"REST {method} {path} with a delegated seal: expected {want}, got {got}: {reply[:200]}")
+    for tok in (zero_cap, web_cap):
+        _, st_del = mcp_tool("adamant_status", {}, token=tok)
+        require(INSTANCE_ID not in json.dumps(st_del), "delegated adamant_status disclosed instance_id")
+    got, reply = rest("GET", "/_adamant/status", token=web_cap)
+    require(got == 200 and INSTANCE_ID not in reply, "delegated REST status failed or disclosed instance_id")
+    got, reply = rest("GET", "/_adamant/health", token=zero_cap)
+    require(got == 200 and INSTANCE_ID not in reply, "delegated REST health failed or disclosed instance_id")
+    got, reply = rest("GET", "/_adamant/status")
+    require(got == 200 and INSTANCE_ID in reply, "root REST status must still work and show instance_id")
+
     # Mint Read-Only DB Inspector Agent Seal (ns_mask=2 [/kv], rights=1 [READ])
     _, db_ro_res = mcp_tool("adamant_factotum", {"op": "mint_cap", "ns_mask": 2, "rights": 1})
     db_ro_cap = db_ro_res["data"]["token"]

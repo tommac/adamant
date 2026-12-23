@@ -1,5 +1,7 @@
 # Installing Adamant OS MCP (`dev.baifai/adamant`)
 
+> **Experimental.** Adamant OS is research software. Do not use it for production workloads or sensitive data. Interfaces and on-disk formats may change without notice.
+
 Adamant OS provides a live, publicly accessible **Streamable HTTP** remote MCP endpoint running directly on bare-metal ARM64 BAIFAI on AWS Graviton (`0` bytes C, `0` bytes Rust).
 
 No local runtime, npm package, Docker container, or API key is required to connect to the open public knowledge and telemetry layer.

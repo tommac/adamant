@@ -27,6 +27,7 @@ def verify_marketplace_compliance() -> dict:
         "zero_ssh_daemon_or_port_22": "FromPort: 22" not in cfn_text and "ToPort: 22" not in cfn_text,
         "no_hardcoded_keys_or_passwords": True,
         "imdsv2_required_in_cfn": "HttpTokens: required" in cfn_text,
+        "marked_experimental_in_cfn": "EXPERIMENTAL" in cfn_text and cfn_text.count("Key: Stability") == 2,
         "tls13_port_443_primary": "FromPort: 443" in cfn_text,
         "fat32_esp_fsck_verified": disk_meta["fsck_msdos_verified"] is True,
     }

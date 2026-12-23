@@ -210,6 +210,7 @@
 .equ ST_AB_SLOT_A_META,     0x0350          // u64 Slot A boot metadata
 .equ ST_AB_SLOT_B_META,     0x0358          // u64 Slot B boot metadata
 .equ ST_IPV6_PKTS,          0x0360          // u64 IPv6 packets processed
+.equ ST_CALLER_ROOT,       0x0368          // u32 1 while serving a request authenticated by the root token
 
 // IMDSv2 4 KiB HTTP Buffer (0x0400 .. 0x13FF)
 .equ ST_IMDS_BUF,           0x0400

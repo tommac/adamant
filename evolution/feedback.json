@@ -76,6 +76,15 @@
       "observation": "During Iteration 9 (eliminating Nginx, Linux, and C completely on live `https://baifai.dev` via Beacon 2.1 on bare-metal ARM64 UEFI AWS Graviton `t4g.nano`; `121/121` total-proven BAIFAI functions, `153` Lean 4 theorems = `136` `Arm64Verified` + `17` `OSInvariants`, `74` `baifai.dev` files up to `1,669,715` B, `133` `baifai-docs` `/mcp` sections), pure `.bfc` cleanly proved `tcp_tx_window_step`, `beacon_host_redirect`, `beacon_range_decide`, and `mcp_doc_heading_bonus` (`25,773` visible `o200k_base` `.bfc` tokens), whereas lacking bounded `.rodata` slice/table indexing in `Arm64.lean` kept HTTP `Host:`/`Range:` parsing and 133-doc posting loops in `.S` HAL (`233,315` HAL tokens), where Unicorn's 4-level `W^X` MMU caught a callee-saved `[sp, #48]` stack-slot collision in `tls13_on_tcp_data` (retained in `target/attempts/attempt-9-tls-stack-slot/`).",
       "proposal": "Add immutable compile-time `rodata` table declarations, total bounded `for_range(0..N, init)` loops, and bounds-checked `(slice_u8 s i)` / `(slice_eq a b)` primitives to `.bfc` and `Arm64.lean` so HTTP header scanners, JSON-RPC dispatch, and inverted-index search compile 100% from totality-proven `.bfc` with automatic collision-free stack frames and zero `.S` loops.",
       "acceptance_test": "Compile `classify_http_host`, `parse_http_range`, and the 133-section `baifai-docs` posting accumulator directly from `.bfc` via `toolchain/rebuilt.bf --cross-check` + `Arm64.lean`, verify zero manual `[sp, #literal]` offsets remain in those paths, and pass all 6 `check_baifai_site_emulation.py` Unicorn `W^X` stages plus `verify_live_baifai_dev.py --strict-ca` across all 74 `baifai.dev` assets."
+    },
+    {
+      "iteration": 10,
+      "id": "BFC-ROUTE-AUTHZ-010",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "`agent_tool_decide` was proven total and correct, but the assembly REST router never called it. A delegated seal with zero rights could POST `/_adamant/config` and replace the root token, and `adamant_status` disclosed `instance_id` to delegated callers. The proof covered the decision function, not the fact that every privileged route consults it.",
+      "proposal": "Make a privileged route result carry a linear `Authorized<Action>` witness that only an authorization decision can produce, and reject at compile time any route table entry or HAL export that reaches a privileged effect without consuming a matching witness.",
+      "acceptance_test": "Compile a route table in which one privileged REST action omits the decision call and require a compile error naming that route. Add the call and require success. Then require the REST denial cases in `tools/check_emulation.py` to pass."
     }
   ],
   "baifai_evolution_receipt_id": "8c5474942e0c8eaf73aba38ead1445227b0b9bd18dc1212affa79a3071519fab",

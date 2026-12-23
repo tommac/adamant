@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Register an ARM64 UEFI Adamant OS 1.0 AMI via AWS EBS Direct APIs and qualify live on EC2 Graviton.
+"""Register an experimental ARM64 UEFI Adamant OS 1.0 AMI via AWS EBS Direct APIs and qualify live on EC2 Graviton.
 
 Security & Cloud Isolation Policy:
   - Zero SSH Port 22: Security Group `adamant-os-sg` exposes ONLY TCP :443 (TLS 1.3), TCP :80 (HTTP), and ICMP
@@ -35,6 +35,7 @@ import disk  # noqa: E402
 
 PROJECT_TAG = "Adamant-OS"
 MANAGED_BY = "adamant-os-aws"
+STABILITY = "experimental"
 SG_NAME = "adamant-os-sg"
 
 
@@ -133,11 +134,11 @@ def ensure_isolated_security_group(region: str, vpc_id: str) -> str:
             "--group-name",
             SG_NAME,
             "--description",
-            "Adamant OS Zero-Shell TLS 1.3 + HTTP Portal (TCP 443, TCP 80, ICMP; NO SSH 22)",
+            "EXPERIMENTAL Adamant OS Zero-Shell TLS 1.3 + HTTP Portal (TCP 443, TCP 80, ICMP; NO SSH 22)",
             "--vpc-id",
             vpc_id,
             "--tag-specifications",
-            f"ResourceType=security-group,Tags=[{{Key=Name,Value={SG_NAME}}},{{Key=Project,Value={PROJECT_TAG}}},{{Key=ManagedBy,Value={MANAGED_BY}}}]",
+            f"ResourceType=security-group,Tags=[{{Key=Name,Value={SG_NAME}}},{{Key=Project,Value={PROJECT_TAG}}},{{Key=ManagedBy,Value={MANAGED_BY}}},{{Key=Stability,Value={STABILITY}}}]",
         ],
         region,
     )
@@ -199,7 +200,7 @@ def ensure_verified_boot_artifacts() -> tuple[dict, bytes, str]:
     return manifest, efi_bytes, efi_sha
 
 
-def register_ami(region: str, name_prefix: str = "adamant-os-1.0-arm64", reuse_snapshot_id: str | None = None) -> dict:
+def register_ami(region: str, name_prefix: str = "adamant-os-experimental-1.0-arm64", reuse_snapshot_id: str | None = None) -> dict:
     manifest, efi_bytes, efi_sha = ensure_verified_boot_artifacts()
 
     lic_bytes = (ROOT / "LICENSE").read_bytes()
@@ -208,7 +209,7 @@ def register_ami(region: str, name_prefix: str = "adamant-os-1.0-arm64", reuse_s
     ts = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
     short_sha = efi_sha[:12]
     ami_name = f"{name_prefix}-{short_sha}-{ts}"
-    desc = f"Adamant OS 1.0 Zero-Shell AI Cloud OS + Beacon TLS 1.3 (100% BAIFAI ARM64 UEFI, 0B C, 0B Rust, {short_sha})"
+    desc = f"EXPERIMENTAL, not for production. Adamant OS 1.0 Zero-Shell AI Cloud OS + Beacon TLS 1.3 (100% BAIFAI ARM64 UEFI, 0B C, 0B Rust, {short_sha})"
 
     if reuse_snapshot_id:
         snap_id = reuse_snapshot_id
@@ -226,6 +227,7 @@ def register_ami(region: str, name_prefix: str = "adamant-os-1.0-arm64", reuse_s
                 f"Key=Name,Value={ami_name}",
                 f"Key=Project,Value={PROJECT_TAG}",
                 f"Key=ManagedBy,Value={MANAGED_BY}",
+                f"Key=Stability,Value={STABILITY}",
                 f"Key=EfiSha256,Value={efi_sha}",
             ],
             region,
@@ -303,7 +305,7 @@ def register_ami(region: str, name_prefix: str = "adamant-os-1.0-arm64", reuse_s
             "--block-device-mappings",
             json.dumps(bdm),
             "--tag-specifications",
-            f"ResourceType=image,Tags=[{{Key=Name,Value={ami_name}}},{{Key=Project,Value={PROJECT_TAG}}},{{Key=ManagedBy,Value={MANAGED_BY}}}]",
+            f"ResourceType=image,Tags=[{{Key=Name,Value={ami_name}}},{{Key=Project,Value={PROJECT_TAG}}},{{Key=ManagedBy,Value={MANAGED_BY}}},{{Key=Stability,Value={STABILITY}}}]",
         ],
         region,
     )
@@ -433,7 +435,7 @@ def verify_live(region: str, ami_id: str | None = None, instance_type: str = "t4
             "--metadata-options",
             "HttpTokens=required,HttpEndpoint=enabled,HttpPutResponseHopLimit=1",
             "--tag-specifications",
-            f"ResourceType=instance,Tags=[{{Key=Name,Value=adamant-os-graviton-qualify}},{{Key=Project,Value={PROJECT_TAG}}},{{Key=ManagedBy,Value={MANAGED_BY}}}]",
+            f"ResourceType=instance,Tags=[{{Key=Name,Value=adamant-os-graviton-qualify}},{{Key=Project,Value={PROJECT_TAG}}},{{Key=ManagedBy,Value={MANAGED_BY}}},{{Key=Stability,Value={STABILITY}}}]",
         ],
         region,
     )
@@ -668,7 +670,7 @@ def launch_instance(
             "--metadata-options",
             "HttpTokens=required,HttpEndpoint=enabled,HttpPutResponseHopLimit=1",
             "--tag-specifications",
-            f"ResourceType=instance,Tags=[{{Key=Name,Value={name}}},{{Key=Project,Value={PROJECT_TAG}}},{{Key=ManagedBy,Value={MANAGED_BY}}}]",
+            f"ResourceType=instance,Tags=[{{Key=Name,Value={name}}},{{Key=Project,Value={PROJECT_TAG}}},{{Key=ManagedBy,Value={MANAGED_BY}}},{{Key=Stability,Value={STABILITY}}}]",
         ],
         region,
     )
@@ -677,9 +679,10 @@ def launch_instance(
     pub_ip = inst["PublicIpAddress"]
     print(f"[LAUNCH 2/3] Waiting for Native TLS 1.3 (:443) on https://{pub_ip} ...", file=sys.stderr)
     _, status = wait_tls13_ready(pub_ip, token=instance_id, timeout_sec=120.0)
-    print(f"[LAUNCH 3/3] Adamant OS 1.0 is live on https://{pub_ip}/ (bootstrap token = {instance_id})", file=sys.stderr)
+    print(f"[LAUNCH 3/3] Adamant OS 1.0 (EXPERIMENTAL, not for production) is live on https://{pub_ip}/ (bootstrap token = {instance_id})", file=sys.stderr)
     return {
         "ok": True,
+        "stability": STABILITY,
         "region": region,
         "ami_id": ami_id,
         "instance_id": instance_id,
@@ -707,12 +710,12 @@ def launch_instance(
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Adamant OS 1.0 AWS Graviton AMI Builder, Launcher & Live TLS 1.3 Qualifier")
+    ap = argparse.ArgumentParser(description="EXPERIMENTAL Adamant OS 1.0 AWS Graviton AMI Builder, Launcher & Live TLS 1.3 Qualifier")
     ap.add_argument("--region", default="us-east-1")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p_reg = sub.add_parser("register-ami", help="Upload 1 GiB EBS Direct snapshot and register ARM64 UEFI AMI")
-    p_reg.add_argument("--name-prefix", default="adamant-os-1.0-arm64")
+    p_reg.add_argument("--name-prefix", default="adamant-os-experimental-1.0-arm64")
     p_reg.add_argument("--reuse-snapshot-id", default=None)
 
     p_launch = sub.add_parser("launch", help="Register AMI (if needed) and launch a clean running Adamant Graviton instance")

@@ -441,7 +441,7 @@ def main() -> None:
     cow_blob = default_fs.build_factory_cow_bytes()
     assert cow_blob[:8] == b"ADMNTCOW"
     assert len(cow_blob) == 69632
-    assert cow_blob[0x80:0xA0].hex() == "b0eced99514337d92e07af8e0c929bfd2fa4f02ebbc10909628dacac4f95a733"
+    assert cow_blob[0x80:0xA0].hex() == "9ca2c11ff6d5ee925b6db3b038eb2b98db9296293c77358d5090318bd889381a"
 
     # 3. Cross-check decoded AArch64 machine code against OSInvariants.lean across 2,500+ vectors
     procs = parse_arm64_verified(arm64_lean)

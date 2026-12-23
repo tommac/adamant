@@ -1,5 +1,7 @@
 # Adamant OS 1.0 — Zero-Shell AI Agent Protocol (`ACP` & `MCP`)
 
+> **Experimental.** Adamant OS is research software. Do not use it for production workloads or sensitive data. Interfaces and on-disk formats may change without notice.
+
 Adamant exposes **no SSH port, no PTY, and no shell**. Authorized AI agents
 interact with any Adamant instance over Native TLS 1.3 (`https://<host>:443`)
 through two complementary machine interfaces:
@@ -59,7 +61,7 @@ through two complementary machine interfaces:
 | `adamant_kv_get` | `/kv` (`bit 1`) | `READ` (`1`) | Point read tuple + 32-bit CAS version |
 | `adamant_kv_put` | `/kv` (`bit 1`) | `WRITE` (`2`) | Transactional write or Compare-And-Swap (`409` on version mismatch) |
 | `adamant_kv_scan` | `/kv` (`bit 1`) | `READ` (`1`) | Prefix/range scan across ACID KV database tuples |
-| `adamant_service_deploy`| `/srv` (`bit 5`) | `EXEC` (`4`) | Admit & mount proof-carrying `.bf` server/DB function at `/api/<name>` (`422` if unproven) |
+| `adamant_service_deploy`| `/srv` (`bit 5`) | `EXEC` (`4`) | Mount a built-in server/DB handler at `/api/<name>` (`422` unless the caller sets `proven_total`) |
 | `adamant_snapshot_create`| `/dump` (`bit 2`) | `COMMIT` (`8`) | Capture `O(1)` SHA-256 Merkle CoW snapshot (`0..7`) in RAM & NVMe |
 | `adamant_snapshot_restore`| `/dump` (`bit 2`) | `COMMIT\|ADMIN` | Atomically roll back files, KV DB, and services to snapshot `<slot>` |
 | `adamant_commit` | `/web\|/kv\|/srv\|/sys`| `COMMIT` (`8`) | Two-phase NVMe commit with 256-bit SHA-256 Merkle readback verification |

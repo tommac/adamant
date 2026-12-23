@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "dev.baifai/adamant",
   "title": "Adamant OS",
-  "description": "Zero-shell bare-metal ARM64 BAIFAI cloud OS docs, AWS launch guide & live Graviton telemetry.",
+  "description": "Experimental zero-shell bare-metal ARM64 BAIFAI cloud OS: docs, AWS guide & live telemetry.",
   "websiteUrl": "https://baifai.dev/adamant/",
   "repository": {
     "url": "https://github.com/tommac/adamant",

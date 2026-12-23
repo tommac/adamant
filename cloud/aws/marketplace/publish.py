@@ -20,9 +20,9 @@ def build_changeset(ami_id: str, role_arn: str, version_title: str = "1.0.0") ->
                 "ChangeType": "CreateProduct",
                 "Entity": {"Type": "AmiProduct@1.0"},
                 "DetailsDocument": {
-                    "ProductTitle": "Adamant OS 1.0 — Zero-Shell AI-Native Bare-Metal Cloud OS (ARM64)",
+                    "ProductTitle": "Adamant OS 1.0 (Experimental) — Zero-Shell Bare-Metal Cloud OS (ARM64)",
                     "ShortDescription": (
-                        "100% pure BAIFAI bare-metal ARM64 operating system with native TLS 1.3 Beacon web/API "
+                        "Experimental, not for production. 100% pure BAIFAI bare-metal ARM64 operating system with native TLS 1.3 Beacon web/API "
                         "server, ACID KV database, Factotum enclave, and zero-shell MCP/ACP agent control."
                     ),
                 },
@@ -31,7 +31,7 @@ def build_changeset(ami_id: str, role_arn: str, version_title: str = "1.0.0") ->
                 "ChangeType": "AddDeliveryOptions",
                 "Entity": {"Type": "AmiProduct@1.0", "Identifier": "$CreateProduct.Entity.Identifier"},
                 "DetailsDocument": {
-                    "Version": {"VersionTitle": version_title, "ReleaseNotes": "Initial Lean-4 verified release."},
+                    "Version": {"VersionTitle": version_title, "ReleaseNotes": "Experimental release, not for production. Initial Lean-4 verified release."},
                     "DeliveryOptions": [
                         {
                             "Details": {
@@ -41,9 +41,10 @@ def build_changeset(ami_id: str, role_arn: str, version_title: str = "1.0.0") ->
                                         "AccessRoleArn": role_arn,
                                         "UserName": "none-zero-shell-mcp-tls13",
                                         "OperatingSystemName": "OTHERLINUX",
-                                        "OperatingSystemVersion": "Adamant-OS-1.0",
+                                        "OperatingSystemVersion": "Adamant-OS-1.0-experimental",
                                     },
                                     "UsageInstructions": (
+                                        "Experimental: do not use for production workloads or sensitive data. "
                                         "No SSH or human shell is installed. Point any MCP or ACP capable AI agent at "
                                         "https://<PublicIp>:443/mcp (or /.well-known/adamant.json) with Authorization: "
                                         "Bearer <InstanceId>, then mint attenuated Factotum capability seals."

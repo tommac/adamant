@@ -1,4 +1,6 @@
-# Adamant OS 1.0
+# Adamant OS 1.0 (Experimental)
+
+> **Experimental.** Adamant OS is research software. Do not use it for production workloads or sensitive data. Interfaces and on-disk formats may change without notice.
 
 **Zero-Shell AI-Native Bare-Metal Cloud Operating System & Beacon TLS 1.3 Server**  
 *100% Pure BAIFAI + Audited AArch64 Hardware HAL &bull; `0` Bytes C &bull; `0` Bytes Rust &bull; `0` Bytes Go &bull; `0` Bytes Linux*
@@ -13,7 +15,7 @@
 
 There is **no shell (`/bin/sh`), no pseudo-terminal (`PTY`), no `POSIX` userland, and no `SSH` daemon (`TCP :22`)**. Public human workloads—websites, single-page applications, and transactional database-backed server functions—are served directly from bare-metal hardware by **Beacon** over **Native RFC 8446 TLS 1.3 (`:443`)** and **HTTP (`:80`)**, while authorized AI agents exclusively deploy, observe, and self-heal the machine over capability-sealed TLS 1.3 channels.
 
-Every policy, protocol decision, cryptographic round primitive, page-table invariant, and storage state transition is compiled by the self-hosted **BAIFAI** compiler (`toolchain/rebuilt.bf`, `--cross-check`) under the **Zero-Crash Totality Proof Gate** (`117/117` functions proven total) and verified across **146 kernel-checked Lean 4 (`v4.37.1`) theorems** (`132` AArch64 machine-code equivalence theorems + `14` `BitVec 64` OS security and crash-recovery theorems; see the primary technical white paper **[Published in certXiv (`certxiv:2612.00177v1`)](https://certxiv.org/abs/certxiv:2612.00177v1)** and [`paper/adamant_whitepaper.pdf`](paper/adamant_whitepaper.pdf)).
+The policy and decision functions (`121`, all proven total) are compiled by the self-hosted **BAIFAI** compiler (`toolchain/rebuilt.bf`, `--cross-check`) and covered by **153 kernel-checked Lean 4 (`v4.37.1`) theorems** (`136` AArch64 equivalence theorems + `17` `BitVec 64` policy theorems). They are about 8% of the source tokens. HTTP and JSON parsing, TLS record and handshake code, multi-round cryptography, TCP/IP, drivers and storage I/O are handwritten AArch64 assembly in `hal/arm64/`, which is tested but **not** formally verified (see the primary technical white paper **[Published in certXiv (`certxiv:2612.00177v1`)](https://certxiv.org/abs/certxiv:2612.00177v1)** and [`paper/adamant_whitepaper.pdf`](paper/adamant_whitepaper.pdf)).
 
 ### Try the Open Public Adamant MCP Right Now (Zero Auth Token Needed)
 
@@ -45,7 +47,7 @@ flowchart LR
         ACP["Binary /_acp (64B ADMNTACP)<br/>& 23-Tool /mcp Portal"]
         NS["Synthetic Namespace Tree (rfork Masks)<br/>/web  /kv  /dump  /factotum  /net  /srv  /plumb  /sys"]
         COW["256-Bit SHA-256 Merkle CoW NVMe<br/>Files + ACID CAS KV DB + 8x Venti Snapshots"]
-        VM["Proof-Carrying .bf Server Capsules (/api/*)<br/>4-Level ARMv8 W^X MMU + Guard-Page Fault Isolation"]
+        VM["Built-In Server Handlers (/api/*)<br/>4-Level ARMv8 W^X MMU + Guard-Page Fault Isolation"]
     end
 
     Agent == "TLS 1.3 (:443) + Bearer cap_<meta>_<mac>" ==> FW
@@ -61,15 +63,15 @@ flowchart LR
   - **Binary Agent Capsule Protocol (`POST /_acp`)**: Zero-ASCII 64-byte fixed-width `ADMNTACP` binary frames exchanging raw 64-bit executive registers, 256-bit SHA-256 Merkle roots, ACID Compare-And-Swap KV tuples, Ed25519 attestations, and `.bf` capsule evaluations in a single round-trip.
   - **23-Tool Namespace MCP Portal (`POST /mcp`)**: Standard Streamable HTTP Model Context Protocol (`2025-03-26`) auto-discovered via `/.well-known/adamant.json` and `/llms.txt` (including open unauthenticated `adamant_about`, sanitized `adamant_status`, and 5 `adamant://*` MCP resources, plus 21 Factotum-sealed operator tools).
 - **Plan 9-Inspired Private Namespaces, Factotum Enclave, & Zero-Key-Export Let's Encrypt**:
-  - **Monotonic `rfork` Capability Seals**: Admin agents mint attenuated sub-agent capability tokens (`cap_<meta16hex>_<mac16hex>`) restricting both the visible synthetic namespace (`ns_mask` across `/web`, `/kv`, `/dump`, `/factotum`, `/net`, `/srv`, `/plumb`, `/sys`) and permitted operations (`rights_mask`). Unmounted trees are **unnameable (`404`)** to sandboxed sub-agents.
-  - **Zero Private Key Exposure & Native Let's Encrypt (`ECDSA P-256`)**: NIST P-256 (`secp256r1`), Ed25519, and X25519 keys are generated from hardware entropy (`RNDR` + `CNTPCT_EL0`). Factotum signs challenges (`op="sign"`) and PKCS#10 Certificate Signing Requests (`op="sign_p256"`) inside the enclave while unconditionally forbidding raw private key export (`403`). `adamantctl.py acme-issue --domain <fqdn>` completes Let's Encrypt ACME v2 HTTP-01 validation and hot-loads + NVMe-persists the signed CA chain (`adamant_tls_cert`) for zero-warning `https://` across iOS Safari/Chrome, macOS, Desktop browsers, and strict MCP clients.
+  - **Monotonic `rfork` Capability Seals**: Admin agents mint attenuated sub-agent capability tokens (`cap_<meta16hex>_<mac16hex>`) restricting both the visible synthetic namespace (`ns_mask` across `/web`, `/kv`, `/dump`, `/factotum`, `/net`, `/srv`, `/plumb`, `/sys`) and permitted operations (`rights_mask`). Unmounted trees are **unnameable (`404`)** to sandboxed sub-agents. MCP, `/_acp` and the `/_adamant/*` REST routes all enforce the seal. The seal tag is a 64-bit keyed mix, not a cryptographic MAC.
+  - **Zero Private Key Exposure & Native Let's Encrypt (`ECDSA P-256`)**: NIST P-256 (`secp256r1`), Ed25519, and X25519 keys are generated from hardware entropy (`RNDR` + `CNTPCT_EL0`). Factotum signs challenges (`op="sign"`) and PKCS#10 Certificate Signing Requests (`op="sign_p256"`) in the OS, and no API operation returns a raw private key (`403`). The P-256 key is **stored unencrypted** in the NVMe volume header so certificates survive reboot, so anyone who can read the disk or an EBS snapshot can read it. Use EBS encryption and restrict snapshot access. `adamantctl.py acme-issue --domain <fqdn>` completes Let's Encrypt ACME v2 HTTP-01 validation and hot-loads + NVMe-persists the signed CA chain (`adamant_tls_cert`) for zero-warning `https://` across iOS Safari/Chrome, macOS, Desktop browsers, and strict MCP clients.
   - **`O(1)` Epoch Revocation**: `adamant_factotum(op="revoke_all")` increments `ST_CAP_EPOCH`, invalidating all delegated sub-agent seals immediately (`401`).
 - **256-Bit SHA-256 Merkle Copy-on-Write Storage, Venti `/dump`, & ACID KV Database**:
   - Dual-ring (`Ring A` / `Ring B`) power-fail-atomic NVMe persistence with readback SHA-256 Merkle verification.
   - Transactional ACID Key-Value database supporting optimistic **Compare-And-Swap (`409 Conflict`)** and prefix range scans (`adamant_kv_scan`).
   - **8 `O(1)` Venti Snapshots**: Live historical time-travel reads via `/dump/<0..7>/web/*` and `/dump/<0..7>/kv/*` (`405` write-immutable) plus instant atomic rollback (`adamant_snapshot_restore`).
-- **Proof-Carrying `.bf` Server Functions & Hardware 4-Level `W^X` MMU**:
-  - Dynamic server/database functions mounted at `/api/<service>` (or evaluated via `adamant_rcpu_eval`, named after 9front's `rcpu`) must pass totality proof admission (`422` if unproven).
+- **Built-In Server Functions & Hardware 4-Level `W^X` MMU**:
+  - Dynamic server/database functions mounted at `/api/<service>` (or evaluated via `adamant_rcpu_eval`, named after 9front's `rcpu`) select one of seven built-in handlers, each proven total at build time. Deployment requires the caller to set `proven_total` (`422` otherwise); the server does not check a proof, and it does not accept uploaded `.bf` code.
   - 4-level ARMv8 page tables verified at every PTE by `bf_mmu_pte_attr` and `bf_mmu_wx_valid`: active `Gen2` BAIFAI code is mapped strictly **Read-Only + Executable (`RO+X`)**, bootstrap `Gen1` and stack/sandbox guard pages are **unmapped**, `SCTLR_EL1.WXN = 1` is enforced on hardware, and worker faults are isolated by `VBAR_EL1` without kernel panic.
 - **Cloud-Native Bare-Metal Hardware Support**:
   - Native UEFI PE32+ (`\EFI\BOOT\BOOTAA64.EFI`) with signed A/B boot slot health tracking, ACPI `SPCR`/`FACP`/`MADT` discovery, polling AWS Nitro **ENA** (`IPv4` + `IPv6` `ICMPv6`/`NDP`, `DHCPv4`, `IMDSv2`), polling **NVMe**, Prometheus `/metrics`, and sub-second **ARM PSCI 1.0** (`HVC #0` / `SMC #0`) hardware reboot and shutdown.
@@ -83,7 +85,7 @@ flowchart LR
 | [`kernel/`](kernel/) | Pure BAIFAI executive, 4-level `W^X` MMU policy, 128-bit capability tokens (64-bit meta word + 64-bit keyed tag), Plan 9-inspired `rfork`/`factotum`/`venti`/`plumber` policies, quota scheduler, supervisor, and boot AArch64 self-reassembler (`emitter.bfc`) |
 | [`crypto/`](crypto/) | Pure BAIFAI SHA-256, ChaCha20-Poly1305, `GF(2^255-19)` / X25519 / Ed25519 helpers, and RFC 8446 TLS 1.3 state guards |
 | [`fs/`](fs/) & [`db/`](db/) | Pure BAIFAI 256-bit SHA-256 Merkle CoW volume admission, 8-slot snapshots, and ACID CAS KV rules |
-| [`net/`](net/) & [`services/`](services/) | Pure BAIFAI TCP/IPv4/IPv6/ARP/DHCP/IMDSv2 classifiers, token-bucket firewall, Beacon v2 router, proof-carrying `.bf` capsule VM, and 23-tool MCP/ACP control plane |
+| [`net/`](net/) & [`services/`](services/) | Pure BAIFAI TCP/IPv4/IPv6/ARP/DHCP/IMDSv2 classifiers, token-bucket firewall, Beacon v2 router, built-in handler VM, and 23-tool MCP/ACP control plane |
 | [`hal/arm64/`](hal/arm64/) | Bare-metal ARM64 UEFI boot handoff, 4-level MMU builder, `VBAR_EL1` & PSCI vectors, RFC 8446 TLS 1.3 runtime, AWS Nitro ENA & NVMe drivers, and HTTP/MCP/ACP engine |
 | [`proof/`](proof/) | Independent AArch64 machine-code decoder (`validate.py`) and Lean 4 (`v4.37.1`) equivalence theorem generator (`prove.py`, `Arm64.lean`) |
 | [`tools/`](tools/) | Self-hosted build pipeline (`build.py`), `fsck_msdos`-verified GPT+FAT32+Merkle image builder (`disk.py`), Unicorn ARM64 + live OpenSSL 3.6.2 TLS 1.3 test harness (`check_emulation.py`), and zero-dependency Agent SDK (`adamantctl.py`) |
@@ -106,13 +108,17 @@ flowchart LR
 make verify
 ```
 This runs:
-1. **`tools/build.py`**: Compiles all 19 `.bfc` modules (`117` functions) through `rebuilt.bf` (`build-total`), executes all `8` BAIFAI test suites, checks **132 Lean 4 machine-code equivalence theorems**, verifies `c_bytes == 0, rust_bytes == 0, go_bytes == 0`, and emits `BOOTAA64.EFI`.
+1. **`tools/build.py`**: Compiles all 19 `.bfc` modules (`121` functions) through `rebuilt.bf` (`build-total`), executes all `8` BAIFAI test suites, checks **136 Lean 4 machine-code equivalence theorems**, verifies `c_bytes == 0, rust_bytes == 0, go_bytes == 0`, and emits `BOOTAA64.EFI`.
 2. **`tools/disk.py`**: Builds the deterministic 128 MiB GPT + FAT32 (`fsck_msdos`-checked) + SHA-256 Merkle CoW raw image (`target/adamant-os-arm64.raw`).
 3. **`tools/check_emulation.py`**: Boots `BOOTAA64.EFI` inside Unicorn ARM64, enforces the 4-level `W^X` page tables via `mem_protect`, drives live OpenSSL 3.6.2 TLS 1.3 `:443` handshakes (including RFC 7301 ALPN `"http/1.1"` and strict `CERT_REQUIRED` CA chain verification) over simulated Nitro ENA, and verifies binary `/_acp`, 23-tool `/mcp` (including unauthenticated open `adamant_about`, `resources/read`, and `adamant_status` `instance_id` redaction), Factotum Ed25519 + NIST P-256 signing & `403` key isolation, `rfork` sub-agent capability attenuation & `O(1)` revocation, Venti `/dump/0/*` time-travel, guard-page worker fault isolation, IPv6 NDP/ICMPv6, firewall CIDR drops, NVMe reboot persistence, and PSCI `SYSTEM_RESET`.
 
 ---
 
 ## Start an Adamant Instance on AWS Graviton
+
+> **Security notice.** Release `v1.0.1` and earlier let any delegated `cap_*` seal use the `/_adamant/*` REST routes without a rights check, including replacing the root token, and showed `instance_id` (the default root token) to delegated callers. Source builds from this revision enforce the seal on REST. With an older image, do not issue delegated seals.
+
+> **Experimental on AWS.** Use a non-production AWS account or an isolated VPC, and terminate the instance when you finish. AWS resources created by these tools carry the tag `Stability=experimental`.
 
 You only need **Python 3.10+** and the **AWS CLI v2** (`aws configure` with EC2 and EBS Direct `ebs:StartSnapshot` / `ebs:PutSnapshotBlock` / `ebs:CompleteSnapshot` permissions). You do **not** need Rust, Clang, or Lean 4 installed just to launch an instance: if `target/adamant/BOOTAA64.EFI` is not built locally, `deploy_ec2.py` downloads the verified [`v1.0.1` release](https://github.com/tommac/adamant/releases/tag/v1.0.1) and checks its SHA-256 (`4b30e17ef59300721c57155b0d4bd27366e9f59dde98673c62c9ac050c1cbe71`) and `0B C / 0B Rust` manifest before registering your AMI.
 
@@ -163,7 +169,7 @@ python3 tools/adamantctl.py --endpoint https://<YOUR_FQDN> --token <INSTANCE_ID>
 python3 tools/adamantctl.py --endpoint https://<YOUR_FQDN> --token cap_<META>_<MAC> \
   site-sync ./my-site
 
-# 6. Deploy a proof-carrying pure-BAIFAI database server function at /api/inventory
+# 6. Deploy a built-in BAIFAI database handler at /api/inventory
 python3 tools/adamantctl.py --endpoint https://<YOUR_FQDN> --token <INSTANCE_ID> \
   kv-put db/inventory 500 --commit
 python3 tools/adamantctl.py --endpoint https://<YOUR_FQDN> --token <INSTANCE_ID> \

@@ -121,7 +121,7 @@ a:hover { text-decoration: underline; }
 </head>
 <body>
   <main>
-    <span class="badge">Adamant OS 1.0 &bull; 100% Pure BAIFAI &bull; 0B C / 0B Rust &bull; Native TLS 1.3</span>
+    <span class="badge">Experimental &bull; Adamant OS 1.0 &bull; 100% Pure BAIFAI &bull; 0B C / 0B Rust &bull; Native TLS 1.3</span>
     <h1>Zero-Shell Bare-Metal Cloud OS</h1>
     <p class="lead">
       This instance runs directly on bare-metal ARM64 hardware without Linux, C, Rust, SSH, or a human shell.
@@ -162,7 +162,7 @@ a:hover { text-decoration: underline; }
 </head>
 <body>
   <main>
-    <span class="badge">Specification &bull; Lean-4 Audited AArch64</span>
+    <span class="badge">Experimental &bull; Specification &bull; Lean-4 Audited AArch64</span>
     <h1>Operating an Adamant Instance</h1>
     <p class="lead">
       Point any authorized agent at <code>https://&lt;host&gt;/mcp</code> or binary <code>https://&lt;host&gt;/_acp</code>

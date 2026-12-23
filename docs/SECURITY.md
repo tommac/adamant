@@ -1,22 +1,24 @@
 # Adamant OS 1.0 — Formal Verification & Security Model
 
+> **Experimental.** Adamant OS is research software. Do not use it for production workloads or sensitive data. Interfaces and on-disk formats may change without notice.
+
 ## 1. Zero-C / Zero-Rust Memory & Control-Flow Integrity
 
 - **0 Bytes of Legacy Runtime**: `tools/pe_efi.py` audits the linked ELF64
   symbol table and allocated program headers on every build, rejecting any
   writable executable segment or C/Rust/Go runtime symbol.
-- **Totality Proof Gate (`FLAG_TOTAL_PROVEN`)**: All 115 BAIFAI OS functions are
+- **Totality Proof Gate (`FLAG_TOTAL_PROVEN`)**: All 121 BAIFAI OS functions are
   compiled by the pinned self-hosted BAIFAI compiler (`toolchain/rebuilt.bf`,
   SHA-256 `4542965b...`) with `--cross-check`. Every function carries a checked
   termination and bounds certificate (`total_proven: true`, acyclic call graph,
   bounded `max_stack_bytes = 976` inside a guarded `252 KiB` kernel stack).
-- **130 Kernel-Checked Lean 4 Equivalence Theorems**: `proof/prove.py` decodes
+- **136 Kernel-Checked Lean 4 Equivalence Theorems**: `proof/prove.py` decodes
   the linked AArch64 machine words directly from `adamant.elf` / `adamant.bin`
   and proves in `leanprover/lean4:v4.37.1` (against `proof/Arm64.lean`) that
   every emitted AArch64 function—and the linked whole-program entry theorem
   `checked_program`—is semantically equivalent to its BAIFAI SSA specification.
 - **Dual-Generation Boot Self-Reassembly**: Before serving a single packet,
-  Adamant's verified `bf_emit` function re-encodes all `9,060` kernel machine
+  Adamant's verified `bf_emit` function re-encodes all `9,879` kernel machine
   words twice (`Gen1 -> Gen2`) and verifies 100% byte equality against the
   immutable reference text, halting with `'F'` on any single-bit discrepancy.
 
@@ -63,9 +65,18 @@ verified BAIFAI primitives (`crypto/*.bfc`) and audited AArch64 assembly
    - **Instant `O(1)` Revocation**: `adamant_factotum(op="revoke_all")`
      increments `ST_CAP_EPOCH`, immediately invalidating all previously minted
      delegated capability seals (`401`).
-3. **Zero Private Key Exposure**: `bf_ns_walk_decide` (`op_mode = 3`) and
+   - **One gate for every control plane**: MCP tools and the `/_adamant/*` and
+     `/_baifai/*` REST routes call `bf_agent_tool_decide`; `/_acp` checks the
+     same namespace and rights bits. `instance_id`, the default root token, is
+     shown only to the root token. Release `v1.0.1` and earlier lacked the REST
+     check and the redaction, so a delegated seal with no rights could replace
+     the root token. `tools/check_emulation.py` now tests these denials.
+3. **Private Key Handling**: `bf_ns_walk_decide` (`op_mode = 3`) and
    `bf_factotum_decide` (`factotum_op = 4`) unconditionally return **`403`** for
-   any attempt to export raw private key material.
+   API requests to export raw private key material. This covers the API only.
+   The P-256 private key is written **unencrypted** to the volume header
+   (`+0xA0..0xBF`) so that a CA certificate survives reboot. Anyone who can read
+   the NVMe volume, an EBS snapshot, or an image of it can recover the key.
 4. **Mandatory IMDSv2 & Loopback SSRF Prevention**: `bf_cap_egress_allowed` and
    `bf_rfork_namespace(..., sandbox_worker=1)` strip `/net` and `/sys` from
    worker capsules and block `169.254.0.0/16`, `127.0.0.0/8`, and `0.0.0.0/8`.
