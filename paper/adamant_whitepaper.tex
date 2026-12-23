@@ -1,0 +1,306 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{array}
+
+\setlength{\emergencystretch}{3em}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!60!black,
+  citecolor=blue!60!black,
+  urlcolor=blue!60!black
+}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{definition}{Definition}
+
+\lstdefinelanguage{bfc}{
+  basicstyle=\ttfamily\footnotesize,
+  showstringspaces=false,
+  breaklines=true,
+  frame=single,
+  backgroundcolor=\color{gray!6},
+  rulecolor=\color{gray!35},
+  morecomment=[l]{;}
+}
+
+\title{%
+  \textbf{Adamant OS: A Zero-Shell, Zero-Proxy Agent-Native Bare-Metal Cloud Operating System with Capability-Attenuated Namespaces, Merkle Copy-on-Write Storage, and Lean~4 AArch64 Executive Equivalence}%
+}
+
+\author{
+  Tom Maciejewski\\
+  \small certXiv Editorial \& Verification Lab\\
+  \small \texttt{tom@certXiv.org}
+}
+
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Conventional server operating systems retain an interactive human-teletype architecture: remote terminal daemons (\texttt{sshd} on TCP port~22), pseudo-terminals (\texttt{PTY}), command shells (\texttt{/bin/sh}), ambient superuser privileges (\texttt{UID~0}), filesystem-resident cryptographic private keys, and external C reverse proxies (such as Nginx and OpenSSL) layered atop separate filesystems and database processes. When autonomous AI agents replace human administrators as the primary operators of cloud servers, interactive text shells add no expressive capability while introducing command-injection surfaces, non-transactional partial mutations, unstructured screen-scraping diagnostics, and ambient secret exfiltration paths. We present \textbf{Adamant OS~1.0}, a bare-metal 64-bit ARMv8-A cloud operating system and native RFC~8446 TLS~1.3 \textbf{Beacon} server written in the content-addressed Flat-SSA language \textbf{BAIFAI~2.0} paired with an audited AArch64 hardware abstraction layer (\texttt{BOOTAA64.EFI}, $229{,}888$~bytes; $0$~bytes of C, $0$~bytes of Rust, $0$~bytes of Go, $0$~bytes of Linux, no Nginx or reverse proxy, no shell, and no port~22). Humans consume the HTTPS web applications and transactional APIs hosted on Adamant, whereas authorized AI agents operate instances directly over Native TLS~1.3 (\texttt{:443}) through two machine-native control planes: cache-line-sized 64-byte binary \texttt{ADMNTACP} frames (\texttt{POST~/\_acp}) and a 23-tool Streamable HTTP Model Context Protocol portal (\texttt{POST~/mcp}). Re-engineering Bell Labs Plan~9 abstractions without human text, Adamant enforces monotonic \texttt{rfork} namespace attenuation where unmounted subsystems are unnameable (\texttt{404}), a hardware-seeded \texttt{/factotum} signing enclave enabling zero-key-export Let's Encrypt ACME~v2 certificate provisioning, dual-ring 256-bit SHA-256 Merkle copy-on-write NVMe persistence unifying static web inodes, versioned Compare-And-Swap key-value tuples, and eight immutable \texttt{/dump} snapshots, and a proof-carrying \texttt{.bf} capsule admission gate. Across 19 BAIFAI modules, all $117/117$ executive functions pass deductive totality checking (\texttt{baifai build-total}; $9{,}274$ AArch64 words, bounded stack $976$~B) and are verified by $146$ pure-kernel Lean~4 (\texttt{v4.37.1}) theorems ($132$ AArch64 translation-equivalence theorems plus $14$ \texttt{BitVec~64} OS security and recovery theorems) with zero \texttt{sorry} and zero custom or native-reflection axioms. We evaluate Adamant across Lean~4 replay, 9-stage Unicorn ARM64 \texttt{W\^{}X} emulation ($8{,}229$ 4\,KiB pages), and physical AWS EC2 Graviton (\texttt{t4g.nano}) bare-metal UEFI silicon achieving $2.65\text{--}3.18$\,s ARM PSCI hardware reboot recovery, and strictly delineate the trust boundary between the Lean-verified BAIFAI executive and the audited AArch64 assembly HAL.
+\end{abstract}
+
+\section{Introduction: Why the Post-Human-Operator Cloud Outgrows POSIX}
+\label{sec:intro}
+
+Every mainstream cloud server stack in production today inherits architectural assumptions designed for a human typist seated at a serial teletype. Even when an instance is provisioned, deployed, monitored, and healed exclusively by software agents, a standard cloud virtual machine boots a multi-million-line POSIX kernel, spawns \texttt{systemd} and \texttt{sshd} on TCP port~22, allocates pseudo-terminals (\texttt{PTY}), and interprets UTF-8 command strings through \texttt{/bin/bash}. Above the kernel, production web deployments typically place an external C reverse proxy (such as Nginx linked against OpenSSL), an ACME certificate renewal script writing PEM private keys to disk, a POSIX filesystem (\texttt{ext4} or \texttt{XFS}), and an external key-value or SQL daemon.
+
+When autonomous AI agents become the primary operators of cloud infrastructure, four structural mismatches turn these human-era conveniences into operational and security liabilities:
+\begin{enumerate}[leftmargin=1.6em]
+  \item \textbf{The Teletype-Shell Serialization Bottleneck and Injection Surface:} An AI agent possesses structured internal state—typed parameters, content hashes, and capability tokens. Translating structured intent into a shell command string so \texttt{/bin/sh} can lex whitespace, expand globs, and invoke ELF userland binaries—only for the agent to re-parse unstructured \texttt{stdout}/\texttt{stderr} text—wastes context tokens and exposes shell-metacharacter injection whenever untrusted data enters an argument. Worse, sequential shell commands mutate disk state non-transactionally: a failure on command $k$ of $n$ leaves the host in a half-mutated state with no atomic rollback root.
+  \item \textbf{Ambient Authority and Exportable File-Resident Secrets:} Under discretionary user-ID access control, an administrative shell or container break-out running as \texttt{UID~0} exercises ambient authority \cite{dennis1966capabilities,lampson1974protection,saltzer1975protection} across every file, network interface, and secret on the machine. Because TLS and service private keys reside as readable byte files on disk (for example, \texttt{/etc/letsencrypt/live/*/privkey.pem}), any arbitrary file-read defect—or Server-Side Request Forgery (SSRF) against the cloud hypervisor's link-local metadata endpoint (\texttt{169.254.169.254})—permits permanent credential exfiltration rather than revocable delegation.
+  \item \textbf{Proxy, Runtime, and Persistence Sprawl:} Stacking Nginx, OpenSSL, libc, language runtimes, a journaling filesystem, and a separate database process means that a single logical deployment spans dozens of mutable configuration files and asynchronous persistence logs. Verifying that an entire server configuration matches a single cryptographic digest—or rebooting physical cloud silicon back into a verified TLS~1.3 serving state in under four seconds—is precluded by multi-daemon initialization and independent storage journals.
+  \item \textbf{Opaque Executable Admission:} Traditional operating systems load arbitrary native ELF binaries without machine-checkable proofs of termination, stack-frame bounds, or capability confinement. When agents synthesize and hot-deploy server handlers at runtime, an unbounded loop or wild pointer can wedge or corrupt the host.
+\end{enumerate}
+
+We argue that \emph{an operating system built for autonomous AI operators should eliminate the interactive shell, port~22, POSIX userland, disk-exportable private keys, and external C reverse proxies altogether}, separating the \textbf{human workload plane} (standard browser-trusted HTTPS web pages, REST APIs, and database-backed endpoints) from a \textbf{typed, capability-sealed, Merkle-transactional machine control plane}.
+
+We realize and evaluate this thesis in \textbf{Adamant OS~1.0}, an open-source (MIT) bare-metal 64-bit ARMv8-A UEFI cloud operating system and integrated \textbf{Beacon/2.0} TLS~1.3 server authored in \textbf{BAIFAI~2.0} \cite{certxiv_2612_00132v1} paired with an audited AArch64 hardware abstraction layer (\texttt{hal/arm64/*.S}). Adamant boots directly onto AWS EC2 Graviton hardware with \textbf{zero bytes of C, zero bytes of Rust, zero bytes of Go, zero bytes of Linux, and zero Nginx or external proxy processes}. Specifically, this paper makes four contributions:
+\begin{enumerate}[leftmargin=1.6em]
+  \item \textbf{Zero-Shell, Zero-Proxy Bare-Metal UEFI \& Hardware \texttt{W\^{}X} Architecture (\S\ref{sec:arch}):} We design a single-image ARM64 UEFI appliance (\texttt{BOOTAA64.EFI}, $229{,}888$~B) that performs two-generation in-RAM BAIFAI self-reassembly (\texttt{Gen1 == Gen2 == Reference}), enforces 4-level ARMv8 \texttt{W\^{}X} and EL1/EL0 privilege-execution page tables across $8{,}229$ 4\,KiB descriptors (\textbf{Theorem~\ref{thm:mmu}}), and terminates RFC~8446 TLS~1.3 \cite{rescorla2018rfc8446} and RFC~8555 ACME~v2 \cite{barnes2019rfc8555} directly on port~443 without Nginx or OpenSSL.
+  \item \textbf{Dual Machine-Native Control Planes and Plan~9 Capability Enclave (\S\ref{sec:control}):} We pair fixed 64-byte little-endian \texttt{ADMNTACP} binary frames (\texttt{POST~/\_acp}, zero JSON/ASCII parsing) with a self-describing 23-tool Streamable HTTP Model Context Protocol portal (\texttt{POST~/mcp}, including a zero-token public knowledge and redacted telemetry view). Adapting Bell Labs Plan~9 per-process namespaces and \texttt{factotum} to autonomous multi-agent delegation, we prove in Lean~4 (\textbf{Theorem~\ref{thm:plan9}}) monotonic \texttt{rfork} namespace and capability attenuation, unnameability (\texttt{404}) of unmounted subsystems, unconditional \texttt{403} non-exportability of raw \texttt{/factotum} private keys, $O(1)$ epoch revocation, and mandatory EL0 cloud-metadata (\texttt{169.254.0.0/16}) SSRF blocking.
+  \item \textbf{Unified SHA-256 Merkle Copy-on-Write Storage and Proof-Carrying Capsules (\S\ref{sec:storage}):} We unify static web inodes, versioned Compare-And-Swap ACID key-value tuples, eight read-only Venti-style \texttt{/dump/0..7/*} historical snapshots, hash-chained security audit entries, and persisted X.509v3 TLS chains inside dual-ring NVMe superblocks (\texttt{ADMNTCOW}) sealed by one 256-bit SHA-256 Merkle root \cite{merkle1988digital}, alongside a proof-carrying \texttt{.bf} capsule admission gate (\textbf{Theorem~\ref{thm:storage}}) inspired by Proof-Carrying Code \cite{necula1997pcc}.
+  \item \textbf{Per-Build Lean~4 AArch64 Translation Validation \& Three-Tier Graviton Evaluation (\S\ref{sec:verify}--\ref{sec:eval}):} All $117$ BAIFAI executive functions across $19$ modules pass deductive totality checking (\texttt{baifai build-total}) and per-build translation validation \cite{pnueli1998translation} producing $132$ Lean~4 AArch64 equivalence theorems (\textbf{Theorem~\ref{thm:arm64}}) plus $14$ Lean~4 OS invariant theorems ($146$ kernel-checked theorems total, zero \texttt{sorry}, zero custom or \texttt{bv\_decide} native axioms), cross-checked against decoded machine words by \texttt{verify\_adamant\_paper.py} and evaluated across 9-stage Unicorn emulation and physical AWS Graviton silicon (\S\ref{sec:eval}), with explicit TCB boundaries and BAIFAI co-evolution proposals (\S\ref{sec:limits}).
+\end{enumerate}
+
+\section{Related Work and Architectural Delta}
+\label{sec:related}
+
+Table~\ref{tab:comparison} situates Adamant OS relative to verified microkernels, library operating systems, language-isolated systems, and Plan~9.
+
+\begin{table}[t]
+\centering
+\caption{Comparison of operating-system architectures across primary operator interface, TLS/web proxy dependency, capability/namespace model, and machine-checked proof scope.}
+\label{tab:comparison}
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.2cm}>{\raggedright\arraybackslash}p{2.5cm}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}p{3.0cm}>{\raggedright\arraybackslash}p{3.8cm}@{}}
+\toprule
+\textbf{System} & \textbf{Operator Plane} & \textbf{HTTPS / Web} & \textbf{Isolation \& Secrets} & \textbf{Formal Verification Scope} \\
+\midrule
+Linux + Nginx + OpenSSL & \texttt{sshd} (\texttt{:22}), \texttt{PTY}, \texttt{/bin/bash} & External C Nginx + OpenSSL & POSIX UIDs, containers, PEM files on disk & Unverified C kernel \& userland \\
+\addlinespace[3pt]
+seL4 \cite{klein2009sel4} & User-level C/camkes components & External user-space stack & Kernel capability derivations (CSpace/VSpace) & Isabelle/HOL functional \& binary refinement of C microkernel \\
+\addlinespace[3pt]
+CertiKOS \cite{gu2019certikos} & User-level guest/POSIX processes & External user-space stack & Layered deep specifications per CPU/VM & Coq certified concurrent x86-64 C + assembly kernel layers \\
+\addlinespace[3pt]
+MirageOS \cite{madhavapeddy2013unikernels} & Hypervisor console / custom RPC & Linked OCaml TLS library & Single-address-space OCaml type safety on Xen/KVM & Type-safe OCaml; no machine-code equivalence proofs \\
+\addlinespace[3pt]
+Singularity \cite{hunt2007singularity} & Typed channel manifests & Managed C\# services & Software-Isolated Processes (SIPs) \& channel contracts & Static Bartok/Sing\# type \& channel-state verification \\
+\addlinespace[3pt]
+Plan~9 / 9front & \texttt{rc} shell + 9P ASCII control files & User-level \texttt{httpd} / \texttt{tlssrv} & Per-process \texttt{rfork} namespaces, \texttt{factotum}, Venti & Unverified C kernel \& userland \\
+\addlinespace[3pt]
+\textbf{Adamant OS~1.0} & \textbf{Zero shell; 64\,B \texttt{/\_acp} \& 23-tool \texttt{/mcp} on \texttt{:443}} & \textbf{Built-in Native TLS~1.3 Beacon (zero Nginx/C)} & \textbf{Sealed \texttt{rfork} (\texttt{404}), \texttt{/factotum} (\texttt{403}), hardware \texttt{W\^{}X}, PCC \texttt{.bf}} & \textbf{117/117 \texttt{build-total} BAIFAI fns + 146 Lean~4 theorems (HAL \texttt{.S} audited)} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Capability Protection and Formally Verified Kernels.}
+Dennis and Van Horn \cite{dennis1966capabilities} introduced unforgeable capabilities defining a computation's sphere of protection, later systematized by Lampson's protection domains \cite{lampson1974protection} and Saltzer and Schroeder's principle of least privilege \cite{saltzer1975protection}. In formal OS verification, \textbf{seL4} \cite{klein2009sel4} established end-to-end Isabelle/HOL refinement from an abstract specification to C (and subsequently ARM binary) for an L4 microkernel, while \textbf{CertiKOS} \cite{gu2019certikos} proved contextual refinement across concurrent x86-64 C and assembly kernel layers in Coq. It is essential to state the exact scope difference: seL4 and CertiKOS verify low-level trap handlers, memory allocators, IPC, and (in CertiKOS) multicore concurrency inside the proof assistant's TCB. Adamant's Lean~4 proofs are narrower in kernel-layer depth—covering translation equivalence \cite{pnueli1998translation} and \texttt{BitVec~64} security invariants of the $117$ straight-line pure BAIFAI executive and policy functions ($37{,}096$~B of AArch64 code) while leaving the AArch64 assembly HAL (\texttt{hal/arm64/*.S}: UEFI entry, MMU register installation, polling DMA rings, and multi-round cryptographic loops) in the audited assembly TCB (\S\ref{sec:limits}). Conversely, Adamant targets a self-contained cloud server appliance that eliminates C/Rust runtimes, POSIX shells, and external reverse proxies, integrating TLS~1.3, ACME, Merkle storage, and agent control planes into one image.
+
+\paragraph{Unikernels, Language-Isolated OSes, and Dataplane Kernels.}
+\textbf{MirageOS} \cite{madhavapeddy2013unikernels} compiles OCaml applications and protocol libraries into specialized Xen unikernels, demonstrating that cloud appliances do not require multi-user POSIX userlands. \textbf{Singularity} \cite{hunt2007singularity} replaces hardware address-space overhead with compiler-verified Software-Isolated Processes (SIPs) communicating over contract-checked channels. \textbf{Barrelfish} \cite{baumann2009multikernel} models multicore hardware as a distributed message-passing system, and \textbf{Arrakis} \cite{peter2016arrakis} removes the kernel from the high-throughput I/O dataplane via direct virtualized device queues. Adamant shares MirageOS's single-purpose cloud minimalism, Arrakis's zero-interrupt hardware ring polling (over Amazon Nitro ENA and EBS NVMe), and Singularity's language-verified extension model—enforcing deductive BAIFAI totality proofs (\texttt{FLAG\_TOTAL\_PROVEN}) \cite{certxiv_2612_00132v1,necula1997pcc} plus hardware 4\,KiB unmapped guard pages around dynamic \texttt{.bf} server capsules.
+
+\paragraph{Plan~9 Lineage, Content-Addressed Storage, and Translation Validation.}
+Bell Labs Plan~9 (\url{https://9p.io/plan9/}) and its community continuation 9front introduced four unifying OS abstractions: per-process private file namespaces constructed via \texttt{rfork(RFNAMEG)}, synthetic kernel file servers, the \texttt{factotum} authentication agent holding private keys outside application memory, and Venti archival snapshots mounted under \texttt{/dump}. Plan~9, however, exposed synthetic interfaces as human-oriented ASCII text files manipulated from the \texttt{rc} shell. Adamant adapts these four ideas to machine-to-machine operation over TLS~1.3 using binary \texttt{ADMNTACP} frames, typed JSON-RPC MCP tools, and 256-bit SHA-256 Merkle copy-on-write volumes \cite{merkle1988digital}. Rather than verifying a general optimizing C compiler ahead of time as in CompCert \cite{leroy2009compcert}, Adamant follows Pnueli, Siegel, and Singerman's \emph{translation validation} paradigm \cite{pnueli1998translation}: on every build, \texttt{proof/prove.py} decodes the linked AArch64 machine words of all $117$ compiled BAIFAI functions and emits a bespoke Lean~4 equivalence proof checked by Lean's kernel before producing \texttt{BOOTAA64.EFI}.
+
+\section{Zero-Shell, Zero-Proxy Bare-Metal Architecture}
+\label{sec:arch}
+
+\subsection{ARM64 UEFI Handoff, Dual-Generation Self-Reassembly, and Physical Layout}
+
+Adamant ships as a single freestanding ARM64 PE32+ UEFI executable (\texttt{EFI/BOOT/\allowbreak BOOTAA64.EFI}, $229{,}888$~bytes, SHA-256 \texttt{4b30e17e...}) containing only \texttt{.text} and \texttt{.rodata} allocated sections ($0$~bytes of C, Rust, or Go runtime symbols, audited on every build by \texttt{tools/pe\_efi.py}). At power-on:
+\begin{enumerate}[leftmargin=1.6em]
+  \item \textbf{ACPI \& PCIe Hardware Discovery:} \texttt{hal/arm64/boot.S} locates the ACPI~2.0 \texttt{XSDT} to parse \texttt{SPCR} (16550/PL011 UART diagnostics), \texttt{FACP}, and \texttt{MADT} (enumerating online Graviton GICv3 CPU cores), discovers the Amazon Nitro Elastic Network Adapter (\texttt{0x1d0f:0xec20}) and root EBS NVMe controller (\texttt{0x1d0f:0x8061}) via \texttt{EFI\_PCI\_IO\_PROTOCOL}, allocates a contiguous 32\,MiB physical workspace (\texttt{WS\_BYTES = 0x02000000}), and calls \texttt{ExitBootServices}.
+  \item \textbf{Two-Generation In-RAM BAIFAI Self-Reassembly:} Before enabling DMA or network ingress, Adamant invokes its own totality-proven BAIFAI AArch64 encoder (\texttt{kernel/emitter.bfc}, \texttt{bf\_emit}) to synthesize all $9{,}274$ 32-bit machine words ($37{,}096$~bytes) of the BAIFAI executive into scratch bank \texttt{WS\_STAGE1\_OFF}, then executes Generation~1 to re-synthesize Generation~2 into \texttt{WS\_STAGE2\_OFF}, requiring exact byte identity (\texttt{Gen1 == Gen2 == Reference}) before setting executive register \texttt{x20} to the Generation-2 code delta and calling \texttt{bf\_os\_initial}.
+  \item \textbf{32\,MiB Guarded Physical Workspace:} Within the 32\,MiB workspace, \texttt{WS + 0x000000} is an unmapped 4\,KiB stack guard page; \texttt{0x001000..0x040000} is the 252\,KiB \texttt{RW+NX} kernel stack; \texttt{0x040000..0x080000} (\texttt{Gen1}) is unmapped after boot; \texttt{0x080000..0x0C0000} (\texttt{Gen2}) is mapped strictly Read-Only + Executable (\texttt{RO+X}); \texttt{0x0C0000..0x140000} holds the 64\,KiB OS control block (\texttt{x19}), NVMe/ENA DMA rings, and 4-level page tables (\texttt{RW+NX}); \texttt{0x140000..0x180000} brackets the 248\,KiB capsule worker arena between two unmapped 4\,KiB hardware guard pages (\texttt{0x140000} and \texttt{0x17F000}); and \texttt{0x180000..0x2000000} holds HTTP/TLS session contexts, live/staged 2\,MiB Merkle CoW volumes, and eight 2\,MiB in-memory/NVMe snapshot banks (\texttt{RW+NX}).
+\end{enumerate}
+
+\subsection{4-Level ARMv8 \texttt{W\^{}X} and Privilege-Separation Page-Table Policy}
+
+In ARMv8-A 48-bit Stage-1 translation with a 4\,KiB granule, a level-3 page descriptor $d \in \{0,1\}^{64}$ is mapped iff bits $d[1:0] = \texttt{0b11}$ ($d \mathbin{\&} 3 = 3$). When mapped, bit $d[7]$ ($\mathrm{AP}[2]$) controls write permission ($\mathrm{AP}[2] = 0$ permits writes; $\mathrm{AP}[2] = 1$ enforces read-only access), bit $d[53]$ is Privileged Execute-Never ($\mathrm{PXN}$), and bit $d[54]$ is Unprivileged Execute-Never ($\mathrm{UXN}$). In \texttt{kernel/core.bfc}, \texttt{mmu\_pte\_attr} synthesizes descriptors for six valid region classes ($1=\text{KERNEL\_ROX}$, $2=\text{KERNEL\_RO}$, $3=\text{KERNEL\_RWNX}$, $4=\text{DEVICE\_MMIO\_NX}$, $5=\text{EL0\_ROX}$, $6=\text{EL0\_RWNX}$) and maps class~$0$ (and all out-of-range inputs) to $0$ (unmapped guard page), while \texttt{mmu\_wx\_valid} audits every synthesized PTE ($8{,}229$ active PTEs on boot: $120$ \texttt{RO+X}, $8{,}061$ \texttt{RW+NX}, and $48$ \texttt{Device-nGnRnE} MMIO pages) prior to installing \texttt{TTBR0\_EL1} and \texttt{SCTLR\_EL1.WXN = 1}.
+
+\begin{definition}[ARMv8 \texttt{W\^{}X} and EL1/EL0 Execution-Separation Predicate]
+\label{def:wx}
+Let $\mathrm{bits}_{64}(d, \ell, w) = (d \gg \ell) \mathbin{\&} (2^w - 1)$ over $\mathrm{BitVec}\;64$. A 64-bit ARMv8 level-3 descriptor $d$ satisfies hardware Write-XOR-Execute and privilege execution separation iff either $d \mathbin{\&} 3 \neq 3$ (unmapped), or both:
+\begin{align*}
+  &\bigl(\mathrm{bits}_{64}(d, 7, 1) = 0 \implies \mathrm{bits}_{64}(d, 53, 1) = 1 \land \mathrm{bits}_{64}(d, 54, 1) = 1\bigr) \\
+  &\quad\land\;\bigl(\mathrm{bits}_{64}(d, 54, 1) = 0 \implies \mathrm{bits}_{64}(d, 53, 1) = 1\bigr).
+\end{align*}
+\end{definition}
+
+\begin{theorem}[Soundness and Fail-Closed Totality of \texttt{mmu\_wx\_valid} and \texttt{mmu\_pte\_attr}]
+\label{thm:mmu}
+In Lean~4 (\texttt{AdamantProof/OSInvariants.lean}, \texttt{mmu\_wx\_valid\_iff}, \texttt{mmu\_pte\_attr\_wx\_safe}, and \texttt{mmu\_guard\_unmapped}), for every $d, r \in \mathrm{BitVec}\;64$:
+\begin{enumerate}[leftmargin=1.6em]
+  \item $\mathrm{mmu\_wx\_valid}(d) = 1$ if and only if $d$ satisfies Definition~\ref{def:wx};
+  \item $\mathrm{mmu\_wx\_valid}(\mathrm{mmu\_pte\_attr}(r)) = 1$ across the entire $2^{64}$ domain of $r$; and
+  \item $(\mathrm{mmu\_pte\_attr}(r) \mathbin{\&} 3 = 3) \iff r \in \{1, 2, 3, 4, 5, 6\}$, so selector~$0$ and every invalid selector fail closed to an unmapped guard descriptor.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+Because $\mathrm{bits}_{64}(d, k, 1) = (d \gg k) \mathbin{\&} 1$ satisfies $((d \gg k) \mathbin{\&} 1)\bmod 2 \in \{0, 1\}$, case-splitting on the three single-bit projections at offsets $7, 53, 54$ and the boolean $(d \mathbin{\&} 3 == 3)$ partitions $\mathrm{BitVec}\;64$ into $16$ exhaustive cases, establishing~(1). Splitting $r$ across $r \in \{1,\dots,6\}$ and $r \notin \{1,\dots,6\}$ evaluates $\mathrm{mmu\_pte\_attr}(r)$ to seven concrete 64-bit descriptors, each reduced in Lean's kernel to establish~(2) and~(3).
+\end{proof}
+
+\subsection{Zero-Proxy Native RFC~8446 TLS~1.3 and Zero-Key-Export Let's Encrypt ACME}
+
+Adamant places \textbf{no Nginx, Caddy, HAProxy, OpenSSL, or cloud TLS load balancer} ahead of BAIFAI. Port~443 terminates RFC~8446 TLS~1.3 \cite{rescorla2018rfc8446} directly inside the bare-metal image (\texttt{Server: Beacon/2.0 (Adamant-OS/1.0; BAIFAI; 0-C 0-Rust)}):
+\begin{itemize}[leftmargin=1.6em]
+  \item \textbf{Cryptographic Suite and Boot POST:} Ephemeral \texttt{X25519} ECDHE key exchange \cite{langley2016rfc7748} paired with \texttt{TLS\_CHACHA20\_POLY1305\_SHA256} (\texttt{0x1303}) AEAD record protection \cite{nir2018rfc8439}, RFC~7301 ALPN \texttt{"http/1.1"}, and dual leaf signature support for 4-limb CIOS Montgomery \textbf{NIST P-256} (\texttt{ecdsa\_secp256r1\_sha256}, \texttt{0x0403}) and \textbf{Ed25519} (\texttt{0x0807}). At every boot, a Power-On Self-Test verifies known-answer vectors for SHA-256, ChaCha20-Poly1305 (including 1-bit ciphertext tamper rejection), and deterministic ECDSA-P256 before enabling packet ingress.
+  \item \textbf{Zero-Key-Export RFC~8555 ACME~v2 Provisioning:} During Let's Encrypt certificate issuance \cite{barnes2019rfc8555}, the ACME client constructs the PKCS\#10 Certificate Signing Request \texttt{TBS} digest and invokes \texttt{/factotum} (\texttt{sign\_p256}) over TLS~1.3. Factotum signs the digest using its hardware-seeded RAM-resident P-256 scalar without ever exporting the private key, serves the ephemeral HTTP-01 challenge on port~80 (redirecting all other port-80 traffic via \texttt{301} to \texttt{https://}), and commits the signed X.509v3 certificate chain (admitted by \texttt{tls13\_cert\_chain\_admit} for $1\dots 4$ certificates, $128\dots 6{,}144$~B) into the SHA-256 Merkle CoW superblock (\texttt{COW\_TLS\_OFF}) so browser-trusted HTTPS survives cold hardware reboots.
+\end{itemize}
+
+\section{Dual Agent Control Planes and the Plan~9 Capability Enclave}
+\label{sec:control}
+
+\subsection{64-Byte Binary \texttt{ADMNTACP} (\texttt{/\_acp}) and 23-Tool Plan~9 MCP (\texttt{/mcp})}
+
+Both control planes share the port-443 TLS~1.3 record layer and enforce identical Factotum capability checks:
+\begin{enumerate}[leftmargin=1.6em]
+  \item \textbf{Binary Agent Capsule Protocol (\texttt{POST /\_acp}):} Designed for high-frequency machine-to-machine orchestration with zero JSON tokenization or string allocation, \texttt{/\_acp} exchanges fixed \textbf{64-byte little-endian \texttt{ADMNTACP} headers} (magic \texttt{0x504341544E4D4441}, validated by \texttt{acp\_frame\_decide} in \texttt{kernel/plan9\_ns.bfc}). Request frames carry a 32-bit opcode (\texttt{1=STATE\_VEC}, \texttt{2=KV\_GET\_BIN}, \texttt{3=KV\_PUT\_CAS\_BIN}, \texttt{4=RCPU\_EVAL\_BIN}, \texttt{5=FACTOTUM\_SIGN\_BIN}, \texttt{6=COMMIT\_MERKLE}), CAS mode flags, an inline 128-bit Factotum capability seal (\texttt{cap\_meta}, \texttt{cap\_mac}), two 64-bit operands, and bounded payload length ($0\dots 16{,}384$~B). Every 64-byte response frame returns the deterministic status code, the live 64-bit BAIFAI executive state register \texttt{x21}, the operation's 64-bit version/return word, and the active \textbf{32-byte (256-bit) SHA-256 Merkle root} of the entire OS volume.
+  \item \textbf{Synthetic Plan~9 Model Context Protocol Portal (\texttt{POST /mcp}):} Exposes 23 typed JSON-RPC~2.0 tools (and 5 citable \texttt{adamant://*} resources) over Streamable HTTP (\texttt{2025-03-26}), discoverable via \texttt{/.well-known/adamant.json} and \texttt{/llms.txt}. When called without an \texttt{Authorization} header, \texttt{mcp\_route\_v2} and \texttt{status\_expose\_iid} (\texttt{services/mcp/control\_plane.bfc}) expose a read-only zero-token public surface—\texttt{adamant\_about} (5 architecture/AWS topics), \texttt{adamant\_status} (live Graviton \texttt{W\^{}X} PTEs, SMP core count, TLS~1.3 counters, and SHA-256 Merkle root, with the hardware bootstrap \texttt{instance\_id} redacted), and \texttt{resources/list} + \texttt{resources/read}—while gating all 21 OS mutation and private-namespace tools behind Factotum capability seals (\texttt{401} when unauthenticated).
+\end{enumerate}
+
+\subsection{Monotonic \texttt{rfork} Namespaces, Unnameability, and Factotum Key Isolation}
+
+Adamant organizes kernel state into eight synthetic trees indexed by $k \in \{1,\dots,8\}$ (mapped to bit $k-1$ of an 8-bit \texttt{ns\_mask}): \texttt{/web} ($1$), \texttt{/kv} ($2$), \texttt{/dump} ($4$), \texttt{/factotum} ($8$), \texttt{/net} ($16$), \texttt{/srv} ($32$), \texttt{/plumb} ($64$), and \texttt{/sys} ($128$). Rather than sharing a master administrative token across cooperating agents, an orchestrator mints attenuated sub-agent capability seals \texttt{cap\_<meta16hex>\_<mac16hex>} encoding a 64-bit metadata word (\texttt{[0:16] rights\_mask}, \texttt{[16:24] kind}, \texttt{[24:40] scope\_id}, \texttt{[40:56] epoch\_gen}, \texttt{[56:57] valid}) authenticated in constant time by \texttt{cap\_verify} against hardware-seeded RAM secrets. Listing~\ref{lst:plan9} shows the exact compiled BAIFAI functions \texttt{rfork\_namespace} and \texttt{ns\_walk\_decide} from \texttt{kernel/plan9\_ns.bfc}.
+
+\begin{lstlisting}[language=bfc,caption={Compiled BAIFAI functions \texttt{rfork\_namespace} and \texttt{ns\_walk\_decide} (\texttt{kernel/plan9\_ns.bfc}), proven total under \texttt{baifai build-total} and verified in Lean~4 (\texttt{Arm64Verified.lean} offsets 36032 and 25696; \texttt{OSInvariants.lean}).},label={lst:plan9}]
+fn rfork_namespace 3:
+  (let ((inherited (band (band $0 255) (band $1 255)))
+        (sandboxed (band inherited 111)))
+    (sel (== $2 1) sandboxed inherited))
+
+fn ns_walk_decide 4:
+  (let ((valid_ns (sel (>= $0 1) (<= $0 8) false))
+        (bit_idx (w- $0 1))
+        (mounted (sel valid_ns (== (band (>>> $2 bit_idx) 1) 1) false))
+        (pub_ok (sel (== $0 1) (== $1 1) false)))
+    (sel (== $1 3) 403
+      (sel mounted
+        (sel (== $0 3)
+          (sel (== $1 1) (sel (== $3 1) 200 401) 405)
+          (sel pub_ok 200 (sel (== $3 1) 200 401)))
+        404)))
+\end{lstlisting}
+
+\begin{theorem}[Plan~9 Namespace Attenuation, Unnameability, Enclave Non-Exportability, and Cloud SSRF Isolation]
+\label{thm:plan9}
+In Lean~4 (\texttt{AdamantProof/OSInvariants.lean}), for all 64-bit words:
+\begin{enumerate}[leftmargin=1.6em]
+  \item \textbf{Monotonic Namespace \& Sandbox Attenuation} (\texttt{rfork\_monotonic},\allowbreak\ \texttt{rfork\_sandbox\_strips\_net\_sys}): $\mathrm{rfork\_namespace}(p, q, s) \mathbin{\&} \neg(p \mathbin{\&} \mathrm{0xFF}) = 0$, and for worker sandboxes ($s = 1$), $\mathrm{rfork\_namespace}(p, q, 1) \mathbin{\&} \mathrm{0x90} = 0$ (unconditionally stripping \texttt{/net} and \texttt{/sys}).
+  \item \textbf{Secret Key Non-Exportability} (\texttt{factotum\_raw\_secret\_\allowbreak forbidden\_walk},\allowbreak\ \texttt{factotum\_raw\_secret\_\allowbreak forbidden\_op}): $\mathrm{ns\_walk\_decide}(k, 3, m, a) = 403$ and $\mathrm{factotum\_decide}(4, c, \ell) = 403$ unconditionally across all inputs.
+  \item \textbf{Unmounted Tree Invisibility \& Venti Immutability} (\texttt{ns\_walk\_\allowbreak unmounted\_unnameable},\allowbreak\ \texttt{venti\_dump\_immutable}): Whenever $\mathrm{op} \neq 3$ and tree $k$'s bit is $0$ in caller mask $m$, $\mathrm{ns\_walk\_decide}(k, \mathrm{op}, m, a) = 404$ (unnameable rather than \texttt{403}); and for any non-read operation ($\mathrm{op} \notin \{1, 3\}$) on \texttt{/dump} ($k = 3$), $\mathrm{ns\_walk\_decide}(3, \mathrm{op}, m, a) \in \{404, 405\}$ (never $200$).
+  \item \textbf{Capability Monotonicity, $O(1)$ Revocation, \& IMDSv2 Guard} (\texttt{cap\_attenuate\_monotonic},\allowbreak\ \texttt{cap\_epoch\_revocation\_o1},\allowbreak\ \texttt{cap\_egress\_\allowbreak blocks\_imds\_and\_loopback}): $\mathrm{cap\_attenuate}$ monotonically narrows $\mathrm{rights\_mask}[15:0]$ while fixing any non-wildcard $\mathrm{scope\_id} \neq \mathrm{0xFFFF}$; incrementing the 16-bit Factotum epoch invalidates all seals from prior epochs ($\mathrm{cap\_verify} = 0$); and for every unprivileged capsule ($\mathrm{from\_el0} \neq 0$), $\mathrm{cap\_egress\_allowed}$ returns $0$ for all destinations in \texttt{169.254.0.0/16} (AWS IMDSv2), \texttt{127.0.0.0/8}, and \texttt{0.0.0.0/8}.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+Kernel-checked in Lean~4 (\texttt{OSInvariants.lean}). Part~(1) holds bitwise via \texttt{BitVec.getElem\_and}: at every bit $i < 64$, clearing $\mathrm{0x90}$ under mask $111 = \mathrm{0x6F}$ forces bits $4$ (\texttt{/net}) and $7$ (\texttt{/sys}) to \texttt{false}. Part~(2) follows by outer conditional reduction because $\mathrm{op} = 3$ in \texttt{ns\_walk\_decide} and $\mathrm{op} = 4$ in \texttt{factotum\_decide} short-circuit to $403$ prior to capability inspection. Part~(3) splits on \texttt{valid\_ns}; when $(m \gg (k-1)) \mathbin{\&} 1 \neq 1$, \texttt{mounted} evaluates to $0$ yielding $404$, while for $k = 3$ and $\mathrm{op} \notin \{1, 3\}$ the inner branch yields $405$ when mounted and $404$ otherwise. Part~(4) follows by bit-level masking of bits $[0:16]$ and $[24:40]$ in \texttt{cap\_attenuate}, inequality of bits $[40:56]$ against $\mathrm{required\_epoch}$ in \texttt{cap\_verify}, and disjunctive prefix rejection of $((\mathrm{dst} \gg 16) \mathbin{\&} \mathrm{0xFFFF}) = \mathrm{0xA9FE}$ and $((\mathrm{dst} \gg 24) \mathbin{\&} \mathrm{0xFF}) \in \{0, 127\}$ whenever $\mathrm{from\_el0} \neq 0$.
+\end{proof}
+
+\section{Unified Merkle Copy-on-Write Storage and Proof-Carrying Capsules}
+\label{sec:storage}
+
+Rather than splitting persistence across an OS filesystem, a TLS certificate directory, an audit log file, and an external database engine, Adamant unifies persistent state inside a 2\,MiB copy-on-write volume structure (\texttt{ADMNTCOW}) replicated across two alternating NVMe superblock rings (\texttt{NVME\_RING\_A\_LBA = 0x20000} and \texttt{NVME\_RING\_B\_LBA = 0x22000}) plus eight 2\,MiB Venti snapshot banks (\texttt{LBA 0x24000..0x34000}). Each volume hashes its contiguous metadata and data extent span (\texttt{0x0100..0xC100 + arena\_bytes}) covering: (i) $64 \times 192$\,B static web asset inodes, (ii) $64 \times 256$\,B versioned ACID key-value tuples supporting optimistic Compare-And-Swap (\texttt{409 Conflict} on version mismatch) and prefix scans, (iii) $16 \times 256$\,B dynamic BAIFAI \texttt{.bf} service descriptors (\texttt{/api/*}), (iv) $64 \times 128$\,B hash-chained audit records, and (v) up to $6{,}144$\,B of X.509v3 TLS certificate chains into a single \textbf{256-bit SHA-256 Merkle root} stored at superblock offset \texttt{+0x80..0x9F} \cite{merkle1988digital}.
+
+Commits follow a strict two-phase protocol into the inactive ring (\texttt{cow\_target\_ring}): write staging blocks with \texttt{valid = 0}, read back from NVMe and verify the 256-bit SHA-256 Merkle digest, then write the sealed superblock with \texttt{valid = 1} and 16-bit nonlinear metadata tag \texttt{cow\_root\_tag}. Dynamic server extensions uploaded to \texttt{/srv} (\texttt{/api/*} or \texttt{adamant\_rcpu\_eval}) are gated by \texttt{app\_admit\_module} (\texttt{services/runtime/app\_vm.bfc}) and executed inside deterministic step fuel (\texttt{app\_fuel\_ok}) between unmapped 4\,KiB hardware guard pages so any trap is isolated by \texttt{VBAR\_EL1} (\texttt{exc\_classify} action~$2$) without kernel panic.
+
+\begin{theorem}[Dual-Ring Merkle Crash Recovery and Proof-Carrying Capsule Admission]
+\label{thm:storage}
+In Lean~4 (\texttt{AdamantProof/OSInvariants.lean}, \texttt{cow\_recover\_single\_ring\_fault} and \texttt{app\_admit\_requires\_total\_proof}):
+\begin{enumerate}[leftmargin=1.6em]
+  \item If power loss or torn I/O during a commit leaves Ring~B's SHA-256 Merkle verification failing ($\mathrm{ok}_B = 0$) while Ring~A is valid ($\mathrm{cow\_root\_valid}(m_A, 1) = 1$), then $\mathrm{cow\_recover\_root}(m_A, 1, m_B, 0) = 1$; symmetrically, if Ring~A fails ($\mathrm{ok}_A = 0$) while Ring~B is valid, $\mathrm{cow\_recover\_root}(m_A, 0, m_B, 1) = 2$.
+  \item $\mathrm{app\_admit\_module}(\mathrm{hdr}, \mathrm{sig}, \mathrm{proven}, \mathrm{eff}) = 200 \iff (\mathrm{hdr} \neq 0 \land \mathrm{sig} \neq 0 \land \mathrm{proven} \neq 0 \land \mathrm{eff} \neq 1)$; every module lacking a deductive totality certificate ($\mathrm{proven} = 0$) or declaring forbidden host effects ($\mathrm{eff} = 1$) is rejected with HTTP status \texttt{422}.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+Kernel-checked in Lean~4 (\texttt{OSInvariants.lean}). In~(1), $\mathrm{cow\_root\_valid}(m, 0) = 0$ forces the torn ring's validity predicate false so \texttt{cow\_recover\_root} selects the surviving SHA-256-verified ring ($1$ or $2$). In~(2), exhaustive boolean case analysis over $(\mathrm{hdr} == 0)$, $(\mathrm{sig} == 0)$, $(\mathrm{proven} == 0)$, and $(\mathrm{eff} == 1)$ reduces all $15$ falsifying combinations to $422$ and the unique conjunction of non-violating guards to $200$.
+\end{proof}
+
+\section{Per-Build Lean~4 AArch64 Translation Validation (\texttt{TCB-0} Core)}
+\label{sec:verify}
+
+All $19$ BAIFAI OS modules are compiled by BAIFAI's self-hosted guest compiler (\texttt{toolchain/rebuilt.bf}, $171{,}823$~B, SHA-256 \texttt{4542965b...}) with \texttt{--cross-check} under the zero-crash totality proof gate (\texttt{baifai build-total}). Because the lowered executive functions operate over straight-line 64-bit integer and boolean SSA rows (\texttt{pair} ALU/shift/signed-comparison opcodes, branch-free conditional \texttt{sel} lowered to \texttt{CMP + CSEL}, and direct procedure calls \texttt{BL}), \texttt{proof/validate.py} and \texttt{proof/prove.py} decode the exact linked AArch64 machine words (\texttt{.text} VMA \texttt{0x10784}, $9{,}274$ words = $37{,}096$~B, maximum call-graph stack depth $976$~B inside the $252$\,KiB guarded kernel stack) directly from \texttt{adamant.elf} and synthesize \texttt{AdamantProof/Arm64Verified.lean}.
+
+In \texttt{Arm64Verified.lean}, the machine model (\texttt{BAIFAIProver.Arm64}) formalizes 64-bit bitvectors (\texttt{Word := BitVec 64}), ARMv8 \texttt{SUBS}/\texttt{CMP} condition flags (\texttt{negFlag}, \texttt{zeroFlag}, \texttt{overflow}, proving $\mathrm{negFlag}(x,y) \neq \mathrm{overflow}(x,y) \iff x.\mathrm{toInt} < y.\mathrm{toInt}$ in \texttt{signedLT}), \texttt{CSINC} inverse-condition boolean materialization, \texttt{MOVZ}/\texttt{MOVK} 16-bit halfword immediate assembly (\texttt{wide\_correct}), 8-byte stack-slot frames preserving the saved link register at slot~0 (\texttt{frame lr s}, \texttt{spill}, \texttt{load\_correct}), per-procedure execution (\texttt{execute} vs.\ source SSA evaluator \texttt{vm}), and fuel-bounded whole-program linked call execution (\texttt{enter} vs.\ \texttt{invoke}).
+
+\begin{theorem}[Linked AArch64 Machine-Code Equivalence of the 117-Function BAIFAI Executive]
+\label{thm:arm64}
+Let $\texttt{compiled} : \mathrm{Program}\;\mathrm{Load}$ denote the $117$ AArch64 procedures decoded from \texttt{BOOTAA64.EFI} at their exact byte offsets $\{0, 668, \dots, 36600\}$, and let $\texttt{expected} = \mathrm{projectProgram}(\texttt{compiled}) : \mathrm{Program}\;\mathrm{Arg}$ denote the source BAIFAI Flat-SSA program. Under the operational frame model of \texttt{BAIFAIProver.Arm64} (private aligned stack frames with sufficient stack space below \texttt{sp}), for every return-address oracle $\mathrm{resume}$, call-depth fuel $\mathrm{depth} \in \mathbb{N}$, initial stack pointer $\mathrm{sp}$, link register $\mathrm{lr}$, entry byte offset $\mathrm{target}$, and argument vector $\mathrm{args}$:
+\begin{align*}
+  &\mathrm{enter}\;\texttt{compiled}\;\mathrm{resume}\;\mathrm{depth}\;\mathrm{sp}\;\mathrm{lr}\;\mathrm{target}\;\mathrm{args} \\
+  &\quad=\;(\mathrm{invoke}\;\texttt{expected}\;\mathrm{depth}\;\mathrm{target}\;\mathrm{args}).\mathrm{map}\bigl(\lambda v \mapsto (v, \mathrm{lr}, \mathrm{sp})\bigr).
+\end{align*}
+That is, whenever source evaluation produces value $v$, executing the decoded AArch64 machine code produces the identical 64-bit value $v$ in \texttt{x0} while restoring the caller's exact link register \texttt{lr} (\texttt{x30}) and stack pointer \texttt{sp}.
+\end{theorem}
+
+\begin{proof}
+Kernel-checked in Lean~4 (\texttt{v4.37.1}) via structural induction on call-depth fuel (\texttt{linked\_correct}) composed with per-row frame induction (\texttt{rows\_correct}, \texttt{function\_correct}) across all $117$ per-function theorems (\texttt{checked0} through \texttt{checked36600}) and the linked whole-program theorem \texttt{checked\_program} ($132$ theorems in \texttt{Arm64Verified.lean}). Every theorem is audited via \texttt{\#print axioms} and depends solely on Lean's standard logical axioms $\subseteq \{\texttt{propext}, \texttt{Classical.choice}, \texttt{Quot.sound}\}$.
+\end{proof}
+
+\section{Three-Tier Empirical and Hardware Evaluation}
+\label{sec:eval}
+
+Following BAIFAI's engineering discipline \cite{certxiv_2612_00132v1}, we strictly separate formal machine-code proofs, software CPU/MMU emulation, and physical cloud silicon measurements, and we distinguish deterministic visible source token counts (measured with \texttt{tiktoken} \texttt{o200k\_base}, retaining failed compile/proof iterations) from provider prompt/reasoning billing totals (which are not exposed inside the local build harness).
+
+\begin{table}[t]
+\centering
+\caption{Adamant OS~1.0 artifact metrics, visible \texttt{o200k\_base} source token accounting (retaining failed snapshots; provider API totals unavailable locally), and three-tier verification summary.}
+\label{tab:metrics}
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{4.6cm}rr>{\raggedright\arraybackslash}p{4.9cm}@{}}
+\toprule
+\textbf{Subsystem / Verification Artifact} & \textbf{Files / Units} & \textbf{Size / Count} & \textbf{Verification \& Evidence Scope} \\
+\midrule
+Pure BAIFAI OS modules (\texttt{*.bfc}) & $19$ modules & $19{,}747$ tokens & $117/117$ \texttt{build-total} proven ($0$ holes, $0$ effects) \\
+BAIFAI OS test suites (\texttt{tests/*.bfc}) & $8$ suites & $4{,}323$ tokens & $8/8$ passed via \texttt{rebuilt.bf --cross-check} \\
+Retained failed \texttt{.bfc} snapshots & $4$ attempts & $75{,}027$ tokens & Retained pre-fix compile/delimiter snapshots \\
+Compiled AArch64 BAIFAI \texttt{.text} & $117$ procs & $37{,}096$~bytes & $9{,}274$ words, $\mathrm{max\_stack} = 976$~B, \texttt{Gen1==Gen2} \\
+Audited AArch64 HAL (\texttt{hal/arm64/*.S}) & $10$ files & $211{,}427$ tokens & Audited assembly (outside Lean~4 theorem scope) \\
+Linked UEFI image (\texttt{BOOTAA64.EFI}) & $1$ PE32+ & $229{,}888$~bytes & $0$\,B C, $0$\,B Rust, $0$\,B Go, $0$\,B Linux, $0$ Nginx \\
+Factory Merkle CoW volume (\texttt{ADMNTCOW}) & $4$ default files & $57{,}344$~bytes & SHA-256 root \texttt{63f25963539b5f68...} \\
+\midrule
+\textbf{Tier 1: Lean~4 (\texttt{v4.37.1}) + \texttt{verify\_*.py}} & $2$ Lean libs & $146$ theorems & $132$ AArch64 equiv.\ + $14$ OS security (\texttt{0} \texttt{sorry}) \\
+\textbf{Tier 2: Unicorn ARM64 \texttt{W\^{}X} emulation} & $9$ stages & $8{,}229$ PTEs & Hardware \texttt{mem\_protect}, OpenSSL~3.6.2 TLS~1.3 \\
+\textbf{Tier 3: Physical AWS EC2 Graviton} & \texttt{t4g.nano} UEFI & $2.65\text{--}3.18$\,s & Live PSCI \texttt{HVC~\#0} reboot \& 4-cert Let's Encrypt \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{enumerate}[leftmargin=1.6em]
+  \item \textbf{Tier~1 — Pure-Kernel Lean~4 Replay and Decoded Machine-Word Cross-Checking:} Building \texttt{lake build} on Lean~4 \texttt{v4.37.1} verifies all $146$ theorems across \texttt{AdamantProof/Arm64Verified.lean} ($132$ theorems) and \texttt{AdamantProof/OSInvariants.lean} ($14$ theorems) with zero warnings and zero custom or \texttt{bv\_decide} axioms. Independently, \texttt{python3 verify\_adamant\_paper.py} (zero external dependencies) parses all $117$ decoded \texttt{native<offset>} AArch64 procedures from \texttt{Arm64Verified.lean} and executes the AArch64 stack/ALU/call model across $>2{,}500$ boundary and randomized 64-bit vectors, confirming 100\% bit-identical agreement between the decoded machine code and all $10$ specification functions in \texttt{OSInvariants.lean}.
+  \item \textbf{Tier~2 — 9-Stage Unicorn ARM64 \texttt{W\^{}X} Emulation:} \texttt{tools/check\_emulation.py} boots \texttt{BOOTAA64.EFI} inside Unicorn~2.1.4 with hardware-enforced 4-level page permissions ($8{,}229$ mapped 4\,KiB pages: $120$ \texttt{RO+X}, $8{,}061$ \texttt{RW+NX}, $48$ MMIO; \texttt{Gen1} and guard pages unmapped). Notably, enabling strict 4-level \texttt{W\^{}X} enforcement in Unicorn caught a real 64-bit/32-bit stack-slot overlap in the AArch64 assembly portal before cloud deployment. All $9/9$ stages pass: dual-generation self-reassembly, \texttt{W\^{}X} PTE audit, live OpenSSL~3.6.2 TLS~1.3 handshakes with ALPN \texttt{"http/1.1"} and \texttt{CERT\_REQUIRED} CA chain persistence across simulated cold NVMe reboot, 64-byte binary \texttt{/\_acp}, 23-tool \texttt{/mcp} (including unauthenticated \texttt{adamant\_about} and \texttt{instance\_id} redaction), Factotum Ed25519 + P-256 signing and \texttt{403} key-export rejection, \texttt{rfork} \texttt{/web}-only sub-agent deployment (\texttt{404} on \texttt{/kv} and \texttt{/sys}) plus $O(1)$ epoch revocation, Venti \texttt{/dump/0} immutability (\texttt{405}), guard-page worker fault isolation, IPv6 NDP/ICMPv6, CIDR firewall drops, and PSCI \texttt{SYSTEM\_RESET}.
+  \item \textbf{Tier~3 — Physical AWS EC2 Graviton Bare-Metal UEFI Silicon:} Uploading the sparse 1\,GiB GPT + FAT32 ESP + dual-ring Merkle image via AWS EBS Direct APIs registers native ARM64 UEFI AMIs (\texttt{ami-04051613ea5eed0bc}) booted on physical EC2 \texttt{t4g.nano} instances (2 Graviton cores, security group exposing only TCP \texttt{:443}, TCP \texttt{:80}, and \texttt{ICMP}; port~22 closed and absent). In automated live qualification (\texttt{cloud/aws/live\_qualification.json}) and on the persistent public reference node (\url{https://adamant.baifai.dev}), Adamant serves a zero-warning 4-certificate Let's Encrypt ECDSA-P256 chain ($3{,}415$~B) provisioned via in-enclave Factotum PKCS\#10 CSR signing (\texttt{private\_key\_exported: false}), executes transactional \texttt{/api/inventory} KV floor debits ($500 \to 425 \to 400$) persisted across dual NVMe Merkle rings, serves unauthenticated MCP discovery/telemetry at \url{https://adamant.baifai.dev/mcp}, and completes full ARM PSCI \texttt{SYSTEM\_RESET} (\texttt{HVC~\#0}, \texttt{0x84000009}) hardware reboots back to live TLS~1.3 and verified SHA-256 Merkle state in \textbf{$2.65\text{--}3.18$~seconds}.
+\end{enumerate}
+
+\section{Trust Boundaries, Limitations, and Co-Evolution Toward 100\% BAIFAI}
+\label{sec:limits}
+
+Calibrating what is formally proved versus empirically tested is essential for high-assurance systems engineering:
+\begin{enumerate}[leftmargin=1.6em]
+  \item \textbf{Boundary Between Lean-Verified BAIFAI and Audited AArch64 Assembly HAL:} Theorems~\ref{thm:mmu}--\ref{thm:arm64} verify the $117$ straight-line BAIFAI functions ($37{,}096$~B) under the private-stack-frame hypothesis of \texttt{Arm64.lean}. The $211{,}427$-token AArch64 assembly HAL (\texttt{hal/arm64/*.S})—comprising UEFI entry, \texttt{MSR} writes installing \texttt{TTBR0\_EL1}/\texttt{SCTLR\_EL1}/\texttt{VBAR\_EL1}, polling Nitro ENA and NVMe DMA rings, TCP/HTTP buffer framing, and multi-round SHA-256, ChaCha20-Poly1305, X25519, Ed25519, and 4-limb Montgomery P-256 loops—lies \emph{outside} the Lean~4 theorem scope and relies on audit, boot RFC known-answer self-tests, Unicorn \texttt{W\^{}X} emulation, and live Graviton qualification.
+  \item \textbf{Cryptographic vs.\ Non-Cryptographic Integrity Tags:} Volume commits (\texttt{ADMNTCOW}), Venti snapshots, TLS~1.3 AEAD records, and X.509v3/Factotum signatures use full 256-bit cryptographic primitives (SHA-256, ChaCha20-Poly1305, X25519, Ed25519, and NIST P-256). By contrast, the 64-bit capability seal tag (\texttt{cap\_compute\_mac}, an ARX/SplitMix64 keyed mix over 128-bit hardware-seeded RAM secrets), 64-bit FNV-1a HTTP \texttt{ETag}s and audit-ring chaining (\texttt{audit\_chain\_step}), and the 16-bit superblock metadata pre-tag (\texttt{cow\_root\_tag}, checked only after \texttt{merkle\_sha256\_ok == 1}) are fast constant-time structural/session guards rather than standalone 256-bit collision-resistant MACs.
+  \item \textbf{Appliance Scale and Single-Core Cooperative Polling:} Adamant~1.0 operates a single-core zero-interrupt polling loop on \texttt{t4g.nano} (discovering secondary cores via ACPI \texttt{MADT} without preemptive cross-core scheduling) and bounds each in-RAM/NVMe CoW bank to $2$\,MiB ($64$ web inodes, $64$ KV records, $16$ \texttt{.bf} capsules, $8$ snapshots) with synchronous single-window TCP transmission. Scaling to multi-megabyte web bundles (such as hosting the full 74-asset \texttt{baifai.dev} documentation portal directly on bare-metal Adamant without any Linux/Nginx origin) motivates ACK-paced TCP/TLS window streaming and expanded CoW inode arenas.
+  \item \textbf{Language Co-Evolution to Absorb the Assembly HAL (\texttt{BFC-001..007}):} Dogfooding Adamant generated seven unsigned BAIFAI language evolution proposals (\texttt{evolution/ADAMANT\_ITERATIONS.md}, strictly separated from the signed compiler population): native hex/binary literals, DBM join-coalescing for wide branch-free \texttt{sel} routers, zero-cost \texttt{bitstruct} hardware descriptor layouts, bounded byte-slice cryptographic loops, 64-bit unsigned multiply-high and carry chains (\texttt{umulh}, \texttt{uaddc}, \texttt{usubb} lowering to \texttt{UMULH}/\texttt{ADCS}/\texttt{SBCS} in \texttt{Arm64.lean}), capability-typed \texttt{ArchMmuCap}/\texttt{PsciCap}/MMIO intrinsics, and witness-gated \texttt{Redacted<T>} telemetry types—providing a concrete roadmap to shrink the remaining \texttt{.S} assembly HAL into 100\% Lean-verified BAIFAI.
+\end{enumerate}
+
+\section{Conclusion}
+
+Interactive shells, port~22, ambient root privileges, disk-exportable private keys, and external C reverse proxies are artifacts of an era when humans logged into servers by hand. Adamant OS~1.0 demonstrates on physical AWS Graviton silicon that a bare-metal cloud operating system written in BAIFAI—with zero C, zero Rust, zero Go, zero Linux, zero Nginx, and 146 kernel-checked Lean~4 theorems—can serve browser-trusted Let's Encrypt HTTPS workloads to humans while offering autonomous AI agents an auditable, capability-attenuated, Merkle-transactional control plane that reboots hardware in under $3.2$~seconds.
+
+\bibliographystyle{plain}
+\bibliography{references}
+
+\end{document}

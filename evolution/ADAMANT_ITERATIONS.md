@@ -15,6 +15,7 @@ SHA-256 `4542965b0d9f24e64b836ee3ffa89f052a994f8381b8c882ae52fd8ca6906fe0`).
 | 5 | `BFC-HAL-STACK-ABI-005` | Generated 8-byte-aligned AArch64 HAL stack-frame `.equ` & string-length `.inc` manifest | Unsigned proposal (`9/9` Unicorn stages + live AWS Graviton `t4g.nano` qualified) |
 | 6 | `BFC-P256-MONT-006` | Pure `umulh` + `uaddc`/`usubb` 64-bit carry-chain primitives for `.bfc` 4-limb Montgomery P-256 | Unsigned proposal (`115/115` proven, `130` Lean 4 theorems, `9/9` Unicorn + live Graviton Let's Encrypt ECDSA-P256 TLS 1.3 verified) |
 | 7 | `BFC-MCP-SLICE-REDACT-007` | Native `Arm64.lean` `&bytes` string-slice `case_bytes` dispatch and witness-gated `Redacted<T>` fields | Unsigned proposal (`117/117` proven, `132` Lean 4 theorems, `8,229` `W^X` PTEs; `1` retained `E_COMPACT_SYNTAX` delimiter retry in `adamant_tests.bfc`; live open MCP verified on `adamant.baifai.dev`) |
+| 8 | `BFC-TCP-WINDOW-PURE-HAL-008` | Totality-proven ACK-paced TCP/TLS 1.3 send-window state machine (`tcp_tx_window_step`) and inline `Arm64` MMIO/sysreg capsules to eliminate remaining `.S` loops and external Nginx proxies on multi-MiB bundles | Unsigned proposal (`146` pure-kernel Lean 4 theorems = `132` `Arm64Verified` + `14` `OSInvariants`, `verify_adamant_paper.py` cross-checking `10` decoded AArch64 procedures; `3` retained Lean 4 proof-tactic iterations eliminating `bv_decide` native axioms) |
 
 ## Token Accounting & Hardware vs. Emulation Separation (Iterations 6 & 7)
 

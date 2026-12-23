@@ -1,4 +1,5 @@
 target/
+.lake/
 .baifai/
 __pycache__/
 *.pyc
