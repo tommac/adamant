@@ -233,7 +233,8 @@ http_check_complete:
     stp  x22, x23, [sp, #16]
     mov  x22, x0
     mov  w23, w1
-    mov  w9, #65520
+    mov  w9, #0x20000
+    sub  w9, w9, #16
     cmp  w23, w9
     b.hs 7f
     bl   find_header_end
@@ -719,8 +720,7 @@ staged_put_file:
     orr  w0, w0, w28, lsl #17
     orr  w0, w0, w11, lsl #18
     mov  w1, w25                // new_file_bytes
-    movz w3, #0x5f00
-    movk w3, #0x001b, lsl #16   // COW_ARENA_CAP
+    mov  w3, #COW_ARENA_CAP     // COW_ARENA_CAP
     invoke cow_inode_admit
     mov  w26, w0
     cmp  w26, #200
@@ -862,6 +862,9 @@ write_http_headers:
     addr x1, str_http_204
     cmp  w9, #204
     b.eq 1f
+    addr x1, str_http_206
+    cmp  w9, #206
+    b.eq 1f
     addr x1, str_http_301
     cmp  w9, #301
     b.eq 1f
@@ -889,6 +892,12 @@ write_http_headers:
     addr x1, str_http_413
     cmp  w9, #413
     b.eq 1f
+    addr x1, str_http_415
+    cmp  w9, #415
+    b.eq 1f
+    addr x1, str_http_416
+    cmp  w9, #416
+    b.eq 1f
     addr x1, str_http_422
     cmp  w9, #422
     b.eq 1f
@@ -906,8 +915,26 @@ write_http_headers:
     addr x1, str_hdr_server
     mov  x0, x22
     bl   buf_puts
+    addr x1, str_hdr_engine
+    bl   buf_puts
     mov  x22, x0
 
+    // Emit Accept-Ranges: bytes on 200 static responses (and 206/416 range responses)
+    ubfx x9,  x23, #0, #16
+    ubfx x10, x23, #16, #8
+    cmp  w9, #206
+    b.eq 15f
+    cmp  w9, #416
+    b.eq 15f
+    cmp  w9, #200
+    b.ne 16f
+    cmp  w10, #1
+    b.ne 16f
+15: addr x1, str_hdr_acc_ranges
+    mov  x0, x22
+    bl   buf_puts
+    mov  x22, x0
+16:
     cbz  x24, 2f
     addr x1, str_hdr_ctype
     mov  x0, x22
@@ -928,13 +955,20 @@ write_http_headers:
     mov  x22, x0
 
     cbz  x27, 3f
+    ubfx x9, x23, #0, #16
+    cmp  w9, #206
+    b.eq 28f
+    cmp  w9, #416
+    b.eq 28f
     addr x1, str_hdr_location
-    mov  x0, x22
+    b    29f
+28: addr x1, str_hdr_crange
+29: mov  x0, x22
     bl   buf_puts
     mov  x1, x27
     ldr  w2, [sp, #0]
     bl   buf_putn
-    addr x1, str_slash_crlf
+    addr x1, str_crlf
     bl   buf_puts
     mov  x22, x0
 
@@ -957,8 +991,22 @@ write_http_headers:
     mov  x22, x0
 41: ubfx x9, x23, #0, #16
     cmp  w9, #405
-    b.ne 5f
+    b.ne 43f
+    ubfx x10, x23, #16, #8
     addr x1, str_hdr_allow
+    cmp  w10, #20
+    b.ne 42f
+    addr x1, str_hdr_allow_post
+42: mov  x0, x22
+    bl   buf_puts
+    mov  x22, x0
+43: // Emit X-Robots-Tag: noindex on /mcp responses (action_code 20..24)
+    ubfx x10, x23, #16, #8
+    cmp  w10, #20
+    b.lo 5f
+    cmp  w10, #24
+    b.hi 5f
+    addr x1, str_hdr_noindex
     mov  x0, x22
     bl   buf_puts
     mov  x22, x0
@@ -988,11 +1036,17 @@ write_http_headers:
     mov  x0, x22
     bl   buf_puts
     mov  x22, x0
-53: // Emit strict CSP when bit 4 set AND executive state csp_strict (bit 57) == 1
+53: // Emit strict CSP only on public static responses (bit 4 == 1 && bit 5 == 0) when csp_strict == 1
     ldr  w14, [sp, #4]
     tbz  w14, #4, 54f
+    tbnz w14, #5, 54f
     tbz  x21, #57, 54f
+    addr x9, mcp_docs_count
+    ldr  w9, [x9]
     addr x1, str_hdr_csp
+    addr x10, str_hdr_csp_site
+    cmp  w9, #0
+    csel x1, x10, x1, ne
     mov  x0, x22
     bl   buf_puts
     mov  x22, x0
@@ -2048,8 +2102,8 @@ format_kv_scan_json:
     mov  w23, #0                // match_count
 1:  mov  x9, #COW_KV_STRIDE
     mul  x10, x25, x9
-    add  x10, x10, #0x3000
-    add  x10, x10, #0x100
+    mov  x9, #COW_KV_OFF
+    add  x10, x10, x9
     add  x10, x24, x10
     ldr  w11, [x10, #0]
     cbz  w11, 4f
@@ -2506,7 +2560,7 @@ apply_config_body:
 // ============================================================================
 
 beacon_handle_http:
-    sub  sp, sp, #640
+    sub  sp, sp, #800
     stp  x29, x30, [sp, #0]
     stp  x22, x23, [sp, #16]
     stp  x24, x25, [sp, #32]
@@ -2517,7 +2571,7 @@ beacon_handle_http:
     mov  w23, w1                // req_len
     mov  x24, x2                // out_ptr
     and  w3, w3, #1
-    str  w3, [sp, #68]          // is_tls (0 or 1)
+    str  w3, [sp, #768]          // is_tls (0 or 1)
 
     ldr  x9, [x19, #ST_HTTP_REQS]
     add  x9, x9, #1
@@ -2656,7 +2710,92 @@ beacon_handle_http:
 19: strb wzr, [x14, w15, uxtw]
     str  w15, [sp, #72]         // raw_path_len
 
-    // Evaluate Bearer / Factotum Capability Seal via BAIFAI bf_beacon_auth & bf_cap_verify
+    // Classify HTTP Host: header into host_kind (0=ip/local/adamant, 1=baifai.dev, 2=www.baifai.dev, 3=foreign)
+    mov  x0, x22
+    mov  w1, w25
+    add  x2, sp, #640
+    bl   classify_http_host
+    str  w0, [sp, #704]         // host_kind
+
+    // Check if path starts with "/.well-known/acme-challenge/" (28 chars, len >= 29)
+    mov  w14, #0
+    ldr  w15, [sp, #72]
+    cmp  w15, #29
+    b.lo 192f
+    add  x0, sp, #128
+    mov  w1, #28
+    addr x2, str_prefix_acme
+    mov  w3, #28
+    bl   find_substr
+    cmp  x0, #0
+    cset w14, ne
+192:str  w14, [sp, #708]        // is_acme_http01 (0/1)
+
+    // Foreign Host header on baifai.dev build -> 404 Not Found
+    ldr  w9, [sp, #704]
+    cmp  w9, #3
+    b.ne 193f
+    mov  x0, #404
+    mov  x1, #0
+    mov  x2, #1
+    ldr  w3, [sp, #768]
+    invoke beacon_headers
+    mov  x3, x0
+    mov  x0, #404
+    mov  x1, #3
+    mov  x2, #1
+    invoke beacon_reply_pack
+    mov  x23, x0
+    b    374f
+
+193:// Evaluate canonical Host & HTTPS redirect policy via verified BAIFAI bf_beacon_host_redirect!
+    ldr  w0, [sp, #704]         // host_kind (0, 1, or 2)
+    ldr  w1, [sp, #768]          // is_tls (0/1)
+    ldr  w2, [sp, #708]         // is_acme_http01 (0/1)
+    invoke beacon_host_redirect
+    cbz  w0, 195f
+
+    // Build canonical Location: https://baifai.dev<raw_path>[?<query>] in WS_HTTP_TX_OFF scratch
+    ldr  x9, [x19, #ST_WS_BASE]
+    mov  x10, #WS_HTTP_TX_OFF
+    add  x11, x9, x10
+    str  x11, [sp, #712]
+    mov  x0, x11
+    addr x1, str_https_baifai
+    bl   buf_puts
+    add  x1, sp, #128
+    ldr  w2, [sp, #72]
+    bl   buf_putn
+    ldr  w2, [sp, #104]
+    cbz  w2, 194f
+    mov  w9, #'?'
+    strb w9, [x0], #1
+    add  x1, sp, #464
+    bl   buf_putn
+194:ldr  x11, [sp, #712]
+    sub  w6, w0, w11
+    str  w6, [sp, #720]
+    mov  x0, #301
+    mov  x1, #1
+    mov  x2, #0
+    ldr  w3, [sp, #768]
+    invoke beacon_headers
+    mov  x3, x0
+    mov  x0, #301
+    mov  x1, #2
+    mov  x2, #0
+    invoke beacon_reply_pack
+    mov  x1, x0
+    mov  x0, x24
+    mov  x2, #0
+    mov  x3, #0
+    mov  x4, #0
+    ldr  x5, [sp, #712]
+    ldr  w6, [sp, #720]
+    bl   write_http_headers
+    b    999f
+
+195:// Evaluate Bearer / Factotum Capability Seal via BAIFAI bf_beacon_auth & bf_cap_verify
     mov  x0, x22
     mov  w1, w25
     bl   check_http_bearer
@@ -2674,7 +2813,7 @@ beacon_handle_http:
     mov  x0, x26                // body_ptr
     mov  w1, w27                // body_len
     mov  x2, x24                // out_ptr
-    ldr  w3, [sp, #68]          // is_tls
+    ldr  w3, [sp, #768]          // is_tls
     ldr  w4, [sp, #76]          // authed
     ldr  w5, [sp, #544]         // caller_ns_mask
     ldr  w6, [sp, #548]         // caller_rights
@@ -2736,6 +2875,14 @@ beacon_handle_http:
     addr x1, str_path_llms
     bl   str_eq
     cbz  w0, 303f
+    // Prefer /llms.txt from Live CoW Volume when present (e.g. baifai.dev/llms.txt)
+    ldr  x0, [x19, #ST_WS_BASE]
+    mov  x9, #WS_LIVE_COW_OFF
+    add  x0, x0, x9
+    addr x1, str_path_llms
+    mov  w2, #9
+    bl   cow_find_inode
+    cbnz x0, 310f
     mov  w9, #2
     str  w9, [sp, #88]
     b    310f
@@ -2776,7 +2923,7 @@ beacon_handle_http:
     addr x1, str_path_404
     bl   str_eq
     lsl  w9, w0, #2             // bit 2 = is_404_path
-    ldr  w10, [sp, #68]         // is_tls
+    ldr  w10, [sp, #768]         // is_tls
     orr  w9, w9, w10, lsl #5    // bit 5 = is_tls!
     str  w9, [sp, #96]          // lookup_flags
 
@@ -2919,11 +3066,99 @@ beacon_handle_http:
     bl   buf_putn
     b    999f
 
-380:// STATIC_ASSET (200 or 304)
+380:// STATIC_ASSET (200, 206, 304, or 416)
     ldr  x10, [sp, #80]
     ldr  w0, [x10, #0x04]
     bl   mime_str_ptr
-    mov  x2, x0
+    str  x0, [sp, #712]         // mime_str_ptr
+
+    // Check RFC 9110 Range: bytes=... on 200 GET static hits via BAIFAI bf_beacon_range_decide!
+    ubfx x9, x23, #0, #16
+    cmp  w9, #200
+    b.ne 381f
+    cmp  w28, #1                // HTTP GET only
+    b.ne 381f
+    mov  x0, x22
+    mov  w1, w25
+    bl   parse_http_range       // w0 = range_mode (0..4), x1 = r_a, x2 = r_b
+    cbz  w0, 381f
+    mov  x3, x2
+    mov  x2, x1
+    mov  w1, w0
+    ldr  x10, [sp, #80]
+    ldr  w0, [x10, #0x0C]       // file_len
+    invoke beacon_range_decide
+    and  w9, w0, #0xffff        // 206 or 416
+    cmp  w9, #416
+    b.eq 383f
+    // 206 Partial Content: slice_start = bits[16:40], slice_len = bits[40:64]
+    ubfx x11, x0, #16, #24
+    ubfx x12, x0, #40, #24
+    str  x11, [sp, #720]        // slice_start
+    str  x12, [sp, #728]        // slice_len
+    mov  x9, #206
+    bfi  x23, x9, #0, #16
+    // Format "bytes <start>-<end>/<total>" at [sp + 640]
+    add  x0, sp, #640
+    addr x1, str_bytes_sp
+    bl   buf_puts
+    ldr  x1, [sp, #720]
+    bl   buf_put_u64
+    mov  w9, #'-'
+    strb w9, [x0], #1
+    ldr  x11, [sp, #720]
+    ldr  x12, [sp, #728]
+    add  x1, x11, x12
+    sub  x1, x1, #1
+    bl   buf_put_u64
+    mov  w9, #'/'
+    strb w9, [x0], #1
+    ldr  x10, [sp, #80]
+    ldr  w1, [x10, #0x0C]
+    bl   buf_put_u64
+    add  x5, sp, #640
+    sub  w6, w0, w5
+    ldr  x10, [sp, #80]
+    ldr  x4, [x10, #0x10]       // ETag
+    ldr  x2, [sp, #712]         // mime
+    ldr  x3, [sp, #728]         // slice_len
+    mov  x0, x24
+    mov  x1, x23
+    bl   write_http_headers
+    ldr  x10, [sp, #80]
+    ldr  x12, [x19, #ST_WS_BASE]
+    mov  x9, #WS_LIVE_COW_OFF
+    add  x12, x12, x9
+    mov  x9, #COW_DATA_OFF
+    add  x12, x12, x9
+    ldr  w11, [x10, #0x08]
+    ldr  x13, [sp, #720]        // slice_start
+    add  x1, x12, w11, uxtw
+    add  x1, x1, x13
+    ldr  w2, [sp, #728]         // slice_len
+    bl   buf_putn
+    b    999f
+
+383:// 416 Range Not Satisfiable: format "bytes */<total>" at [sp + 640]
+    mov  x9, #416
+    bfi  x23, x9, #0, #16
+    add  x0, sp, #640
+    addr x1, str_bytes_star
+    bl   buf_puts
+    ldr  x10, [sp, #80]
+    ldr  w1, [x10, #0x0C]
+    bl   buf_put_u64
+    add  x5, sp, #640
+    sub  w6, w0, w5
+    mov  x0, x24
+    mov  x1, x23
+    mov  x2, #0
+    mov  x3, #0
+    mov  x4, #0
+    bl   write_http_headers
+    b    999f
+
+381:ldr  x2, [sp, #712]
     ldr  x10, [sp, #80]
     ubfx x9, x23, #0, #16
     ldr  w3, [x10, #0x0C]
@@ -2949,14 +3184,26 @@ beacon_handle_http:
     bl   buf_putn
     b    999f
 
-385:// STATIC_REDIRECT 301
+385:// STATIC_REDIRECT 301 (<raw_path>/[?<query>])
+    add  x0, sp, #288
+    add  x1, sp, #128
+    ldr  w2, [sp, #72]
+    bl   buf_putn
+    mov  w9, #'/'
+    strb w9, [x0], #1
+    ldr  w2, [sp, #104]
+    cbz  w2, 386f
+    mov  w9, #'?'
+    strb w9, [x0], #1
+    add  x1, sp, #464
+    bl   buf_putn
+386:add  x5, sp, #288
+    sub  w6, w0, w5
     mov  x0, x24
     mov  x1, x23
     mov  x2, #0
     mov  x3, #0
     mov  x4, #0
-    add  x5, sp, #128
-    ldr  w6, [sp, #72]
     bl   write_http_headers
     b    999f
 
@@ -3179,7 +3426,7 @@ beacon_handle_http:
 410:mov  w0, w15
     mov  w1, w28                // method
     ldr  w2, [sp, #76]          // authed
-    ldr  w3, [sp, #68]          // is_tls
+    ldr  w3, [sp, #768]          // is_tls
     invoke admin_route_v2
     mov  x23, x0
     ubfx x9, x23, #16, #8
@@ -3464,9 +3711,30 @@ beacon_handle_http:
     b    999f
 
 // ============================================================================
-// 16-Tool Streamable HTTP MCP v2 (`POST /mcp`, routed by bf_mcp_route_v2)
+// 16-Tool Streamable HTTP MCP v2 + Open `baifai-docs` MCP (`POST /mcp`)
 // ============================================================================
-500:mov  x0, x26
+500:// When unauthenticated (authed == 0) AND `.rodata.mcpdocs` is populated (`mcp_docs_count > 0`),
+    // serve the full 133-section `baifai-docs` Streamable HTTP MCP specification (`search`, `fetch`, `resources/*`)!
+    ldr  w9, [sp, #76]          // authed
+    cbnz w9, 5005f
+    addr x10, mcp_docs_count
+    ldr  w10, [x10]
+    cbz  w10, 5005f
+
+    mov  x0, x22                // req_ptr
+    mov  w1, w25                // hdr_len
+    mov  x2, x26                // body_ptr
+    mov  w3, w27                // body_len
+    mov  x4, x24                // out_ptr
+    mov  w5, w28                // http_method
+    ldr  w6, [sp, #768]          // is_tls
+    ldr  w7, [sp, #104]         // query_len
+    bl   mcp_handle_baifai_docs
+    add  x0, x24, x0
+    b    999f
+
+5005:
+    mov  x0, x26
     mov  w1, w27
     add  x2, sp, #288           // JSON-RPC id [sp + 288 .. 319]
     bl   json_extract_id
@@ -3703,7 +3971,7 @@ beacon_handle_http:
     mov  w0, w28                // method
     mov  w1, w15                // rpc_tool_id
     ldr  w2, [sp, #76]          // authed
-    ldr  w3, [sp, #68]          // is_tls
+    ldr  w3, [sp, #768]          // is_tls
     invoke mcp_route_v2
     mov  x23, x0
     ubfx x9, x23, #16, #8
@@ -4696,25 +4964,23 @@ beacon_handle_http:
     b.hi 568f
     str  w10, [sp, #112]        // slot_id
 
-    // Locate Snapshot Bank in RAM (WS_SNAP_BANKS_OFF + slot * 2 MiB) & verify 256-bit SHA-256 Venti Score!
+    // Locate Snapshot Bank in RAM (WS_SNAP_BANKS_OFF + slot * 6 MiB) & verify 256-bit SHA-256 Venti Score!
     ldr  x11, [x19, #ST_WS_BASE]
-    movz x13, #0x0000
-    movk x13, #0x00a0, lsl #16  // WS_SNAP_BANKS_OFF = 0xA00000
+    mov  x13, #WS_SNAP_BANKS_OFF
     add  x11, x11, x13
     uxtw x13, w10
-    lsl  x13, x13, #21          // slot * 0x200000
-    add  x11, x11, x13
+    mov  x14, #COW_BANK_BYTES
+    madd x11, x13, x14, x11
     str  x11, [sp, #104]        // snap_cow_base
     mov  x0, x11
     bl   cow_verify_merkle
     cbnz x0, 560842f
     ldr  w9, [x19, #ST_NVME_READY]
     cbz  w9, 560842f
-    movz x0, #0x4000
-    movk x0, #0x0002, lsl #16   // NVME_SNAP0_LBA = 0x24000
+    mov  x0, #NVME_SNAP0_LBA
     ldr  w10, [sp, #112]
     uxtw x13, w10
-    add  x0, x0, x13, lsl #13
+    add  x0, x0, x13, lsl #14
     ldr  x1, [sp, #104]
     bl   nvme_read_cow
     mov  x0, x1
@@ -5609,7 +5875,7 @@ select_about_topic_str:
     mov  x0, #400
     mov  x1, #1
     mov  x2, #1
-    ldr  w3, [sp, #68]
+    ldr  w3, [sp, #768]
     invoke beacon_headers
     mov  x3, x0
     mov  x0, #400
@@ -5626,7 +5892,1347 @@ select_about_topic_str:
     ldp  x24, x25, [sp, #32]
     ldp  x22, x23, [sp, #16]
     ldp  x29, x30, [sp, #0]
-    add  sp, sp, #640
+    add  sp, sp, #800
+    ret
+
+// ============================================================================
+// Host Classification, RFC 9110 Byte-Range Parser, & `baifai-docs` MCP Engine
+// ============================================================================
+
+// Classify HTTP Host header (x0 = req_ptr, w1 = hdr_len, x2 = scratch64):
+// Returns w0: 0 = ip/local/adamant, 1 = baifai.dev, 2 = www.baifai.dev, 3 = foreign host (when mcp_docs_count > 0)
+classify_http_host:
+    stp  x29, x30, [sp, #-48]!
+    stp  x22, x23, [sp, #16]
+    str  x24, [sp, #32]
+    mov  x22, x0
+    mov  w23, w1
+    mov  x24, x2
+
+    addr x2, str_hdr_host
+    mov  w3, #7                 // "\r\nhost:"
+    bl   find_header_ci
+    cbz  x0, 7f
+
+    add  x10, x22, w23, uxtw
+    mov  w11, #0
+1:  cmp  x0, x10
+    b.hs 2f
+    ldrb w12, [x0], #1
+    cmp  w12, #':'
+    b.eq 2f
+    cmp  w12, #32
+    b.ls 2f
+    cmp  w11, #60
+    b.hs 8f
+    cmp  w12, #'A'
+    b.lo 11f
+    cmp  w12, #'Z'
+    b.hi 11f
+    add  w12, w12, #32
+11: strb w12, [x24, w11, uxtw]
+    add  w11, w11, #1
+    b    1b
+2:  strb wzr, [x24, w11, uxtw]
+    cbz  w11, 7f
+
+    mov  x0, x24
+    addr x1, str_host_baifai
+    bl   str_eq
+    cbz  w0, 3f
+    mov  w0, #1                 // baifai.dev
+    b    9f
+3:  mov  x0, x24
+    addr x1, str_host_www_baifai
+    bl   str_eq
+    cbz  w0, 4f
+    mov  w0, #2                 // www.baifai.dev
+    b    9f
+4:  // Allow IPv4 literals (digits & dots), "localhost", "adamant.local", "adamant.baifai.dev" as host_kind = 0
+    mov  x0, x24
+    addr x1, str_host_adamant
+    bl   str_eq
+    cbnz w0, 7f
+    mov  x0, x24
+    addr x1, str_host_adamant_loc
+    bl   str_eq
+    cbnz w0, 7f
+    mov  x0, x24
+    addr x1, str_host_localhost
+    bl   str_eq
+    cbnz w0, 7f
+    mov  w11, #0
+5:  ldrb w12, [x24, w11, uxtw]
+    cbz  w12, 7f
+    cmp  w12, #'.'
+    b.eq 51f
+    cmp  w12, #'0'
+    b.lo 6f
+    cmp  w12, #'9'
+    b.hi 6f
+51: add  w11, w11, #1
+    b    5b
+6:  addr x9, mcp_docs_count
+    ldr  w9, [x9]
+    cbz  w9, 7f
+8:  mov  w0, #3                 // foreign Host on baifai.dev
+    b    9f
+7:  mov  w0, #0
+9:  ldr  x24, [sp, #32]
+    ldp  x22, x23, [sp, #16]
+    ldp  x29, x30, [sp], #48
+    ret
+
+// Parse RFC 9110 Range header (x0 = req_ptr, w1 = hdr_len):
+// Returns w0 = range_mode (0=none, 1=start-end, 2=start-, 3=-suffix, 4=invalid), x1 = r_a, x2 = r_b
+parse_http_range:
+    stp  x29, x30, [sp, #-32]!
+    stp  x22, x23, [sp, #16]
+    mov  x22, x0
+    mov  w23, w1
+
+    addr x2, str_hdr_range
+    mov  w3, #8                 // "\r\nrange:"
+    bl   find_header_ci
+    cbz  x0, 70f
+
+    add  x10, x22, w23, uxtw
+    add  x11, x0, #6
+    cmp  x11, x10
+    b.hi 80f
+    // Match "bytes="
+    ldrb w9, [x0, #0]
+    orr  w9, w9, #0x20
+    cmp  w9, #'b'
+    b.ne 80f
+    ldrb w9, [x0, #1]
+    orr  w9, w9, #0x20
+    cmp  w9, #'y'
+    b.ne 80f
+    ldrb w9, [x0, #2]
+    orr  w9, w9, #0x20
+    cmp  w9, #'t'
+    b.ne 80f
+    ldrb w9, [x0, #3]
+    orr  w9, w9, #0x20
+    cmp  w9, #'e'
+    b.ne 80f
+    ldrb w9, [x0, #4]
+    orr  w9, w9, #0x20
+    cmp  w9, #'s'
+    b.ne 80f
+    ldrb w9, [x0, #5]
+    cmp  w9, #'='
+    b.ne 80f
+    add  x12, x0, #6
+
+    ldrb w9, [x12, #0]
+    cmp  w9, #'-'
+    b.eq 30f                    // suffix "-N"
+
+    // Must start with digit
+    cmp  w9, #'0'
+    b.lo 80f
+    cmp  w9, #'9'
+    b.hi 80f
+    mov  x13, #0
+    mov  x14, #10
+10: cmp  x12, x10
+    b.hs 80f
+    ldrb w9, [x12], #1
+    cmp  w9, #'-'
+    b.eq 20f
+    cmp  w9, #'0'
+    b.lo 80f
+    cmp  w9, #'9'
+    b.hi 80f
+    sub  w9, w9, #'0'
+    madd x13, x13, x14, x9
+    b    10b
+
+20: // After '-': either CR/LF/space (mode 2 = start-) or digits (mode 1 = start-end)
+    cmp  x12, x10
+    b.hs 25f
+    ldrb w9, [x12]
+    cmp  w9, #13
+    b.eq 25f
+    cmp  w9, #10
+    b.eq 25f
+    cmp  w9, #' '
+    b.eq 25f
+    cmp  w9, #'0'
+    b.lo 80f
+    cmp  w9, #'9'
+    b.hi 80f
+    mov  x15, #0
+21: cmp  x12, x10
+    b.hs 22f
+    ldrb w9, [x12], #1
+    cmp  w9, #13
+    b.eq 22f
+    cmp  w9, #10
+    b.eq 22f
+    cmp  w9, #' '
+    b.eq 22f
+    cmp  w9, #'0'
+    b.lo 80f
+    cmp  w9, #'9'
+    b.hi 80f
+    sub  w9, w9, #'0'
+    madd x15, x15, x14, x9
+    b    21b
+22: mov  w0, #1                 // mode 1: start-end
+    mov  x1, x13
+    mov  x2, x15
+    b    90f
+25: mov  w0, #2                 // mode 2: start-
+    mov  x1, x13
+    mov  x2, #0
+    b    90f
+
+30: add  x12, x12, #1
+    cmp  x12, x10
+    b.hs 80f
+    ldrb w9, [x12]
+    cmp  w9, #'0'
+    b.lo 80f
+    cmp  w9, #'9'
+    b.hi 80f
+    mov  x13, #0
+    mov  x14, #10
+31: cmp  x12, x10
+    b.hs 32f
+    ldrb w9, [x12], #1
+    cmp  w9, #13
+    b.eq 32f
+    cmp  w9, #10
+    b.eq 32f
+    cmp  w9, #' '
+    b.eq 32f
+    cmp  w9, #'0'
+    b.lo 80f
+    cmp  w9, #'9'
+    b.hi 80f
+    sub  w9, w9, #'0'
+    madd x13, x13, x14, x9
+    b    31b
+32: mov  w0, #3                 // mode 3: -suffix
+    mov  x1, x13
+    mov  x2, #0
+    b    90f
+
+70: mov  w0, #0
+    mov  x1, #0
+    mov  x2, #0
+    b    90f
+80: mov  w0, #4                 // invalid syntax -> 416
+    mov  x1, #0
+    mov  x2, #0
+90: ldp  x22, x23, [sp, #16]
+    ldp  x29, x30, [sp], #32
+    ret
+
+// Extract top-level (brace depth == 1) JSON-RPC "id" raw token into out32 at x2 (x0 = body_ptr, w1 = body_len)
+json_extract_top_id:
+    add  x10, x0, w1, uxtw      // end
+    mov  w11, #0                // brace depth
+    mov  w12, #0                // in_string
+1:  cmp  x0, x10
+    b.hs 7f
+    ldrb w9, [x0], #1
+    cbz  w12, 2f
+    cmp  w9, #'\\'
+    b.ne 12f
+    cmp  x0, x10
+    b.hs 7f
+    add  x0, x0, #1
+    b    1b
+12: cmp  w9, #'"'
+    b.ne 1b
+    mov  w12, #0
+    b    1b
+2:  cmp  w9, #'"'
+    b.ne 3f
+    // Entering string at x0: if depth == 1, check if key is id" followed by ':'
+    cmp  w11, #1
+    b.ne 25f
+    add  x13, x0, #3
+    cmp  x13, x10
+    b.hi 25f
+    ldrb w14, [x0, #0]
+    cmp  w14, #'i'
+    b.ne 25f
+    ldrb w14, [x0, #1]
+    cmp  w14, #'d'
+    b.ne 25f
+    ldrb w14, [x0, #2]
+    cmp  w14, #'"'
+    b.ne 25f
+    add  x13, x0, #3
+21: cmp  x13, x10
+    b.hs 7f
+    ldrb w14, [x13]
+    cmp  w14, #32
+    b.hi 22f
+    add  x13, x13, #1
+    b    21b
+22: cmp  w14, #':'
+    b.eq 4f
+25: mov  w12, #1
+    b    1b
+3:  cmp  w9, #'{'
+    b.ne 31f
+    add  w11, w11, #1
+    b    1b
+31: cmp  w9, #'}'
+    b.ne 1b
+    subs w11, w11, #1
+    b    1b
+
+4:  // Found top-level "id" : at x13 + 1
+    add  x0, x13, #1
+41: cmp  x0, x10
+    b.hs 7f
+    ldrb w9, [x0]
+    cmp  w9, #32
+    b.hi 42f
+    add  x0, x0, #1
+    b    41b
+42: mov  w11, #0
+    cmp  w9, #'"'
+    b.eq 5f
+43: cmp  x0, x10
+    b.hs 6f
+    cmp  w11, #28
+    b.hs 6f
+    ldrb w9, [x0], #1
+    cmp  w9, #','
+    b.eq 6f
+    cmp  w9, #'}'
+    b.eq 6f
+    cmp  w9, #32
+    b.ls 6f
+    strb w9, [x2, w11, uxtw]
+    add  w11, w11, #1
+    b    43b
+5:  strb w9, [x2], #1
+    add  x0, x0, #1
+51: cmp  x0, x10
+    b.hs 52f
+    cmp  w11, #26
+    b.hs 52f
+    ldrb w9, [x0], #1
+    strb w9, [x2, w11, uxtw]
+    add  w11, w11, #1
+    cmp  w9, #'"'
+    b.ne 51b
+52: strb wzr, [x2, w11, uxtw]
+    ret
+6:  cbz  w11, 7f
+    strb wzr, [x2, w11, uxtw]
+    ret
+7:  mov  w9, #'n'
+    strb w9, [x2, #0]
+    mov  w9, #'u'
+    strb w9, [x2, #1]
+    mov  w9, #'l'
+    strb w9, [x2, #2]
+    strb w9, [x2, #3]
+    strb wzr, [x2, #4]
+    ret
+
+// Verify HTTP header value at x0 (up to x1 = hdr_end) equals NUL-terminated string at x2 (followed by CR/LF/space/tab)
+hdr_val_eq:
+1:  ldrb w9, [x2], #1
+    cbz  w9, 2f
+    cmp  x0, x1
+    b.hs 8f
+    ldrb w10, [x0], #1
+    cmp  w10, w9
+    b.ne 8f
+    b    1b
+2:  cmp  x0, x1
+    b.hs 7f
+    ldrb w10, [x0]
+    cmp  w10, #13
+    b.eq 7f
+    cmp  w10, #10
+    b.eq 7f
+    cmp  w10, #' '
+    b.eq 7f
+    cmp  w10, #9
+    b.ne 8f
+7:  mov  w0, #1
+    ret
+8:  mov  w0, #0
+    ret
+
+// Case-insensitive prefix match of header value at x0 (up to x1 = hdr_end) against NUL-terminated lowercase prefix x2
+hdr_val_starts_ci:
+1:  ldrb w9, [x2], #1
+    cbz  w9, 7f
+    cmp  x0, x1
+    b.hs 8f
+    ldrb w10, [x0], #1
+    cmp  w10, #'A'
+    b.lo 2f
+    cmp  w10, #'Z'
+    b.hi 2f
+    add  w10, w10, #32
+2:  cmp  w10, w9
+    b.ne 8f
+    b    1b
+7:  mov  w0, #1
+    ret
+8:  mov  w0, #0
+    ret
+
+// Full `baifai-docs` Streamable HTTP MCP Handler (`POST /mcp` when authed == 0 and mcp_docs_count > 0):
+// Input:
+//   x0 = req_ptr, w1 = hdr_len, x2 = body_ptr, w3 = body_len, x4 = out_ptr,
+//   w5 = http_method, w6 = is_tls, w7 = query_len
+// Output: x0 = total HTTP response bytes written at out_ptr
+mcp_handle_baifai_docs:
+    sub  sp, sp, #384
+    stp  x29, x30, [sp, #0]
+    stp  x22, x23, [sp, #16]
+    stp  x24, x25, [sp, #32]
+    stp  x26, x27, [sp, #48]
+    str  x28, [sp, #64]
+
+    mov  x22, x0                // req_ptr
+    mov  w23, w1                // hdr_len
+    mov  x26, x2                // body_ptr
+    mov  w27, w3                // body_len
+    mov  x24, x4                // out_ptr
+    str  w5, [sp, #72]          // http_method
+    str  w6, [sp, #76]          // is_tls
+    str  w7, [sp, #80]          // query_len
+    str  wzr, [sp, #84]         // is_modern_mcp
+
+    ldr  x9, [x19, #ST_WS_BASE]
+    mov  x10, #WS_HTTP_TX_OFF
+    add  x28, x9, x10           // 6 MiB dedicated scratch base
+
+    // 1. Reject query strings on /mcp (/mcp?x=1 -> 404)
+    cbnz w7, 804f
+
+    // 2. Reject cross-site Sec-Fetch-Site or foreign Origin (-> 403)
+    mov  x0, x22
+    mov  w1, w23
+    addr x2, str_hdr_sec_fetch
+    mov  w3, #17                // "\r\nsec-fetch-site:"
+    bl   find_header_ci
+    cbz  x0, 10f
+    add  x1, x22, w23, uxtw
+    addr x2, str_val_cross_site
+    bl   hdr_val_starts_ci
+    cbnz w0, 803f
+
+10: mov  x0, x22
+    mov  w1, w23
+    addr x2, str_hdr_origin
+    mov  w3, #9                 // "\r\norigin:"
+    bl   find_header_ci
+    cbz  x0, 12f
+    mov  x25, x0
+    add  x1, x22, w23, uxtw
+    addr x2, str_orig_https
+    bl   hdr_val_eq
+    cbnz w0, 12f
+    mov  x0, x25
+    add  x1, x22, w23, uxtw
+    addr x2, str_orig_http
+    bl   hdr_val_eq
+    cbz  w0, 803f
+
+12: // 3. HTTP Method check: OPTIONS -> 204, non-POST -> 405 (Allow: POST)
+    ldr  w9, [sp, #72]
+    cmp  w9, #6
+    b.eq 824f
+    cmp  w9, #3
+    b.ne 805f
+
+    // 4. Reject Transfer-Encoding (-> 400), body > 65536 (-> 413), non-JSON Content-Type (-> 415)
+    mov  x0, x22
+    mov  w1, w23
+    addr x2, str_hdr_te
+    mov  w3, #20                // "\r\ntransfer-encoding:"
+    bl   find_header_ci
+    cbnz x0, 800f
+
+    mov  w9, #65536
+    cmp  w27, w9
+    b.hi 813f
+
+    mov  x0, x22
+    mov  w1, w23
+    addr x2, str_hdr_ct_in
+    mov  w3, #15                // "\r\ncontent-type:"
+    bl   find_header_ci
+    cbz  x0, 815f
+    add  x1, x22, w23, uxtw
+    addr x2, str_val_app_json
+    bl   hdr_val_starts_ci
+    cbz  w0, 815f
+
+    // 5. Require JSON object starting with '{' (rejects empty & batch '[{}]' -> 400)
+    mov  w9, #0
+14: cmp  w9, w27
+    b.hs 800f
+    ldrb w10, [x26, w9, uxtw]
+    cmp  w10, #32
+    b.hi 15f
+    add  w9, w9, #1
+    b    14b
+15: cmp  w10, #'{'
+    b.ne 800f
+
+    // 6. Reject duplicate "method" field in JSON body (-> 400)
+    mov  x0, x26
+    mov  w1, w27
+    addr x2, str_jkey_method
+    mov  w3, #8
+    bl   find_substr
+    cbz  x0, 800f
+    add  x10, x26, w27, uxtw
+    sub  w1, w10, w0
+    addr x2, str_jkey_method
+    mov  w3, #8
+    bl   find_substr
+    cbnz x0, 800f
+
+    // Extract top-level JSON-RPC "id" into [sp + 128 .. 159] and "method" into [sp + 160 .. 223]
+    mov  x0, x26
+    mov  w1, w27
+    add  x2, sp, #128
+    bl   json_extract_top_id
+
+    mov  x0, x26
+    mov  w1, w27
+    addr x2, str_jkey_method
+    mov  w3, #8
+    add  x4, sp, #160
+    mov  w5, #60
+    bl   json_extract_str
+    cmn  x0, #1
+    b.eq 800f
+
+    // 7. Modern MCP header consistency checks (MCP-Method, MCP-Name, io.modelcontextprotocol/protocolVersion)
+    mov  x0, x22
+    mov  w1, w23
+    addr x2, str_hdr_mcp_method
+    mov  w3, #13                // "\r\nmcp-method:"
+    bl   find_header_ci
+    cbz  x0, 17f
+    mov  x25, x0
+    add  x10, x22, w23, uxtw
+    sub  w1, w10, w0
+    addr x2, str_hdr_mcp_method
+    mov  w3, #13
+    bl   find_header_ci
+    cbnz x0, 800f               // duplicate MCP-Method header -> 400!
+    mov  x0, x25
+    add  x1, x22, w23, uxtw
+    add  x2, sp, #160
+    bl   hdr_val_eq
+    cbz  w0, 800f
+
+17: mov  x0, x26
+    mov  w1, w27
+    addr x2, str_jkey_meta_ver
+    mov  w3, #41                // "\"io.modelcontextprotocol/protocolVersion\""
+    add  x4, sp, #224
+    mov  w5, #32
+    bl   json_extract_str
+    cmn  x0, #1
+    b.eq 175f
+    mov  w9, #1
+    str  w9, [sp, #84]          // is_modern_mcp = 1
+    mov  x0, x22
+    mov  w1, w23
+    addr x2, str_hdr_mcp_ver
+    mov  w3, #23                // "\r\nmcp-protocol-version:"
+    bl   find_header_ci
+    cbz  x0, 18f
+    add  x1, x22, w23, uxtw
+    add  x2, sp, #224
+    bl   hdr_val_eq
+    cbz  w0, 800f
+    b    18f
+
+175:// Validate MCP-Protocol-Version header (if present without _meta) is 2024-11-05 / 2025-* / 2026-*
+    mov  x0, x22
+    mov  w1, w23
+    addr x2, str_hdr_mcp_ver
+    mov  w3, #23
+    bl   find_header_ci
+    cbz  x0, 18f
+    mov  x25, x0
+    add  x1, x22, w23, uxtw
+    addr x2, str_ver_2025_p
+    bl   hdr_val_starts_ci
+    cbnz w0, 18f
+    mov  x0, x25
+    add  x1, x22, w23, uxtw
+    addr x2, str_ver_2026_p
+    bl   hdr_val_starts_ci
+    cbnz w0, 18f
+    mov  x0, x25
+    add  x1, x22, w23, uxtw
+    addr x2, str_ver_2024_11_05
+    bl   hdr_val_eq
+    cbz  w0, 800f
+
+18: // Check MCP-Name header if present
+    mov  x0, x22
+    mov  w1, w23
+    addr x2, str_hdr_mcp_name
+    mov  w3, #11                // "\r\nmcp-name:"
+    bl   find_header_ci
+    cbz  x0, 20f
+    mov  x25, x0
+    mov  x0, x26
+    mov  w1, w27
+    addr x2, str_jkey_name
+    mov  w3, #6
+    add  x4, sp, #260
+    mov  w5, #60
+    bl   json_extract_str
+    cmn  x0, #1
+    b.eq 800f
+    mov  x0, x25
+    add  x1, x22, w23, uxtw
+    add  x2, sp, #260
+    bl   hdr_val_eq
+    cbz  w0, 800f
+
+20: // Dispatch JSON-RPC method at [sp + 160]
+    add  x0, sp, #160
+    addr x1, str_rpc_inited
+    bl   str_eq
+    cbnz w0, 822f               // notifications/initialized -> 202 Accepted (empty body)
+
+    add  x0, sp, #160
+    addr x1, str_rpc_init
+    bl   str_eq
+    cbnz w0, 30f
+
+    add  x0, sp, #160
+    addr x1, str_rpc_ping
+    bl   str_eq
+    cbnz w0, 35f
+
+    add  x0, sp, #160
+    addr x1, str_rpc_tlist
+    bl   str_eq
+    cbnz w0, 40f
+
+    add  x0, sp, #160
+    addr x1, str_rpc_rlist
+    bl   str_eq
+    cbnz w0, 45f
+
+    add  x0, sp, #160
+    addr x1, str_rpc_rread
+    bl   str_eq
+    cbnz w0, 50f
+
+    add  x0, sp, #160
+    addr x1, str_rpc_tcall
+    bl   str_eq
+    cbnz w0, 60f
+
+    // Unknown JSON-RPC method -> JSON-RPC -32601 error
+    mov  x0, x28
+    addr x1, str_rpc_open
+    bl   buf_puts
+    add  x1, sp, #128
+    bl   buf_puts
+    addr x1, str_docs_err_method
+    bl   buf_puts
+    b    790f
+
+30: // initialize: echo client's "protocolVersion" (default "2025-11-25") & serverInfo.name = "baifai-docs"
+    mov  x0, x26
+    mov  w1, w27
+    addr x2, str_jkey_proto_ver
+    mov  w3, #17                // "\"protocolVersion\""
+    add  x4, sp, #260
+    mov  w5, #32
+    bl   json_extract_str
+    cmn  x0, #1
+    b.ne 31f
+    add  x0, sp, #260
+    addr x1, str_ver_2025_11_25
+    bl   buf_puts
+    add  x10, sp, #260
+    sub  w0, w0, w10
+31: str  w0, [sp, #88]
+    mov  x0, x28
+    addr x1, str_rpc_open
+    bl   buf_puts
+    add  x1, sp, #128
+    bl   buf_puts
+    addr x1, str_docs_init_p1
+    bl   buf_puts
+    add  x1, sp, #260
+    ldr  w2, [sp, #88]
+    bl   buf_put_json_escaped
+    addr x1, str_docs_init_p2
+    bl   buf_puts
+    b    790f
+
+35: // ping
+    mov  x0, x28
+    addr x1, str_rpc_open
+    bl   buf_puts
+    add  x1, sp, #128
+    bl   buf_puts
+    addr x1, str_docs_ping_res
+    bl   buf_puts
+    b    790f
+
+40: // tools/list (precomputed mcp_docs_tools_json)
+    mov  x0, x28
+    addr x1, str_rpc_open
+    bl   buf_puts
+    add  x1, sp, #128
+    bl   buf_puts
+    addr x1, str_rpc_res_key
+    bl   buf_puts
+    addr x1, mcp_docs_tools_json
+    addr x9, mcp_docs_tools_len
+    ldr  w2, [x9]
+    bl   buf_putn
+    mov  w9, #'}'
+    strb w9, [x0], #1
+    b    790f
+
+45: // resources/list (precomputed mcp_docs_resources_json)
+    mov  x0, x28
+    addr x1, str_rpc_open
+    bl   buf_puts
+    add  x1, sp, #128
+    bl   buf_puts
+    addr x1, str_rpc_res_key
+    bl   buf_puts
+    addr x1, mcp_docs_resources_json
+    addr x9, mcp_docs_resources_len
+    ldr  w2, [x9]
+    bl   buf_putn
+    mov  w9, #'}'
+    strb w9, [x0], #1
+    b    790f
+
+50: // resources/read: match "uri" against mcp_docs_entries[i].url
+    add  x4, x28, #0x200000
+    mov  x0, x26
+    mov  w1, w27
+    addr x2, str_jkey_uri
+    mov  w3, #5
+    mov  w5, #512
+    bl   json_extract_str
+    cmn  x0, #1
+    b.eq 55f
+    mov  w14, w0                // uri_len
+    add  x15, x28, #0x200000    // uri_ptr
+    addr x9,  mcp_docs_count
+    ldr  w10, [x9]
+    addr x11, mcp_docs_entries
+    addr x12, mcp_docs_blob
+    mov  w13, #0
+51: cmp  w13, w10
+    b.hs 55f
+    add  x16, x11, x13, lsl #6  // 64B DocEntry
+    ldr  w17, [x16, #0x0C]      // url_len
+    cmp  w17, w14
+    b.ne 53f
+    ldr  w9,  [x16, #0x08]      // url_off
+    add  x0,  x12, x9
+    mov  w1,  #0
+52: cmp  w1,  w14
+    b.hs 54f
+    ldrb w2,  [x0, w1, uxtw]
+    ldrb w3,  [x15, w1, uxtw]
+    cmp  w2,  w3
+    b.ne 53f
+    add  w1,  w1, #1
+    b    52b
+53: add  w13, w13, #1
+    b    51b
+54: // Matched DocEntry at x16! Emit precomputed read_off (+0x20) / read_len (+0x24)
+    str  x16, [sp, #88]
+    mov  x0, x28
+    addr x1, str_rpc_open
+    bl   buf_puts
+    add  x1, sp, #128
+    bl   buf_puts
+    addr x1, str_rpc_res_key
+    bl   buf_puts
+    ldr  x16, [sp, #88]
+    addr x12, mcp_docs_blob
+    ldr  w9,  [x16, #0x20]
+    add  x1,  x12, x9
+    ldr  w2,  [x16, #0x24]
+    bl   buf_putn
+    mov  w9, #'}'
+    strb w9, [x0], #1
+    b    790f
+55: // Unknown resource URI -> JSON-RPC error
+    mov  x0, x28
+    addr x1, str_rpc_open
+    bl   buf_puts
+    add  x1, sp, #128
+    bl   buf_puts
+    addr x1, str_docs_err_res
+    bl   buf_puts
+    b    790f
+
+60: // tools/call: extract tool "name" and locate "arguments" sub-object
+    mov  x0, x26
+    mov  w1, w27
+    addr x2, str_jkey_name
+    mov  w3, #6
+    add  x4, sp, #260
+    mov  w5, #60
+    bl   json_extract_str
+    cmn  x0, #1
+    b.eq 800f
+
+    mov  x0, x26
+    mov  w1, w27
+    addr x2, str_jkey_args
+    mov  w3, #11                // "\"arguments\""
+    bl   find_substr
+    cbz  x0, 800f
+    str  x0, [sp, #96]          // args_ptr
+    add  x10, x26, w27, uxtw
+    sub  w10, w10, w0
+    str  w10, [sp, #104]        // args_rem_len
+
+    // Gate open public tool access via verified BAIFAI bf_mcp_route_v2 & bf_agent_tool_decide!
+    add  x0, sp, #260
+    addr x1, str_tool_fetch
+    bl   str_eq
+    cbnz w0, 62f
+    add  x0, sp, #260
+    addr x1, str_tool_search
+    bl   str_eq
+    cbnz w0, 70f
+
+    // Unknown tool -> JSON-RPC error
+    mov  x0, x28
+    addr x1, str_rpc_open
+    bl   buf_puts
+    add  x1, sp, #128
+    bl   buf_puts
+    addr x1, str_docs_err_tool
+    bl   buf_puts
+    b    790f
+
+62: // --- Tool 31: `fetch` ---
+    mov  w0, #31
+    mov  w1, #1
+    mov  w2, #0
+    mov  w3, #0
+    invoke agent_tool_decide
+    cmp  w0, #200
+    b.ne 803f
+
+    ldr  x0, [sp, #96]
+    ldr  w1, [sp, #104]
+    addr x2, str_jkey_id
+    mov  w3, #4
+    add  x4, x28, #0x200000
+    mov  w5, #520
+    bl   json_extract_str
+    cmn  x0, #1
+    b.eq 68f
+    cmp  w0, #512
+    b.hi 68f
+    mov  w14, w0                // id_len
+    add  x15, x28, #0x200000    // id_ptr
+    addr x9,  mcp_docs_count
+    ldr  w10, [x9]
+    addr x11, mcp_docs_entries
+    addr x12, mcp_docs_blob
+    mov  w13, #0
+63: cmp  w13, w10
+    b.hs 68f
+    add  x16, x11, x13, lsl #6
+    ldr  w17, [x16, #0x04]      // id_len
+    cmp  w17, w14
+    b.ne 65f
+    ldr  w9,  [x16, #0x00]      // id_off
+    add  x0,  x12, x9
+    mov  w1,  #0
+64: cmp  w1,  w14
+    b.hs 66f
+    ldrb w2,  [x0, w1, uxtw]
+    ldrb w3,  [x15, w1, uxtw]
+    cmp  w2,  w3
+    b.ne 65f
+    add  w1,  w1, #1
+    b    64b
+65: add  w13, w13, #1
+    b    63b
+66: // Found section at x16! Emit content[0].text (doc_esc) + structuredContent (doc) [+ resultType]
+    str  x16, [sp, #88]
+    mov  x0, x28
+    addr x1, str_rpc_open
+    bl   buf_puts
+    add  x1, sp, #128
+    bl   buf_puts
+    addr x1, str_docs_tcall_open // ,"result":{"content":[{"type":"text","text":"
+    bl   buf_puts
+    ldr  x16, [sp, #88]
+    addr x12, mcp_docs_blob
+    ldr  w9,  [x16, #0x18]      // doc_esc_off
+    add  x1,  x12, x9
+    ldr  w2,  [x16, #0x1C]      // doc_esc_len
+    bl   buf_putn
+    addr x1, str_docs_tcall_sc  // "}],"structuredContent":
+    bl   buf_puts
+    ldr  x16, [sp, #88]
+    addr x12, mcp_docs_blob
+    ldr  w9,  [x16, #0x10]      // doc_off
+    add  x1,  x12, x9
+    ldr  w2,  [x16, #0x14]      // doc_len
+    bl   buf_putn
+    ldr  w9, [sp, #84]
+    cbz  w9, 67f
+    addr x1, str_docs_rtype
+    bl   buf_puts
+67: addr x1, str_two_rbrace
+    bl   buf_puts
+    b    790f
+
+68: // fetch tool error (isError: true)
+    mov  x0, x28
+    addr x1, str_rpc_open
+    bl   buf_puts
+    add  x1, sp, #128
+    bl   buf_puts
+    addr x1, str_docs_tool_err
+    bl   buf_puts
+    b    790f
+
+70: // --- Tool 30: `search` (scored via totality-proven BAIFAI bf_mcp_doc_heading_bonus!) ---
+    mov  w0, #30
+    mov  w1, #1
+    mov  w2, #0
+    mov  w3, #0
+    invoke agent_tool_decide
+    cmp  w0, #200
+    b.ne 803f
+
+    ldr  x0, [sp, #96]
+    ldr  w1, [sp, #104]
+    addr x2, str_jkey_query
+    mov  w3, #7                 // "\"query\""
+    add  x4, x28, #0x200000
+    mov  w5, #600
+    bl   json_extract_str
+    cmn  x0, #1
+    b.eq 68b
+    cbz  w0, 68b
+    cmp  w0, #512
+    b.hi 68b
+    str  w0, [sp, #108]         // query_len (1..512)
+
+    // Zero scores & search scratch at x28 + 0x210000 (20 KiB = 0x5000)
+    add  x0, x28, #0x210000
+    mov  x1, #0x5000
+    bl   mem_zero_bytes
+
+    // Scratch layout inside x28 + 0x210000 (page-aligned 12-bit<<12 immediate offsets):
+    //   +0x0000: u32 scores[1024]
+    //   +0x1000: u32 q_words[64]
+    //   +0x2000: u32 q_keys[64]
+    //   +0x3000: u32 top_docs[8]
+    //   +0x4000: char term_buf[128]
+    str  wzr, [sp, #112]        // q_word_cnt
+    str  wzr, [sp, #116]        // q_key_cnt
+    str  wzr, [sp, #120]        // saw_baifai
+    str  wzr, [sp, #124]        // baifai_wid
+
+    mov  w25, #0                // cursor in query
+71: ldr  w9, [sp, #108]
+    cmp  w25, w9
+    b.hs 75f
+    add  x10, x28, #0x200000
+    ldrb w11, [x10, w25, uxtw]
+    // Check ASCII alphanumeric
+    cmp  w11, #'0'
+    b.lo 712f
+    cmp  w11, #'9'
+    b.ls 715f
+    orr  w11, w11, #0x20
+    cmp  w11, #'a'
+    b.lo 712f
+    cmp  w11, #'z'
+    b.ls 715f
+712:add  w25, w25, #1
+    b    71b
+
+715:// Collect word into term_buf (x28 + 0x214000)
+    add  x12, x28, #0x210000
+    add  x12, x12, #0x4000
+    mov  w13, #0                // tlen
+716:ldr  w9, [sp, #108]
+    cmp  w25, w9
+    b.hs 718f
+    add  x10, x28, #0x200000
+    ldrb w11, [x10, w25, uxtw]
+    cmp  w11, #'0'
+    b.lo 718f
+    cmp  w11, #'9'
+    b.ls 717f
+    orr  w11, w11, #0x20
+    cmp  w11, #'a'
+    b.lo 718f
+    cmp  w11, #'z'
+    b.hi 718f
+717:cmp  w13, #120
+    b.hs 7175f
+    strb w11, [x12, w13, uxtw]
+    add  w13, w13, #1
+7175:add w25, w25, #1
+    b    716b
+
+718:// Stem trailing 's' if tlen > 4 and !endswith("ss")
+    cmp  w13, #4
+    b.ls 72f
+    sub  w14, w13, #1
+    ldrb w15, [x12, w14, uxtw]
+    cmp  w15, #'s'
+    b.ne 72f
+    sub  w16, w13, #2
+    ldrb w15, [x12, w16, uxtw]
+    cmp  w15, #'s'
+    b.eq 72f
+    mov  w13, w14
+72: strb wzr, [x12, w13, uxtw]
+
+    // Lookup (x12, w13) in mcp_docs_words (24B stride: w_off, w_len, p_start, p_cnt, is_stop, pad)
+    addr x9,  mcp_docs_word_count
+    ldr  w9,  [x9]
+    addr x10, mcp_docs_words
+    addr x11, mcp_docs_blob
+    mov  w14, #0                // wid
+721:cmp  w14, w9
+    b.hs 729f                   // word not in vocab
+    mov  x15, #24
+    mul  x15, x14, x15
+    add  x15, x10, x15          // WordEntry*
+    ldr  w16, [x15, #0x04]      // w_len
+    cmp  w16, w13
+    b.ne 724f
+    ldr  w17, [x15, #0x00]      // w_off
+    add  x0,  x11, x17
+    mov  w1,  #0
+722:cmp  w1,  w13
+    b.hs 73f                    // matched wid = w14, WordEntry* = x15!
+    ldrb w2,  [x0, w1, uxtw]
+    ldrb w3,  [x12, w1, uxtw]
+    cmp  w2,  w3
+    b.ne 724f
+    add  w1,  w1, #1
+    b    722b
+724:add  w14, w14, #1
+    b    721b
+
+729:// Unknown non-stopword: record sentinel 0xFFFFFFFF in q_keys so extra words prevent false exact match
+    ldr  w0, [sp, #116]
+    cmp  w0, #60
+    b.hs 71b
+    add  x1, x28, #0x210000
+    add  x1, x1, #0x2000
+    mov  w2, #-1
+    str  w2, [x1, w0, uxtw #2]
+    add  w0, w0, #1
+    str  w0, [sp, #116]
+    b    71b
+
+73: // Check if wid w14 already seen in q_words
+    add  x0, x28, #0x210000
+    add  x1, x0, #0x1000        // q_words
+    ldr  w2, [sp, #112]         // q_word_cnt
+    mov  w3, #0
+731:cmp  w3, w2
+    b.hs 733f
+    ldr  w4, [x1, w3, uxtw #2]
+    cmp  w4, w14
+    b.eq 71b                    // duplicate query term -> skip
+    add  w3, w3, #1
+    b    731b
+733:cmp  w2, #60
+    b.hs 71b
+    str  w14, [x1, w2, uxtw #2]
+    add  w2, w2, #1
+    str  w2, [sp, #112]
+
+    // If !is_stop: check if "baifai", else append wid to q_keys
+    ldr  w3, [x15, #0x10]       // is_stop
+    cbnz w3, 738f
+    str  x15, [sp, #320]
+    str  w14, [sp, #328]
+    mov  x0, x12
+    addr x1, str_word_baifai
+    bl   str_eq
+    ldr  x15, [sp, #320]
+    ldr  w14, [sp, #328]
+    cbz  w0, 736f
+    mov  w9, #1
+    str  w9,  [sp, #120]        // saw_baifai = 1
+    str  w14, [sp, #124]        // baifai_wid
+    b    738f
+736:add  x1, x28, #0x210000
+    add  x1, x1, #0x2000        // q_keys
+    ldr  w2, [sp, #116]
+    cmp  w2, #60
+    b.hs 738f
+    str  w14, [x1, w2, uxtw #2]
+    add  w2, w2, #1
+    str  w2, [sp, #116]
+
+738:// Accumulate postings for WordEntry* x15 into scores[]
+    ldr  w1, [x15, #0x08]       // p_start
+    ldr  w2, [x15, #0x0C]       // p_cnt
+    cbz  w2, 71b
+    addr x3, mcp_docs_postings
+    add  x3, x3, x1, lsl #3
+    add  x4, x28, #0x210000     // scores[]
+739:ldp  w5, w6, [x3], #8       // doc_idx, score_milli
+    ldr  w7, [x4, w5, uxtw #2]
+    add  w7, w7, w6
+    str  w7, [x4, w5, uxtw #2]
+    subs w2, w2, #1
+    b.ne 739b
+    b    71b
+
+75: // Finished scanning query terms! If q_key_cnt == 0 && saw_baifai == 1, set q_keys = [baifai_wid]
+    ldr  w9, [sp, #116]
+    cbnz w9, 752f
+    ldr  w10, [sp, #120]
+    cbz  w10, 752f
+    ldr  w11, [sp, #124]
+    add  x1, x28, #0x210000
+    add  x1, x1, #0x2000
+    str  w11, [x1, #0]
+    mov  w9, #1
+    str  w9, [sp, #116]
+
+752:// Apply totality-proven BAIFAI bf_mcp_doc_heading_bonus across all docs with scores[i] > 0!
+    mov  w25, #0                // doc_idx
+753:addr x9, mcp_docs_count
+    ldr  w9, [x9]
+    cmp  w25, w9
+    b.hs 77f
+    add  x10, x28, #0x210000
+    ldr  w0, [x10, w25, uxtw #2]// base_score
+    cbz  w0, 769f
+    addr x11, mcp_docs_entries
+    add  x11, x11, x25, lsl #6
+    ldr  w12, [x11, #0x3C]      // h_cnt
+    cbz  w12, 769f
+    ldr  w13, [x11, #0x38]      // h_start
+    addr x14, mcp_docs_headings
+    add  x14, x14, x13, lsl #2
+    add  x15, x10, #0x2000      // q_keys
+    ldr  w16, [sp, #116]        // q_key_cnt
+    mov  w1, #1                 // all_matched = 1
+    mov  w2, #0                 // h_idx
+755:cmp  w2, w12
+    b.hs 760f
+    ldr  w3, [x14, w2, uxtw #2] // hk wid
+    mov  w4, #0
+756:cmp  w4, w16
+    b.hs 758f                   // hk not in q_keys -> all_matched = 0
+    ldr  w5, [x15, w4, uxtw #2]
+    cmp  w5, w3
+    b.eq 757f
+    add  w4, w4, #1
+    b    756b
+757:add  w2, w2, #1
+    b    755b
+758:mov  w1, #0
+760:cmp  w12, w16
+    cset w2, eq                 // exact_term_count_eq
+    invoke mcp_doc_heading_bonus
+    add  x10, x28, #0x210000
+    str  w0, [x10, w25, uxtw #2]
+769:add  w25, w25, #1
+    b    753b
+
+77: // Pick up to 8 top-scoring docs into top_docs (x28 + 0x213000)
+    addr x9, mcp_docs_count
+    ldr  w9, [x9]
+    add  x10, x28, #0x210000    // scores[]
+    add  x11, x10, #0x3000      // top_docs[]
+    mov  w12, #0                // out_cnt
+771:cmp  w12, #8
+    b.hs 78f
+    mov  w13, #0                // best_score
+    mov  w14, #0                // best_idx
+    mov  w15, #0
+772:cmp  w15, w9
+    b.hs 774f
+    ldr  w16, [x10, w15, uxtw #2]
+    cmp  w16, w13
+    b.ls 773f
+    mov  w13, w16
+    mov  w14, w15
+773:add  w15, w15, #1
+    b    772b
+774:cbz  w13, 78f
+    str  w14, [x11, w12, uxtw #2]
+    str  wzr, [x10, w14, uxtw #2]
+    add  w12, w12, #1
+    b    771b
+
+78: // Format search response with matching escaped content[0].text and structuredContent.results!
+    str  w12, [sp, #112]        // hit_cnt
+    mov  x0, x28
+    addr x1, str_rpc_open
+    bl   buf_puts
+    add  x1, sp, #128
+    bl   buf_puts
+    addr x1, str_docs_srch_open // ,"result":{"content":[{"type":"text","text":"{\"results\":[
+    bl   buf_puts
+
+    mov  w25, #0
+781:ldr  w12, [sp, #112]
+    cmp  w25, w12
+    b.hs 783f
+    cbz  w25, 782f
+    mov  w9, #','
+    strb w9, [x0], #1
+782:add  x11, x28, #0x210000
+    add  x11, x11, #0x3000
+    ldr  w14, [x11, w25, uxtw #2]
+    addr x15, mcp_docs_entries
+    add  x15, x15, x14, lsl #6
+    addr x16, mcp_docs_blob
+    ldr  w9,  [x15, #0x30]      // cite_esc_off
+    add  x1,  x16, x9
+    ldr  w2,  [x15, #0x34]      // cite_esc_len
+    bl   buf_putn
+    add  w25, w25, #1
+    b    781b
+
+783:addr x1, str_docs_srch_mid  // ]}"},{"structuredContent":{"results":[ -> exact!
+    bl   buf_puts
+
+    mov  w25, #0
+784:ldr  w12, [sp, #112]
+    cmp  w25, w12
+    b.hs 786f
+    cbz  w25, 785f
+    mov  w9, #','
+    strb w9, [x0], #1
+785:add  x11, x28, #0x210000
+    add  x11, x11, #0x3000
+    ldr  w14, [x11, w25, uxtw #2]
+    addr x15, mcp_docs_entries
+    add  x15, x15, x14, lsl #6
+    addr x16, mcp_docs_blob
+    ldr  w9,  [x15, #0x28]      // cite_off
+    add  x1,  x16, x9
+    ldr  w2,  [x15, #0x2C]      // cite_len
+    bl   buf_putn
+    add  w25, w25, #1
+    b    784b
+
+786:addr x1, str_rbrack_rbrace  // ]}
+    bl   buf_puts
+    ldr  w9, [sp, #84]
+    cbz  w9, 787f
+    addr x1, str_docs_rtype
+    bl   buf_puts
+787:addr x1, str_two_rbrace     // }}
+    bl   buf_puts
+
+790:// Write 200 OK JSON headers + payload from x28..x0 into x24
+    sub  x3, x0, x28
+    str  x3, [sp, #336]
+    mov  x0, #200
+    mov  x1, #1
+    mov  x2, #1
+    ldr  w3, [sp, #76]          // is_tls
+    invoke beacon_headers
+    mov  x3, x0
+    mov  x0, #200
+    mov  x1, #21                // action 21 -> emits X-Robots-Tag: noindex & skips CSP
+    mov  x2, #1
+    invoke beacon_reply_pack
+    mov  x1, x0
+    mov  x0, x24
+    addr x2, str_mime_json
+    ldr  x3, [sp, #336]
+    mov  x4, #0
+    mov  x5, #0
+    mov  w6, #0
+    bl   write_http_headers
+    mov  x1, x28
+    ldr  w2, [sp, #336]
+    bl   buf_putn
+    b    990f
+
+822:// 202 Accepted (notifications/initialized -> empty body)
+    mov  w9, #202
+    mov  w10, #21
+    b    890f
+824:// 204 No Content (OPTIONS)
+    mov  w9, #204
+    mov  w10, #19
+    b    890f
+800:mov  w9, #400
+    mov  w10, #24
+    b    890f
+803:mov  w9, #403
+    mov  w10, #23
+    b    890f
+804:mov  w9, #404
+    mov  w10, #24
+    b    890f
+805:mov  w9, #405
+    mov  w10, #20               // action 20 -> Allow: POST
+    b    890f
+813:mov  w9, #413
+    mov  w10, #24
+    b    890f
+815:mov  w9, #415
+    mov  w10, #24
+890:str  w9,  [sp, #336]
+    str  w10, [sp, #340]
+    mov  w0, w9
+    mov  x1, #1
+    mov  x2, #1
+    ldr  w3, [sp, #76]
+    invoke beacon_headers
+    mov  x3, x0
+    ldr  w0, [sp, #336]
+    ldr  w1, [sp, #340]
+    mov  x2, #0
+    invoke beacon_reply_pack
+    mov  x1, x0
+    mov  x0, x24
+    mov  x2, #0
+    mov  x3, #0
+    mov  x4, #0
+    mov  x5, #0
+    mov  w6, #0
+    bl   write_http_headers
+
+990:sub  x0, x0, x24
+    ldr  x28, [sp, #64]
+    ldp  x26, x27, [sp, #48]
+    ldp  x24, x25, [sp, #32]
+    ldp  x22, x23, [sp, #16]
+    ldp  x29, x30, [sp, #0]
+    add  sp, sp, #384
     ret
 
 // ============================================================================
@@ -5651,6 +7257,7 @@ str_http_200: .asciz "HTTP/1.1 200 OK\r\n"
 str_http_201: .asciz "HTTP/1.1 201 Created\r\n"
 str_http_202: .asciz "HTTP/1.1 202 Accepted\r\n"
 str_http_204: .asciz "HTTP/1.1 204 No Content\r\n"
+str_http_206: .asciz "HTTP/1.1 206 Partial Content\r\n"
 str_http_301: .asciz "HTTP/1.1 301 Moved Permanently\r\n"
 str_http_304: .asciz "HTTP/1.1 304 Not Modified\r\n"
 str_http_400: .asciz "HTTP/1.1 400 Bad Request\r\n"
@@ -5660,12 +7267,21 @@ str_http_404: .asciz "HTTP/1.1 404 Not Found\r\n"
 str_http_405: .asciz "HTTP/1.1 405 Method Not Allowed\r\n"
 str_http_409: .asciz "HTTP/1.1 409 Conflict\r\n"
 str_http_413: .asciz "HTTP/1.1 413 Content Too Large\r\n"
+str_http_415: .asciz "HTTP/1.1 415 Unsupported Media Type\r\n"
+str_http_416: .asciz "HTTP/1.1 416 Range Not Satisfiable\r\n"
 str_http_422: .asciz "HTTP/1.1 422 Unprocessable Content\r\n"
 str_http_429: .asciz "HTTP/1.1 429 Too Many Requests\r\n"
 str_http_500: .asciz "HTTP/1.1 500 Internal Server Error\r\n"
 str_http_507: .asciz "HTTP/1.1 507 Insufficient Storage\r\n"
 
-str_hdr_server:     .asciz "Server: Beacon/2.0 (Adamant-OS/1.0; BAIFAI; 0-C 0-Rust)\r\n"
+str_hdr_server:     .asciz "Server: Beacon/2.1 (Adamant-OS/1.1; BAIFAI; Bare-Metal ARM64 UEFI; 0-C 0-Rust)\r\n"
+str_ver_2025_p:     .asciz "2025-"
+str_ver_2026_p:     .asciz "2026-"
+str_ver_2024_11_05: .asciz "2024-11-05"
+str_hdr_engine:     .asciz "X-BAIFAI-Engine: baifaiWbServer\r\n"
+str_hdr_acc_ranges: .asciz "Accept-Ranges: bytes\r\n"
+str_hdr_crange:     .asciz "Content-Range: "
+str_hdr_noindex:    .asciz "X-Robots-Tag: noindex\r\n"
 str_hdr_ctype:      .asciz "Content-Type: "
 str_hdr_clen_out:   .asciz "Content-Length: "
 str_hdr_location:   .asciz "Location: "
@@ -5676,23 +7292,85 @@ str_crlf:           .asciz "\r\n"
 str_lf:             .asciz "\n"
 str_hdr_www_auth:   .asciz "WWW-Authenticate: Bearer realm=\"adamant-mcp\", error=\"invalid_token\"\r\n"
 str_hdr_allow:      .asciz "Allow: GET, HEAD, POST, PUT, DELETE, OPTIONS\r\n"
+str_hdr_allow_post: .asciz "Allow: POST\r\n"
 str_hdr_nosniff:    .asciz "X-Content-Type-Options: nosniff\r\n"
 str_hdr_referrer:   .asciz "Referrer-Policy: strict-origin-when-cross-origin\r\n"
 str_hdr_xfo:        .asciz "X-Frame-Options: DENY\r\n"
 str_hdr_coop:       .asciz "Cross-Origin-Opener-Policy: same-origin\r\n"
 str_hdr_csp:        .asciz "Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; frame-ancestors 'none'\r\n"
-str_hdr_hsts:       .asciz "Strict-Transport-Security: max-age=31536000; includeSubDomains\r\n"
+str_hdr_csp_site:   .asciz "Content-Security-Policy: default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'\r\n"
+str_hdr_hsts:       .asciz "Strict-Transport-Security: max-age=31536000\r\n"
 str_hdr_cors:       .asciz "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, HEAD, POST, PUT, DELETE, OPTIONS\r\nAccess-Control-Allow-Headers: Authorization, Content-Type, If-None-Match, MCP-Protocol-Version\r\n"
 str_cc_300:         .asciz "Cache-Control: public, max-age=300\r\n"
 str_cc_3600:        .asciz "Cache-Control: public, max-age=3600\r\n"
 str_cc_nocache:     .asciz "Cache-Control: no-cache\r\n"
 str_cc_immut:       .asciz "Cache-Control: public, max-age=31536000, immutable\r\n"
-str_cc_nostore:     .asciz "Cache-Control: no-store\r\n"
+str_cc_nostore:     .asciz "Cache-Control: no-store, no-transform\r\n"
 str_hdr_conn_close: .asciz "Connection: close\r\n\r\n"
 
 str_hdr_clen:       .asciz "\r\ncontent-length:"
 str_hdr_inm:        .asciz "\r\nif-none-match:"
 str_hdr_auth:       .asciz "\r\nauthorization:"
+str_hdr_host:       .asciz "\r\nhost:"
+str_hdr_range:      .asciz "\r\nrange:"
+str_hdr_origin:     .asciz "\r\norigin:"
+str_hdr_sec_fetch:  .asciz "\r\nsec-fetch-site:"
+str_hdr_te:         .asciz "\r\ntransfer-encoding:"
+str_hdr_ct_in:      .asciz "\r\ncontent-type:"
+str_hdr_mcp_method: .asciz "\r\nmcp-method:"
+str_hdr_mcp_name:   .asciz "\r\nmcp-name:"
+str_hdr_mcp_ver:    .asciz "\r\nmcp-protocol-version:"
+
+str_host_baifai:      .asciz "baifai.dev"
+str_host_www_baifai:  .asciz "www.baifai.dev"
+str_host_adamant:     .asciz "adamant.baifai.dev"
+str_host_adamant_loc: .asciz "adamant.local"
+str_host_localhost:   .asciz "localhost"
+str_https_baifai:     .asciz "https://baifai.dev"
+str_orig_https:       .asciz "https://baifai.dev"
+str_orig_http:        .asciz "http://baifai.dev"
+str_val_cross_site:   .asciz "cross-site"
+str_val_app_json:     .asciz "application/json"
+str_bytes_sp:         .asciz "bytes "
+str_bytes_star:       .asciz "bytes */"
+
+str_jkey_proto_ver: .asciz "\"protocolVersion\""
+str_jkey_meta_ver:  .asciz "\"io.modelcontextprotocol/protocolVersion\""
+str_jkey_args:      .asciz "\"arguments\""
+str_jkey_query:     .asciz "\"query\""
+str_ver_2025_11_25: .asciz "2025-11-25"
+str_tool_fetch:     .asciz "fetch"
+str_tool_search:    .asciz "search"
+str_word_baifai:    .asciz "baifai"
+
+str_docs_init_p1:
+    .asciz ",\"result\":{\"protocolVersion\":\""
+str_docs_init_p2:
+    .asciz "\",\"capabilities\":{\"resources\":{\"listChanged\":false,\"subscribe\":false},\"tools\":{\"listChanged\":false}},\"serverInfo\":{\"name\":\"baifai-docs\",\"version\":\"2.1.0\"}}}"
+str_docs_ping_res:
+    .asciz ",\"result\":{}}"
+str_docs_tcall_open:
+    .asciz ",\"result\":{\"content\":[{\"type\":\"text\",\"text\":\""
+str_docs_tcall_sc:
+    .asciz "\"}],\"structuredContent\":"
+str_docs_srch_open:
+    .asciz ",\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"results\\\":["
+str_docs_srch_mid:
+    .asciz "]}\"}],\"structuredContent\":{\"results\":["
+str_docs_rtype:
+    .asciz ",\"resultType\":\"complete\""
+str_rbrack_rbrace:
+    .asciz "]}"
+str_two_rbrace:
+    .asciz "}}"
+str_docs_tool_err:
+    .asciz ",\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"Invalid or unknown section/query\"}],\"isError\":true}}"
+str_docs_err_res:
+    .asciz ",\"error\":{\"code\":-32002,\"message\":\"Resource not found\"}}"
+str_docs_err_tool:
+    .asciz ",\"error\":{\"code\":-32602,\"message\":\"Unknown tool\"}}"
+str_docs_err_method:
+    .asciz ",\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}"
 
 str_mime_html:  .asciz "text/html; charset=utf-8"
 str_mime_css:   .asciz "text/css; charset=utf-8"

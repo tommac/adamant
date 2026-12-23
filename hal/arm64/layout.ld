@@ -19,6 +19,7 @@ SECTIONS
   .rodata : ALIGN(4096) {
     *(.rodata.ops)
     *(.rodata.boot)
+    *(.rodata.mcpdocs)
     *(.rodata.site)
   } :rodata
 

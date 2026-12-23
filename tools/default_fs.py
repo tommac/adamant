@@ -6,31 +6,42 @@ empty ACID KV & proof-carrying `/srv` tables, and a verified 256-bit SHA-256 Mer
 from __future__ import annotations
 
 import hashlib
+import os
 from pathlib import Path
 import struct
 
 COW_MAGIC = b"ADMNTCOW"
 COW_HDR_BYTES = 0x0100
 COW_INODE_OFF = 0x0100
-COW_INODE_MAX = 64
+COW_INODE_MAX = 128
 COW_INODE_STRIDE = 192
-COW_KV_OFF = 0x3100
-COW_SVC_OFF = 0x7100
-COW_AUDIT_OFF = 0x8100
-COW_TLS_OFF = 0xA100
-COW_DATA_OFF = 0xC100
-COW_META_SPAN = 0xC000
+COW_KV_OFF = 0x6100
+COW_SVC_OFF = 0xA100
+COW_AUDIT_OFF = 0xB100
+COW_TLS_OFF = 0xD100
+COW_DATA_OFF = 0xF100
+COW_META_SPAN = 0xF000
+COW_ARENA_CAP = 0x5E0000
 
 MIME_BY_EXT = {
     ".html": 1,
     ".css": 2,
     ".js": 3,
+    ".mjs": 3,
     ".json": 4,
     ".svg": 5,
     ".png": 6,
     ".ico": 7,
     ".woff2": 8,
     ".txt": 9,
+    ".bfc": 9,
+    ".pdf": 10,
+    ".zip": 11,
+    ".xml": 12,
+    ".webp": 13,
+    ".wasm": 14,
+    ".jpg": 15,
+    ".jpeg": 15,
 }
 
 
@@ -191,11 +202,27 @@ a:hover { text-decoration: underline; }
 }
 
 
-def build_factory_cow_bytes() -> bytes:
+def load_site_files(site_dir: Path | None = None) -> dict[str, bytes]:
+    env_dir = site_dir or (Path(os.environ["ADAMANT_SITE_DIR"]) if os.environ.get("ADAMANT_SITE_DIR") else None)
+    if not env_dir:
+        return dict(DEFAULT_FILES)
+    root = env_dir.resolve()
+    files: dict[str, bytes] = {}
+    for p in sorted(root.rglob("*")):
+        if p.is_file():
+            rel = "/" + p.relative_to(root).as_posix()
+            files[rel] = p.read_bytes()
+    if len(files) > COW_INODE_MAX:
+        raise ValueError(f"Site has {len(files)} files, exceeding COW_INODE_MAX={COW_INODE_MAX}")
+    return files
+
+
+def build_factory_cow_bytes(site_dir: Path | None = None) -> bytes:
+    site_files = load_site_files(site_dir)
     arena = bytearray()
     inodes = bytearray(COW_INODE_MAX * COW_INODE_STRIDE)
 
-    for idx, (path, content) in enumerate(sorted(DEFAULT_FILES.items())):
+    for idx, (path, content) in enumerate(sorted(site_files.items())):
         path_b = path.encode("utf-8")
         ext = Path(path).suffix.lower()
         mime_id = MIME_BY_EXT.get(ext, 0)
@@ -222,9 +249,11 @@ def build_factory_cow_bytes() -> bytes:
         )
         inodes[off + 0x20 : off + 0x20 + len(path_b)] = path_b
 
-    inode_count = len(DEFAULT_FILES)
+    inode_count = len(site_files)
     arena_bytes = len(arena)
     assert (arena_bytes & 7) == 0
+    if arena_bytes > COW_ARENA_CAP:
+        raise ValueError(f"Site arena {arena_bytes} exceeds COW_ARENA_CAP={COW_ARENA_CAP}")
 
     # Pack cow_root_pack(gen=1, counts=(inode_count | (csp_strict=1 << 24)), snap_mask=0, commit_phase=3):
     #   [0:15]   gen15 = 1
@@ -253,8 +282,9 @@ def build_factory_cow_bytes() -> bytes:
     return bytes(vol)
 
 
-def emit_rodata_site_asm(out_asm: Path) -> dict[str, object]:
-    blob = build_factory_cow_bytes()
+def emit_rodata_site_asm(out_asm: Path, site_dir: Path | None = None) -> dict[str, object]:
+    site_files = load_site_files(site_dir)
+    blob = build_factory_cow_bytes(site_dir)
     merkle_hex = blob[0x80:0xA0].hex()
     lines = [
         '.section .rodata.site,"a"',
@@ -270,7 +300,7 @@ def emit_rodata_site_asm(out_asm: Path) -> dict[str, object]:
     out_asm.write_text("\n".join(lines) + "\n")
     return {
         "factory_cow_bytes": len(blob),
-        "default_files": len(DEFAULT_FILES),
+        "default_files": len(site_files),
         "merkle_root_sha256": merkle_hex,
     }
 

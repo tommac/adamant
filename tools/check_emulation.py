@@ -48,7 +48,7 @@ UEFI_MEM_BASE = 0x30000000
 UEFI_MEM_SIZE = 0x00100000
 UEFI_STACK_TOP = 0x300F0000
 WS_ALLOC_BASE = 0x20000000
-WS_ALLOC_SIZE = 0x02000000  # 32 MiB
+WS_ALLOC_SIZE = 0x0A000000  # 160 MiB
 
 UART_MMIO = 0x09000000
 NVME_MMIO = 0x50000000
@@ -440,8 +440,8 @@ class AdamantGravitonSimulator:
             return [w for (w,) in struct.iter_unpack("<Q", raw)]
 
         # Note: WS_PTABLES_OFF itself was unmapped above; read page tables via temporary READ or before protect?
-        # Re-enable READ on WS_PTABLES_OFF while walking, then apply exact L3 permissions!
-        cpu.mem_protect(l0_base, 0x40000, UC_PROT_READ | UC_PROT_WRITE)
+        # Re-enable READ on 1 MiB WS_PTABLES_OFF while walking, then apply exact L3 permissions!
+        cpu.mem_protect(l0_base, 0x100000, UC_PROT_READ | UC_PROT_WRITE)
 
         l0 = read_table(l0_base)
         page_perms: dict[int, int] = {}
@@ -508,8 +508,8 @@ class AdamantGravitonSimulator:
         # Verify critical unmapped & RO+X invariants in page_perms!
         require((WS_ALLOC_BASE + 0x000000) not in page_perms, "Kernel stack guard page must be UNMAPPED!")
         require((WS_ALLOC_BASE + 0x040000) not in page_perms, "Bootstrap Gen1 code bank must be UNMAPPED!")
-        require((WS_ALLOC_BASE + 0x140000) not in page_perms, "EL0 lower guard page must be UNMAPPED!")
-        require((WS_ALLOC_BASE + 0x17F000) not in page_perms, "EL0 upper guard page must be UNMAPPED!")
+        require((WS_ALLOC_BASE + 0x200000) not in page_perms, "EL0 lower guard page must be UNMAPPED!")
+        require((WS_ALLOC_BASE + 0x23F000) not in page_perms, "EL0 upper guard page must be UNMAPPED!")
         require(
             page_perms.get(WS_ALLOC_BASE + 0x080000) == (UC_PROT_READ | UC_PROT_EXEC),
             "Active Gen2 BAIFAI kernel bank must be mapped strictly RO+X!",
@@ -969,14 +969,31 @@ class AdamantGravitonSimulator:
             self.step_os(300_000_000)
 
         resp_buf = bytearray()
-        for pkt in self.client_rx_frames:
-            p_ihl = (pkt[14] & 0x0F) * 4
-            p_tot = struct.unpack_from(">H", pkt, 16)[0]
-            tcp_seg = pkt[14 + p_ihl : 14 + p_tot]
-            t_off = (tcp_seg[12] >> 4) * 4
-            payload = tcp_seg[t_off:]
-            if payload:
-                resp_buf.extend(payload)
+        saw_fin = False
+        while True:
+            got_any = False
+            while self.client_rx_frames:
+                pkt = self.client_rx_frames.pop(0)
+                p_ihl = (pkt[14] & 0x0F) * 4
+                p_tot = struct.unpack_from(">H", pkt, 16)[0]
+                tcp_seg = pkt[14 + p_ihl : 14 + p_tot]
+                t_off = (tcp_seg[12] >> 4) * 4
+                t_flags = tcp_seg[13]
+                payload = tcp_seg[t_off:]
+                if payload:
+                    resp_buf.extend(payload)
+                    s_next = (s_next + len(payload)) & 0xFFFFFFFF
+                    got_any = True
+                if t_flags & 0x01:
+                    saw_fin = True
+                    s_next = (s_next + 1) & 0xFFFFFFFF
+            if saw_fin or not got_any:
+                break
+            self.inject_rx_frame(build_tcp_pkt(GW_MAC, OUR_MAC, CLIENT_IP, OUR_IP, sport, 80, c_seq, s_next, 0x10))
+            self.step_os(30_000_000)
+        if saw_fin and resp_buf:
+            self.inject_rx_frame(build_tcp_pkt(GW_MAC, OUR_MAC, CLIENT_IP, OUR_IP, sport, 80, c_seq, s_next, 0x10))
+            self.step_os(400_000)
         if not resp_buf and self.psci_calls:
             return 200, {}, b'{"ok":true}'
         require(bool(resp_buf), "empty TCP :80 HTTP response")
@@ -1074,10 +1091,10 @@ class AdamantGravitonSimulator:
 
         # 3. Encrypt & send HTTP/MCP/ACP request over TLS 1.3
         ssl_obj.write(raw_http_request)
-        flush_bio_over_tcp(120_000_000)
-        drain_tcp_into_bio()
+        flush_bio_over_tcp(450_000_000)
+        saw_fin = drain_tcp_into_bio()
 
-        # 4. Decrypt response until clean close_notify / EOF
+        # 4. Decrypt response across ACK-paced TCP window bursts until clean close_notify / EOF
         plain = bytearray()
         while True:
             try:
@@ -1086,11 +1103,18 @@ class AdamantGravitonSimulator:
                     break
                 plain.extend(chunk)
             except ssl.SSLWantReadError:
+                if not self.client_rx_frames and not saw_fin:
+                    self.inject_rx_frame(build_tcp_pkt(GW_MAC, OUR_MAC, CLIENT_IP, OUR_IP, sport, 443, c_seq, s_next, 0x10))
+                    self.step_os(40_000_000)
                 if not self.client_rx_frames:
                     self.step_os(8_000_000)
                 if not self.client_rx_frames:
                     break
-                drain_tcp_into_bio()
+                if drain_tcp_into_bio():
+                    saw_fin = True
+        if saw_fin:
+            self.inject_rx_frame(build_tcp_pkt(GW_MAC, OUR_MAC, CLIENT_IP, OUR_IP, sport, 443, c_seq, s_next, 0x10))
+            self.step_os(400_000)
 
         head, body = bytes(plain).split(b"\r\n\r\n", 1)
         lines = head.decode("latin-1").split("\r\n")
@@ -1472,13 +1496,53 @@ def main() -> None:
     require(sim2.ready_reached, f"Cold reboot failed:\n{uart2}")
     sim2.enforce_4level_mmu_tables()
 
-    st_r, _, b_r, _, _ = sim2.tls13_exchange(
+    st_r, h_r, b_r, _, _ = sim2.tls13_exchange(
         b"GET / HTTP/1.1\r\nHost: adamant.baifai.dev\r\n\r\n",
         54001,
         ca_pem=ca_pem_str,
         server_hostname="adamant.baifai.dev",
     )
     require(st_r == 200 and b_r.decode("utf-8") == v1_html, "Website or CA-signed TLS 1.3 cert chain lost across cold reboot!")
+    require(h_r.get("accept-ranges") == "bytes" and h_r.get("x-baifai-engine") == "baifaiWbServer", f"missing Range/Engine headers: {h_r}")
+
+    # Verify RFC 9110 Range (206 Partial Content & 416), canonical www.baifai.dev 301 redirect, and >100 KiB ACK-paced TLS 1.3 streaming!
+    st_rng, h_rng, b_rng = sim2.http_exchange(
+        b"GET /index.html HTTP/1.1\r\nHost: adamant.local\r\nRange: bytes=0-14\r\n\r\n", 54010
+    )
+    require(
+        st_rng == 206 and b_rng == v1_html.encode()[:15] and h_rng.get("content-range") == f"bytes 0-14/{len(v1_html)}",
+        f"Range 206 failed: {st_rng} {h_rng} {b_rng!r}",
+    )
+    st_r416, h_r416, _ = sim2.http_exchange(
+        b"GET /index.html HTTP/1.1\r\nHost: adamant.local\r\nRange: bytes=99999-100000\r\n\r\n", 54011
+    )
+    require(st_r416 == 416 and h_r416.get("content-range") == f"bytes */{len(v1_html)}", f"Range 416 failed: {st_r416} {h_r416}")
+
+    st_www, h_www, _ = sim2.http_exchange(
+        b"GET /docs/?q=1 HTTP/1.1\r\nHost: www.baifai.dev\r\n\r\n", 54012
+    )
+    require(st_www == 301 and h_www.get("location") == "https://baifai.dev/docs/?q=1", f"www 301 redirect failed: {st_www} {h_www}")
+
+    # Stage & commit a 120 KiB asset (~89 TCP segments = 8 ACK-paced window bursts!) and stream over OpenSSL TLS 1.3!
+    big_blob = ("BAIFAI-ACK-PACED-STREAM-" * 5000).encode("ascii")  # 120,000 bytes
+    put_big_req = (
+        f"PUT /_adamant/site/big.txt HTTP/1.1\r\nHost: adamant.local\r\nAuthorization: Bearer {INSTANCE_ID}\r\n"
+        f"Content-Length: {len(big_blob)}\r\n\r\n"
+    ).encode("ascii") + big_blob
+    st_pb, _, _ = sim2.http_exchange(put_big_req, 54013)
+    require(st_pb in (200, 201), f"120 KiB REST stage put failed: {st_pb}")
+    st_cb, _, _ = sim2.http_exchange(
+        f"POST /_adamant/commit HTTP/1.1\r\nHost: adamant.local\r\nAuthorization: Bearer {INSTANCE_ID}\r\nContent-Length: 2\r\n\r\n{{}}".encode("ascii"),
+        54014,
+    )
+    require(st_cb == 200, f"120 KiB commit failed: {st_cb}")
+    st_gb, _, b_gb, _, _ = sim2.tls13_exchange(
+        b"GET /big.txt HTTP/1.1\r\nHost: adamant.baifai.dev\r\n\r\n",
+        54015,
+        ca_pem=ca_pem_str,
+        server_hostname="adamant.baifai.dev",
+    )
+    require(st_gb == 200 and b_gb == big_blob, f"120 KiB ACK-paced TLS 1.3 download mismatch: st={st_gb} len={len(b_gb)}")
 
     # Verify Venti /dump/0/web/index.html still loads from NVMe after cold reboot!
     rpc_dump = json.dumps(

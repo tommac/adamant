@@ -32,7 +32,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import default_fs  # noqa: E402
 
 SECTOR = 512
-TOTAL_LBAS = 262144  # 128 MiB
+TOTAL_LBAS = 524288  # 256 MiB (fits Ring A @ 0x20000, Ring B @ 0x30000, 8 x 8 MiB Venti /dump @ 0x40000..0x60000)
 ESP_START_LBA = 2048
 ESP_END_LBA = 131071
 COW_START_LBA = 131072  # 0x20000 == NVME_RING_A_LBA!

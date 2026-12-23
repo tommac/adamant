@@ -1,13 +1,13 @@
 // ============================================================================
-// Adamant OS 1.0 — 32 MiB Physical Workspace & Control Block Offsets (AArch64)
+// Adamant OS 1.1 — 160 MiB Physical Workspace & Control Block Offsets (AArch64)
 // Preserved Executive Registers across all BAIFAI & HAL calls:
 //   x19 = STATE Control Block physical base (WS + WS_STATE_OFF)
 //   x20 = Active BAIFAI Generation-2 RO+X code delta (stage2 - kernel_begin)
 //   x21 = BAIFAI 64-bit Adamant OS Executive State word
 // ============================================================================
 
-.equ WS_PAGES,              8192            // 32 MiB (8192 * 4 KiB)
-.equ WS_BYTES,              0x02000000
+.equ WS_PAGES,              40960           // 160 MiB (40960 * 4 KiB = 0xA000 pages)
+.equ WS_BYTES,              0x0A000000
 .equ WS_GUARD0_OFF,         0x00000000      // 4 KiB UNMAPPED Kernel Stack Guard Page!
 .equ WS_STACK_BASE,         0x00001000      // 252 KiB Kernel Stack (RW+NX)
 .equ WS_STACK_TOP,          0x00040000
@@ -16,51 +16,55 @@
 .equ WS_STATE_OFF,          0x000C0000      // 64 KiB OS Control Block (x19, RW+NX)
 .equ WS_NVME_OFF,           0x000D0000      // 64 KiB NVMe Admin/IO DMA queues + bounce page
 .equ WS_ENA_OFF,            0x000E0000      // 128 KiB ENA Admin/IO DMA queues + packet buffers
-.equ WS_PTABLES_OFF,        0x00100000      // 256 KiB (64 * 4 KiB) ARMv8 4-Level MMU Page Tables
-.equ WS_EL0_GUARD_LO,       0x00140000      // 4 KiB UNMAPPED EL0 Sandbox Lower Guard Page!
-.equ WS_EL0_SANDBOX_OFF,    0x00141000      // 248 KiB EL0 Worker Sandbox Execution Arena
-.equ WS_EL0_GUARD_HI,       0x0017F000      // 4 KiB UNMAPPED EL0 Sandbox Upper Guard Page!
-.equ WS_HTTP_TX_OFF,        0x00180000      // 512 KiB HTTP / MCP / TLS Plaintext Response Scratch
-.equ WS_TCP_RX_OFF,         0x00200000      // 16 * 64 KiB = 1 MiB Concurrent TCP (:80/:443) RX Buffers
-.equ WS_TLS_SESS_OFF,       0x00300000      // 512 KiB (16 * 32 KiB) Native TLS 1.3 Session Contexts
-.equ WS_AUDIT_OFF,          0x00380000      // 256 KiB Hash-Chained Security Audit Ledger + Services
-.equ WS_SNAP_ARENA_OFF,     0x003C0000      // 256 KiB Snapshot Metadata & Dynamic .bf Worker Table
-.equ WS_LIVE_COW_OFF,       0x00400000      // 2 MiB Live Merkle CoW Filesystem + ACID KV Store
-.equ WS_STAGE_COW_OFF,      0x00600000      // 2 MiB Staged Merkle CoW Filesystem + ACID KV Store
-.equ WS_SCRATCH_COW_OFF,    0x00800000      // 2 MiB NVMe Readback & Snapshot Restore Scratch
-.equ WS_SNAP_BANKS_OFF,     0x00A00000      // 8 * 2 MiB = 16 MiB O(1) CoW In-Memory/NVMe Snapshots
+.equ WS_PTABLES_OFF,        0x00100000      // 1 MiB (256 * 4 KiB) ARMv8 4-Level MMU Page Tables
+.equ WS_EL0_GUARD_LO,       0x00200000      // 4 KiB UNMAPPED EL0 Sandbox Lower Guard Page!
+.equ WS_EL0_SANDBOX_OFF,    0x00201000      // 248 KiB EL0 Worker Sandbox Execution Arena
+.equ WS_EL0_GUARD_HI,       0x0023F000      // 4 KiB UNMAPPED EL0 Sandbox Upper Guard Page!
+.equ WS_POST_GUARD_OFF,     0x00240000      // Start of post-guard RW+NX kernel data arena
+.equ WS_TCP_RX_OFF,         0x00300000      // 16 * 128 KiB = 2 MiB Concurrent TCP (:80/:443) RX Buffers
+.equ WS_TLS_SESS_OFF,       0x00500000      // 512 KiB (16 * 32 KiB) Native TLS 1.3 Session Contexts
+.equ WS_AUDIT_OFF,          0x00580000      // 256 KiB Hash-Chained Security Audit Ledger + Services
+.equ WS_SNAP_ARENA_OFF,     0x005C0000      // 256 KiB Snapshot Metadata & Dynamic .bf Worker Table
+.equ WS_HTTP_PLAIN_OFF,     0x00600000      // 6 MiB TLS 1.3 Plaintext HTTP Response Scratch
+.equ WS_HTTP_TX_OFF,        0x00C00000      // 6 MiB Beacon JSON / MCP / Decode Scratch Arena
+.equ WS_LIVE_COW_OFF,       0x01200000      // 6 MiB Live Merkle CoW Filesystem + ACID KV Store
+.equ WS_STAGE_COW_OFF,      0x01800000      // 6 MiB Staged Merkle CoW Filesystem + ACID KV Store
+.equ WS_SCRATCH_COW_OFF,    0x01E00000      // 6 MiB NVMe Readback & TLS Record/AEAD Scratch
+.equ WS_SNAP_BANKS_OFF,     0x02400000      // 8 * 6 MiB = 48 MiB O(1) CoW In-Memory/NVMe Snapshots
+.equ WS_TCP_TX_OFF,         0x05400000      // 16 * 4 MiB = 64 MiB ACK-Paced Concurrent TCP/TLS TX Buffers
 
 // Persistent GPT Partition 2 LBAs (512-byte sectors on root NVMe disk)
-.equ NVME_RING_A_LBA,       0x20000         // LBA 131072 (2 MiB CoW Root A + Inodes + KV + Audit)
-.equ NVME_RING_B_LBA,       0x22000         // LBA 139264 (2 MiB CoW Root B + Inodes + KV + Audit)
-.equ NVME_SNAP0_LBA,        0x24000         // 8 * 2 MiB CoW Snapshot Banks on NVMe (LBA 0x24000..0x34000)
+.equ NVME_RING_A_LBA,       0x20000         // LBA 131072 (6 MiB CoW Root A + Inodes + KV + Audit)
+.equ NVME_RING_B_LBA,       0x30000         // LBA 196608 (6 MiB CoW Root B + Inodes + KV + Audit)
+.equ NVME_SNAP0_LBA,        0x40000         // 8 * 8 MiB CoW Snapshot Banks on NVMe (LBA 0x40000..0x60000)
 
-// CoW Volume Internal Layout (within each 2 MiB = 0x200000 CoW Bank):
+// CoW Volume Internal Layout (within each 6 MiB = 0x600000 CoW Bank):
 //   0x000000 .. 0x0000FF : 256-byte Merkle CoW Superblock (Magic "ADMNTCOW", MetaWord, 32B SHA-256 Merkle Root, 32B Sealed P-256 Key)
-//   0x000100 .. 0x0030FF : 64 * 192B = 12,288B Inode Directory
-//   0x003100 .. 0x0070FF : 64 * 256B = 16,384B ACID KV Table Directory
-//   0x007100 .. 0x0080FF : 16 * 256B =  4,096B Verified .bf Dynamic Microservice Table (/api/*)
-//   0x008100 .. 0x00A0FF : 64 * 128B =  8,192B Tamper-Evident Hash-Chained Security Audit Ring
-//   0x00A100 .. 0x00C0FF :              8,192B Persisted TLS 1.3 X.509v3 Certificate Chain (ACME / Let's Encrypt)
-//   0x00C100 .. 0x1FFFFF : ~1.95 MiB Copy-on-Write File + KV Value Extent Arena
+//   0x000100 .. 0x0060FF : 128 * 192B = 24,576B Inode Directory
+//   0x006100 .. 0x00A0FF :  64 * 256B = 16,384B ACID KV Table Directory
+//   0x00A100 .. 0x00B0FF :  16 * 256B =  4,096B Verified .bf Dynamic Microservice Table (/api/*)
+//   0x00B100 .. 0x00D0FF :  64 * 128B =  8,192B Tamper-Evident Hash-Chained Security Audit Ring
+//   0x00D100 .. 0x00F0FF :               8,192B Persisted TLS 1.3 X.509v3 Certificate Chain (ACME / Let's Encrypt)
+//   0x00F100 .. 0x5FFFFF : ~5.88 MiB Copy-on-Write File + KV Value Extent Arena
 .equ COW_HDR_BYTES,         0x0100
 .equ COW_INODE_OFF,         0x0100
-.equ COW_INODE_MAX,         64
+.equ COW_INODE_MAX,         128
 .equ COW_INODE_STRIDE,      192
-.equ COW_KV_OFF,            0x3100
+.equ COW_KV_OFF,            0x6100
 .equ COW_KV_MAX,            64
 .equ COW_KV_STRIDE,         256
-.equ COW_SVC_OFF,           0x7100
+.equ COW_SVC_OFF,           0xA100
 .equ COW_SVC_MAX,           16
 .equ COW_SVC_STRIDE,        256
-.equ COW_AUDIT_OFF,         0x8100
+.equ COW_AUDIT_OFF,         0xB100
 .equ COW_AUDIT_MAX,         64
 .equ COW_AUDIT_STRIDE,      128
-.equ COW_TLS_OFF,           0xA100
+.equ COW_TLS_OFF,           0xD100
 .equ COW_TLS_MAX_LIST,      6144
-.equ COW_DATA_OFF,          0xC100
-.equ COW_META_SPAN,         0xC000          // bytes from 0x0100..0xC100 covered before arena
-.equ COW_ARENA_CAP,         0x1B5F00
+.equ COW_DATA_OFF,          0xF100
+.equ COW_META_SPAN,         0xF000          // bytes from 0x0100..0xF100 covered before arena
+.equ COW_ARENA_CAP,         0x5E0000
+.equ COW_BANK_BYTES,        0x600000
 
 // NVMe & ENA Queue Sub-Offsets
 .equ NVME_ASQ_OFF,          0x0000
@@ -227,6 +231,10 @@
 .equ TCS_IS_TLS,            0x24            // u32 1 if port 443 TLS 1.3 session
 .equ TCS_LAST_TICK,         0x28
 .equ TCS_TX_BUF_PTR,        0x30
+.equ TCS_TX_BASE_SEQ,       0x38
+.equ TCS_PEER_WND,          0x3C
+.equ TCS_SEND_FIN,          0x3E
+.equ TCS_DUP_ACKS,          0x3F
 
 // Extended TLS 1.3 Server Certificate, Factotum P-256 Enclave & ACME HTTP-01 State (0x1800 .. 0x3800)
 .equ ST_TLS_ED25519_EXP,    0x1800          // 64B SHA-512 expanded Ed25519 secret scalar || prefix

@@ -404,8 +404,7 @@ cow_compute_merkle:
     cbz  w0, 8f
 
     ldr  x9, [x22, #0x10]       // arena_bytes
-    movz x10, #0x5f00
-    movk x10, #0x001b, lsl #16  // COW_ARENA_CAP = 0x1B5F00
+    mov  x10, #COW_ARENA_CAP
     cmp  x9, x10
     b.hi 8f
     tst  x9, #7
@@ -448,8 +447,7 @@ cow_verify_merkle:
 // Copy active CoW volume (header + meta tables + 4KiB-aligned arena): x0 = dst, x1 = src
 cow_copy_volume:
     ldr  x9, [x1, #0x10]        // arena_bytes
-    movz x10, #0x5f00
-    movk x10, #0x001b, lsl #16
+    mov  x10, #COW_ARENA_CAP
     cmp  x9, x10
     b.ls 1f
     mov  x9, #0x10000
@@ -487,8 +485,7 @@ nvme_read_cow:
 
     ldr  x24, [x23, #0x08]      // meta_word
     ldr  x25, [x23, #0x10]      // arena_bytes
-    movz x10, #0x5f00
-    movk x10, #0x001b, lsl #16
+    mov  x10, #COW_ARENA_CAP
     cmp  x25, x10
     b.hi 8f
 
@@ -726,8 +723,7 @@ storage_boot_recover:
     mov  x23, x0                // meta_a
     mov  x24, x1                // merkle_ok_a
 
-    movz x0, #0x2000
-    movk x0, #0x0002, lsl #16   // NVME_RING_B_LBA = 0x22000
+    mov  x0, #NVME_RING_B_LBA
     mov  x9, #WS_STAGE_COW_OFF
     add  x1, x22, x9
     bl   nvme_read_cow
@@ -836,8 +832,8 @@ storage_commit_staged:
     mov  w9, #0
 2:  mov  x10, #COW_KV_STRIDE
     mul  x11, x9, x10
-    add  x11, x11, #0x3000
-    add  x11, x11, #0x100
+    mov  x10, #COW_KV_OFF
+    add  x11, x11, x10
     add  x11, x23, x11
     ldr  w12, [x11, #0]
     cbz  w12, 21f
@@ -857,8 +853,8 @@ storage_commit_staged:
     mov  w9, #0
 3:  mov  x10, #COW_SVC_STRIDE
     mul  x11, x9, x10
-    add  x11, x11, #0x7000
-    add  x11, x11, #0x100
+    mov  x10, #COW_SVC_OFF
+    add  x11, x11, x10
     add  x11, x23, x11
     ldr  w12, [x11, #0]
     cbz  w12, 31f
@@ -977,8 +973,7 @@ storage_commit_staged:
     invoke cow_target_ring
     str  w0, [sp, #88]          // target_ring (1 or 2)
     mov  x9, #NVME_RING_A_LBA
-    movz x10, #0x2000
-    movk x10, #0x0002, lsl #16  // NVME_RING_B_LBA = 0x22000
+    mov  x10, #NVME_RING_B_LBA
     cmp  w0, #1
     csel x26, x9, x10, eq       // x26 = target_lba
 
@@ -1080,22 +1075,21 @@ cow_snapshot_create:
     b.eq 8f
     mov  w24, w0                // slot (0..7)
 
-    // Copy Live CoW Volume -> WS_SNAP_BANKS_OFF + slot * 2 MiB
-    movz x9, #0x0000
-    movk x9, #0x00a0, lsl #16   // WS_SNAP_BANKS_OFF = 0xA00000
+    // Copy Live CoW Volume -> WS_SNAP_BANKS_OFF + slot * 6 MiB
+    mov  x9, #WS_SNAP_BANKS_OFF
     add  x9, x22, x9
     uxtw x10, w24
-    add  x0, x9, x10, lsl #21   // slot * 0x200000
+    mov  x11, #COW_BANK_BYTES
+    madd x0, x10, x11, x9
     mov  x1, x23
     bl   cow_copy_volume
 
-    // If NVMe is ready, persist snapshot volume to NVME_SNAP0_LBA + slot * 0x2000!
+    // If NVMe is ready, persist snapshot volume to NVME_SNAP0_LBA + slot * 0x4000 (8 MiB)!
     ldr  w9, [x19, #ST_NVME_READY]
     cbz  w9, 1f
-    movz x0, #0x4000
-    movk x0, #0x0002, lsl #16   // NVME_SNAP0_LBA = 0x24000
+    mov  x0, #NVME_SNAP0_LBA
     uxtw x10, w24
-    add  x0, x0, x10, lsl #13   // slot * 0x2000 (4096 * 512B = 2 MiB)
+    add  x0, x0, x10, lsl #14
     mov  x1, x23
     mov  x2, #0
     bl   nvme_write_cow_pages
@@ -1126,11 +1120,11 @@ cow_snapshot_restore:
     cmp  w24, #7
     b.hi 8f
     ldr  x22, [x19, #ST_WS_BASE]
-    movz x9, #0x0000
-    movk x9, #0x00a0, lsl #16   // WS_SNAP_BANKS_OFF
+    mov  x9, #WS_SNAP_BANKS_OFF
     add  x9, x22, x9
     uxtw x10, w24
-    add  x23, x9, x10, lsl #21  // snap_ptr in RAM
+    mov  x11, #COW_BANK_BYTES
+    madd x23, x10, x11, x9      // snap_ptr in RAM
 
     // Verify RAM snapshot Merkle root; if cold-rebooted (RAM empty) and NVMe ready, load from NVMe!
     mov  x0, x23
@@ -1138,10 +1132,9 @@ cow_snapshot_restore:
     cbnz x0, 1f
     ldr  w9, [x19, #ST_NVME_READY]
     cbz  w9, 1f
-    movz x0, #0x4000
-    movk x0, #0x0002, lsl #16   // NVME_SNAP0_LBA = 0x24000
+    mov  x0, #NVME_SNAP0_LBA
     uxtw x10, w24
-    add  x0, x0, x10, lsl #13
+    add  x0, x0, x10, lsl #14
     mov  x1, x23
     bl   nvme_read_cow
     mov  x0, x1                 // merkle_ok from NVMe!
@@ -1298,8 +1291,8 @@ cow_max_arena_used:
     mov  w10, #0
 2:  mov  x11, #COW_KV_STRIDE
     mul  x12, x10, x11
-    add  x12, x12, #0x3000
-    add  x12, x12, #0x100
+    mov  x11, #COW_KV_OFF
+    add  x12, x12, x11
     add  x12, x0, x12
     ldr  w13, [x12, #0]
     cbz  w13, 21f
@@ -1350,8 +1343,8 @@ cow_excise_extent:
     mov  w9, #0
 2:  mov  x10, #COW_KV_STRIDE
     mul  x11, x9, x10
-    add  x11, x11, #0x3000
-    add  x11, x11, #0x100
+    mov  x10, #COW_KV_OFF
+    add  x11, x11, x10
     add  x11, x22, x11
     ldr  w12, [x11, #0]
     cbz  w12, 21f
@@ -1422,8 +1415,8 @@ kv_find_entry:
     mov  w9, #0
 1:  mov  x10, #COW_KV_STRIDE
     mul  x11, x9, x10
-    add  x11, x11, #0x3000
-    add  x11, x11, #0x100
+    mov  x10, #COW_KV_OFF
+    add  x11, x11, x10
     add  x11, x0, x11
     ldr  w12, [x11, #0]
     cbz  w12, 4f
@@ -1493,8 +1486,8 @@ kv_put_in_volume:
     mov  w10, #0                // cur_records
 2:  mov  x11, #COW_KV_STRIDE
     mul  x12, x9, x11
-    add  x12, x12, #0x3000
-    add  x12, x12, #0x100
+    mov  x11, #COW_KV_OFF
+    add  x12, x12, x11
     add  x12, x22, x12
     ldr  w13, [x12, #0]
     cbz  w13, 21f
@@ -1509,8 +1502,7 @@ kv_put_in_volume:
     add  w9, w26, #7
     bic  w9, w9, #7
     add  w0, w0, w9
-    movz w11, #0x5f00
-    movk w11, #0x001b, lsl #16
+    mov  w11, #COW_ARENA_CAP
     cmp  w0, w11
     b.ls 25f
     mov  w10, #255              // force 507 if arena exhausted
@@ -1558,8 +1550,8 @@ kv_put_in_volume:
     mov  w9, #0
 41: mov  x10, #COW_KV_STRIDE
     mul  x11, x9, x10
-    add  x11, x11, #0x3000
-    add  x11, x11, #0x100
+    mov  x10, #COW_KV_OFF
+    add  x11, x11, x10
     add  x11, x22, x11
     ldr  w12, [x11, #0]
     cbz  w12, 42f
@@ -1667,8 +1659,8 @@ kv_put_tx:
     mov  w11, #0
 2:  mov  x12, #COW_KV_STRIDE
     mul  x13, x10, x12
-    add  x13, x13, #0x3000
-    add  x13, x13, #0x100
+    mov  x12, #COW_KV_OFF
+    add  x13, x13, x12
     add  x13, x9, x13
     ldr  w14, [x13, #0]
     cbz  w14, 21f
@@ -1705,8 +1697,8 @@ svc_find_route:
     mov  w9, #0
 1:  mov  x10, #COW_SVC_STRIDE
     mul  x11, x9, x10
-    add  x11, x11, #0x7000
-    add  x11, x11, #0x100
+    mov  x10, #COW_SVC_OFF
+    add  x11, x11, x10
     add  x11, x0, x11
     ldr  w12, [x11, #0]
     cbz  w12, 4f
@@ -1808,8 +1800,8 @@ svc_deploy_module:
     mov  w9, #0
 11: mov  x11, #COW_SVC_STRIDE
     mul  x12, x9, x11
-    add  x12, x12, #0x7000
-    add  x12, x12, #0x100
+    mov  x11, #COW_SVC_OFF
+    add  x12, x12, x11
     add  x0, x10, x12
     ldr  w13, [x0, #0]
     cbz  w13, 2f
@@ -1854,8 +1846,8 @@ svc_deploy_module:
     mov  w11, #0
 3:  mov  x12, #COW_SVC_STRIDE
     mul  x13, x10, x12
-    add  x13, x13, #0x7000
-    add  x13, x13, #0x100
+    mov  x12, #COW_SVC_OFF
+    add  x13, x13, x12
     add  x13, x9, x13
     ldr  w14, [x13, #0]
     cbz  w14, 31f

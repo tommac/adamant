@@ -24,6 +24,7 @@ sys.path.insert(0, str(ROOT / "proof"))
 
 import backend  # noqa: E402
 import default_fs  # noqa: E402
+import mcp_catalog  # noqa: E402
 import pe_efi  # noqa: E402
 import prove  # noqa: E402
 import validate  # noqa: E402
@@ -182,14 +183,18 @@ def build_all(skip_lean: bool = False) -> dict:
     kernel_s.write_text(kernel_asm)
     (out / "offsets.json").write_text(json.dumps(offsets, indent=2) + "\n")
 
-    # 5. Synthesize Factory 256-Bit SHA-256 Merkle CoW Volume (.rodata.site)
+    # 5. Synthesize Factory 256-Bit SHA-256 Merkle CoW Volume (.rodata.site) & Public Docs MCP (.rodata.mcpdocs)
+    site_dir = Path(os.environ["ADAMANT_SITE_DIR"]).resolve() if os.environ.get("ADAMANT_SITE_DIR") else None
     site_s = out / "default_site.S"
-    fs_meta = default_fs.emit_rodata_site_asm(site_s)
+    fs_meta = default_fs.emit_rodata_site_asm(site_s, site_dir=site_dir)
+    mcp_docs_s = out / "mcp_docs.S"
+    mcp_meta = mcp_catalog.emit_mcp_docs_asm(mcp_docs_s, site_dir=site_dir)
 
     # 6. Assemble & Link Bare-Metal AArch64 ELF64 (0B C, 0B Rust, 0B Go)
     boot_o = out / "boot.o"
     kernel_o = out / "kernel.o"
     site_o = out / "default_site.o"
+    mcp_docs_o = out / "mcp_docs.o"
     asm_flags = [
         clang,
         "--target=aarch64-unknown-none-elf",
@@ -203,6 +208,7 @@ def build_all(skip_lean: bool = False) -> dict:
     run_checked([*asm_flags, str(ROOT / "hal/arm64/boot.S"), "-o", str(boot_o)])
     run_checked([*asm_flags, str(kernel_s), "-o", str(kernel_o)])
     run_checked([*asm_flags, str(site_s), "-o", str(site_o)])
+    run_checked([*asm_flags, str(mcp_docs_s), "-o", str(mcp_docs_o)])
 
     elf_path = out / "adamant.elf"
     run_checked(
@@ -216,6 +222,7 @@ def build_all(skip_lean: bool = False) -> dict:
             str(ROOT / "hal/arm64/layout.ld"),
             str(boot_o),
             str(kernel_o),
+            str(mcp_docs_o),
             str(site_o),
             "-o",
             str(elf_path),
@@ -260,6 +267,7 @@ def build_all(skip_lean: bool = False) -> dict:
         "purity": purity,
         "pe_efi": efi_meta,
         "factory_merkle_cow": fs_meta,
+        "mcp_docs": mcp_meta,
     }
     (out / "build_manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
 

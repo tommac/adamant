@@ -68,13 +68,23 @@ _start:
     blr  x10
     cbnz x0, uefi_abort
 
-2:  ldr  x25, [sp, #96]         // x25 = 32 MiB Workspace physical base
+2:  ldr  x25, [sp, #96]         // x25 = 160 MiB Workspace physical base
     mov  x9, x25
-    mov  x11, #WS_BYTES
+    mov  x11, #WS_SNAP_BANKS_OFF
     add  x10, x25, x11
 3:  stp  xzr, xzr, [x9], #16
     cmp  x9, x10
     b.lo 3b
+    // Zero 256B superblock header of each of the 8 snapshot banks
+    mov  x12, #0
+    mov  x13, #COW_BANK_BYTES
+31: madd x14, x12, x13, x10
+    stp  xzr, xzr, [x14, #0]
+    stp  xzr, xzr, [x14, #16]
+    stp  xzr, xzr, [x14, #128]
+    add  x12, x12, #1
+    cmp  x12, #8
+    b.lo 31b
 
     mov  x9, #WS_STATE_OFF
     add  x19, x25, x9
@@ -778,9 +788,12 @@ os_main_loop:
     bl   ena_refill_rx
     b    os_main_loop
 
-1:  // Replenish stateful firewall SYN token bucket every 256 idle polls (~5 ms)
+1:  // Pump pending ACK-paced TCP TX windows & 250 ms RTO recovery, and replenish SYN bucket every 256 polls
     add  w24, w24, #1
-    tst  w24, #0xff
+    tst  w24, #0x3f
+    b.ne 11f
+    bl   tcp_periodic_tick
+11: tst  w24, #0xff
     b.ne 12f
     ldr  w0, [x19, #ST_FW_SYN_TOKENS]
     mov  w1, #16

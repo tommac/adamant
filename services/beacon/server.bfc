@@ -96,3 +96,35 @@ fn beacon_route_public 3:
       (sel (== $2 5)
         (sel (== is_api_m 1) (@beacon_reply_pack 200 8 send_b h_api) (@beacon_reply_pack 405 30 0 h405))
         (sel (== is_read 1) r_body (@beacon_reply_pack 405 30 0 h405)))))
+
+; Canonical Host & HTTPS Upgrade Policy (replaces Nginx virtual-host redirect):
+; $0 = host_kind (0=ip/other, 1=apex_domain, 2=www_subdomain), $1 = is_tls (0/1), $2 = is_acme_http01 (0/1)
+; Returns: 1 = emit 301 redirect to https://<apex><path><query>, 0 = serve directly
+fn beacon_host_redirect 3:
+  (sel (== $2 1) 0
+    (sel (== $0 2) 1
+      (sel (== $0 1) (sel (== $1 0) 1 0) 0)))
+
+; RFC 9110 Single Byte-Range Validator (replaces Nginx slice/range handling):
+; $0 = file_len, $1 = range_mode (0=none, 1=start_end, 2=start_eof, 3=suffix_n, 4=invalid), $2 = r_a, $3 = r_b
+; Returns: [0:16] http_status (200, 206, 416) | [16:40] slice_start | [40:64] slice_len
+fn beacon_range_decide 4:
+  (let ((flen (band $0 16777215))
+        (has_b (> flen 0))
+        (max_e (w- flen 1))
+        (m1_ok (sel has_b (sel (>= $2 0) (sel (>= $3 $2) (< $2 flen) false) false) false))
+        (m1_end (sel (< $3 max_e) $3 max_e))
+        (m1_len (w+ (w- m1_end $2) 1))
+        (m2_ok (sel has_b (sel (>= $2 0) (< $2 flen) false) false))
+        (m2_len (w- flen $2))
+        (m3_ok (sel has_b (> $2 0) false))
+        (m3_len (sel (< $2 flen) $2 flen))
+        (m3_st (w- flen m3_len)))
+    (sel (== $1 0) (putbits (putbits 200 16 24 0) 40 24 flen)
+    (sel (== $1 1)
+      (sel m1_ok (putbits (putbits 206 16 24 (band $2 16777215)) 40 24 (band m1_len 16777215)) 416)
+    (sel (== $1 2)
+      (sel m2_ok (putbits (putbits 206 16 24 (band $2 16777215)) 40 24 (band m2_len 16777215)) 416)
+    (sel (== $1 3)
+      (sel m3_ok (putbits (putbits 206 16 24 (band m3_st 16777215)) 40 24 (band m3_len 16777215)) 416)
+      416)))))

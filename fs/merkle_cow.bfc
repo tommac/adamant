@@ -69,14 +69,14 @@ fn cow_recover_root 4:
 ; Validate CoW inode create/update against path invariants, per-file cap, and tenant quota:
 ; $0 = [0:16] path_len | [16:17] path_clean | [17:18] exists | [18:26] inode_count
 ; $1 = new_file_bytes, $2 = arena_bytes_after, $3 = quota_max_bytes
-; Returns HTTP/POSIX-mapped status: 200 (overwrite), 201 (created), 400 (bad path), 413 (file >256 KiB), 507 (quota/inodes full)
+; Returns HTTP/POSIX-mapped status: 200 (overwrite), 201 (created), 400 (bad path), 413 (file >4 MiB), 507 (quota/inodes full)
 fn cow_inode_admit 4:
   (let ((plen (bits $0 0 16))
         (pclean (bits $0 16 1))
         (exists (bits $0 17 1))
         (icnt (bits $0 18 8))
         (p_ok (sel (>= plen 2) (sel (<= plen 124) (== pclean 1) false) false))
-        (f_ok (sel (>= $1 0) (<= $1 262144) false))
+        (f_ok (sel (>= $1 0) (<= $1 4194304) false))
         (q_ok (sel (<= $2 $3) (sel (== exists 1) true (< icnt 255)) false)))
     (sel p_ok
       (sel f_ok

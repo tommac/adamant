@@ -4,9 +4,9 @@
 Runs offline on Python 3.10+ with zero external PyPI packages (< 3 seconds):
   1. Audits the Lean 4 Proof Artifact (`AdamantProof/Arm64Verified.lean` and
      `AdamantProof/OSInvariants.lean`) for zero `sorry`, zero `axiom `, zero
-     `native_decide`, and zero `bv_decide`, and counts all 146 `#print axioms`
-     audited theorems (132 AArch64 translation-equivalence + 14 OS security).
-  2. Verifies all 19 pure BAIFAI `.bfc` OS modules (`117` functions), the pinned
+     `native_decide`, and zero `bv_decide`, and counts all 153 `#print axioms`
+     audited theorems (136 AArch64 translation-equivalence + 17 OS security).
+  2. Verifies all 19 pure BAIFAI `.bfc` OS modules (`121` functions), the pinned
      self-hosted BAIFAI guest compiler (`toolchain/rebuilt.bf`, `171,823` B),
      and the deterministic factory 256-bit SHA-256 Merkle CoW volume (`ADMNTCOW`).
   3. Parses the decoded AArch64 machine-code procedures (`native<offset>`) in
@@ -216,6 +216,55 @@ def spec_app_admit_module(hdr: int, sig: int, proven: int, eff: int) -> int:
     return 200
 
 
+def spec_beacon_host_redirect(hk: int, tls: int, acme: int) -> int:
+    if (acme & MASK64) == 1:
+        return 0
+    if (hk & MASK64) == 2:
+        return 1
+    if (hk & MASK64) == 1:
+        return 1 if (tls & MASK64) == 0 else 0
+    return 0
+
+
+def spec_beacon_range_decide(file_len: int, mode: int, r_a: int, r_b: int) -> int:
+    flen = file_len & 16777215
+    has_b = to_s64(flen) > 0
+    max_e = (flen - 1) & MASK64
+    ra_s, rb_s, fl_s, me_s = to_s64(r_a), to_s64(r_b), to_s64(flen), to_s64(max_e)
+    m_u = mode & MASK64
+    if m_u == 0:
+        return putbits64(putbits64(200, 16, 24, 0), 40, 24, flen)
+    if m_u == 1:
+        if has_b and ra_s >= 0 and rb_s >= ra_s and ra_s < fl_s:
+            m1_end = r_b if rb_s < me_s else max_e
+            m1_len = ((m1_end - r_a) + 1) & MASK64
+            return putbits64(putbits64(206, 16, 24, r_a & 16777215), 40, 24, m1_len & 16777215)
+        return 416
+    if m_u == 2:
+        if has_b and ra_s >= 0 and ra_s < fl_s:
+            m2_len = (flen - r_a) & MASK64
+            return putbits64(putbits64(206, 16, 24, r_a & 16777215), 40, 24, m2_len & 16777215)
+        return 416
+    if m_u == 3:
+        if has_b and ra_s > 0:
+            m3_len = r_a if ra_s < fl_s else flen
+            m3_st = (flen - m3_len) & MASK64
+            return putbits64(putbits64(206, 16, 24, m3_st & 16777215), 40, 24, m3_len & 16777215)
+        return 416
+    return 416
+
+
+def spec_tcp_tx_window_step(total_len: int, sent_off: int, in_flight: int, peer_wnd: int) -> int:
+    pw_s = to_s64(peer_wnd)
+    eff_wnd = 1360 if pw_s < 1360 else (32640 if pw_s > 32640 else (peer_wnd & MASK64))
+    avail = ((eff_wnd - in_flight) & MASK64) if to_s64(eff_wnd) > to_s64(in_flight) else 0
+    rem = ((total_len - sent_off) & MASK64) if to_s64(total_len) > to_s64(sent_off) else 0
+    c0 = rem if to_s64(rem) < 1360 else 1360
+    chunk = c0 if to_s64(c0) < to_s64(avail) else avail
+    is_fin = (1 if ((sent_off + chunk) & MASK64) == (total_len & MASK64) else 0) if to_s64(chunk) > 0 else 0
+    return (chunk & 65535) | ((is_fin & MASK64) << 16)
+
+
 # Parse decoded AArch64 `machineProc<offset>` procedures from `Arm64Verified.lean`
 def parse_arm64_verified(lean_text: str) -> dict[int, tuple[int, list[str], str]]:
     native_defs = dict(re.findall(r"def native(\d+) : List \(Row Load\) := \[(.*?)\]\n", lean_text))
@@ -363,7 +412,7 @@ def load_verified_offsets(procs: dict[int, tuple[int, list[str], str]]) -> dict[
         for m in re.finditer(r"^fn\s+([A-Za-z0-9_]+)\s+", text, re.M):
             fn_names.append(m.group(1))
     offsets: dict[str, int] = json.loads((ROOT / "AdamantProof/offsets.json").read_text())
-    assert len(fn_names) == 117 and set(fn_names) == set(offsets.keys()), len(fn_names)
+    assert len(fn_names) == 121 and set(fn_names) == set(offsets.keys()), len(fn_names)
     assert set(offsets.values()) == set(procs.keys()), "offsets.json / Arm64Verified.lean mismatch"
     return offsets
 
@@ -380,8 +429,8 @@ def main() -> None:
             assert forbidden not in content, f"Forbidden token {forbidden!r} in {path_name}"
     arm64_audits = arm64_lean.count("#print axioms ")
     os_audits = os_lean.count("#print axioms ")
-    assert arm64_audits == 132, arm64_audits
-    assert os_audits == 14, os_audits
+    assert arm64_audits == 136, arm64_audits
+    assert os_audits == 17, os_audits
 
     # 2. Verify pinned self-hosted BAIFAI compiler & factory SHA-256 Merkle CoW synthesis
     lock = json.loads((ROOT / "toolchain/lock.json").read_text())
@@ -391,14 +440,14 @@ def main() -> None:
 
     cow_blob = default_fs.build_factory_cow_bytes()
     assert cow_blob[:8] == b"ADMNTCOW"
-    assert len(cow_blob) == 57344
-    assert cow_blob[0x80:0xA0].hex() == "63f25963539b5f683e6eb8261588bb69311f9ae7ba842501952609915c4efc64"
+    assert len(cow_blob) == 69632
+    assert cow_blob[0x80:0xA0].hex() == "b0eced99514337d92e07af8e0c929bfd2fa4f02ebbc10909628dacac4f95a733"
 
     # 3. Cross-check decoded AArch64 machine code against OSInvariants.lean across 2,500+ vectors
     procs = parse_arm64_verified(arm64_lean)
     fn_offsets = load_verified_offsets(procs)
     max_end = max(procs)
-    assert len(procs) == 117 and max_end == 36600
+    assert len(procs) == 121 and max_end == 39020
 
     rng = random.Random(20261223)
 
@@ -480,6 +529,29 @@ def main() -> None:
                     got = eval_arm64_proc(procs, fn_offsets["app_admit_module"], [hdr, sig, prv, eff])
                     assert got == spec_app_admit_module(hdr, sig, prv, eff)
 
+    # 3e. Beacon 2.1 Zero-Nginx host redirect, RFC 9110 byte ranges, & TCP/TLS window pacing
+    for hk in (0, 1, 2, 3):
+        for tls in (0, 1):
+            for acme in (0, 1):
+                got = eval_arm64_proc(procs, fn_offsets["beacon_host_redirect"], [hk, tls, acme])
+                assert got == spec_beacon_host_redirect(hk, tls, acme)
+
+    for flen in (0, 1, 64, 1669715):
+        for mode in (0, 1, 2, 3, 4):
+            for ra, rb in [(0, 0), (0, 63), (10, 5), (64, 128), (500, 2000000)]:
+                got = eval_arm64_proc(procs, fn_offsets["beacon_range_decide"], [flen, mode, ra, rb])
+                assert got == spec_beacon_range_decide(flen, mode, ra, rb)
+
+    for tot, sent, inf, pw in [
+        (1669715, 0, 0, 65535),
+        (1669715, 0, 32640, 65535),
+        (1669715, 1669000, 0, 16320),
+        (1669715, 1669715, 0, 65535),
+        (512, 0, 0, 0),
+    ]:
+        got = eval_arm64_proc(procs, fn_offsets["tcp_tx_window_step"], [tot, sent, inf, pw])
+        assert got == spec_tcp_tx_window_step(tot, sent, inf, pw)
+
     # 4. Audit 64-byte ADMNTACP binary frame layout & AWS Graviton physical evidence
     acp_hdr = struct.pack("<QIIQQQQQQ", 0x504341544E4D4441, 1, 0, 0, 0, 0, 0, 0, 0)
     assert len(acp_hdr) == 64 and acp_hdr[:8] == b"ADMNTACP"
@@ -497,7 +569,7 @@ def main() -> None:
         "lean4_os_security_theorems": os_audits,
         "baifai_modules": len(EXPECTED_MODULES),
         "baifai_functions": len(procs),
-        "aarch64_decoded_procedures_cross_checked": 10,
+        "aarch64_decoded_procedures_cross_checked": 13,
         "factory_merkle_root_sha256": cow_blob[0x80:0xA0].hex(),
         "graviton_psci_reboot_seconds": qual["arm_psci_hardware_reboot"]["round_trip_recovery_seconds"],
     }

@@ -6,11 +6,11 @@
 // and activates SCTLR_EL1.WXN = 1 on hardware when EL1 MMU is present.
 // ============================================================================
 
-// Allocate one zeroed 4 KiB page-table page from WS_PTABLES_OFF (64 pages = 256 KiB).
+// Allocate one zeroed 4 KiB page-table page from WS_PTABLES_OFF (256 pages = 1 MiB).
 // Output: x0 = physical address of 4 KiB table (or 0 if pool exhausted)
 mmu_alloc_pt_page:
     ldr  w9, [x19, #ST_PT_NEXT_PAGE]
-    cmp  w9, #64
+    cmp  w9, #256
     b.hs 8f
     add  w10, w9, #1
     str  w10, [x19, #ST_PT_NEXT_PAGE]
@@ -181,9 +181,9 @@ mmu_init_strict_wx:
     bl   mmu_map_range_checked
     cbz  x0, 8f
 
-    // 6. Map remaining Workspace [WS + 0x180000 .. WS + 0x2000000] (HTTP, TCP, TLS, Audit, Merkle CoW FS, Snapshots) as KERNEL_DATA_RWNX (kind = 3)
+    // 6. Map remaining Workspace [WS + WS_POST_GUARD_OFF .. WS + WS_BYTES] (TCP, TLS, Audit, Merkle CoW FS, Snapshots) as KERNEL_DATA_RWNX (kind = 3)
     mov  x0, x22
-    mov  x9, #WS_HTTP_TX_OFF
+    mov  x9, #WS_POST_GUARD_OFF
     add  x1, x23, x9
     mov  x10, #WS_BYTES
     sub  x2, x10, x9
@@ -225,11 +225,10 @@ mmu_init_strict_wx:
     mrs  x10, sctlr_el1
     tbz  x10, #0, 79f           // Under user-mode Unicorn SCTLR_EL1 == 0; Unicorn hook enforces WS_PTABLES_OFF directly!
 
-    // Real ARMv8 Graviton EL1: clean D-cache across active workspace [WS_BASE .. WS_BASE + 0xA00000]
+    // Real ARMv8 Graviton EL1: clean D-cache across active workspace [WS_BASE .. WS_BASE + WS_SNAP_BANKS_OFF]
     // (stack, Gen2, state, DMA, page tables, Live/Stage/Scratch CoW volumes) before switching MMU!
     mov  x14, x23
-    movz x15, #0x0000
-    movk x15, #0x00a0, lsl #16  // 10 MiB active boot workspace
+    mov  x15, #WS_SNAP_BANKS_OFF
     add  x15, x23, x15
 75: dc   civac, x14
     add  x14, x14, #64

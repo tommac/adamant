@@ -446,27 +446,36 @@ send_tcp_segment:
     add  sp, sp, #1600
     ret
 
-// Segment & transmit a buffer over an active TCP slot x25:
+// Queue & ACK-pace a buffer (up to 4 MiB) over an active TCP slot:
 // Input: x0 = tcp_slot_ptr, x1 = buf_ptr, w2 = total_len, w3 = send_fin_on_last (0/1)
 tcp_send_buffer:
-    stp  x29, x30, [sp, #-64]!
-    stp  x22, x23, [sp, #16]
-    stp  x24, x25, [sp, #32]
-    stp  x26, x27, [sp, #48]
+tcp_queue_buffer:
+    stp  x29, x30, [sp, #-32]!
+    str  x25, [sp, #16]
     mov  x25, x0                // slot_ptr
-    mov  x22, x1                // buf_ptr
-    mov  w23, w2                // total_len
-    mov  w24, w3                // send_fin
-    mov  w26, #0                // sent_off
 
-    cbnz w23, 1f
-    // Zero-length send with FIN?
-    cbz  w24, 9f
+    ldr  w9, [x25, #TCS_SND_NXT]
+    str  w9, [x25, #TCS_SND_UNA]
+    str  w9, [x25, #TCS_TX_BASE_SEQ]
+    str  x1, [x25, #TCS_TX_BUF_PTR]
+    str  w2, [x25, #TCS_TX_LEN]
+    str  wzr, [x25, #TCS_TX_SENT]
+    and  w3, w3, #1
+    strb w3, [x25, #TCS_SEND_FIN]
+    strb wzr, [x25, #TCS_DUP_ACKS]
+    mrs  x10, cntpct_el0
+    str  x10, [x25, #TCS_LAST_TICK]
+
+    cbnz w2, 1f
+    cbz  w3, 9f
+    mov  w10, #3
+    strb w10, [x25, #TCS_SEND_FIN]
+    str  w10, [x25, #TCS_STATE]
     ldr  w0, [x25, #TCS_PEER_IP]
     ldrh w1, [x25, #TCS_LOCAL_PORT]
     ldrh w2, [x25, #TCS_PEER_PORT]
-    ldr  w3, [x25, #TCS_SND_NXT]
-    add  w9, w3, #1
+    mov  w3, w9
+    add  w9, w9, #1
     str  w9, [x25, #TCS_SND_NXT]
     ldr  w4, [x25, #TCS_RCV_NXT]
     mov  w5, #17                // FIN | ACK
@@ -475,37 +484,207 @@ tcp_send_buffer:
     bl   send_tcp_segment
     b    9f
 
-1:  sub  w9, w23, w26
-    mov  w10, #1360
-    cmp  w9, w10
-    csel w27, w9, w10, ls       // chunk_len
-    add  w11, w26, w27
-    cmp  w11, w23
+1:  mov  x0, x25
+    bl   tcp_pump_tx_window
+
+9:  ldr  x25, [sp, #16]
+    ldp  x29, x30, [sp], #32
+    ret
+
+// Pump unsent TCP segments within min(peer_wnd, 16320) & ENA TX ring headroom via BAIFAI bf_tcp_tx_window_step!
+// Input: x0 = tcp_slot_ptr
+tcp_pump_tx_window:
+    stp  x29, x30, [sp, #-64]!
+    stp  x22, x23, [sp, #16]
+    stp  x24, x25, [sp, #32]
+    stp  x26, x27, [sp, #48]
+    mov  x25, x0                // slot_ptr
+
+1:  bl   ena_reap_tx
+    ldr  w9,  [x19, #ST_ENA_TX_PROD]
+    ldr  w10, [x19, #ST_ENA_TX_CONS]
+    sub  w11, w9, w10
+    cmp  w11, #14               // keep <= 14 segments in ENA's 16-slot TX bounce ring
+    b.hs 9f
+
+    ldr  w23, [x25, #TCS_TX_LEN]
+    cbz  w23, 9f
+    ldr  w26, [x25, #TCS_TX_SENT]
+    cmp  w26, w23
+    b.hs 9f
+
+    ldr  w9,  [x25, #TCS_SND_NXT]
+    ldr  w10, [x25, #TCS_SND_UNA]
+    sub  w2,  w9, w10           // in_flight_bytes
+    ldrh w3,  [x25, #TCS_PEER_WND]
+    cbnz w3,  11f
+    mov  w3,  #1360
+11: mov  w11, #16320            // 12 * 1360B max per window burst
+    cmp  w3,  w11
+    csel w3,  w3, w11, ls
+
+    mov  w0, w23                // total_len
+    mov  w1, w26                // sent_off
+    invoke tcp_tx_window_step
+    and  w27, w0, #0xffff       // next_chunk_len
+    cbz  w27, 9f
+    ubfx w24, w0, #16, #1       // is_final_segment
+
     mov  w5, #24                // PSH | ACK
-    b.lo 2f
     cbz  w24, 2f
+    ldrb w9, [x25, #TCS_SEND_FIN]
+    tbz  w9, #0, 2f
     mov  w5, #25                // FIN | PSH | ACK on final segment!
-2:  ldr  w0, [x25, #TCS_PEER_IP]
-    ldrh w1, [x25, #TCS_LOCAL_PORT]
-    ldrh w2, [x25, #TCS_PEER_PORT]
-    ldr  w3, [x25, #TCS_SND_NXT]
-    and  w9, w5, #1
-    add  w10, w3, w27
+    orr  w9, w9, #2             // mark FIN_SENT
+    strb w9, [x25, #TCS_SEND_FIN]
+    mov  w10, #3                // transition ESTAB -> CLOSING once final segment + FIN leaves
+    str  w10, [x25, #TCS_STATE]
+
+2:  ldr  x22, [x25, #TCS_TX_BUF_PTR]
+    add  x6,  x22, w26, uxtw    // payload_ptr
+    ldr  w11, [x25, #TCS_TX_BASE_SEQ]
+    add  w3,  w11, w26          // seg_seq = base_seq + sent_off
+    add  w26, w26, w27
+    str  w26, [x25, #TCS_TX_SENT]
+    and  w9,  w5, #1
+    add  w10, w11, w26
     add  w10, w10, w9
     str  w10, [x25, #TCS_SND_NXT]
-    ldr  w4, [x25, #TCS_RCV_NXT]
-    add  x6, x22, w26, uxtw
-    mov  w7, w27
-    bl   send_tcp_segment
+    mrs  x9,  cntpct_el0
+    str  x9,  [x25, #TCS_LAST_TICK]
 
-    add  w26, w26, w27
-    cmp  w26, w23
-    b.lo 1b
+    ldr  w0,  [x25, #TCS_PEER_IP]
+    ldrh w1,  [x25, #TCS_LOCAL_PORT]
+    ldrh w2,  [x25, #TCS_PEER_PORT]
+    ldr  w4,  [x25, #TCS_RCV_NXT]
+    mov  w7,  w27
+    bl   send_tcp_segment
+    b    1b
 
 9:  ldp  x26, x27, [sp, #48]
     ldp  x24, x25, [sp, #32]
     ldp  x22, x23, [sp, #16]
     ldp  x29, x30, [sp], #64
+    ret
+
+// Retransmit 1 segment at TCS_SND_UNA on 3 duplicate ACKs (RFC 5681 Fast Retransmit)
+tcp_retransmit_una:
+    stp  x29, x30, [sp, #-32]!
+    str  x25, [sp, #16]
+    mov  x25, x0
+
+    ldr  w9,  [x25, #TCS_TX_LEN]
+    cbz  w9,  9f
+    ldr  w3,  [x25, #TCS_SND_UNA]
+    ldr  w10, [x25, #TCS_TX_BASE_SEQ]
+    sub  w11, w3, w10           // una_off
+    cmp  w11, w9
+    b.hi 9f
+    b.lo 1f
+    // una_off == TCS_TX_LEN: only FIN remains unacknowledged
+    ldrb w12, [x25, #TCS_SEND_FIN]
+    tbz  w12, #0, 9f
+    mov  w5, #17                // FIN | ACK
+    mov  x6, #0
+    mov  w7, #0
+    b    2f
+
+1:  sub  w12, w9, w11           // rem
+    mov  w13, #1360
+    cmp  w12, w13
+    csel w7,  w12, w13, ls      // chunk_len
+    mov  w5,  #24               // PSH | ACK
+    add  w14, w11, w7
+    cmp  w14, w9
+    b.lo 15f
+    ldrb w15, [x25, #TCS_SEND_FIN]
+    tbz  w15, #0, 15f
+    mov  w5,  #25               // FIN | PSH | ACK
+15: ldr  x16, [x25, #TCS_TX_BUF_PTR]
+    add  x6,  x16, w11, uxtw
+
+2:  mrs  x14, cntpct_el0
+    str  x14, [x25, #TCS_LAST_TICK]
+    ldr  w0,  [x25, #TCS_PEER_IP]
+    ldrh w1,  [x25, #TCS_LOCAL_PORT]
+    ldrh w2,  [x25, #TCS_PEER_PORT]
+    ldr  w4,  [x25, #TCS_RCV_NXT]
+    bl   send_tcp_segment
+
+9:  ldr  x25, [sp, #16]
+    ldp  x29, x30, [sp], #32
+    ret
+
+// Periodic TCP TX drain & hardware EL1 250 ms RTO loss recovery / 8s dead-slot reaper
+tcp_periodic_tick:
+    stp  x29, x30, [sp, #-48]!
+    stp  x22, x23, [sp, #16]
+    stp  x24, x25, [sp, #32]
+
+    bl   ena_reap_tx
+    mov  x22, #ST_TCP_TABLE
+    add  x22, x19, x22
+    mov  x23, #0                // slot index
+
+1:  add  x25, x22, x23, lsl #6
+    ldr  w9,  [x25, #TCS_STATE]
+    cbz  w9,  8f
+    ldr  w10, [x25, #TCS_TX_LEN]
+    cbz  w10, 8f
+
+    ldr  w11, [x25, #TCS_TX_SENT]
+    cmp  w11, w10
+    b.hs 2f
+    mov  x0,  x25
+    bl   tcp_pump_tx_window
+
+2:  // Hardware EL1/EL2 timer RTO (250 ms) & dead-peer expiry (8 s)
+    mrs  x9,  CurrentEL
+    ubfx x9,  x9, #2, #2
+    cbz  x9,  8f                // skip wall-clock RTO under user-mode EL0 Unicorn
+    ldr  x24, [x19, #ST_TIMER_HZ]
+    cbz  x24, 8f
+    ldr  w9,  [x25, #TCS_SND_UNA]
+    ldr  w10, [x25, #TCS_SND_NXT]
+    cmp  w9,  w10
+    b.eq 8f
+
+    mrs  x11, cntpct_el0
+    ldr  x12, [x25, #TCS_LAST_TICK]
+    sub  x11, x11, x12          // elapsed ticks
+    lsl  x13, x24, #3           // 8 seconds
+    cmp  x11, x13
+    b.lo 3f
+    str  wzr, [x25, #TCS_TX_LEN]
+    str  wzr, [x25, #TCS_STATE]
+    b    8f
+
+3:  lsr  x13, x24, #2           // 250 ms RTO
+    cmp  x11, x13
+    b.lo 8f
+    ldr  w14, [x25, #TCS_TX_BASE_SEQ]
+    sub  w15, w9, w14           // una_off
+    ldr  w16, [x25, #TCS_TX_LEN]
+    cmp  w15, w16
+    b.hi 8f
+    str  w15, [x25, #TCS_TX_SENT]
+    str  w9,  [x25, #TCS_SND_NXT]
+    ldrb w17, [x25, #TCS_SEND_FIN]
+    and  w17, w17, #1
+    strb w17, [x25, #TCS_SEND_FIN]
+    strb wzr, [x25, #TCS_DUP_ACKS]
+    mrs  x11, cntpct_el0
+    str  x11, [x25, #TCS_LAST_TICK]
+    mov  x0,  x25
+    bl   tcp_pump_tx_window
+
+8:  add  x23, x23, #1
+    cmp  x23, #TCP_MAX_SLOTS
+    b.lo 1b
+
+    ldp  x24, x25, [sp, #32]
+    ldp  x22, x23, [sp, #16]
+    ldp  x29, x30, [sp], #48
     ret
 
 // Compute 128-bit double-FNV digest via BAIFAI bf_fnv64_step:
@@ -1168,6 +1347,9 @@ net_rx_packet:
     str  w0, [sp, #96]          // seg_ack
     ldrb w9, [x26, #13]
     str  w9, [sp, #100]         // tcp_flags
+    add  x0, x26, #14
+    bl   read_be16
+    str  w0, [sp, #108]         // peer_wnd
 
     // 1. Check kernel-only IMDSv2 client response (169.254.169.254:80 -> ST_IMDS_SPORT)
     ldr  w9, [sp, #76]
@@ -1279,29 +1461,49 @@ net_rx_packet:
     cmp  x13, #TCP_MAX_SLOTS
     b.lo 62b
 
-    // No existing slot: if SYN, allocate free or oldest LRU slot!
+    // No existing slot: if SYN, allocate free or oldest CLOSING/LRU slot!
     ldr  w14, [sp, #100]
     tbz  w14, #1, 64f
     mov  x13, #0
     mov  x25, x12
     mov  x26, #0
     mov  x16, #-1
+    mov  w17, #0                // found_closing
 631:add  x14, x12, x13, lsl #6
     ldr  w15, [x14, #TCS_STATE]
     cbnz w15, 632f
     mov  x25, x14
     mov  x26, x13
     b    633f
-632:ldr  x17, [x14, #TCS_LAST_TICK]
-    cmp  x17, x16
+632:cmp  w15, #3
+    b.ne 6325f
+    cbnz w17, 6322f
+    mov  w17, #1
+    ldr  x16, [x14, #TCS_LAST_TICK]
+    mov  x25, x14
+    mov  x26, x13
+    b    634f
+6322:ldr x0, [x14, #TCS_LAST_TICK]
+    cmp  x0, x16
     b.hs 634f
-    mov  x16, x17
+    mov  x16, x0
+    mov  x25, x14
+    mov  x26, x13
+    b    634f
+6325:cbnz w17, 634f
+    ldr  x0, [x14, #TCS_LAST_TICK]
+    cmp  x0, x16
+    b.hs 634f
+    mov  x16, x0
     mov  x25, x14
     mov  x26, x13
 634:add  x13, x13, #1
     cmp  x13, #TCP_MAX_SLOTS
     b.lo 631b
-633:stp  xzr, xzr, [x25, #0]
+633:ldr  w9,  [sp, #76]
+    ldr  w10, [sp, #84]
+    ldr  w11, [sp, #88]
+    stp  xzr, xzr, [x25, #0]
     stp  xzr, xzr, [x25, #16]
     stp  xzr, xzr, [x25, #32]
     stp  xzr, xzr, [x25, #48]
@@ -1328,10 +1530,57 @@ net_rx_packet:
     bl   send_tcp_segment
     b    99f
 
-65: mrs  x9, cntpct_el0
+65: ldr  w9, [sp, #108]
+    strh w9, [x25, #TCS_PEER_WND]
+    mrs  x9, cntpct_el0
     str  x9, [x25, #TCS_LAST_TICK]
 
-    ldr  w9,  [x25, #TCS_STATE]
+    // Process incoming ACK progress & RFC 5681 3-Dup-ACK Fast Retransmit on active TX buffer
+    ldr  w10, [sp, #100]        // tcp_flags
+    tbz  w10, #4, 659f          // skip if !ACK
+    tbnz w10, #2, 659f          // skip if RST
+    ldr  w11, [x25, #TCS_TX_LEN]
+    cbz  w11, 659f
+    ldr  w12, [sp, #96]         // seg_ack
+    ldr  w13, [x25, #TCS_SND_UNA]
+    ldr  w14, [x25, #TCS_SND_NXT]
+    sub  w15, w12, w13          // ack_delta
+    sub  w16, w14, w13          // in_flight
+    cbz  w15, 655f
+    cmp  w15, w16
+    b.hi 659f
+    // Forward ACK! Advance SND_UNA and clear dup_acks
+    str  w12, [x25, #TCS_SND_UNA]
+    strb wzr, [x25, #TCS_DUP_ACKS]
+    cmp  w12, w14
+    b.ne 659f
+    ldr  w17, [x25, #TCS_TX_SENT]
+    cmp  w17, w11
+    b.lo 659f
+    // Entire queued buffer (and FIN if sent) is now fully ACKed!
+    str  wzr, [x25, #TCS_TX_LEN]
+    str  wzr, [x25, #TCS_TX_SENT]
+    ldrb w17, [x25, #TCS_SEND_FIN]
+    tbz  w17, #1, 659f
+    str  wzr, [x25, #TCS_STATE]
+    b    99f
+
+655:// ack_delta == 0: check for pure duplicate ACK when bytes are in flight
+    cbz  w16, 659f
+    ldr  w17, [sp, #80]         // payload_len
+    cbnz w17, 659f
+    tst  w10, #7                // FIN | SYN | RST
+    b.ne 659f
+    ldrb w17, [x25, #TCS_DUP_ACKS]
+    add  w17, w17, #1
+    strb w17, [x25, #TCS_DUP_ACKS]
+    cmp  w17, #3
+    b.ne 659f
+    mov  x0, x25
+    bl   tcp_retransmit_una
+    b    99f
+
+659:ldr  w9,  [x25, #TCS_STATE]
     ldr  w10, [sp, #100]
     orr  w0, w9, w10, lsl #8
     orr  w0, w0, #0x10000       // port_ok = 1
@@ -1342,7 +1591,14 @@ net_rx_packet:
 
     and  w9, w0, #0xff
     ubfx w10, w0, #8, #8
-    str  w9, [x25, #TCS_STATE]
+    // Keep CLOSING slot alive on partial ACK while TX bytes / FIN remain unacknowledged (unless RST)
+    cbnz w9, 661f
+    ldr  w11, [sp, #100]
+    tbnz w11, #2, 661f
+    ldr  w12, [x25, #TCS_TX_LEN]
+    cbz  w12, 661f
+    mov  w9, #3
+661:str  w9, [x25, #TCS_STATE]
 
     cmp  w10, #2
     b.eq 70f                    // TX_SYN_ACK
@@ -1353,8 +1609,18 @@ net_rx_packet:
     cmp  w10, #5
     b.eq 75f                    // TX_FIN_ACK
     cmp  w10, #1
-    b.ne 99f
-    str  wzr, [x25, #TCS_STATE]
+    b.eq 665f
+    // Action 0 (e.g. pure ACK advancing send window): pump next window burst if TX bytes remain!
+    ldr  w11, [x25, #TCS_TX_LEN]
+    cbz  w11, 99f
+    ldr  w12, [x25, #TCS_TX_SENT]
+    cmp  w12, w11
+    b.hs 99f
+    mov  x0, x25
+    bl   tcp_pump_tx_window
+    b    99f
+
+665:str  wzr, [x25, #TCS_STATE]
     ldr  w0, [x25, #TCS_PEER_IP]
     ldrh w1, [x25, #TCS_LOCAL_PORT]
     ldrh w2, [x25, #TCS_PEER_PORT]
@@ -1389,7 +1655,7 @@ net_rx_packet:
     bl   send_tcp_segment
     b    99f
 
-71: // Bare ACK
+71: // Bare ACK (and pump pending TX window if streaming)
     ldr  w0, [x25, #TCS_PEER_IP]
     ldrh w1, [x25, #TCS_LOCAL_PORT]
     ldrh w2, [x25, #TCS_PEER_PORT]
@@ -1399,6 +1665,13 @@ net_rx_packet:
     mov  x6, #0
     mov  w7, #0
     bl   send_tcp_segment
+    ldr  w11, [x25, #TCS_TX_LEN]
+    cbz  w11, 99f
+    ldr  w12, [x25, #TCS_TX_SENT]
+    cmp  w12, w11
+    b.hs 99f
+    mov  x0, x25
+    bl   tcp_pump_tx_window
     b    99f
 
 72: // Advance RCV_NXT by payload_len + (FIN ? 1 : 0)
@@ -1414,10 +1687,11 @@ net_rx_packet:
     ldr  w9, [x25, #TCS_IS_TLS]
     cbz  w9, 720f
 
-    // --- Port :443 Native TLS 1.3 Path ---
+    // --- Port :443 Native TLS 1.3 Path (encrypts directly into slot's 4 MiB WS_TCP_TX_OFF buffer!) ---
     ldr  x9, [x19, #ST_WS_BASE]
-    mov  x10, #WS_HTTP_TX_OFF
-    add  x3, x9, x10            // wire_tx_out
+    mov  x10, #WS_TCP_TX_OFF
+    add  x3, x9, x10
+    add  x3, x3, x26, lsl #22   // dedicated 4 MiB per-slot wire TX buffer
     mov  w0, w26                // slot_idx
     mov  x1, x28                // tcp_payload_ptr
     mov  w2, w13                // tcp_payload_len
@@ -1434,32 +1708,36 @@ net_rx_packet:
     str  w9, [x25, #TCS_STATE]  // stay ESTABLISHED after sending ServerHello..Finished!
     mov  w2, w1
     ldr  x9, [x19, #ST_WS_BASE]
-    mov  x10, #WS_HTTP_TX_OFF
+    mov  x10, #WS_TCP_TX_OFF
     add  x1, x9, x10
+    add  x1, x1, x26, lsl #22
     mov  x0, x25
     mov  w3, #0                 // NO FIN!
-    bl   tcp_send_buffer
+    bl   tcp_queue_buffer
     b    99f
-716:// Outcome 2 or 3: send encrypted HTTP response / alert + FIN and close slot!
+716:// Outcome 2 or 3: ACK-paced multi-megabyte TLS response + FIN on final segment!
+    mov  w9, #2
+    str  w9, [x25, #TCS_STATE]  // stays ESTAB while streaming, transitions to CLOSING when FIN leaves
+    str  wzr, [x25, #TCS_RX_LEN]
     mov  w2, w1
     ldr  x9, [x19, #ST_WS_BASE]
-    mov  x10, #WS_HTTP_TX_OFF
+    mov  x10, #WS_TCP_TX_OFF
     add  x1, x9, x10
+    add  x1, x1, x26, lsl #22
     mov  x0, x25
-    mov  w3, #1                 // send FIN on last segment!
-    bl   tcp_send_buffer
-    str  wzr, [x25, #TCS_RX_LEN]
-    str  wzr, [x25, #TCS_STATE]
+    mov  w3, #1                 // send FIN on final segment!
+    bl   tcp_queue_buffer
     b    99f
 
-720:// --- Port :80 Plaintext HTTP/1.1 Path ---
+720:// --- Port :80 Plaintext HTTP/1.1 Path (128 KiB RX buffer + 4 MiB TX buffer per slot) ---
     ldr  x11, [x19, #ST_WS_BASE]
     mov  x9, #WS_TCP_RX_OFF
     add  x11, x11, x9
-    add  x11, x11, x26, lsl #16
+    add  x11, x11, x26, lsl #17
     ldr  w12, [x25, #TCS_RX_LEN]
     add  w15, w12, w13
-    mov  w16, #65520
+    mov  w16, #0x20000
+    sub  w16, w16, #16          // 131056B max RX per slot
     cmp  w15, w16
     b.hi 725f
     add  x0, x11, w12, uxtw
@@ -1472,7 +1750,8 @@ net_rx_packet:
     ldr  w15, [x25, #TCS_RX_LEN]
     strb wzr, [x11, w15, uxtw]
     b    726f
-725:mov  w15, #65521
+725:mov  w15, #0x20000
+    sub  w15, w15, #15
     str  w15, [x25, #TCS_RX_LEN]
 
 726:mov  x0, x11
@@ -1486,23 +1765,25 @@ net_rx_packet:
 73: ldr  x11, [x19, #ST_WS_BASE]
     mov  x9, #WS_TCP_RX_OFF
     add  x0, x11, x9
-    add  x0, x0, x26, lsl #16
+    add  x0, x0, x26, lsl #17
     ldr  w1, [x25, #TCS_RX_LEN]
-    mov  x9, #WS_HTTP_TX_OFF
+    str  wzr, [x25, #TCS_RX_LEN]
+    mov  x9, #WS_TCP_TX_OFF
     add  x2, x11, x9
+    add  x2, x2, x26, lsl #22   // dedicated 4 MiB per-slot TX buffer
     mov  w3, #0                 // is_tls = 0
     bl   beacon_handle_http
 
+    mov  w9, #2
+    str  w9, [x25, #TCS_STATE]
     mov  w2, w0
     ldr  x11, [x19, #ST_WS_BASE]
-    mov  x9, #WS_HTTP_TX_OFF
+    mov  x9, #WS_TCP_TX_OFF
     add  x1, x11, x9
+    add  x1, x1, x26, lsl #22
     mov  x0, x25
     mov  w3, #1                 // send FIN on final segment
-    bl   tcp_send_buffer
-
-    str  wzr, [x25, #TCS_RX_LEN]
-    str  wzr, [x25, #TCS_STATE]
+    bl   tcp_queue_buffer
     b    99f
 
 75: ldr  w4, [x25, #TCS_RCV_NXT]

@@ -205,7 +205,11 @@ def _der_ecdsa_to_p1363(der: bytes) -> bytes:
     return parts[0] + parts[1]
 
 
-def build_factotum_csr_der(cli: AdamantAgentClient, domain: str) -> tuple[bytes, str]:
+def build_factotum_csr_der(
+    cli: AdamantAgentClient,
+    domain: str,
+    sans: list[str] | None = None,
+) -> tuple[bytes, str]:
     """Build a PKCS#10 DER CSR signed in-enclave by Adamant OS Factotum (`sign_p256` — private key never exported!)."""
     fac = cli.call_tool("adamant_factotum", {"op": "pubkeys"})
     if not fac.get("ok") or "p256_pub" not in fac:
@@ -214,6 +218,7 @@ def build_factotum_csr_der(cli: AdamantAgentClient, domain: str) -> tuple[bytes,
     if len(pub65) != 65 or pub65[0] != 0x04:
         raise ValueError(f"Unexpected uncompressed P-256 public key length: {len(pub65)}")
 
+    all_dns = [domain] + [s for s in (sans or []) if s and s != domain]
     dom_b = domain.encode("ascii")
     version = bytes([0x02, 0x01, 0x00])
     cn_atv = _der_tlv(0x30, bytes.fromhex("0603550403") + _der_tlv(0x0C, dom_b))
@@ -222,7 +227,8 @@ def build_factotum_csr_der(cli: AdamantAgentClient, domain: str) -> tuple[bytes,
     alg_id = _der_tlv(0x30, bytes.fromhex("06072a8648ce3d020106082a8648ce3d030107"))
     spki = _der_tlv(0x30, alg_id + _der_tlv(0x03, b"\x00" + pub65))
 
-    san_value = _der_tlv(0x30, _der_tlv(0x82, dom_b))
+    san_entries = b"".join(_der_tlv(0x82, d.encode("ascii")) for d in all_dns)
+    san_value = _der_tlv(0x30, san_entries)
     san_ext = _der_tlv(0x30, bytes.fromhex("0603551d11") + _der_tlv(0x04, san_value))
     ext_req = _der_tlv(
         0x30,
@@ -270,12 +276,14 @@ def pem_chain_to_tls13_cert_list(pem_text: str) -> tuple[bytes, int]:
 def acme_issue_certificate(
     cli: AdamantAgentClient,
     domain: str,
+    sans: list[str] | None = None,
     directory_url: str = LE_PROD_DIRECTORY,
     commit: bool = True,
 ) -> dict:
     """Provision and hot-load a public Let's Encrypt X.509v3 certificate chain with zero private-key export."""
     openssl_bin = _find_openssl()
-    csr_der, factotum_p256_pub = build_factotum_csr_der(cli, domain)
+    all_dns = [domain] + [s for s in (sans or []) if s and s != domain]
+    csr_der, factotum_p256_pub = build_factotum_csr_der(cli, domain, sans=all_dns[1:])
 
     with tempfile.TemporaryDirectory() as td:
         acct_key = Path(td) / "acme_account.pem"
@@ -367,10 +375,10 @@ def acme_issue_certificate(
         if not kid:
             raise RuntimeError("ACME newAccount missing Location header")
 
-        # 2. Create order for domain
+        # 2. Create order for domain + optional SANs
         st, hdrs, raw = acme_post(
             directory["newOrder"],
-            {"identifiers": [{"type": "dns", "value": domain}]},
+            {"identifiers": [{"type": "dns", "value": d} for d in all_dns]},
             kid=kid,
         )
         if st not in (200, 201):
@@ -389,16 +397,20 @@ def acme_issue_certificate(
                 raise RuntimeError(f"No http-01 challenge offered: {authz}")
             token = chal["token"]
             key_auth = f"{token}.{thumbprint}"
+            authz_domain = authz.get("identifier", {}).get("value", domain)
 
             cfg = cli.call_tool("adamant_configure", {"acme_token": token, "acme_key_auth": key_auth})
             if not cfg.get("os"):
                 raise RuntimeError(f"Failed to configure ACME HTTP-01 challenge on Adamant OS: {cfg}")
 
-            # Verify HTTP-01 reachability over public DNS before triggering CA validation
-            probe_url = f"http://{domain}/.well-known/acme-challenge/{token}"
+            # Verify HTTP-01 reachability before triggering CA validation
+            ep_host = urllib.parse.urlparse(cli.base).hostname or authz_domain
+            probe_host = ep_host if _is_ip_host(cli.base) else authz_domain
+            probe_url = f"http://{probe_host}/.well-known/acme-challenge/{token}"
             for _ in range(15):
                 try:
-                    with urllib.request.urlopen(probe_url, timeout=8) as r:
+                    pre_req = urllib.request.Request(probe_url, headers={"Host": authz_domain})
+                    with urllib.request.urlopen(pre_req, timeout=8) as r:
                         body = r.read().decode("utf-8", errors="replace")
                         if r.status == 200 and body == key_auth:
                             break
@@ -406,7 +418,7 @@ def acme_issue_certificate(
                     pass
                 time.sleep(2.0)
             else:
-                raise RuntimeError(f"Local HTTP-01 preflight check failed for {probe_url}")
+                raise RuntimeError(f"Local HTTP-01 preflight check failed for {probe_url} (Host: {authz_domain})")
 
             st, _, raw = acme_post(chal["url"], {}, kid=kid)
             if st not in (200, 202):
@@ -466,6 +478,7 @@ def acme_issue_certificate(
         return {
             "ok": True,
             "domain": domain,
+            "domains": all_dns,
             "ca_directory": directory_url,
             "private_key_exported": False,
             "factotum_p256_pub": factotum_p256_pub,
@@ -504,7 +517,8 @@ def main(argv: list[str] | None = None) -> int:
     f.add_argument("--rights", type=int, default=11)
 
     ai = sub.add_parser("acme-issue")
-    ai.add_argument("--domain", required=True, help="Public DNS FQDN pointing to this Adamant OS instance")
+    ai.add_argument("--domain", required=True, help="Primary public DNS FQDN pointing to this Adamant OS instance")
+    ai.add_argument("--san", action="append", default=[], help="Additional DNS Subject Alternative Name(s), e.g. --san www.baifai.dev")
     ai.add_argument("--staging", action="store_true", help="Use Let's Encrypt staging CA instead of production")
     ai.add_argument("--directory", default="", help="Custom ACME v2 directory URL")
     ai.add_argument("--no-commit", action="store_true", help="Install in RAM without committing to NVMe")
@@ -589,7 +603,7 @@ def main(argv: list[str] | None = None) -> int:
         )
     elif args.cmd == "acme-issue":
         dir_url = args.directory or (LE_STAGING_DIRECTORY if args.staging else LE_PROD_DIRECTORY)
-        out = acme_issue_certificate(cli, args.domain, directory_url=dir_url, commit=not args.no_commit)
+        out = acme_issue_certificate(cli, args.domain, sans=args.san, directory_url=dir_url, commit=not args.no_commit)
     elif args.cmd == "rcpu":
         out = cli.call_tool(
             "adamant_rcpu_eval",

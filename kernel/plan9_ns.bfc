@@ -143,7 +143,7 @@ fn agent_tool_decide 4:
         (ns_ok (!= (band $1 req_ns) 0))
         (r_ok (== (band $2 req_r) req_r)))
     (sel (<= $0 5) 200
-      (sel (== $0 27) 200
+      (sel (sel (>= $0 27) (<= $0 31) false) 200
         (sel (== $3 0) 401
           (sel (== $0 21) 200
             (sel ns_ok

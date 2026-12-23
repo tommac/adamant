@@ -1028,8 +1028,7 @@ aead_compute_tag:
     mov  x27, x5                // tag16_out
 
     ldr  x9, [x19, #ST_WS_BASE]
-    movz x10, #0x0000
-    movk x10, #0x009e, lsl #16  // WS_SCRATCH_COW_OFF(0x800000) + 0x1E0000 = 0x9E0000
+    mov  x10, #0x023e0000       // WS_SCRATCH_COW_OFF(0x01E00000) + 0x5E0000 = 0x023E0000
     add  x10, x9, x10           // mac_buf base
     str  x10, [sp, #-16]!
 
@@ -4541,7 +4540,7 @@ tls13_decrypt_record:
 //     3 = TLS_CLOSE_OR_FATAL_ALERT  (transmit w1 bytes if w1>0, close TCP!)
 //   w1 = wire_tx_len in WS_HTTP_TX_OFF
 tls13_on_tcp_data:
-    sub  sp, sp, #96
+    sub  sp, sp, #128
     stp  x29, x30, [sp, #0]
     stp  x22, x23, [sp, #16]
     stp  x24, x25, [sp, #32]
@@ -4624,10 +4623,9 @@ tls13_on_tcp_data:
     str  w0, [sp, #72]          // wire bytes of ServerHello..Finished to send!
     b    60f
 
-30: // Action 3: Decrypt Client Finished (into scratch WS_SCRATCH_COW_OFF + 0x1C0000)
+30: // Action 3: Decrypt Client Finished (into scratch WS_SCRATCH_COW_OFF + 0x5C0000 = 0x023C0000)
     ldr  x9, [x19, #ST_WS_BASE]
-    movz x10, #0x0000
-    movk x10, #0x009c, lsl #16  // 0x9C0000
+    mov  x10, #0x023c0000
     add  x10, x9, x10
     str  x10, [sp, #88]
 
@@ -4688,10 +4686,9 @@ tls13_on_tcp_data:
     str  x9, [x19, #ST_TLS_HANDSHAKES]
     b    60f
 
-40: // Action 4: Decrypt ApplicationData into scratch 0x9C0000 and append to slot's 64 KiB HTTP RX buffer!
+40: // Action 4: Decrypt ApplicationData into scratch 0x023C0000 and append to slot's 128 KiB HTTP RX buffer!
     ldr  x9, [x19, #ST_WS_BASE]
-    movz x10, #0x0000
-    movk x10, #0x009c, lsl #16
+    mov  x10, #0x023c0000
     add  x10, x9, x10
     str  x10, [sp, #88]
 
@@ -4707,24 +4704,25 @@ tls13_on_tcp_data:
     cmp  w0, #23                // ApplicationData
     b.ne 80f
 
-    // Append w1 plaintext HTTP bytes to TCP slot w22's 64 KiB HTTP RX buffer
+    // Append w1 plaintext HTTP bytes to TCP slot w22's 128 KiB HTTP RX buffer
     mov  x12, #ST_TCP_TABLE
     add  x13, x19, x12
     and  x14, x22, #15
     add  x13, x13, x14, lsl #6  // tcp_slot_ptr
     ldr  w15, [x13, #TCS_RX_LEN]
     add  w16, w15, w1
-    mov  w17, #65520
+    mov  w17, #0x20000
+    sub  w17, w17, #16          // 131056B max RX per slot
     cmp  w16, w17
     b.hi 80f
 
-    str  x13, [sp, #40]
-    str  w16, [sp, #48]
+    str  x13, [sp, #96]
+    str  w16, [sp, #104]
     ldr  x9, [x19, #ST_WS_BASE]
     mov  x10, #WS_TCP_RX_OFF
     add  x9, x9, x10
-    add  x9, x9, x14, lsl #16   // slot http_rx_buf
-    str  x9, [sp, #56]
+    add  x9, x9, x14, lsl #17   // slot http_rx_buf (128 KiB stride)
+    str  x9, [sp, #112]
 
     add  x0, x9, w15, uxtw
     ldr  x10, [sp, #88]
@@ -4732,9 +4730,9 @@ tls13_on_tcp_data:
     mov  x1, x10
     bl   mem_copy_bytes
 
-    ldr  x9,  [sp, #56]
-    ldr  w16, [sp, #48]
-    ldr  x13, [sp, #40]
+    ldr  x9,  [sp, #112]
+    ldr  w16, [sp, #104]
+    ldr  x13, [sp, #96]
     strb wzr, [x9, w16, uxtw]
     str  w16, [x13, #TCS_RX_LEN]
 
@@ -4767,24 +4765,23 @@ tls13_on_tcp_data:
     ldr  x9, [x19, #ST_WS_BASE]
     mov  x10, #WS_TCP_RX_OFF
     add  x0, x9, x10
-    add  x0, x0, x14, lsl #16
+    add  x0, x0, x14, lsl #17
     bl   http_check_complete
     cbz  x0, 75f
 
-    // Evaluate HTTP/MCP request into plaintext scratch WS_SCRATCH_COW_OFF + 0x100000 (512 KiB at WS + 0x900000)!
+    // Evaluate HTTP/MCP request into 6 MiB plaintext scratch WS_HTTP_PLAIN_OFF!
     ldr  x9, [x19, #ST_WS_BASE]
     mov  x10, #WS_TCP_RX_OFF
     add  x0, x9, x10
     and  x14, x22, #15
-    add  x0, x0, x14, lsl #16
+    add  x0, x0, x14, lsl #17
     mov  x12, #ST_TCP_TABLE
     add  x13, x19, x12
     add  x13, x13, x14, lsl #6
     ldr  w1, [x13, #TCS_RX_LEN]
     str  wzr, [x13, #TCS_RX_LEN]
 
-    movz x10, #0x0000
-    movk x10, #0x0090, lsl #16  // WS + 0x900000 (512 KiB plaintext HTTP response scratch)
+    mov  x10, #WS_HTTP_PLAIN_OFF
     add  x2, x9, x10
     mov  w3, #1                 // is_tls = 1 (sets HSTS header!)
     bl   beacon_handle_http
@@ -4800,8 +4797,7 @@ tls13_on_tcp_data:
     cmp  w9, w10
     csel w3, w9, w10, ls        // chunk_len = min(rem, 8192)
     ldr  x9, [x19, #ST_WS_BASE]
-    movz x10, #0x0000
-    movk x10, #0x0090, lsl #16
+    mov  x10, #WS_HTTP_PLAIN_OFF
     add  x2, x9, x10
     add  x2, x2, w24, uxtw
     mov  x0, x26
@@ -4869,7 +4865,7 @@ tls13_on_tcp_data:
     ldp  x24, x25, [sp, #32]
     ldp  x22, x23, [sp, #16]
     ldp  x29, x30, [sp, #0]
-    add  sp, sp, #96
+    add  sp, sp, #128
     ret
 
 // ============================================================================
