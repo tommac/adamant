@@ -158,9 +158,9 @@ Two properties of this implementation fall short of common practice. The X25519 
 
 Agents can reach the system in three ways: a Model Context Protocol endpoint with $23$ tools, a binary protocol with 64-byte headers, and REST routes under \texttt{/\_adamant/}. Two tools and a set of documentation resources are public. The rest need a credential.
 
-The root credential is by default the EC2 instance identifier, a value that other users of the same AWS account may be able to see. Operators should replace it on first use. The root holder can issue \emph{seals}, which are credentials limited to some of eight namespaces (\texttt{/web}, \texttt{/kv}, \texttt{/dump}, \texttt{/factotum}, \texttt{/net}, \texttt{/srv}, \texttt{/plumb} and \texttt{/sys}) and to some operations. An operation on a namespace outside the seal returns $404$, and an operation without the needed right returns $403$. Advancing a counter revokes all seals at once.
+The root credential is by default the EC2 instance identifier, a value that other users of the same AWS account may be able to see. Operators should replace it on first use. The root holder can issue \emph{seals}, which are credentials limited to some of eight namespaces (\texttt{/web}, \texttt{/kv}, \texttt{/dump}, \texttt{/factotum}, \texttt{/net}, \texttt{/srv}, \texttt{/plumb} and \texttt{/sys}) and to some operations. The intended rule is that an operation on a namespace outside the seal returns $404$ and one without the needed right returns $403$. The implementation does not yet apply this rule to every operation. Advancing a counter revokes all outstanding seals. The comparison uses the counter's low $16$ bits, so an old seal would become valid again after $65{,}536$ revocations within one boot.
 
-A seal carries a 64-bit tag computed from a 128-bit secret by two rounds of xor, shift and multiplication. This tag is \emph{not} a cryptographic message authentication code. We know of no analysis showing that it resists forgery by someone who holds valid seals, and it should be replaced by a standard construction. Until then, seals protect against mistakes by cooperating agents and should not be relied on against an adversary.
+A seal carries a 64-bit tag computed from a 128-bit secret by two rounds of xor, shift and multiplication. This tag is \emph{not} a cryptographic message authentication code. Anyone who holds a valid seal should be assumed able to forge others, and the tag must be replaced by a standard construction. Until then, seals protect only against mistakes by cooperating agents and give no protection against an adversary.
 
 Listing~\ref{lst:plan9} shows two of the policy functions.
 
@@ -240,7 +240,7 @@ For all 64-bit inputs:
   \item \texttt{rfork\_namespace} never returns a namespace bit that its parent lacks, and for a worker it always clears \texttt{/net} and \texttt{/sys};
   \item \texttt{ns\_walk\_decide} and \texttt{factotum\_decide} return $403$ for a request to read a raw key;
   \item for any other operation, \texttt{ns\_walk\_decide} returns $404$ if the namespace is not mounted, and it never permits a write to \texttt{/dump};
-  \item \texttt{cap\_verify} rejects a seal whose epoch differs from the required one.
+  \item \texttt{cap\_verify} rejects a seal whose epoch differs from the required one modulo $2^{16}$.
 \end{enumerate}
 \end{theorem}
 
@@ -251,7 +251,7 @@ Two more theorems of this kind concern \texttt{cap\_attenuate} and \texttt{cap\_
 If one disk area has a valid header and a matching digest and the other's digest does not match, \texttt{cow\_recover\_root} selects the first. The function \texttt{app\_admit\_module} returns $200$ exactly when its header, authorization and ``proven'' arguments are nonzero and its forbidden-effect argument is not $1$.
 \end{theorem}
 
-The recovery result assumes that the digest comparison was made correctly and that a failed commit damages only one area. It is a statement about selection and not a proof of crash consistency. The admission result says nothing about how its arguments were obtained. The remaining three theorems cover HTTPS redirection, byte ranges of empty files, and the rule that no data is sent when the peer's window is full.
+The recovery result assumes that the digest comparison was made correctly and that a failed commit damages only one area. It is a statement about selection and not a proof of crash consistency. The admission result says nothing about how its arguments were obtained. The remaining three theorems cover HTTPS redirection, byte ranges of empty files, and the send window. The last is weaker than its name, \path{tcp_tx_window_backpressure_zero}, suggests: it assumes that all data has already been sent, so it does not show that sending stops when the window is full.
 
 \subsection{What must be trusted}
 
@@ -306,11 +306,11 @@ The audit works on source text and shows only that a call exists. It would not h
 
 \subsection{Build, proof and emulation}
 
-The build passed its $8$ BAIFAI test suites and Lean accepted all $153$ theorems. The image then ran in a CPU emulator that enforces the page permissions. All nine test stages passed. They cover boot, page permissions, a TLS handshake with OpenSSL, the control interfaces, delegation and revocation, snapshots, the firewall, handler fault recovery, and persistence across a simulated restart. Emulation used simulated devices.
+The build passed its $8$ BAIFAI test suites and Lean accepted all $153$ theorems. The image then ran in a CPU emulator that enforces the page permissions. All nine test stages passed. They cover boot, page permissions, a TLS handshake with OpenSSL, the control interfaces, delegation and revocation, snapshots, the firewall, redirection after a handler fault, and persistence across a simulated restart. Emulation used simulated devices. In the fault test, the emulator's own code detects the fault, updates the counter and supplies the recovery address, so the system's exception handler does not run.
 
 \subsection{Hardware}
 
-We ran the same image on AWS \texttt{t4g.nano} instances in \texttt{us-east-1}. A qualification script checked TLS, delegation, revocation, snapshots, a key-value update before and after a restart, and refusal to return the private key. All checks passed. Handler fault recovery was exercised only in emulation, and the hardware run recorded no such faults.
+We ran the same image on AWS \texttt{t4g.nano} instances in \texttt{us-east-1}. A qualification script checked TLS, delegation, revocation, snapshots, a key-value update before and after a restart, and refusal to return the private key. All checks passed. The hardware run recorded no handler faults, so the system's own fault handler has not been tested in either setting.
 
 A second image containing a $74$-file documentation site now serves \url{https://baifai.dev}. After deployment, all $74$ files matched their expected SHA-256 digests over connections validated against public certificate authorities.
 
