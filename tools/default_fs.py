@@ -1,27 +1,23 @@
-"""Synthesize the deterministic factory 256-bit SHA-256 Merkle Copy-on-Write volume (`ADMNTCOW`).
+"""Build the deterministic factory volume (`ADMNTCOW`, format 2 of tools/cow_format.py, bank 0).
 
-Contains default Beacon web assets (`/index.html`, `/docs/index.html`, `/404.html`, `/assets/adamant.css`),
-empty ACID KV & proof-carrying `/srv` tables, and a verified 256-bit SHA-256 Merkle root at `+0x80..0x9F`.
+Contains the default Beacon web assets (`/index.html`, `/docs/index.html`, `/404.html`, `/assets/adamant.css`) or a
+site directory, empty KV and service tables, and no instance state. It is linked into the image; a copy on disk
+counts only while it is byte-identical to the linked one.
 """
 from __future__ import annotations
 
-import hashlib
 import os
 from pathlib import Path
-import struct
+import sys
 
-COW_MAGIC = b"ADMNTCOW"
-COW_HDR_BYTES = 0x0100
-COW_INODE_OFF = 0x0100
-COW_INODE_MAX = 128
-COW_INODE_STRIDE = 192
-COW_KV_OFF = 0x6100
-COW_SVC_OFF = 0xA100
-COW_AUDIT_OFF = 0xB100
-COW_TLS_OFF = 0xD100
-COW_DATA_OFF = 0xF100
-COW_META_SPAN = 0xF000
-COW_ARENA_CAP = 0x5E0000
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import cow_format  # noqa: E402
+import site_files  # noqa: E402
+
+COW_INODE_MAX = cow_format.INODE_MAX
+COW_ARENA_CAP = cow_format.ARENA_CAP
+COW_PATH_MAX = 124          # 2..124 bytes at run time: cow_inode_admit (fs/merkle_cow.bfc), validate_site_path (HAL)
+HTTP_FILE_MAX = 0x3E0000    # hal/arm64/state.inc: largest file one response can carry
 
 MIME_BY_EXT = {
     ".html": 1,
@@ -121,7 +117,7 @@ a:hover { text-decoration: underline; }
 </head>
 <body>
   <main>
-    <span class="badge">Experimental &bull; Adamant OS 1.0 &bull; 100% Pure BAIFAI &bull; 0B C / 0B Rust &bull; Native TLS 1.3</span>
+    <span class="badge">Experimental &bull; Adamant OS 1.0 &bull; BAIFAI policy, AArch64 assembly &bull; 0B C / 0B Rust &bull; Native TLS 1.3</span>
     <h1>Zero-Shell Bare-Metal Cloud OS</h1>
     <p class="lead">
       This instance runs directly on bare-metal ARM64 hardware without Linux, C, Rust, SSH, or a human shell.
@@ -131,7 +127,7 @@ a:hover { text-decoration: underline; }
     <div class="grid">
       <section class="card">
         <h2>Zero-Shell Agent Portal</h2>
-        <p>No PTY, no <code>sshd</code>, no command injection. Authorized agents transact via 64-byte binary <code>/_acp</code> frames or the 21-tool <code>/mcp</code> portal.</p>
+        <p>No PTY, no <code>sshd</code>, no command injection. Authorized agents transact via 64-byte binary <code>/_acp</code> frames or the 23-tool <code>/mcp</code> portal.</p>
       </section>
       <section class="card">
         <h2>Factotum &amp; Private Namespaces</h2>
@@ -139,7 +135,7 @@ a:hover { text-decoration: underline; }
       </section>
       <section class="card">
         <h2>SHA-256 Merkle State &amp; DB</h2>
-        <p>Transactional Compare-And-Swap KV tuples, <code>O(1)</code> Venti <code>/dump</code> time-travel snapshots, and totality-proven <code>.bf</code> server functions.</p>
+        <p>Transactional Compare-And-Swap KV tuples, eight read-only <code>/dump</code> snapshots, and built-in server functions with an instruction limit.</p>
       </section>
     </div>
     <p style="margin-top:2rem;color:#8ea0bc;">
@@ -162,19 +158,19 @@ a:hover { text-decoration: underline; }
 </head>
 <body>
   <main>
-    <span class="badge">Experimental &bull; Specification &bull; Lean-4 Audited AArch64</span>
+    <span class="badge">Experimental &bull; Specification &bull; BAIFAI policy checked with Lean 4</span>
     <h1>Operating an Adamant Instance</h1>
     <p class="lead">
       Point any authorized agent at <code>https://&lt;host&gt;/mcp</code> or binary <code>https://&lt;host&gt;/_acp</code>
-      with its Factotum capability seal (<code>cap_&lt;meta&gt;_&lt;mac&gt;</code>) or hardware bootstrap identity.
+      with its Factotum capability seal (<code>cap_...</code>) or the owner token that was set when the machine was claimed.
     </p>
     <pre>Synthetic Namespace Roots (rfork mask bits 0..7):
   bit 0 (  1) /web       Public CoW web assets served on :80 and TLS 1.3 :443
   bit 1 (  2) /kv        Transactional ACID Compare-And-Swap database tuples
-  bit 2 (  4) /dump      Immutable SHA-256 content-addressed time-travel snapshots (/dump/0..7/*)
+  bit 2 (  4) /dump      Read-only snapshots, authenticated before use (/dump/0..7/*)
   bit 3 (  8) /factotum  Zero-key-exposure Ed25519 signing &amp; capability minting enclave
   bit 4 ( 16) /net       Dual-stack IPv4/IPv6 ENA &amp; token-bucket ingress firewall
-  bit 5 ( 32) /srv       Proof-carrying .bf server functions (/api/* &amp; rcpu capsules)
+  bit 5 ( 32) /srv       Built-in server functions, named by the SHA-256 of their code (/api/*)
   bit 6 ( 64) /plumb     Typed inter-service event router
   bit 7 (128) /sys       4-level W^X MMU telemetry, hash-chained audit ring, PSCI power</pre>
     <p><a href="/">&larr; Return to root</a></p>
@@ -202,88 +198,33 @@ a:hover { text-decoration: underline; }
 }
 
 
-def load_site_files(site_dir: Path | None = None) -> dict[str, bytes]:
+def load_site_files(site_dir: Path | None = None, hidden: list[str] | None = None) -> dict[str, bytes]:
+    """Files to publish. Hidden entries are skipped (and appended to `hidden` when a list is given)."""
     env_dir = site_dir or (Path(os.environ["ADAMANT_SITE_DIR"]) if os.environ.get("ADAMANT_SITE_DIR") else None)
     if not env_dir:
         return dict(DEFAULT_FILES)
-    root = env_dir.resolve()
-    files: dict[str, bytes] = {}
-    for p in sorted(root.rglob("*")):
-        if p.is_file():
-            rel = "/" + p.relative_to(root).as_posix()
-            files[rel] = p.read_bytes()
-    if len(files) > COW_INODE_MAX:
-        raise ValueError(f"Site has {len(files)} files, exceeding COW_INODE_MAX={COW_INODE_MAX}")
-    return files
+    site = site_files.read_site(env_dir, max_files=COW_INODE_MAX, max_file_bytes=HTTP_FILE_MAX, max_total_bytes=COW_ARENA_CAP, max_path=COW_PATH_MAX)
+    if hidden is not None:
+        hidden.extend(site.hidden)
+    return site.files
 
 
 def build_factory_cow_bytes(site_dir: Path | None = None) -> bytes:
-    site_files = load_site_files(site_dir)
-    arena = bytearray()
-    inodes = bytearray(COW_INODE_MAX * COW_INODE_STRIDE)
-
-    for idx, (path, content) in enumerate(sorted(site_files.items())):
-        path_b = path.encode("utf-8")
-        ext = Path(path).suffix.lower()
-        mime_id = MIME_BY_EXT.get(ext, 0)
-        data_off = len(arena)
-        data_len = len(content)
-        etag = fnv64(content)
-
-        padded = (data_len + 7) & ~7
-        arena.extend(content)
-        arena.extend(b"\x00" * (padded - data_len))
-
-        off = idx * COW_INODE_STRIDE
-        struct.pack_into(
-            "<IIIIQII",
-            inodes,
-            off,
-            1,          # active
-            mime_id,    # mime_id
-            data_off,   # data_off
-            data_len,   # data_len
-            etag,       # etag_fnv64
-            len(path_b),
-            0,
-        )
-        inodes[off + 0x20 : off + 0x20 + len(path_b)] = path_b
-
-    inode_count = len(site_files)
-    arena_bytes = len(arena)
-    assert (arena_bytes & 7) == 0
-    if arena_bytes > COW_ARENA_CAP:
-        raise ValueError(f"Site arena {arena_bytes} exceeds COW_ARENA_CAP={COW_ARENA_CAP}")
-
-    # Pack cow_root_pack(gen=1, counts=(inode_count | (csp_strict=1 << 24)), snap_mask=0, commit_phase=3):
-    #   [0:15]   gen15 = 1
-    #   [15:16]  valid = 1 (commit_phase == 3)
-    #   [16:24]  inode_count
-    #   [24:32]  kv_count = 0
-    #   [32:40]  snap_mask = 0
-    #   [40:41]  csp_strict = 1
-    meta_word = 1 | (1 << 15) | (inode_count << 16) | (1 << 40)
-
-    total_unaligned = COW_DATA_OFF + arena_bytes
-    total_aligned = (total_unaligned + 4095) & ~4095
-    vol = bytearray(total_aligned)
-
-    vol[COW_INODE_OFF : COW_INODE_OFF + len(inodes)] = inodes
-    vol[COW_DATA_OFF : COW_DATA_OFF + arena_bytes] = arena
-
-    hashed_span = COW_META_SPAN + arena_bytes
-    merkle_root = hashlib.sha256(vol[COW_INODE_OFF : COW_INODE_OFF + hashed_span]).digest()
-
-    vol[0x00:0x08] = COW_MAGIC
-    struct.pack_into("<QQ", vol, 0x08, meta_word, arena_bytes)
-    # Default Slot A v1 healthy + signed (0x00300001) at +0x68
-    struct.pack_into("<Q", vol, 0x68, 0x00300001)
-    vol[0x80:0xA0] = merkle_root
-    return bytes(vol)
+    files: dict[str, tuple[int, bytes, int]] = {}
+    for path, content in load_site_files(site_dir).items():
+        if not 2 <= len(path.encode("utf-8")) <= COW_PATH_MAX:
+            raise ValueError(f"Site path {path!r} is {len(path.encode('utf-8'))} bytes, which does not fit a CoW inode ({COW_PATH_MAX})")
+        if len(content) > HTTP_FILE_MAX:
+            raise ValueError(f"Site file {path!r} is {len(content)} bytes, exceeding HTTP_FILE_MAX={HTTP_FILE_MAX}")
+        files[path] = (MIME_BY_EXT.get(Path(path).suffix.lower(), 0), content, fnv64(content))
+    return cow_format.build_portable(cow_format.Spec(files))
 
 
 def emit_rodata_site_asm(out_asm: Path, site_dir: Path | None = None) -> dict[str, object]:
-    site_files = load_site_files(site_dir)
+    hidden: list[str] = []
+    site_files = load_site_files(site_dir, hidden)
+    if hidden:
+        print(f"default_fs: {len(hidden)} hidden site entries are not published: {', '.join(hidden[:8])}", file=sys.stderr)
     blob = build_factory_cow_bytes(site_dir)
     merkle_hex = blob[0x80:0xA0].hex()
     lines = [

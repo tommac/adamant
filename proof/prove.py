@@ -2,15 +2,14 @@
 from __future__ import annotations
 
 from pathlib import Path
-import re
 import struct
-import subprocess
 from typing import Iterable
 
+import lean as checker
 import validate as v
 
 MODEL = Path(__file__).with_name("Arm64.lean")
-TOOLCHAIN = "leanprover/lean4:v4.37.1"
+TOOLCHAIN = checker.TOOLCHAIN
 
 
 def items(values: Iterable[str]) -> str:
@@ -118,28 +117,20 @@ end BAIFAIProver.Arm64
 """
 
 
-def prove(module: dict, code: bytes, offsets: dict[str, int], path: Path) -> dict:
-    generated = "".join(witness(module, code, offsets))
-    path.write_text(generated)
-    result = subprocess.run(
-        ["lean", "+" + TOOLCHAIN, str(path)],
-        text=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        timeout=240,
-    )
-    if result.returncode:
-        raise ValueError(result.stdout)
-    audited = re.findall(r"^'([^']+)' depends on axioms: \[([^\]]*)\]$", result.stdout, re.M)
-    v.require(len(audited) == generated.count("#print axioms "), "missing axiom audit")
-    for name, deps in audited:
-        v.require(
-            set(deps.split(", ")) <= {"propext", "Classical.choice", "Quot.sound"},
-            f"unexpected axiom dependency in {name}: {deps}",
-        )
-    return {
-        "lean": TOOLCHAIN,
-        "sha256": v.digest(generated.encode()),
-        "theorems": len(audited),
-        "functions": len(module["declarations"]),
-    }
+def generated_text(module: dict, code: bytes, offsets: dict[str, int]) -> str:
+    return "".join(witness(module, code, offsets))
+
+
+def prove(module: dict, code: bytes, offsets: dict[str, int], path: Path, lean: str) -> dict:
+    """Write the theorems about these bytes to `path` and have Lean check them."""
+    text = generated_text(module, code, offsets)
+    path.write_text(text, encoding="utf-8")
+    return check(module, text, path, lean)
+
+
+def check(module: dict, text: str, path: Path, lean: str) -> dict:
+    audited = checker.check_source(path.name, text)
+    log = checker.run(lean, [str(path.resolve())], cwd=path.resolve().parent, rel=path.name)
+    count = checker.check_audit(path.name, audited, log)
+    v.require(audited[-1] == "checked_program" and count == len(audited), "the whole-program theorem is missing")
+    return {"lean": TOOLCHAIN, "sha256": v.digest(text.encode()), "theorems": count, "functions": len(module["declarations"])}

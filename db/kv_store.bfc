@@ -3,9 +3,13 @@
 ; ============================================================================
 
 ; Validate KV Put / Compare-And-Swap (CAS) mutation:
-; $0 = [0:16] key_len | [16:17] key_valid_chars | [17:18] exists | [18:26] cur_records
+; $0 = [0:16] key_len | [16:17] key_valid_chars | [17:18] exists | [18:26] cur_records | [26:27] arena_fits
 ; $1 = val_len (0..16384), $2 = cas_mode (0=ANY, 1=IF_VER_EQ, 2=IF_ABSENT), $3 = ver_match (0/1)
-; Returns: 200 (updated), 201 (inserted), 400 (bad key), 409 (CAS conflict), 413 (value >16 KiB), 507 (table full)
+; arena_fits = 1 only when the HAL has computed that the value arena stays within COW_ARENA_CAP after this put
+; (bytes in use, minus the extent an overwrite releases, plus the new value). An overwrite needs it as much as an
+; insert does: growing an existing value moves the arena end. cur_records is the real count (0..64, 64 = table full).
+; Returns: 200 (updated), 201 (inserted), 400 (bad key), 409 (CAS conflict), 413 (value >16 KiB),
+;          507 (arena or table full)
 fn kv_cas_ok 3:
   (sel (== $0 0) 1
   (sel (== $0 1) (sel (== $1 1) (sel (== $2 1) 1 0) 0)
@@ -16,10 +20,11 @@ fn kv_validate_put 4:
         (kclean (bits $0 16 1))
         (exists (bits $0 17 1))
         (rcnt (bits $0 18 8))
+        (fits (bits $0 26 1))
         (k_ok (sel (>= klen 1) (sel (<= klen 64) (== kclean 1) false) false))
         (v_ok (sel (>= $1 0) (<= $1 16384) false))
         (cas_ok (== (@kv_cas_ok $2 exists $3) 1))
-        (cap_ok (sel (== exists 1) true (< rcnt 255))))
+        (cap_ok (sel (== fits 1) (sel (== exists 1) true (< rcnt 64)) false)))
     (sel k_ok
       (sel v_ok
         (sel cas_ok
@@ -32,3 +37,20 @@ fn kv_validate_put 4:
 fn kv_next_version 1:
   (let ((nv (band (w+ $0 1) 4294967295)))
     (sel (== nv 0) 1 nv))
+
+; Version of the next write: above the record's own and above everything given out before the last rollback,
+; restore or power loss, so a version a client remembers never names two values. $0 = record's version,
+; $1 = floor. 0 = exhausted, the write is refused.
+fn kv_version_after 2:
+  (let ((top (sel (> $0 $1) $0 $1)))
+    (sel (>= top 0) (sel (< top 4294967295) (w+ top 1) 0) 0))
+
+; Versions a commit declares as possibly given out: a crash before the next commit loses the record of up to 4096
+; writes, not the fact. $0 = highest version issued, $1 = what the last volume declared
+fn kv_reserve 2:
+  (let ((want (w+ $0 4096)))
+    (sel (> want $1) want $1))
+
+; One more write is covered by the last volume: $0 = its version, $1 = reserved
+fn kv_reserved_ok 2:
+  (sel (<= $0 $1) 1 0)

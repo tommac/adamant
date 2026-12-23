@@ -3,6 +3,24 @@
 // /metrics, Dynamic Sandboxed /api/* Services, /_adamant/* REST & 16-Tool MCP v2
 // ============================================================================
 
+// One member of the JSON object x26 (w27 bytes up to the end of the body), read by \reader. A string goes to x4, at most w5.
+.macro arg reader, key, klen
+    mov  x0, x26
+    mov  w1, w27
+    addr x2, \key
+    mov  w3, #\klen
+    bl   \reader
+.endm
+// The same for an optional unsigned integer: x0 = value, or \dflt when it is absent; anything else goes to \bad.
+.macro arg_uint key, klen, dflt, bad
+    arg  json_member_uint, \key, \klen
+    cmp  w1, #2
+    b.eq \bad
+    mov  x9, #\dflt
+    cmp  w1, #0
+    csel x0, x9, x0, eq
+.endm
+
 buf_puts:
 1:  ldrb w9, [x1], #1
     cbz  w9, 2f
@@ -118,6 +136,77 @@ buf_put_json_escaped:
     b.ne 1b
 9:  ret
 
+// Bounded form of buf_put_json_escaped: x3 = end, the first address that must stay untouched.
+// Output: x0 = next write address, or 0 when the escaped text does not fit. Nothing at or past x3 is written.
+buf_put_json_escaped_lim:
+    cbz  w2, 9f
+1:  add  x10, x0, #2            // one step writes one or two bytes
+    cmp  x10, x3
+    b.hi 7f
+    ldrb w9, [x1], #1
+    cmp  w9, #'"'
+    b.eq 2f
+    cmp  w9, #'\\'
+    b.eq 2f
+    cmp  w9, #10
+    b.eq 3f
+    cmp  w9, #13
+    b.eq 4f
+    cmp  w9, #9
+    b.eq 5f
+    cmp  w9, #32
+    b.lo 6f
+    strb w9, [x0], #1
+    b    8f
+2:  mov  w10, #'\\'
+    strb w10, [x0], #1
+    strb w9, [x0], #1
+    b    8f
+3:  mov  w10, #'\\'
+    strb w10, [x0], #1
+    mov  w10, #'n'
+    strb w10, [x0], #1
+    b    8f
+4:  mov  w10, #'\\'
+    strb w10, [x0], #1
+    mov  w10, #'r'
+    strb w10, [x0], #1
+    b    8f
+5:  mov  w10, #'\\'
+    strb w10, [x0], #1
+    mov  w10, #'t'
+    strb w10, [x0], #1
+    b    8f
+6:  mov  w10, #' '
+    strb w10, [x0], #1
+8:  subs w2, w2, #1
+    b.ne 1b
+9:  ret
+7:  mov  x0, #0
+    ret
+
+// Bytes buf_put_json_escaped adds to a text: one for each '"', '\\', LF, CR and TAB.
+// Input: x0 = src, w1 = len. Output: x0 = added bytes. Clobbers x1, x9, x10.
+json_escape_extra:
+    mov  x10, #0
+    cbz  w1, 3f
+1:  ldrb w9, [x0], #1
+    cmp  w9, #'"'
+    b.eq 2f
+    cmp  w9, #'\\'
+    b.eq 2f
+    cmp  w9, #10
+    b.eq 2f
+    cmp  w9, #13
+    b.eq 2f
+    cmp  w9, #9
+    b.ne 21f
+2:  add  x10, x10, #1
+21: subs w1, w1, #1
+    b.ne 1b
+3:  mov  x0, x10
+    ret
+
 find_header_end:
     cmp  w1, #4
     b.lo 8f
@@ -228,38 +317,492 @@ parse_u64_dec:
 2:  mov  x0, x9
     ret
 
+// ---------------------------------------------------------------------------------------------------------------------
+// HTTP/1.1 head: one strict parser for :80 and :443. Nothing here repairs or guesses (bf_http_head_admit decides).
+// ---------------------------------------------------------------------------------------------------------------------
+.equ HTTP_HEAD_MAX,         16384
+.equ HTTP_RX_MAX,           (0x20000 - 16)  // longest request a slot can hold
+
+// Is the name at x0 (w1 bytes) the lower-case NUL-terminated name at x2, ignoring case? -> w0. Clobbers w9-w12.
+http_name_is:
+    mov  w9, #0
+1:  ldrb w10, [x2, w9, uxtw]
+    cmp  w9, w1
+    b.hs 3f
+    cbz  w10, 8f
+    ldrb w11, [x0, w9, uxtw]
+    sub  w12, w11, #'A'
+    cmp  w12, #25
+    add  w12, w11, #32
+    csel w11, w12, w11, ls
+    cmp  w11, w10
+    b.ne 8f
+    add  w9, w9, #1
+    b    1b
+3:  cbnz w10, 8f
+    mov  w0, #1
+    ret
+8:  mov  w0, #0
+    ret
+
+// Is the text at x0 (w1 bytes) a Host value: a name or IPv4 address, or [IPv6], with an optional port 1..65535? -> w0
+http_host_valid:
+    stp  x29, x30, [sp, #-48]!
+    stp  x22, x23, [sp, #16]
+    stp  x24, x25, [sp, #32]
+    mov  x22, x0
+    mov  w23, w1
+    mov  w24, #0                // position
+    cbz  w23, 80f
+    ldrb w9, [x22]
+    cmp  w9, #'['
+    b.eq 20f
+
+    mov  w25, #'.'              // previous character: a name does not start with a dot
+1:  cmp  w24, w23
+    b.hs 5f
+    ldrb w0, [x22, w24, uxtw]
+    cmp  w0, #':'
+    b.eq 5f
+    cmp  w0, #'.'
+    b.ne 2f
+    cmp  w25, #'.'
+    b.eq 80f
+2:  mov  w25, w0
+    invoke http_host_char
+    cbz  x0, 80f
+    add  w24, w24, #1
+    b    1b
+5:  cbz  w24, 80f
+    cmp  w24, #253
+    b.hi 80f
+    b    40f
+
+20: mov  w24, #1
+21: cmp  w24, w23
+    b.hs 80f
+    ldrb w0, [x22, w24, uxtw]
+    add  w24, w24, #1
+    cmp  w0, #']'
+    b.eq 25f
+    invoke http_ip6_char
+    cbz  x0, 80f
+    b    21b
+25: cmp  w24, #4                // "[::]"
+    b.lo 80f
+    cmp  w24, #47
+    b.hi 80f
+
+40: cmp  w24, w23               // port
+    b.eq 70f
+    ldrb w9, [x22, w24, uxtw]
+    cmp  w9, #':'
+    b.ne 80f
+    add  w24, w24, #1
+    cmp  w24, w23
+    b.hs 80f
+    mov  x0, #0
+41: ldrb w1, [x22, w24, uxtw]
+    invoke http_dec_step
+    add  w24, w24, #1
+    cmp  w24, w23
+    b.lo 41b
+    sub  x0, x0, #1
+    mov  x9, #65534
+    cmp  x0, x9
+    b.hi 80f
+70: mov  w0, #1
+    b    90f
+80: mov  w0, #0
+90: ldp  x24, x25, [sp, #32]
+    ldp  x22, x23, [sp, #16]
+    ldp  x29, x30, [sp], #48
+    ret
+
+// Parse the head of the request at x0 (w1 bytes received) into SVP_HEAD. Returns w0 = HD_STATUS.
+http_parse_head:
+    sub  sp, sp, #96
+    stp  x29, x30, [sp, #0]
+    stp  x22, x23, [sp, #16]
+    stp  x24, x25, [sp, #32]
+    stp  x26, x27, [sp, #48]
+    str  x28, [sp, #64]
+    mov  x22, x0
+    mov  x24, #SVP_HEAD
+    add  x24, x19, x24
+    stp  xzr, xzr, [x24, #0]
+    stp  xzr, xzr, [x24, #16]
+    stp  xzr, xzr, [x24, #32]
+    stp  xzr, xzr, [x24, #48]
+
+    // 1. Where does it end? A NUL, or a CR or LF that is not part of a CRLF, is refused as soon as it arrives.
+    mov  w9, #HTTP_HEAD_MAX
+    cmp  w1, w9
+    csel w23, w1, w9, ls
+    mov  w10, #0                // position
+    mov  w12, #0                // start of the line
+1:  cmp  w10, w23
+    b.hs 3f
+    ldrb w11, [x22, w10, uxtw]
+    cbz  w11, 80f
+    cmp  w11, #10
+    b.eq 80f
+    cmp  w11, #13
+    b.eq 2f
+    add  w10, w10, #1
+    b    1b
+2:  add  w13, w10, #1
+    cmp  w13, w23
+    b.hs 3f
+    ldrb w11, [x22, w13, uxtw]
+    cmp  w11, #10
+    b.ne 80f
+    add  w13, w13, #1
+    cmp  w10, w12
+    mov  w10, w13
+    mov  w12, w13
+    b.ne 1b
+    mov  w23, w13               // the empty line
+    str  w23, [x24, #HD_LEN]
+    b    4f
+3:  mov  w9, #HTTP_HEAD_MAX
+    cmp  w23, w9
+    b.lo 90f                    // status 0: more bytes needed
+    mov  w9, #431
+    b    89f
+
+4:  // 2. Request line: method SP target SP HTTP/1.1 CRLF
+    mov  w28, #0                // facts
+    mov  w25, #0                // position
+5:  ldrb w0, [x22, w25, uxtw]
+    cmp  w0, #' '
+    b.eq 6f
+    invoke http_name_char
+    cbz  x0, 80f
+    add  w25, w25, #1
+    b    5b
+6:  cbz  w25, 80f
+    addr x26, tbl_http_methods
+    mov  w27, #1
+7:  mov  x0, x22
+    mov  w1, w25
+    mov  x2, x26
+    bl   str_eq_n
+    cbnz w0, 8f
+    add  x26, x26, #8
+    add  w27, w27, #1
+    cmp  w27, #6
+    b.ls 7b
+    mov  w27, #0
+8:  str  w27, [x24, #HD_METHOD]
+    add  w25, w25, #1
+    str  w25, [x24, #HD_TARGET]
+    ldrb w9, [x22, w25, uxtw]
+    cmp  w9, #'/'
+    b.ne 9f
+    orr  w28, w28, #4
+9:  ldrb w0, [x22, w25, uxtw]
+    cmp  w0, #' '
+    b.eq 10f
+    invoke http_target_char
+    cbz  x0, 80f
+    add  w25, w25, #1
+    b    9b
+10: ldr  w9, [x24, #HD_TARGET]
+    subs w9, w25, w9
+    b.eq 80f
+    str  w9, [x24, #HD_TARGET_LEN]
+    add  w25, w25, #1
+    add  x9, x22, w25, uxtw     // "HTTP/d.d\r\n": the CRLF is the first one, so the bytes exist
+    ldrb w10, [x9, #0]
+    cmp  w10, #'H'
+    b.ne 80f
+    ldrb w10, [x9, #1]
+    cmp  w10, #'T'
+    b.ne 80f
+    ldrb w10, [x9, #2]
+    cmp  w10, #'T'
+    b.ne 80f
+    ldrb w10, [x9, #3]
+    cmp  w10, #'P'
+    b.ne 80f
+    ldrb w10, [x9, #4]
+    cmp  w10, #'/'
+    b.ne 80f
+    ldrb w10, [x9, #5]
+    sub  w11, w10, #'0'
+    cmp  w11, #9
+    b.hi 80f
+    ldrb w12, [x9, #6]
+    cmp  w12, #'.'
+    b.ne 80f
+    ldrb w12, [x9, #7]
+    sub  w13, w12, #'0'
+    cmp  w13, #9
+    b.hi 80f
+    ldrb w14, [x9, #8]
+    cmp  w14, #13
+    b.ne 80f
+    orr  w28, w28, #1
+    cmp  w11, #1
+    ccmp w13, #1, #0, eq
+    b.ne 11f
+    orr  w28, w28, #2
+11: add  w25, w25, #10
+    orr  w28, w28, #8           // field lines: well-formed until one is not
+
+    // 3. Fields: name ":" OWS value OWS CRLF
+12: ldrb w9, [x22, w25, uxtw]
+    cmp  w9, #13
+    b.eq 60f                    // the empty line
+    mov  w26, w25               // name
+13: ldrb w0, [x22, w25, uxtw]
+    cmp  w0, #':'
+    b.eq 14f
+    invoke http_name_char
+    cbz  x0, 80f                // also a folded line, or a space before the colon
+    add  w25, w25, #1
+    b    13b
+14: sub  w27, w25, w26
+    cbz  w27, 80f
+    str  w27, [sp, #72]         // name length
+    add  w25, w25, #1
+15: ldrb w9, [x22, w25, uxtw]
+    cmp  w9, #' '
+    b.eq 16f
+    cmp  w9, #9
+    b.ne 17f
+16: add  w25, w25, #1
+    b    15b
+17: mov  w27, w25               // value
+    str  w25, [sp, #76]         // end of the value without trailing white space
+18: ldrb w0, [x22, w25, uxtw]
+    cmp  w0, #13
+    b.eq 20f
+    add  w25, w25, #1
+    cmp  w0, #' '
+    b.eq 18b
+    cmp  w0, #9
+    b.eq 18b
+    str  w25, [sp, #76]
+    invoke http_value_char
+    cbnz x0, 18b
+    b    80f
+20: add  w25, w25, #2
+    add  x0, x22, w26, uxtw
+    ldr  w1, [sp, #72]
+    ldr  w9, [sp, #76]
+    sub  w9, w9, w27
+    str  w9, [sp, #80]          // value length
+
+    addr x2, str_field_host
+    bl   http_name_is
+    cbz  w0, 30f
+    mov  w0, #0
+    bl   http_count_field
+    ldr  w1, [sp, #80]
+    str  w27, [x24, #HD_HOST]
+    str  w1, [x24, #HD_HOST_LEN]
+    add  x0, x22, w27, uxtw
+    bl   http_host_valid
+    bfi  w28, w0, #4, #1
+    b    12b
+30: add  x0, x22, w26, uxtw
+    ldr  w1, [sp, #72]
+    addr x2, str_field_clen
+    bl   http_name_is
+    cbz  w0, 40f
+    mov  w0, #8
+    bl   http_count_field
+    ldr  w26, [sp, #80]
+    mov  x0, #-1
+    cbz  w26, 32f
+    mov  x0, #0
+31: ldrb w1, [x22, w27, uxtw]
+    invoke http_dec_step
+    add  w27, w27, #1
+    subs w26, w26, #1
+    b.ne 31b
+32: str  x0, [x24, #HD_CLEN]
+    b    12b
+40: add  x0, x22, w26, uxtw
+    ldr  w1, [sp, #72]
+    addr x2, str_field_auth
+    bl   http_name_is
+    cbz  w0, 50f
+    mov  w0, #16
+    bl   http_count_field
+    ldr  w1, [sp, #80]
+    str  w27, [x24, #HD_AUTH]
+    str  w1, [x24, #HD_AUTH_LEN]
+    b    12b
+50: add  x0, x22, w26, uxtw
+    ldr  w1, [sp, #72]
+    addr x2, str_field_te
+    bl   http_name_is
+    bfi  w9, w0, #5, #1
+    and  w9, w9, #32
+    orr  w28, w28, w9
+    b    12b
+
+60: str  w28, [x24, #HD_FACTS]
+    uxtw x0, w28
+    ldr  w1, [x24, #HD_COUNTS]
+    ldr  x2, [x24, #HD_CLEN]
+    mov  w3, #HTTP_RX_MAX
+    sub  w3, w3, w23
+    invoke http_head_admit
+    str  w0, [x24, #HD_STATUS]
+    b    90f
+
+80: mov  w9, #400
+89: str  w9, [x24, #HD_STATUS]
+90: ldr  w0, [x24, #HD_STATUS]
+    ldr  x28, [sp, #64]
+    ldp  x26, x27, [sp, #48]
+    ldp  x24, x25, [sp, #32]
+    ldp  x22, x23, [sp, #16]
+    ldp  x29, x30, [sp, #0]
+    add  sp, sp, #96
+    ret
+
+// Count one more field in the byte of HD_COUNTS at bit w0; stays at 255. Clobbers w9-w11.
+http_count_field:
+    ldr  w9, [x24, #HD_COUNTS]
+    lsr  w10, w9, w0
+    and  w10, w10, #255
+    cmp  w10, #255
+    b.eq 1f
+    mov  w11, #1
+    lsl  w11, w11, w0
+    add  w9, w9, w11
+    str  w9, [x24, #HD_COUNTS]
+1:  ret
+
+// Do w1 bytes at x0 equal the NUL-terminated text at x2? -> w0. Clobbers w9-w11.
+str_eq_n:
+    mov  w9, #0
+1:  ldrb w10, [x2, w9, uxtw]
+    cmp  w9, w1
+    b.hs 3f
+    ldrb w11, [x0, w9, uxtw]
+    cmp  w10, w11
+    b.ne 8f
+    cbz  w10, 8f
+    add  w9, w9, #1
+    b    1b
+3:  cbnz w10, 8f
+    mov  w0, #1
+    ret
+8:  mov  w0, #0
+    ret
+
+.pushsection .rodata.boot,"a"
+.balign 8
+tbl_http_methods:
+    .ascii "GET\0\0\0\0\0HEAD\0\0\0\0POST\0\0\0\0PUT\0\0\0\0\0DELETE\0\0OPTIONS\0"
+str_field_host: .asciz "host"
+str_field_clen: .asciz "content-length"
+str_field_auth: .asciz "authorization"
+str_field_te:   .asciz "transfer-encoding"
+.popsection
+.balign 4
+
+// The TCP slot whose receive buffer holds the request at x0 -> x0 = slot entry, or 0. Clobbers x9, x10.
+http_slot_of:
+    ldr  x9, [x19, #ST_WS_BASE]
+    sub  x9, x0, x9
+    mov  x10, #WS_TCP_RX_OFF
+    sub  x9, x9, x10
+    lsr  x9, x9, #17
+    cmp  x9, #TCP_MAX_SLOTS
+    mov  x0, #0
+    b.hs 1f
+    mov  x10, #ST_TCP_TABLE
+    add  x10, x19, x10
+    add  x0, x10, x9, lsl #6
+1:  ret
+
+// Does the parsed request (head at SVP_HEAD) have to be refused because it came in cleartext?
+// x0 = request, w1 = 1 over TLS -> w0 = 1 refuse (bf_http_cleartext_refused)
+http_cleartext_gate:
+    stp  x29, x30, [sp, #-48]!
+    stp  x22, x23, [sp, #16]
+    stp  x24, x25, [sp, #32]
+    mov  w25, w1
+    mov  x24, #SVP_HEAD
+    add  x24, x19, x24
+    ldr  w9, [x24, #HD_TARGET]
+    add  x22, x0, w9, uxtw
+    ldr  w23, [x24, #HD_TARGET_LEN]
+    addr x10, tbl_tls_paths
+1:  ldrb w11, [x10], #1         // length, then text; 0 ends the table
+    cbz  w11, 4f
+    mov  w12, #0
+2:  cmp  w12, w23
+    b.hs 3f
+    ldrb w13, [x22, w12, uxtw]
+    ldrb w14, [x10, w12, uxtw]
+    cmp  w13, w14
+    b.ne 3f
+    add  w12, w12, #1
+    cmp  w12, w11
+    b.lo 2b
+    mov  x0, #1
+    b    5f
+3:  add  x10, x10, w11, uxtw
+    b    1b
+4:  mov  x0, #0
+5:  ldr  w1, [x24, #HD_COUNTS]
+    lsr  w1, w1, #16
+    uxtw x2, w25
+    invoke http_cleartext_refused
+    ldp  x24, x25, [sp, #32]
+    ldp  x22, x23, [sp, #16]
+    ldp  x29, x30, [sp], #48
+    ret
+.pushsection .rodata.boot,"a"
+.balign 8
+tbl_tls_paths:
+    .byte 5
+    .ascii "/_acp"
+    .byte 9
+    .ascii "/_adamant"
+    .byte 8
+    .ascii "/_baifai"
+    .byte 0
+.popsection
+.balign 4
+
+// Can the request received so far be answered? x0 = start of the slot's receive buffer, w1 = bytes in it. x0 = 1/0.
+// A request that will be refused is answered from its head alone: its body is neither awaited nor read.
 http_check_complete:
     stp  x29, x30, [sp, #-32]!
     stp  x22, x23, [sp, #16]
     mov  x22, x0
     mov  w23, w1
-    mov  w9, #0x20000
-    sub  w9, w9, #16
-    cmp  w23, w9
-    b.hs 7f
-    bl   find_header_end
-    cbz  x0, 8f
-    mov  w9, w0
-    sub  sp, sp, #16
-    str  w9, [sp]
+    bl   http_parse_head
+    cbz  w0, 9f
+    cmp  w0, #200
+    b.ne 7f
     mov  x0, x22
-    mov  w1, w9
-    addr x2, str_hdr_clen
-    mov  w3, #17
-    bl   find_header_ci
-    cbz  x0, 6f
-    ldr  w9, [sp]
-    add  x1, x22, w9, uxtw
-    bl   parse_u64_dec
-    ldr  w9, [sp], #16
-    add  x10, x0, w9, uxtw
-    cmp  x23, x10
-    b.lo 8f
-    b    7f
-6:  add  sp, sp, #16
+    bl   http_slot_of
+    mov  w1, #0
+    cbz  x0, 1f
+    ldrb w1, [x0, #TCS_IS_TLS]
+    cmp  w1, #0
+    cset w1, ne
+1:  mov  x0, x22
+    bl   http_cleartext_gate
+    cbnz w0, 7f
+    mov  x9, #SVP_HEAD
+    add  x9, x19, x9
+    ldr  x0, [x9, #HD_CLEN]
+    ldr  w10, [x9, #HD_LEN]
+    sub  w1, w23, w10
+    invoke http_body_state
+    cbz  x0, 9f
 7:  mov  x0, #1
-    b    9f
-8:  mov  x0, #0
 9:  ldp  x22, x23, [sp, #16]
     ldp  x29, x30, [sp], #32
     ret
@@ -697,7 +1240,7 @@ staged_put_file:
 21: add  w10, w10, #1
     cmp  w10, #COW_INODE_MAX
     b.lo 2b
-    // Cap at 64 physical inode slots (treat >=64 as 255 for bf_cow_inode_admit)
+    // A full table counts as 255 for bf_cow_inode_admit
     cmp  w11, #COW_INODE_MAX
     mov  w12, #255
     csel w11, w12, w11, hs
@@ -904,10 +1447,22 @@ write_http_headers:
     addr x1, str_http_429
     cmp  w9, #429
     b.eq 1f
-    addr x1, str_http_500
-    cmp  w9, #500
+    addr x1, str_http_431
+    cmp  w9, #431
+    b.eq 1f
+    addr x1, str_http_501
+    cmp  w9, #501
+    b.eq 1f
+    addr x1, str_http_503
+    cmp  w9, #503
+    b.eq 1f
+    addr x1, str_http_505
+    cmp  w9, #505
     b.eq 1f
     addr x1, str_http_507
+    cmp  w9, #507
+    b.eq 1f
+    addr x1, str_http_500       // also for a status without a line of its own
 1:  mov  x0, x22
     bl   buf_puts
     mov  x22, x0
@@ -1145,193 +1700,653 @@ check_if_none_match:
     ldp  x29, x30, [sp], #64
     ret
 
-// Parse 16 hex characters at x0 into u64 -> returns x0 = val, w1 = 1 if valid else 0
-parse_hex64_16:
-    mov  x9, #0
-    mov  w10, #0
-1:  cmp  w10, #16
-    b.hs 7f
-    ldrb w11, [x0, w10, uxtw]
-    cmp  w11, #'0'
-    b.lo 8f
-    cmp  w11, #'9'
-    b.hi 2f
-    sub  w11, w11, #'0'
-    b    5f
-2:  orr  w11, w11, #0x20
-    cmp  w11, #'a'
-    b.lo 8f
-    cmp  w11, #'f'
-    b.hi 8f
-    sub  w11, w11, #('a' - 10)
-5:  lsl  x9, x9, #4
-    orr  x9, x9, x11
-    add  w10, w10, #1
-    b    1b
-7:  mov  x0, x9
-    mov  w1, #1
-    ret
-8:  mov  x0, #0
-    mov  w1, #0
+// ---------------------------------------------------------------------------------------------------------------------
+// JSON: json_check admits a whole body or none of it; the readers below only ever see admitted bodies.
+// ---------------------------------------------------------------------------------------------------------------------
+.equ JSON_DEPTH,            16
+.equ JSON_KEYS,             256             // member names of all objects that are open at one point
+.equ JSON_KEYS_OBJ,         64              // member names of one object
+
+// Can x0[0..w1) be shown in JSON without a change: UTF-8, and no control character but TAB, LF and CR? -> w0 = 1/0.
+text_check:
+    add  x9, x0, w1, uxtw
+    mov  x10, x0
+    mov32 x11, 0xFFFFD9FF
+1:  cmp  x10, x9
+    b.hs utf8_check
+    ldrb w12, [x10], #1
+    cmp  w12, #32
+    b.hs 1b
+    lsr  w12, w11, w12
+    tbz  w12, #0, 1b
+    mov  w0, #0
     ret
 
-// Constant-time Bearer & Factotum Capability Seal verification via BAIFAI bf_beacon_auth & bf_cap_verify!
-// Output: w0 = authed (0/1), w1 = caller_ns_mask (0..255), w2 = caller_rights (0..65535)
-check_http_bearer:
-    stp  x29, x30, [sp, #-48]!
+// Is x0[0..w1) well-formed UTF-8 (no overlong form, no surrogate, nothing above U+10FFFF)? -> w0 = 1/0. Clobbers w9-w14.
+utf8_check:
+    add  x9, x0, w1, uxtw
+1:  cmp  x0, x9
+    b.hs 7f
+    ldrb w10, [x0], #1
+    tbz  w10, #7, 1b
+    mov  w12, #0x80             // range of the next byte
+    mov  w13, #0xBF
+    mov  w11, #1                // bytes to follow
+    sub  w14, w10, #0xC2
+    cmp  w14, #(0xDF - 0xC2)
+    b.ls 3f
+    mov  w11, #2
+    and  w14, w10, #0xF0
+    cmp  w14, #0xE0
+    b.ne 2f
+    cmp  w10, #0xE0
+    mov  w14, #0xA0
+    csel w12, w14, w12, eq
+    cmp  w10, #0xED
+    mov  w14, #0x9F
+    csel w13, w14, w13, eq
+    b    3f
+2:  mov  w11, #3
+    sub  w14, w10, #0xF0
+    cmp  w14, #4
+    b.hi 8f
+    mov  w14, #0x90
+    cmp  w10, #0xF0
+    csel w12, w14, w12, eq
+    cmp  w10, #0xF4
+    mov  w14, #0x8F
+    csel w13, w14, w13, eq
+3:  cmp  x0, x9
+    b.hs 8f
+    ldrb w10, [x0], #1
+    cmp  w10, w12
+    b.lo 8f
+    cmp  w10, w13
+    b.hi 8f
+    mov  w12, #0x80
+    mov  w13, #0xBF
+    subs w11, w11, #1
+    b.ne 3b
+    b    1b
+7:  mov  w0, #1
+    ret
+8:  mov  w0, #0
+    ret
+
+// Is x0[0..w1) exactly one RFC 8259 object, with nothing but white space around it? -> w0 = 1/0
+// Also refused, because two readers could take it differently: a member name used twice in one object, an escape in a
+// member name, \u0000, half of a surrogate pair, and more nesting or members than the limits above.
+json_check:
+    sub  sp, sp, #(64 + JSON_DEPTH * 4 + JSON_KEYS * 8)
+    stp  x29, x30, [sp, #0]
     stp  x22, x23, [sp, #16]
     stp  x24, x25, [sp, #32]
-    mov  x22, x0
-    mov  w23, w1
-    str  wzr, [x19, #ST_CALLER_ROOT]    // set only for the root token, never for a delegated seal
-    addr x2, str_hdr_auth
-    mov  w3, #16
-    bl   find_header_ci
-    cbz  x0, 7f
+    stp  x26, x27, [sp, #48]
+    // [sp + 64] first name of each open level, [sp + 128] names: u32 offset, u32 length
+    mov  x22, x0                // next byte
+    add  x23, x0, w1, uxtw      // end
+    mov  x24, x0
+    mov  w25, #0                // open levels
+    mov  w26, #0                // bit per level: 1 = object
+    mov  w27, #0                // names on the stack
+    bl   utf8_check
+    cbz  w0, 80f
+    bl   json_ws
+    cmp  w9, #'{'
+    b.ne 80f
 
-    add  x10, x22, w23, uxtw
-    add  x11, x0, #7
-    cmp  x11, x10
-    b.hi 7f
-    ldrb w9, [x0, #0]
-    orr  w9, w9, #0x20
-    cmp  w9, #'b'
-    b.ne 7f
-    ldrb w9, [x0, #6]
-    cmp  w9, #' '
-    b.ne 7f
-    add  x0, x0, #7
-1:  cmp  x0, x10
-    b.hs 7f
-    ldrb w9, [x0]
-    cmp  w9, #' '
-    b.ne 2f
-    add  x0, x0, #1
-    b    1b
-2:  mov  x11, x0
-3:  cmp  x11, x10
-    b.hs 4f
-    ldrb w9, [x11]
+10: // value; w9 = its first byte
+    cmp  w9, #'{'
+    b.eq 20f
+    cmp  w9, #'['
+    b.eq 21f
+    cmp  w9, #'"'
+    b.eq 30f
+    cmp  w9, #'t'
+    b.eq 40f
+    cmp  w9, #'f'
+    b.eq 41f
+    cmp  w9, #'n'
+    b.eq 42f
+    b    50f
+
+20: cmp  w25, #JSON_DEPTH
+    b.hs 80f
+    add  x10, sp, #64
+    str  w27, [x10, w25, uxtw #2]
+    lsl  w26, w26, #1
+    orr  w26, w26, #1
+    add  w25, w25, #1
+    add  x22, x22, #1
+    bl   json_ws
+    cmp  w9, #'}'
+    b.eq 26f
+    b    23f
+21: cmp  w25, #JSON_DEPTH
+    b.hs 80f
+    lsl  w26, w26, #1
+    add  w25, w25, #1
+    add  x22, x22, #1
+    bl   json_ws
+    cmp  w9, #']'
+    b.eq 27f
+    b    10b
+
+23: // member name, then ':' and its value
+    cmp  w9, #'"'
+    b.ne 80f
+    add  x22, x22, #1
+    sub  x10, x22, x24          // offset
+    mov  w11, #0                // length
+24: cmp  x22, x23
+    b.hs 80f
+    ldrb w9, [x22], #1
+    cmp  w9, #'"'
+    b.eq 25f
+    cmp  w9, #'\\'
+    b.eq 80f
     cmp  w9, #32
-    b.ls 4f
-    add  x11, x11, #1
-    b    3b
-4:  sub  w22, w11, w0           // tok_len in callee-saved w22!
-    cbz  w22, 7f
-    mov  x23, x0                // tok_ptr in callee-saved x23!
+    b.lo 80f
+    add  w11, w11, #1
+    b    24b
+25: cmp  w27, #JSON_KEYS
+    b.hs 80f
+    add  x12, sp, #64
+    sub  w13, w25, #1
+    ldr  w13, [x12, w13, uxtw #2]   // first name of this object
+    sub  w14, w27, w13
+    cmp  w14, #JSON_KEYS_OBJ
+    b.hs 80f
+    add  x12, sp, #128
+251:cmp  w13, w27
+    b.hs 254f
+    add  x14, x12, w13, uxtw #3
+    ldp  w15, w16, [x14]
+    add  w13, w13, #1
+    cmp  w16, w11
+    b.ne 251b
+    add  x15, x24, w15, uxtw
+    add  x16, x24, x10
+    mov  w17, #0
+252:cmp  w17, w11
+    b.hs 80f                    // the same name again
+    ldrb w14, [x15, w17, uxtw]
+    ldrb w9, [x16, w17, uxtw]
+    add  w17, w17, #1
+    cmp  w14, w9
+    b.eq 252b
+    b    251b
+254:add  x14, x12, w27, uxtw #3
+    stp  w10, w11, [x14]
+    add  w27, w27, #1
+    bl   json_ws
+    cmp  w9, #':'
+    b.ne 80f
+    add  x22, x22, #1
+    bl   json_ws
+    b    10b
 
-    // Check for Factotum Delegated Agent Capability Seal: "cap_<16hex_meta>_<16hex_mac>" (37 chars)
-    cmp  w22, #37
-    b.ne 6f
-    ldrb w9, [x23, #0]
-    cmp  w9, #'c'
-    b.ne 6f
-    ldrb w9, [x23, #1]
-    cmp  w9, #'a'
-    b.ne 6f
-    ldrb w9, [x23, #2]
-    cmp  w9, #'p'
-    b.ne 6f
-    ldrb w9, [x23, #3]
-    cmp  w9, #'_'
-    b.ne 6f
-    ldrb w9, [x23, #20]
-    cmp  w9, #'_'
-    b.ne 6f
+26: add  x10, sp, #64           // '}' drops the names of the object
+    sub  w11, w25, #1
+    ldr  w27, [x10, w11, uxtw #2]
+27: add  x22, x22, #1
+    lsr  w26, w26, #1
+    sub  w25, w25, #1
 
-    add  x0, x23, #4
-    bl   parse_hex64_16
-    cbz  w1, 8f
-    mov  x24, x0                // cap_meta
-    add  x0, x23, #21
-    bl   parse_hex64_16
-    cbz  w1, 8f
-    mov  x25, x0                // presented_mac
+28: // after a value
+    bl   json_ws
+    cbz  w25, 70f
+    tbz  w26, #0, 29f
+    cmp  w9, #'}'
+    b.eq 26b
+    cmp  w9, #','
+    b.ne 80f
+    add  x22, x22, #1
+    bl   json_ws
+    b    23b
+29: cmp  w9, #']'
+    b.eq 27b
+    cmp  w9, #','
+    b.ne 80f
+    add  x22, x22, #1
+    bl   json_ws
+    b    10b
 
-    mov  x0, x24
-    ldr  x1, [x19, #ST_CAP_K0]
-    ldr  x2, [x19, #ST_CAP_K1]
-    invoke cap_compute_mac
-    mov  x2, x0                 // expected_mac
-    mov  x0, x24                // cap_meta
-    mov  x1, x25                // presented_mac
-    ldr  w3, [x19, #ST_CAP_EPOCH]
-    invoke cap_verify
-    cbz  x0, 8f
-    ubfx x1, x24, #24, #8       // caller_ns_mask from scope_id[0:8]
-    and  w2, w24, #0xffff       // caller_rights
-    mov  w0, #1
-    b    9f
+30: // string
+    add  x22, x22, #1
+31: cmp  x22, x23
+    b.hs 80f
+    ldrb w9, [x22], #1
+    cmp  w9, #'"'
+    b.eq 28b
+    cmp  w9, #32
+    b.lo 80f
+    cmp  w9, #'\\'
+    b.ne 31b
+    cmp  x22, x23
+    b.hs 80f
+    ldrb w9, [x22], #1
+    cmp  w9, #'u'
+    b.eq 33f
+    addr x10, str_json_escapes
+32: ldrb w11, [x10], #1
+    cbz  w11, 80f
+    cmp  w11, w9
+    b.ne 32b
+    b    31b
+33: bl   json_hex4
+    cbz  w9, 80f                // not four digits, or U+0000
+    lsr  w10, w9, #10
+    cmp  w10, #(0xDC00 >> 10)
+    b.eq 80f
+    cmp  w10, #(0xD800 >> 10)
+    b.ne 31b
+    add  x10, x22, #2
+    cmp  x10, x23
+    b.hi 80f
+    ldrb w9, [x22], #1
+    cmp  w9, #'\\'
+    b.ne 80f
+    ldrb w9, [x22], #1
+    cmp  w9, #'u'
+    b.ne 80f
+    bl   json_hex4
+    lsr  w10, w9, #10
+    cmp  w10, #(0xDC00 >> 10)
+    b.eq 31b
+    b    80f
 
-6:  mov  x0, x23
-    mov  w1, w22
-    bl   hash_token_128
-    ldr  x9,  [x19, #ST_TOK_LO]
-    ldr  x10, [x19, #ST_TOK_HI]
-    eor  x2, x1, x10            // xor_hi
-    eor  x1, x0, x9             // xor_lo
-    ldr  w9, [x19, #ST_AUTH_READY]
-    and  w9, w9, #1
-    orr  w0, w9, #2             // ready | (present=1 << 1)
-    mov  w3, w22                // tok_len
-    invoke beacon_auth
-    cbz  w0, 8f
-    mov  w9, #1
-    str  w9, [x19, #ST_CALLER_ROOT]
-    mov  w1, #255               // root maintenance agent owns all 8 synthetic trees
-    mov  w2, #65535             // all capability rights
-    b    9f
+40: addr x10, str_json_true
+    b    43f
+41: addr x10, str_json_false
+    b    43f
+42: addr x10, str_json_null
+43: ldrb w11, [x10], #1
+    cbz  w11, 28b
+    cmp  x22, x23
+    b.hs 80f
+    ldrb w9, [x22], #1
+    cmp  w9, w11
+    b.eq 43b
+    b    80f
 
-7:  ldr  w0, [x19, #ST_AUTH_READY]
-    and  w0, w0, #1             // present = 0
-    mov  x1, #1
-    mov  x2, #1
-    mov  x3, #0
-    invoke beacon_auth
-    cbz  w0, 8f
-    mov  w9, #1
-    str  w9, [x19, #ST_CALLER_ROOT]
-    mov  w1, #255
-    mov  w2, #65535
-    b    9f
-8:  mov  w0, #0
-    mov  w1, #1                 // unauthenticated callers only see public /web read-only
-    mov  w2, #0
-9:  ldp  x24, x25, [sp, #32]
+50: // number: -? (0 | [1-9][0-9]*) (. [0-9]+)? ([eE] [+-]? [0-9]+)?
+    cmp  w9, #'-'
+    b.ne 51f
+    add  x22, x22, #1
+51: bl   json_digit
+    cbz  w10, 80f
+    cmp  w9, #'0'
+    b.ne 52f
+    bl   json_digit             // no digit may follow a leading zero
+    cbnz w10, 80f
+    b    53f
+52: bl   json_digit
+    cbnz w10, 52b
+53: cmp  x22, x23
+    b.hs 80f                    // the object is still open
+    ldrb w9, [x22]
+    cmp  w9, #'.'
+    b.ne 55f
+    add  x22, x22, #1
+    bl   json_digit
+    cbz  w10, 80f
+54: bl   json_digit
+    cbnz w10, 54b
+    cmp  x22, x23
+    b.hs 80f
+    ldrb w9, [x22]
+55: orr  w9, w9, #0x20
+    cmp  w9, #'e'
+    b.ne 28b
+    add  x22, x22, #1
+    cmp  x22, x23
+    b.hs 80f
+    ldrb w9, [x22]
+    cmp  w9, #'+'
+    b.eq 56f
+    cmp  w9, #'-'
+    b.ne 57f
+56: add  x22, x22, #1
+57: bl   json_digit
+    cbz  w10, 80f
+58: bl   json_digit
+    cbnz w10, 58b
+    b    28b
+
+70: cmp  x22, x23               // white space was skipped: this has to be the end
+    cset w0, eq
+    b    90f
+80: mov  w0, #0
+90: ldp  x26, x27, [sp, #48]
+    ldp  x24, x25, [sp, #32]
     ldp  x22, x23, [sp, #16]
-    ldp  x29, x30, [sp], #48
+    ldp  x29, x30, [sp, #0]
+    add  sp, sp, #(64 + JSON_DEPTH * 4 + JSON_KEYS * 8)
     ret
 
-// --- Minimal JSON Parsers ---
-json_extract_id:
-    stp  x29, x30, [sp, #-32]!
-    str  x22, [sp, #16]
-    mov  x22, x2
-    add  x10, x0, w1, uxtw
-    str  x10, [sp, #24]
-    addr x2, str_jkey_id
-    mov  w3, #4
-    bl   find_substr
-    ldr  x10, [sp, #24]
-    cbz  x0, 7f
+// Helpers of json_check on x22 = next byte, x23 = end.
+json_ws:                        // skip white space; w9 = the byte behind it (not consumed), 0 at the end
+1:  mov  w9, #0
+    cmp  x22, x23
+    b.hs 2f
+    ldrb w9, [x22]
+    cmp  w9, #' '
+    b.eq 3f
+    cmp  w9, #10
+    b.eq 3f
+    cmp  w9, #13
+    b.eq 3f
+    cmp  w9, #9
+    b.eq 3f
+2:  ret
+3:  add  x22, x22, #1
+    b    1b
+json_digit:                     // consume one digit: w9 = it, w10 = 1; w10 = 0 if there is none
+    mov  w10, #0
+    cmp  x22, x23
+    b.hs 1f
+    ldrb w9, [x22]
+    sub  w11, w9, #'0'
+    cmp  w11, #9
+    b.hi 1f
+    add  x22, x22, #1
+    mov  w10, #1
+1:  ret
+json_hex4:                      // consume four hexadecimal digits: w9 = value; 0 = not there
+    sub  x10, x23, x22
+    cmp  x10, #4
+    b.lo 8f
+    mov  w9, #0
+    mov  w10, #4
+1:  ldrb w11, [x22], #1
+    sub  w12, w11, #'0'
+    cmp  w12, #9
+    b.ls 2f
+    orr  w12, w11, #0x20
+    sub  w12, w12, #'a'
+    cmp  w12, #5
+    b.hi 8f
+    add  w12, w12, #10
+2:  orr  w9, w12, w9, lsl #4
+    subs w10, w10, #1
+    b.ne 1b
+    ret
+8:  mov  w9, #0
+    ret
+
+.pushsection .rodata.boot,"a"
+.balign 8
+str_json_escapes: .asciz "\"\\/bfnrt"
+str_json_true:    .asciz "true"
+str_json_false:   .asciz "false"
+str_json_null:    .asciz "null"
+.popsection
+.balign 4
+
+// Find a member of one object: not of an object inside it, and not text in a string.
+// Input: x0 = the object of an admitted body, or the ':' or white space before it, w1 = bytes up to the end of the body,
+// x2 = name with its quotes, w3 = length of that. Output: x0 = pointer after the name, or 0. Clobbers w9-w14.
+find_json_key:
+    add  x10, x0, w1, uxtw      // end
 1:  cmp  x0, x10
-    b.hs 7f
+    b.hs 8f
     ldrb w9, [x0], #1
     cmp  w9, #':'
-    b.ne 1b
-2:  cmp  x0, x10
-    b.hs 7f
-    ldrb w9, [x0]
+    b.eq 1b
     cmp  w9, #32
-    b.hi 3f
+    b.ls 1b
+    cmp  w9, #'{'
+    b.ne 8f
+
+2:  cmp  x0, x10                // next member
+    b.hs 8f
+    ldrb w9, [x0]
+    cmp  w9, #'"'
+    b.eq 3f
+    cmp  w9, #'}'
+    b.eq 8f
     add  x0, x0, #1
     b    2b
 3:  mov  w11, #0
+4:  cmp  w11, w3
+    b.hs 7f
+    add  x12, x0, w11, uxtw
+    cmp  x12, x10
+    b.hs 8f
+    ldrb w9, [x12]
+    ldrb w12, [x2, w11, uxtw]
+    add  w11, w11, #1
+    cmp  w9, w12
+    b.eq 4b
+    mov  w13, #0                // skip the name, then the value: strings whole, brackets counted
+    mov  w14, #0                // 1 after ':'
+5:  cmp  x0, x10
+    b.hs 8f
+    ldrb w9, [x0], #1
+    cmp  w9, #'"'
+    b.eq 6f
+    orr  w11, w9, #0x20         // '[' -> '{', ']' -> '}'
+    cmp  w11, #'{'
+    cinc w13, w13, eq
+    cmp  w11, #'}'
+    b.ne 51f
+    cbz  w13, 8f                // end of the object itself
+    sub  w13, w13, #1
+51: cmp  w9, #','
+    ccmp w13, #0, #0, eq
+    b.ne 5b
+    b    2b
+6:  cmp  x0, x10
+    b.hs 8f
+    ldrb w9, [x0], #1
+    cmp  w9, #'"'
+    b.eq 5b
+    cmp  w9, #'\\'
+    b.ne 6b
+    add  x0, x0, #1
+    b    6b
+7:  add  x0, x0, w3, uxtw
+    ret
+8:  mov  x0, #0
+    ret
+
+// How many members has the object x0 (w1 bytes up to the end of the admitted body) itself? -> w0. Clobbers w9-w12.
+json_count_members:
+    add  x10, x0, w1, uxtw
+    mov  w11, #0                // depth
+    mov  w12, #0
+1:  cmp  x0, x10
+    b.hs 9f
+    ldrb w9, [x0], #1
+    cmp  w9, #'"'
+    b.eq 3f
+    cmp  w9, #':'
+    ccmp w11, #1, #0, eq
+    cinc w12, w12, eq
+    orr  w9, w9, #0x20          // '[' -> '{', ']' -> '}'
+    cmp  w9, #'{'
+    cinc w11, w11, eq
+    cmp  w9, #'}'
+    b.ne 1b
+    subs w11, w11, #1
+    b.hi 1b
+9:  mov  w0, w12
+    ret
+3:  cmp  x0, x10
+    b.hs 9b
+    ldrb w9, [x0], #1
+    cmp  w9, #'"'
+    b.eq 1b
+    cmp  w9, #'\\'
+    b.ne 3b
+    add  x0, x0, #1
+    b    3b
+
+// The value of a member that has to be an object. Input as find_json_key. Output: x0 = its '{', or 0.
+json_member_object:
+    stp  x29, x30, [sp, #-32]!
+    add  x9, x0, w1, uxtw
+    str  x9, [sp, #16]
+    bl   find_json_key
+    cbz  x0, 9f
+    ldr  x10, [sp, #16]
+1:  cmp  x0, x10
+    b.hs 8f
+    ldrb w9, [x0]
+    cmp  w9, #'{'
+    b.eq 9f
+    add  x0, x0, #1
+    cmp  w9, #':'
+    b.eq 1b
+    cmp  w9, #32
+    b.ls 1b
+8:  mov  x0, #0
+9:  ldp  x29, x30, [sp], #32
+    ret
+
+// Read an optional flag. Input as find_json_key. Output: w1 = 0 absent, 1 present (w0 = 0/1), 2 neither true nor false.
+json_member_bool:
+    stp  x29, x30, [sp, #-32]!
+    add  x9, x0, w1, uxtw
+    str  x9, [sp, #16]
+    bl   find_json_key
+    mov  w1, #0
+    cbz  x0, 9f
+    ldr  x10, [sp, #16]
+    mov  w1, #2
+1:  cmp  x0, x10
+    b.hs 9f
+    ldrb w9, [x0], #1
+    cmp  w9, #':'
+    b.eq 1b
+    cmp  w9, #32
+    b.ls 1b
+    cmp  w9, #'t'               // the body is admitted JSON: nothing else starts with these letters
+    b.eq 2f
+    cmp  w9, #'f'
+    b.ne 9f
+    mov  w0, #0
+    mov  w1, #1
+    b    9f
+2:  mov  w0, #1
+    mov  w1, #1
+9:  ldp  x29, x30, [sp], #32
+    ret
+
+// Read an optional string. Input as json_extract_str. Output: w1 = 0 absent (x4[0] = 0), 1 present (w0 = length),
+// 2 not a string, or longer than w5.
+json_member_str:
+    stp  x29, x30, [sp, #-64]!
+    stp  x0, x1, [sp, #16]
+    stp  x2, x3, [sp, #32]
+    stp  x4, x5, [sp, #48]
+    strb wzr, [x4]
+    bl   find_json_key
+    mov  w1, #0
+    cbz  x0, 9f
+    ldp  x0, x1, [sp, #16]
+    ldp  x2, x3, [sp, #32]
+    ldp  x4, x5, [sp, #48]
+    bl   json_extract_str
+    mov  w1, #1
+    cmn  x0, #1
+    cinc w1, w1, eq
+9:  ldp  x29, x30, [sp], #64
+    ret
+
+// Whole body: absent (w1 = 0) or one admitted object? x0 = body -> w0 = 1/0
+json_body_ok:
+    cbnz w1, json_check
+    mov  w0, #1
+    ret
+
+// Does the object carry one of the assertions that callers used to make about their own request? They prove nothing, so
+// a request with one is refused instead of being believed or silently corrected. x0 = object, w1 = bytes -> w0 = 1/0
+json_has_assertion:
+    stp  x29, x30, [sp, #-48]!
+    stp  x22, x23, [sp, #16]
+    str  x24, [sp, #32]
+    mov  x22, x0
+    mov  w23, w1
+    addr x24, tbl_assertions
+1:  ldrb w3, [x24], #1
+    mov  w0, #0
+    cbz  w3, 9f
+    mov  x0, x22
+    mov  w1, w23
+    mov  x2, x24
+    add  x24, x24, w3, uxtw
+    bl   find_json_key
+    cbz  x0, 1b
+    mov  w0, #1
+9:  ldr  x24, [sp, #32]
+    ldp  x22, x23, [sp, #16]
+    ldp  x29, x30, [sp], #48
+    ret
+.pushsection .rodata.boot,"a"
+.balign 8
+tbl_assertions:
+    .byte 11
+    .ascii "\"bf2_valid\""
+    .byte 14
+    .ascii "\"proven_total\""
+    .byte 18
+    .ascii "\"forbidden_effect\""
+    .byte 11
+    .ascii "\"sig_valid\""
+    .byte 0
+.popsection
+.balign 4
+
+// The id of a JSON-RPC request (x0 = admitted body, w1 = len, x2 = out32): its exact token, or null when there is none.
+json_extract_id:
+    stp  x29, x30, [sp, #-32]!
+    str  x2, [sp, #16]
+    add  x9, x0, w1, uxtw
+    str  x9, [sp, #24]
+    addr x2, str_jkey_id
+    mov  w3, #4
+    bl   find_json_key
+    ldr  x2, [sp, #16]
+    ldr  x10, [sp, #24]
+    cbz  x0, 3f
+1:  ldrb w9, [x0]
+    cmp  w9, #':'
+    b.eq 2f
+    cmp  w9, #32
+    b.hi 4f
+2:  add  x0, x0, #1
+    b    1b
+3:  mov  w9, #'n'               // no id (a notification): null, marker 0
+    strb w9, [x2, #0]
+    mov  w9, #'u'
+    strb w9, [x2, #1]
+    mov  w9, #'l'
+    strb w9, [x2, #2]
+    strb w9, [x2, #3]
+    strb wzr, [x2, #4]
+    strb wzr, [x2, #5]
+    ldp  x29, x30, [sp], #32
+    ret
+4:  ldp  x29, x30, [sp], #32
+    b    json_id_value_copy
+
+// Copy a JSON-RPC id value into a 32-byte buffer for echoing: the exact token or "null", never a truncated,
+// unterminated or raw-reflected one.
+// Input: x0 = first character of the value (x0 < x10), x10 = end of body, x2 = out32.  Clobbers w9, x11, w12.
+// Echoed exactly: an integer (optional '-', digits, no leading zero, at most 28 characters), a string of at most
+// 29 printable ASCII characters without escapes, and the literal null.
+// Anything else (longer ids, escapes, fractions, true/false, arrays, objects) is written as "null" with the
+// marker byte out32[5] = 1 (present but not echoable); out32[5] = 0 for a literal null.
+json_id_value_copy:
+    mov  w11, #0
+    ldrb w9, [x0]
     cmp  w9, #'"'
     b.eq 5f
+    cmp  w9, #'n'
+    b.eq 8f
 4:  cmp  x0, x10
-    b.hs 6f
-    cmp  w11, #28
     b.hs 6f
     ldrb w9, [x0], #1
     cmp  w9, #','
@@ -1340,45 +2355,96 @@ json_extract_id:
     b.eq 6f
     cmp  w9, #32
     b.ls 6f
-    strb w9, [x22, w11, uxtw]
+    cmp  w9, #'-'
+    b.ne 41f
+    cbnz w11, 7f                // '-' only in front
+    b    42f
+41: cmp  w9, #'0'
+    b.lo 7f
+    cmp  w9, #'9'
+    b.hi 7f
+42: cmp  w11, #28
+    b.hs 7f                     // does not fit
+    strb w9, [x2, w11, uxtw]
     add  w11, w11, #1
     b    4b
-5:  strb w9, [x22], #1
+5:  strb w9, [x2, #0]           // opening quote
     add  x0, x0, #1
+    mov  w11, #1
 51: cmp  x0, x10
-    b.hs 52f
-    cmp  w11, #26
-    b.hs 52f
+    b.hs 7f                     // unterminated
+    cmp  w11, #31
+    b.hs 7f                     // no room left for the closing quote and the NUL
     ldrb w9, [x0], #1
-    strb w9, [x22, w11, uxtw]
+    cmp  w9, #'\\'
+    b.eq 7f                     // escapes are not echoed
+    cmp  w9, #32
+    b.lo 7f
+    cmp  w9, #126
+    b.hi 7f
+    strb w9, [x2, w11, uxtw]
     add  w11, w11, #1
     cmp  w9, #'"'
     b.ne 51b
-52: strb wzr, [x22, w11, uxtw]
-    b    9f
+    strb wzr, [x2, w11, uxtw]
+    ret
 6:  cbz  w11, 7f
-    strb wzr, [x22, w11, uxtw]
-    b    9f
-7:  mov  w9, #'n'
-    strb w9, [x22, #0]
+    ldrb w9, [x2, #0]
+    mov  w12, #0                // index of the first digit
+    cmp  w9, #'-'
+    cinc w12, w12, eq
+    cmp  w12, w11
+    b.hs 7f                     // "-" alone
+    ldrb w9, [x2, w12, uxtw]
+    add  w12, w12, #1
+    cmp  w9, #'0'
+    b.ne 61f
+    cmp  w12, w11
+    b.lo 7f                     // leading zero
+61: strb wzr, [x2, w11, uxtw]
+    ret
+8:  add  x11, x0, #4            // the literal null (followed by a delimiter or the end of the body)
+    cmp  x11, x10
+    b.hi 7f
+    ldrb w9, [x0, #1]
+    cmp  w9, #'u'
+    b.ne 7f
+    ldrb w9, [x0, #2]
+    cmp  w9, #'l'
+    b.ne 7f
+    ldrb w9, [x0, #3]
+    cmp  w9, #'l'
+    b.ne 7f
+    mov  w12, #0
+    cmp  x11, x10
+    b.hs 9f
+    ldrb w9, [x11]
+    cmp  w9, #','
+    b.eq 9f
+    cmp  w9, #'}'
+    b.eq 9f
+    cmp  w9, #32
+    b.ls 9f
+7:  mov  w12, #1                // present but not echoable
+9:  mov  w9, #'n'
+    strb w9, [x2, #0]
     mov  w9, #'u'
-    strb w9, [x22, #1]
+    strb w9, [x2, #1]
     mov  w9, #'l'
-    strb w9, [x22, #2]
-    strb w9, [x22, #3]
-    strb wzr, [x22, #4]
-9:  ldr  x22, [sp, #16]
-    ldp  x29, x30, [sp], #32
+    strb w9, [x2, #2]
+    strb w9, [x2, #3]
+    strb wzr, [x2, #4]
+    strb w12, [x2, #5]
     ret
 
 json_extract_str:
-    stp  x29, x30, [sp, #-48]!
+    stp  x29, x30, [sp, #-64]!  // [sp + 48] first half of a surrogate pair
     stp  x22, x23, [sp, #16]
     stp  x24, x25, [sp, #32]
     mov  x22, x4
     mov  w23, w5
     add  x24, x0, w1, uxtw
-    bl   find_substr
+    bl   find_json_key
     cbz  x0, 8f
 1:  cmp  x0, x24
     b.hs 8f
@@ -1413,8 +2479,16 @@ json_extract_str:
     mov  w9, #13
     b    6f
 32: cmp  w9, #'t'
-    b.ne 33f
+    b.ne 321f
     mov  w9, #9
+    b    6f
+321:cmp  w9, #'b'
+    b.ne 322f
+    mov  w9, #8
+    b    6f
+322:cmp  w9, #'f'
+    b.ne 33f
+    mov  w9, #12
     b    6f
 33: cmp  w9, #'u'
     b.ne 6f
@@ -1430,6 +2504,9 @@ json_extract_str:
     add  x0, x0, #4
     bl   hex_nibble_pair
     orr  w11, w12, w17, lsl #8
+    lsr  w12, w11, #10
+    cmp  w12, #(0xD800 >> 10)
+    b.eq 36f
     cmp  w11, #0x7F
     b.hi 34f
     mov  w9, w11
@@ -1460,6 +2537,43 @@ json_extract_str:
     add  w25, w25, #1
     and  w9, w11, #0x3F
     orr  w9, w9, #0x80
+    b    6f
+36: // surrogate pair: json_check saw both halves
+    add  x9, x0, #6
+    cmp  x9, x24
+    b.hi 8f
+    and  w11, w11, #0x3ff
+    str  w11, [sp, #48]
+    ldrb w12, [x0, #2]
+    ldrb w13, [x0, #3]
+    bl   hex_nibble_pair
+    mov  w17, w12
+    ldrb w12, [x0, #4]
+    ldrb w13, [x0, #5]
+    add  x0, x0, #6
+    bl   hex_nibble_pair
+    orr  w12, w12, w17, lsl #8
+    and  w12, w12, #0x3ff
+    ldr  w11, [sp, #48]
+    orr  w11, w12, w11, lsl #10
+    add  w11, w11, #0x10, lsl #12
+    add  w9, w25, #4
+    cmp  w9, w23
+    b.hi 8f
+    lsr  w9, w11, #18
+    orr  w9, w9, #0xF0
+    strb w9, [x22, w25, uxtw]
+    add  w25, w25, #1
+    ubfx w9, w11, #12, #6
+    orr  w9, w9, #0x80
+    strb w9, [x22, w25, uxtw]
+    add  w25, w25, #1
+    ubfx w9, w11, #6, #6
+    orr  w9, w9, #0x80
+    strb w9, [x22, w25, uxtw]
+    add  w25, w25, #1
+    and  w9, w11, #0x3F
+    orr  w9, w9, #0x80
 6:  cmp  w25, w23
     b.hs 8f
     strb w9, [x22, w25, uxtw]
@@ -1471,7 +2585,7 @@ json_extract_str:
 8:  mov  x0, #-1
 9:  ldp  x24, x25, [sp, #32]
     ldp  x22, x23, [sp, #16]
-    ldp  x29, x30, [sp], #48
+    ldp  x29, x30, [sp], #64
     ret
 
 hex_nibble_pair:
@@ -1539,7 +2653,7 @@ json_extract_int:
     stp  x29, x30, [sp, #-32]!
     str  x22, [sp, #16]
     add  x22, x0, w1, uxtw
-    bl   find_substr
+    bl   find_json_key
     cbz  x0, 8f
 1:  cmp  x0, x22
     b.hs 8f
@@ -1569,6 +2683,63 @@ json_extract_int:
     bl   parse_u64_dec
     b    9f
 8:  mov  x0, #-1
+9:  ldr  x22, [sp, #16]
+    ldp  x29, x30, [sp], #32
+    ret
+
+// Read an optional member that must be a plain unsigned decimal integer. json_extract_int answers -1 both for a
+// member that is absent and for one it cannot read, and takes 1.5, 1e9 and true for 1; a caller that has to
+// refuse such a member instead of ignoring it uses this reader.
+// Input: as json_extract_int.
+// Output: w1 = 0: absent or null, 1: present (x0 = value, at most 10 digits), 2: present in any other form.
+json_member_uint:
+    mov  w4, #10
+json_member_uint_n:             // w4 = most digits accepted (up to 18: the value stays below 2^63)
+    stp  x29, x30, [sp, #-32]!
+    str  x22, [sp, #16]
+    add  x22, x0, w1, uxtw
+    bl   find_json_key
+    mov  w1, #0
+    cbz  x0, 9f
+1:  ldrb w9, [x0], #1           // find_json_key saw this ':' inside the buffer
+    cmp  w9, #':'
+    b.ne 1b
+    mov  w1, #2
+2:  cmp  x0, x22
+    b.hs 9f
+    ldrb w9, [x0]
+    cmp  w9, #32
+    b.hi 3f
+    add  x0, x0, #1
+    b    2b
+3:  cmp  w9, #'n'               // null: the same as leaving the member out
+    b.eq 8f
+    mov  x11, #0                // value
+    mov  w12, #0                // digits
+    mov  x13, #10
+4:  sub  w10, w9, #'0'
+    cmp  w10, #9
+    b.hi 5f
+    madd x11, x11, x13, x10
+    add  w12, w12, #1
+    cmp  w12, w4
+    b.hi 9f
+    add  x0, x0, #1
+    cmp  x0, x22
+    b.hs 6f
+    ldrb w9, [x0]
+    b    4b
+5:  cbz  w12, 9f                // text, true, false, a sign, a nested value
+    cmp  w9, #','
+    b.eq 6f
+    cmp  w9, #'}'
+    b.eq 6f
+    cmp  w9, #32
+    b.hi 9f                     // a fraction, an exponent or anything else behind the digits
+6:  mov  x0, x11
+    mov  w1, #1
+    b    9f
+8:  mov  w1, #0
 9:  ldr  x22, [sp, #16]
     ldp  x29, x30, [sp], #32
     ret
@@ -1633,7 +2804,8 @@ format_metrics_text:
 
     addr x1, str_met_gen
     bl   buf_puts
-    ubfx x1, x21, #32, #15
+    mov  x9, #ST_COW_GEN64
+    ldr  x1, [x19, x9]
     bl   buf_put_u64
 
     addr x1, str_met_files
@@ -1675,21 +2847,17 @@ format_metrics_text:
 
 // Format comprehensive Adamant OS status JSON at x0 (w1 = include_catalogs 0/1, w2 = authed 0/1) -> returns updated x0
 format_status_json:
-    mov  w2, #1
-format_status_json_auth:
     stp  x29, x30, [sp, #-48]!
     stp  x22, x23, [sp, #16]
     stp  x24, x25, [sp, #32]
     mov  x22, x0
     mov  w23, w1
-    mov  w25, w2
 
     addr x1, str_st_p1
     mov  x0, x22
     bl   buf_puts
     mov  x22, x0
-    ldr  w9, [x19, #ST_CALLER_ROOT]     // instance_id is the default root token: root callers only
-    and  w0, w25, w9
+    ldr  w0, [x19, #ST_CALLER_ROOT]     // instance_id names the cloud account's machine: the owner only
     invoke status_expose_iid
     cbz  w0, 00f
     mov  x0, x22
@@ -1754,13 +2922,44 @@ format_status_json_auth:
     cmp  w9, #1
     csel x1, x1, x10, eq
     bl   buf_puts
+    addr x1, str_st_durable     // ,"durable": is the committed generation on a disk?
+    bl   buf_puts
+    ldr  w9, [x19, #ST_STORAGE_MODE]
+    addr x1, str_true
+    addr x10, str_false
+    cmp  w9, #1
+    csel x1, x1, x10, eq
+    bl   buf_puts
+    addr x1, str_st_storage     // ,"storage":"
+    bl   buf_puts
+    ldr  w9, [x19, #ST_STORAGE_MODE]
+    addr x1, str_stm_memory
+    addr x10, str_stm_disk
+    cmp  w9, #1
+    csel x1, x10, x1, eq
+    addr x10, str_stm_rejected
+    csel x1, x10, x1, hi
+    bl   buf_puts
+    addr x1, str_st_streason    // ","storage_reason":
+    bl   buf_puts
+    ldr  w1, [x19, #ST_STORAGE_REASON]
+    bl   buf_put_u64
+    addr x1, str_st_floor       // ,"rollback_floor_pending":
+    bl   buf_puts
+    ldr  w9, [x19, #ST_FLOOR_PENDING]
+    addr x1, str_true
+    addr x10, str_false
+    cmp  w9, #0
+    csel x1, x1, x10, ne
+    bl   buf_puts
     addr x1, str_st_p4          // ,"active_ring":
     bl   buf_puts
     ldr  w1, [x19, #ST_NVME_ACTIVE_RING]
     bl   buf_put_u64
     addr x1, str_st_p5          // ,"generation":
     bl   buf_puts
-    ubfx x1, x21, #32, #15
+    mov  x9, #ST_COW_GEN64
+    ldr  x1, [x19, x9]
     bl   buf_put_u64
     addr x1, str_st_merkle      // ,"merkle_root_sha256":"
     bl   buf_puts
@@ -1830,6 +3029,28 @@ format_status_json_auth:
     bl   buf_puts
     ldr  x1, [x19, #ST_HTTP_REQS]
     bl   buf_put_u64
+    addr x1, str_st_handlers    // ,"service_handlers":["
+    bl   buf_puts
+    mov  x22, x0
+    mov  w24, #1
+6:  sub  sp, sp, #32            // module_sha256 of each handler_op, computed from the code that would run
+    mov  w0, w24
+    mov  x1, sp
+    bl   svc_handler_digest
+    lsl  w2, w0, #5             // 32, or 0: no handler code, nothing to deploy
+    mov  x0, x22
+    mov  x1, sp
+    bl   buf_put_hex_bytes
+    add  sp, sp, #32
+    cmp  w24, #7
+    b.hs 7f
+    addr x1, str_quote_comma_quote
+    bl   buf_puts
+    mov  x22, x0
+    add  w24, w24, #1
+    b    6b
+7:  addr x1, str_quote_rbrack
+    bl   buf_puts
     mov  x22, x0
 
     cbz  w23, 5f
@@ -1907,7 +3128,11 @@ format_audit_logs_json:
     bl   buf_puts
     ldr  x1, [x19, #ST_AUDIT_CHAIN]
     bl   buf_put_hex64
-    addr x1, str_aud_arr        // ","entries":[
+    addr x1, str_aud_supp       // ","denials_not_recorded":
+    bl   buf_puts
+    ldr  w1, [x19, #SVP_SUPPRESSED]
+    bl   buf_put_u64
+    addr x1, str_aud_arr        // ,"entries":[
     bl   buf_puts
     mov  x22, x0
 
@@ -1937,6 +3162,16 @@ format_audit_logs_json:
     bl   buf_puts
     ldr  x10, [sp]
     ldr  w1, [x10, #0x18]
+    bl   buf_put_u64
+    addr x1, str_aud_e5         // ,"principal":
+    bl   buf_puts
+    ldr  x10, [sp]
+    ldr  x1, [x10, #0x70]       // 0 nobody, 1 owner, 2 bootstrap token, from 16 the id of a seal
+    bl   buf_put_u64
+    addr x1, str_aud_e6         // ,"request":
+    bl   buf_puts
+    ldr  x10, [sp]
+    ldr  x1, [x10, #0x78]
     bl   buf_put_u64
     addr x1, str_aud_e3         // ,"hash":"
     bl   buf_puts
@@ -1969,23 +3204,28 @@ format_audit_logs_json:
 
 // Format Factotum zero-key-exposure enclave public identity JSON at x0 -> returns updated x0
 format_factotum_pub_json:
-    stp  x29, x30, [sp, #-32]!
+    stp  x29, x30, [sp, #-64]!
     str  x22, [sp, #16]
     mov  x22, x0
 
     addr x1, str_fac_pub1       // {"ok":true,"enclave":"factotum","private_key_exportable":false,"cap_epoch":
     mov  x0, x22
     bl   buf_puts
-    ldr  w1, [x19, #ST_CAP_EPOCH]
+    ldr  x1, [x19, #ST_CAP_EPOCH64]
     bl   buf_put_u64
-    addr x1, str_fac_pub2       // ,"ed25519_pub":"
+    addr x1, str_fac_pub2       // ,"ed25519_pub":" (the attestation key; it signs nothing in TLS)
     bl   buf_puts
-    add  x1, x19, #ST_TLS_ED25519_PUB
+    mov  x1, #ST_ATT_PUB
+    add  x1, x19, x1
     mov  w2, #32
     bl   buf_put_hex_bytes
-    addr x1, str_fac_pub3       // ","x25519_pub":"
+    addr x1, str_fac_pub3       // ","tls_spki_sha256":"
     bl   buf_puts
-    add  x1, x19, #ST_TLS_X25519_PUB
+    mov  x22, x0
+    add  x0, sp, #32
+    bl   crypto_spki_sha256
+    mov  x0, x22
+    add  x1, sp, #32
     mov  w2, #32
     bl   buf_put_hex_bytes
     addr x1, str_fac_pub4       // ","p256_pub":"
@@ -2010,7 +3250,7 @@ format_factotum_pub_json:
     strb w9, [x0], #1
 
     ldr  x22, [sp, #16]
-    ldp  x29, x30, [sp], #32
+    ldp  x29, x30, [sp], #64
     ret
 
 // Format /srv service bulletin board JSON at x0 -> returns updated x0
@@ -2056,6 +3296,11 @@ format_srv_list_json:
     bl   buf_puts
     ldr  x10, [sp]
     ldr  w1, [x10, #0x04]
+    bl   buf_put_u64
+    addr x1, str_srv_p6         // ,"flags":
+    bl   buf_puts
+    ldr  x10, [sp]
+    ldr  w1, [x10, #SVC_FLAGS]
     bl   buf_put_u64
     addr x1, str_srv_p4         // ,"invocations":
     bl   buf_puts
@@ -2176,14 +3421,749 @@ format_kv_scan_json:
     add  sp, sp, #64
     ret
 
-// ============================================================================
-// Native Binary Machine-to-Machine Agent Capsule Protocol (`POST /_acp`)
-// Zero ASCII, Zero JSON, Zero Shell: Fixed 64B Binary Header + Raw Payload
-// ============================================================================
-// Input:
-//   x0 = body_ptr, w1 = body_len, x2 = out_ptr, w3 = is_tls
-//   w4 = http_authed, w5 = http_ns_mask, w6 = http_rights
-// Output: x0 = total HTTP response byte length at out_ptr
+// ---------------------------------------------------------------------------------------------------------------------
+// Operations shared by MCP, REST and ACP. Each returns w0 = HTTP status and, unless it succeeded, x1 = the JSON text that
+// says why. x-registers that carry the name of an event point to NUL-terminated text for the audit log.
+// ---------------------------------------------------------------------------------------------------------------------
+
+// Audit record for the current caller: x0 = event name, w2 = status
+audit_event:
+    mov  w1, #0
+1:  ldrb w9, [x0, w1, uxtw]
+    cbz  w9, 2f
+    add  w1, w1, #1
+    b    1b
+2:  b    audit_record_event
+
+// x1 = text for the last refusal of authz_op; w0 is kept.
+authz_err_text:
+    ldr  w9, [x19, #SVP_REASON]
+    addr x10, tbl_authz_err
+    ldrsw x9, [x10, x9, lsl #2]
+    add  x1, x10, x9
+    ret
+
+// Commit everything staged, as an operation of its own. x0 = event. The record is written first, so that it is part of the
+// generation it announces; a commit that fails is followed by a second record with what really happened.
+op_commit:
+    stp  x29, x30, [sp, #-32]!
+    str  x0, [sp, #16]
+    mov  w2, #200
+    bl   audit_event
+    ldr  x1, [sp, #16]
+    ldp  x29, x30, [sp], #32
+    mov  w0, #1
+
+// The `commit` flag of an operation that has just staged something: w0 = flag, x1 = event of the operation.
+// w0 = 200 when it was not asked for or is durable now. 503/507: what was staged is still staged, nothing is committed.
+op_commit_flag:
+    stp  x29, x30, [sp, #-32]!
+    str  x1, [sp, #16]
+    cbz  w0, 7f
+    bl   svc_commit
+    cbnz x0, 7f
+    ldr  x0, [sp, #16]
+    bl   commit_failed
+    b    9f
+7:  mov  w0, #200
+    mov  x1, #0
+9:  ldp  x29, x30, [sp], #32
+    ret
+
+// Status and text for a commit that failed, recorded under the event x0.
+commit_failed:
+    stp  x29, x30, [sp, #-32]!
+    ldr  w9, [x19, #ST_STORAGE_MODE]
+    cmp  w9, #2
+    mov  w2, #507
+    mov  w10, #503
+    csel w2, w10, w2, eq
+    str  w2, [sp, #16]
+    bl   audit_event
+    ldr  w0, [sp, #16]
+    addr x1, str_err_commit
+    addr x10, str_err_storage
+    cmp  w0, #503
+    csel x1, x10, x1, eq
+    ldp  x29, x30, [sp], #32
+    ret
+
+// Stage a file: x0 = path, w1 = length, x2 = bytes, w3 = length, x4 = event. w0 = 200/201 with x1 = ETag, else 400/507.
+op_put_file:
+    stp  x29, x30, [sp, #-32]!
+    str  x4, [sp, #16]
+    bl   staged_put_file
+    ldr  x9, [sp, #16]
+    stp  x0, x1, [sp, #16]
+    mov  w2, w0
+    mov  x0, x9
+    bl   audit_event
+    ldp  x0, x1, [sp, #16]
+    and  w9, w0, #~1            // 200 or 201
+    cmp  w9, #200
+    b.ne 1f
+    mov  w0, #1                 // /web
+    bl   svc_note_change
+    ldp  x0, x1, [sp, #16]
+    b    9f
+1:  bl   store_err_text
+9:  ldp  x29, x30, [sp], #32
+    ret
+
+// x1 = text for a refusal of staged_put_file or kv_put_tx; w0 = its status, kept.
+store_err_text:
+    addr x1, str_err_bad_put
+    addr x10, str_err_quota
+    cmp  w0, #507
+    csel x1, x10, x1, eq
+    addr x10, str_err_cas_409
+    cmp  w0, #409
+    csel x1, x10, x1, eq
+    addr x10, str_err_http_413
+    cmp  w0, #413
+    csel x1, x10, x1, eq
+    ret
+
+// Remove a file from Staged: x0 = path, w1 = length, x2 = event
+op_delete_file:
+    stp  x29, x30, [sp, #-32]!
+    str  x2, [sp, #16]
+    bl   staged_delete_file
+    cmp  w0, #0
+    mov  w2, #404
+    mov  w9, #200
+    csel w2, w9, w2, ne
+    str  w2, [sp, #24]
+    ldr  x0, [sp, #16]
+    bl   audit_event
+    ldr  w0, [sp, #24]
+    addr x1, str_err_not_found
+    cmp  w0, #200
+    b.ne 9f
+    mov  w0, #1
+    bl   svc_note_change
+    mov  w0, #200
+9:  ldp  x29, x30, [sp], #32
+    ret
+
+// Drop uncommitted files: Staged becomes Live again. x0 = event. Keys and services change both volumes at once, so what
+// they still have to commit stays marked.
+op_rollback:
+    stp  x29, x30, [sp, #-32]!
+    str  x0, [sp, #16]
+    bl   storage_rollback_staged
+    ldr  w9, [x19, #SVP_DIRTY]
+    and  w9, w9, #~1
+    str  w9, [x19, #SVP_DIRTY]
+    cmp  w9, #0
+    cset x9, ne
+    bfi  x21, x9, #56, #1
+    ldr  x0, [sp, #16]
+    mov  w2, #200
+    bl   audit_event
+    mov  w0, #200
+    ldp  x29, x30, [sp], #32
+    ret
+
+// Write a key: x0-w5 as kv_put_tx, x6 = event. w0 = 200/201 with w1 = version, else 400/409/507.
+op_kv_put:
+    stp  x29, x30, [sp, #-32]!
+    str  x6, [sp, #16]
+    bl   kv_put_tx
+    ldr  x9, [sp, #16]
+    stp  x0, x1, [sp, #16]
+    mov  w2, w0
+    mov  x0, x9
+    bl   audit_event
+    ldp  x0, x1, [sp, #16]
+    and  w9, w0, #~1            // 200 or 201
+    cmp  w9, #200
+    b.ne 1f
+    mov  w0, #2                 // /kv
+    bl   svc_note_change
+    ldp  x0, x1, [sp, #16]
+    b    9f
+1:  bl   store_err_text
+9:  ldp  x29, x30, [sp], #32
+    ret
+
+// Power: x0 = JSON object {"action": "reboot" | "shutdown" | "ab_upgrade", "commit": bool, default true}, w1 = bytes.
+// The caller has passed row 20. The machine goes down only after the commit it was asked for has succeeded.
+op_power:
+    sub  sp, sp, #80
+    stp  x29, x30, [sp, #0]
+    stp  x26, x27, [sp, #16]
+    mov  x26, x0
+    mov  w27, w1
+    bl   json_has_assertion     // sig_valid and its like
+    addr x1, str_err_assertion
+    cbnz w0, 81f
+    add  x4, sp, #48
+    mov  w5, #24
+    arg  json_member_str, str_jkey_action, 8
+    cmp  w1, #1
+    b.ne 80f
+    add  x0, sp, #48
+    addr x1, str_act_ab_upg
+    bl   str_eq
+    cbnz w0, 50f
+    add  x0, sp, #48
+    addr x1, str_act_shutdown
+    bl   str_eq
+    mov  w9, #2                 // PSCI SYSTEM_OFF
+    str  w9, [sp, #32]
+    cbnz w0, 1f
+    add  x0, sp, #48
+    addr x1, str_act_reboot
+    bl   str_eq
+    cbz  w0, 80f
+    mov  w9, #3                 // PSCI SYSTEM_RESET
+    str  w9, [sp, #32]
+1:  arg  json_member_bool, str_jkey_commit, 8
+    cmp  w1, #2
+    b.eq 80f
+    cmp  w1, #0
+    csinc w0, w0, wzr, ne       // absent: commit
+    str  w0, [sp, #36]
+    cbnz w0, 3f
+    ldr  w9, [x19, #SVP_DIRTY]  // without a commit the restart drops what is uncommitted, so it needs the same rights
+    tst  w9, #0xff
+    b.eq 2f
+3:  mov  w0, #32
+    bl   authz_op
+    cmp  w0, #200
+    b.eq 2f
+    bl   authz_err_text
+    b    99f
+2:  addr x0, str_aud_power
+    mov  w2, #200
+    bl   audit_event
+    ldr  w0, [sp, #36]
+    addr x1, str_aud_power
+    bl   op_commit_flag
+    cmp  w0, #200
+    b.ne 99f
+    ldr  w9, [sp, #32]
+    str  w9, [x19, #ST_PENDING_POWER_OP]
+    addr x1, str_pwr_ok
+    b    99f
+50: addr x0, str_aud_mcp_ab     // nothing on this machine can check another image, so none is accepted
+    mov  w2, #501
+    bl   audit_event
+    mov  w0, #501
+    addr x1, str_err_ab
+    b    99f
+80: addr x1, str_err_bad_args
+81: mov  w0, #400
+99: ldp  x26, x27, [sp, #16]
+    ldp  x29, x30, [sp, #0]
+    add  sp, sp, #80
+    ret
+
+// Row of the authorization matrix for a configuration request: 37 when it replaces the owner token, or when it comes from
+// the bootstrap token, which may do nothing else; 10 otherwise. x0 = JSON object, w1 = bytes -> w0
+config_row:
+    stp  x29, x30, [sp, #-16]!
+    addr x2, str_jkey_rot
+    mov  w3, #14
+    bl   find_json_key
+    cbnz x0, 1f
+    mov  w0, #10
+    ldr  w9, [x19, #SVP_CLASS]
+    cmp  w9, #3
+    b.ne 9f
+1:  mov  w0, #37
+9:  ldp  x29, x30, [sp], #16
+    ret
+
+// Apply a configuration object. x0 = JSON object, w1 = bytes, w2 = its config_row, already passed by the caller, x3 = event.
+// Members: csp_strict, cache_mode, firewall_enabled, acme_token + acme_key_auth, commit; or, alone, rotate_token +
+// rotate_token_confirm. Everything is parsed and checked before anything is applied. w0 = 200, 4xx, or 503/507.
+// Frame: [64] event [72] row [76] members given [80] their values [84] commit [88] ACME token length [92] key length
+//        [96..191] token [192..287] token again [288..319] its verifier [320..447] ACME token [448..703] ACME key
+op_config:
+    sub  sp, sp, #704
+    stp  x29, x30, [sp, #0]
+    stp  x26, x27, [sp, #16]
+    mov  x26, x0
+    mov  w27, w1
+    str  x3, [sp, #64]
+    str  w2, [sp, #72]
+    stp  wzr, wzr, [sp, #76]
+    stp  wzr, wzr, [sp, #84]
+    str  wzr, [sp, #92]
+    arg  json_member_bool, str_jkey_commit, 8
+    cmp  w1, #2
+    b.eq 80f
+    cmp  w1, #0
+    csel w0, wzr, w0, eq
+    str  w0, [sp, #84]
+    ldr  w9, [sp, #72]
+    cmp  w9, #37
+    b.eq 30f                    // a new owner token is always committed
+    cbz  w0, 1f
+    mov  w0, #32
+    bl   authz_op
+    cmp  w0, #200
+    b.ne 85f
+1:  mov  x0, x26                // there is no disk encryption: refused, not silently ignored
+    mov  w1, w27
+    addr x2, str_jkey_diskenc
+    mov  w3, #10
+    bl   find_json_key
+    cbnz x0, 81f
+
+    arg  json_member_bool, str_jkey_csp, 12
+    cmp  w1, #2
+    b.eq 80f
+    cbz  w1, 1f
+    mov  w9, #1
+    stp  w9, w0, [sp, #76]
+1:  arg  json_member_uint, str_jkey_cache, 12
+    cmp  w1, #2
+    b.eq 80f
+    cbz  w1, 2f
+    cmp  x0, #3
+    b.hi 81f
+    ldp  w9, w10, [sp, #76]
+    orr  w9, w9, #2
+    orr  w10, w10, w0, lsl #1
+    stp  w9, w10, [sp, #76]
+2:  arg  json_member_bool, str_jkey_fw_en, 18
+    cmp  w1, #2
+    b.eq 80f
+    cbz  w1, 3f
+    ldp  w9, w10, [sp, #76]
+    orr  w9, w9, #8
+    orr  w10, w10, w0, lsl #3
+    stp  w9, w10, [sp, #76]
+    mov  w0, #38                // the firewall belongs to /net
+    bl   authz_op
+    cmp  w0, #200
+    b.ne 85f
+
+3:  // The answer to an ACME http-01 challenge: both members or neither
+    add  x4, sp, #320
+    mov  w5, #120
+    arg  json_member_str, str_jkey_acme_tok, 12
+    cmp  w1, #2
+    b.eq 81f
+    stp  w0, w1, [sp, #88]
+    add  x4, sp, #448
+    mov  w5, #250
+    arg  json_member_str, str_jkey_acme_val, 15
+    cmp  w1, #2
+    b.eq 81f
+    ldr  w9, [sp, #92]
+    cmp  w1, w9
+    b.ne 81f                    // only one of the two
+    str  w0, [sp, #92]
+    ldr  w9, [sp, #88]
+    cbnz w1, 4f
+    str  wzr, [sp, #88]
+    b    5f
+4:  cbz  w9, 81f
+    cbz  w0, 81f
+
+    // ---- everything was accepted ----
+    mov  x9, #ST_ACME_TOK_STR
+    add  x0, x19, x9
+    add  x1, sp, #320
+    ldr  w2, [sp, #88]
+    add  w2, w2, #1             // with the NUL
+    bl   mem_copy_bytes
+    mov  x9, #ST_ACME_VAL_STR
+    add  x0, x19, x9
+    add  x1, sp, #448
+    ldr  w2, [sp, #92]
+    add  w2, w2, #1
+    bl   mem_copy_bytes
+    ldp  w10, w11, [sp, #88]
+    mov  x9, #ST_ACME_TOK_LEN
+    str  w10, [x19, x9]
+    mov  x9, #ST_ACME_VAL_LEN
+    str  w11, [x19, x9]
+5:  ldp  w1, w2, [sp, #76]
+    cbz  w1, 6f
+    mov  x0, x21
+    invoke sys_apply_config
+    mov  x21, x0
+    mov  w0, #(1 << 7)          // /sys
+    bl   svc_note_change
+    ldr  w9, [sp, #76]
+    tbz  w9, #3, 6f
+    mov  w0, #(1 << 4)          // /net
+    bl   svc_note_change
+6:  ldr  x0, [sp, #64]
+    mov  w2, #200
+    bl   audit_event
+    ldr  w0, [sp, #84]
+    ldr  x1, [sp, #64]
+    bl   op_commit_flag
+    b    99f
+
+30: // A new owner token, given twice. Until the commit has succeeded the old credential stays the valid one.
+    str  wzr, [sp, #80]         // members known here
+    addr x9, tbl_rotation
+    str  x9, [sp, #48]
+33: ldr  x2, [sp, #48]
+    ldrb w3, [x2], #1
+    cbz  w3, 34f
+    add  x9, x2, w3, uxtw
+    str  x9, [sp, #48]
+    mov  x0, x26
+    mov  w1, w27
+    bl   find_json_key
+    ldr  w9, [sp, #80]
+    cmp  x0, #0
+    cinc w9, w9, ne
+    str  w9, [sp, #80]
+    b    33b
+34: mov  x0, x26
+    mov  w1, w27
+    bl   json_count_members
+    ldr  w9, [sp, #80]
+    cmp  w0, w9
+    b.ne 36f                    // something else was asked for as well
+    add  x4, sp, #96
+    mov  w5, #95
+    arg  json_member_str, str_jkey_rot, 14
+    cmp  w1, #1
+    b.ne 81f
+    str  w0, [sp, #76]
+    add  x4, sp, #192
+    mov  w5, #95
+    arg  json_member_str, str_jkey_rot2, 22
+    cmp  w1, #1
+    b.ne 81f
+    ldr  w9, [sp, #76]
+    cmp  w0, w9
+    b.ne 81f
+    mov  w10, #0                // equal?
+    mov  w11, #0
+    add  x12, sp, #96
+    add  x13, sp, #192
+31: cmp  w10, w9
+    b.hs 32f
+    ldrb w14, [x12, w10, uxtw]
+    ldrb w15, [x13, w10, uxtw]
+    eor  w14, w14, w15
+    orr  w11, w11, w14
+    add  w10, w10, #1
+    b    31b
+32: cbnz w11, 81f
+    add  x0, sp, #96
+    mov  w1, w9
+    bl   owner_token_ok
+    cbz  x0, 81f
+    add  x0, sp, #96            // the same token again would only look like a rotation
+    ldr  w1, [sp, #76]
+    add  x2, sp, #288
+    bl   root_verifier
+    add  x0, sp, #288
+    mov  x1, #ST_ROOT_VERIFIER
+    add  x1, x19, x1
+    bl   crypto_eq32
+    cbnz x0, 81f
+    ldr  x0, [sp, #64]
+    mov  w2, #200
+    bl   audit_event
+    add  x0, sp, #96
+    ldr  w1, [sp, #76]
+    bl   owner_token_install
+    cbnz x0, 7f
+    ldr  x0, [sp, #64]
+    bl   commit_failed
+    addr x1, str_err_rotate
+    b    99f
+7:  mov  w0, #200
+    b    99f
+36: ldr  w9, [x19, #SVP_CLASS]
+    cmp  w9, #3
+    b.ne 81f
+    mov  w0, #401
+    addr x1, str_err_boot
+    b    88f
+80: mov  w0, #400
+    addr x1, str_err_bad_args
+    b    88f
+81: mov  w0, #422
+    addr x1, str_err_cfg
+    b    88f
+85: bl   authz_err_text
+88: stp  x0, x1, [sp, #32]      // refused: nothing was applied, recorded with the status
+    mov  w2, w0
+    ldr  x0, [sp, #64]
+    bl   audit_event
+    ldp  x0, x1, [sp, #32]
+99: stp  x0, x1, [sp, #32]
+    add  x0, sp, #96            // no token stays behind in the dead frame
+    mov  x1, #224
+    bl   mem_zero_bytes
+    ldp  x0, x1, [sp, #32]
+    ldp  x26, x27, [sp, #16]
+    ldp  x29, x30, [sp, #0]
+    add  sp, sp, #704
+    ret
+
+.pushsection .rodata.boot,"a"
+.balign 8
+tbl_rotation:                   // length, then text; 0 ends the table
+    .byte 14
+    .ascii "\"rotate_token\""
+    .byte 22
+    .ascii "\"rotate_token_confirm\""
+    .byte 8
+    .ascii "\"commit\""
+    .byte 0
+.popsection
+.balign 4
+
+// Row of the matrix for the "op" of adamant_factotum. x26, w27 = its arguments.
+// w0 = 22 public keys (the default), 33 sign, 34 certificate request, 35 mint, 36 revoke, 1 export of a private key, 0 unknown
+factotum_row:
+    sub  sp, sp, #64
+    stp  x29, x30, [sp, #0]
+    add  x4, sp, #32
+    mov  w5, #24
+    arg  json_member_str, str_jkey_op, 4
+    cmp  w1, #1
+    mov  w0, #22
+    b.lo 9f
+    mov  w0, #0
+    b.hi 9f
+    addr x9, tbl_factotum_ops
+1:  ldrb w0, [x9], #1
+    cbz  w0, 9f
+    str  w0, [sp, #24]
+    str  x9, [sp, #16]
+    add  x0, sp, #32
+    mov  x1, x9
+    bl   str_eq
+    ldr  x9, [sp, #16]
+2:  ldrb w10, [x9], #1
+    cbnz w10, 2b
+    cbz  w0, 1b
+    ldr  w0, [sp, #24]
+9:  ldp  x29, x30, [sp, #0]
+    add  sp, sp, #64
+    ret
+.pushsection .rodata.boot,"a"
+.balign 8
+tbl_factotum_ops:               // row, name
+    .byte 22
+    .asciz "pubkeys"
+    .byte 33
+    .asciz "sign"
+    .byte 34
+    .asciz "sign_p256_csr"
+    .byte 34
+    .asciz "sign_p256"
+    .byte 35
+    .asciz "mint_cap"
+    .byte 36
+    .asciz "revoke_all"
+    .byte 1
+    .asciz "export_private_key"
+    .byte 0
+tbl_grants:                     // adamant_service_deploy: SVC_FLAGS bit, row of the matrix, length, name
+    .byte SVC_F_PUBLIC, 53, 8
+    .ascii "\"public\""
+    .byte SVC_F_PLUMB, 54, 7
+    .ascii "\"plumb\""
+    .byte SVC_F_KV_READ, 15, 9
+    .ascii "\"kv_read\""
+    .byte SVC_F_KV_WRITE, 16, 10
+    .ascii "\"kv_write\""
+    .byte 0, 0, 0
+.popsection
+.balign 4
+
+// The "module_sha256" of a request (arguments in x26, w27) into the 32 bytes at x2. w0 = 0 absent, 1 read, 2 malformed
+module_arg:
+    sub  sp, sp, #112
+    stp  x29, x30, [sp, #0]
+    str  x2, [sp, #16]
+    add  x4, sp, #32
+    mov  w5, #64
+    arg  json_member_str, str_jkey_module, 15
+    cbz  w1, 8f
+    cmp  w1, #1
+    b.ne 7f
+    cmp  w0, #64
+    b.ne 7f
+    add  x0, sp, #32
+    mov  w1, #64
+    ldr  x2, [sp, #16]
+    bl   hex_decode_bytes
+    cmp  x0, #32
+    b.ne 7f
+    mov  w0, #1
+    b    9f
+7:  mov  w0, #2
+    b    9f
+8:  mov  w0, #0
+9:  ldp  x29, x30, [sp, #0]
+    add  sp, sp, #112
+    ret
+
+// Tree named by the first part of a path: x0 = path, w1 = length -> w0 = 1..8 (ns_walk_decide), 0 = none
+ns_tree:
+    addr x9, tbl_trees
+    mov  w10, #1
+1:  ldrb w11, [x9], #1          // length, then text; 0 ends the table
+    cbz  w11, 8f
+    cmp  w1, w11
+    b.lo 3f
+    mov  w12, #0
+2:  ldrb w13, [x0, w12, uxtw]
+    ldrb w14, [x9, w12, uxtw]
+    cmp  w13, w14
+    b.ne 3f
+    add  w12, w12, #1
+    cmp  w12, w11
+    b.lo 2b
+    cmp  w1, w11                // the name has to end here
+    b.eq 4f
+    ldrb w13, [x0, w11, uxtw]
+    cmp  w13, #'/'
+    b.eq 4f
+3:  add  x9, x9, w11, uxtw
+    add  w10, w10, #1
+    b    1b
+4:  mov  w0, w10
+    ret
+8:  mov  w0, #0
+    ret
+.pushsection .rodata.boot,"a"
+.balign 8
+tbl_trees:
+    .byte 4
+    .ascii "/web"
+    .byte 3
+    .ascii "/kv"
+    .byte 5
+    .ascii "/dump"
+    .byte 9
+    .ascii "/factotum"
+    .byte 4
+    .ascii "/net"
+    .byte 4
+    .ascii "/srv"
+    .byte 6
+    .ascii "/plumb"
+    .byte 4
+    .ascii "/sys"
+    .byte 0
+.popsection
+.balign 4
+
+// Does a file of w0 bytes fit into one response, with room for the head? -> x0
+file_fits:
+    stp  x29, x30, [sp, #-16]!
+    uxtw x0, w0
+    mov  x1, #0x10000
+    mov  x2, #HTTP_RESP_MAX
+    invoke http_reply_fits
+    ldp  x29, x30, [sp], #16
+    ret
+
+// {"ok":true,"found":true,"version":N,"value":"..."} at x0 for the record x1 of the volume x2 -> x0 = end
+format_kv_value_json:
+    stp  x29, x30, [sp, #-32]!
+    stp  x1, x2, [sp, #16]
+    addr x1, str_kv_get1
+    bl   buf_puts
+    ldr  x9, [sp, #16]
+    ldr  w1, [x9, #0x04]
+    bl   buf_put_u64
+    addr x1, str_kv_get2
+    bl   buf_puts
+    ldp  x9, x10, [sp, #16]
+    ldp  w11, w2, [x9, #0x08]
+    mov  x12, #COW_DATA_OFF
+    add  x10, x10, x12
+    add  x1, x10, w11, uxtw
+    bl   buf_put_json_escaped
+    addr x1, str_cat_item_p4
+    bl   buf_puts
+    ldp  x29, x30, [sp], #32
+    ret
+
+// Query of a service call: x0 = text without '?', w1 = length. "param" takes up to 18 digits, "fault" 0 or 1, each at most
+// once; other names are left alone. x0 = 1 with x1 = param, w2 = fault, w3 = members seen (1 param, 2 fault); x0 = 0 malformed
+svc_query:
+    add  x10, x0, w1, uxtw
+    mov  x1, #0
+    mov  w2, #0
+    mov  w3, #0
+1:  cmp  x0, x10
+    b.hs 7f
+    addr x11, str_q_param
+    mov  w12, #1
+    mov  x13, x0
+2:  ldrb w14, [x11], #1
+    cbz  w14, 4f
+    cmp  x13, x10
+    b.hs 3f
+    ldrb w15, [x13], #1
+    cmp  w14, w15
+    b.eq 2b
+3:  cmp  w12, #2
+    b.eq 6f
+    mov  w12, #2
+    addr x11, str_q_fault
+    mov  x13, x0
+    b    2b
+4:  tst  w3, w12
+    b.ne 8f                     // twice
+    orr  w3, w3, w12
+    mov  x14, #0
+    mov  w15, #0
+    mov  x17, #10
+5:  cmp  x13, x10
+    b.hs 51f
+    ldrb w16, [x13], #1
+    cmp  w16, #'&'
+    b.eq 51f
+    sub  w16, w16, #'0'
+    cmp  w16, #9
+    b.hi 8f
+    madd x14, x14, x17, x16
+    add  w15, w15, #1
+    cmp  w15, #18
+    b.hi 8f
+    b    5b
+51: cbz  w15, 8f
+    mov  x0, x13
+    cmp  w12, #1
+    b.ne 52f
+    mov  x1, x14
+    b    1b
+52: cmp  x14, #1
+    b.hi 8f
+    mov  w2, w14
+    b    1b
+6:  cmp  x0, x10                // another name: skip it
+    b.hs 7f
+    ldrb w14, [x0], #1
+    cmp  w14, #'&'
+    b.ne 6b
+    b    1b
+7:  mov  x0, #1
+    ret
+8:  mov  x0, #0
+    ret
+
+// ---------------------------------------------------------------------------------------------------------------------
+// ACP (`POST /_acp`): one binary frame in, one out, little-endian, no text. TLS only, like everything under /_acp.
+//   request   +0x00 magic  +0x08 u32 opcode  +0x0C u32 flags  +0x10 seal word  +0x18 seal extension (serial << 32 | expiry)
+//             +0x20 arg0   +0x28 arg1        +0x30 0          +0x38 payload length, then the payload
+//             and, when the seal word is not 0, the 16-byte tag of the seal
+//   response  +0x00 magic  +0x08 u32 status  +0x0C u32 payload length  +0x10 executive state  +0x18 result
+//             +0x20 SHA-256 Merkle root of the live volume, then the payload
+// ---------------------------------------------------------------------------------------------------------------------
+// x0 = body, w1 = its length, x2 = out, w3 = is_tls -> x0 = length of the HTTP response at out
 beacon_handle_acp_binary:
     sub  sp, sp, #112
     stp  x29, x30, [sp, #0]
@@ -2191,83 +4171,82 @@ beacon_handle_acp_binary:
     stp  x24, x25, [sp, #32]
     stp  x26, x27, [sp, #48]
     str  x28, [sp, #64]
-
-    mov  x22, x0                // body_ptr
-    mov  w23, w1                // body_len
-    mov  x24, x2                // out_ptr
-    str  w3, [sp, #72]          // is_tls
-    mov  w25, w4                // cap_ok
-    mov  w26, w5                // ns_mask
-    mov  w27, w6                // rights
-
-    add  x28, x24, #0x40000     // binary response frame buffer (64B header + payload)
+    mov  x22, x0
+    mov  w23, w1
+    mov  x24, x2
+    str  w3, [sp, #72]
+    add  x28, x24, #0x40000     // response frame
     mov  x0, x28
     mov  x1, #64
     bl   mem_zero_bytes
-
-    // Stamp response magic "ADMNTACP" = 0x504341544e4d4441
-    movz x9, #0x4441
+    movz x9, #0x4441            // "ADMNTACP"
     movk x9, #0x4e4d, lsl #16
     movk x9, #0x4154, lsl #32
     movk x9, #0x5043, lsl #48
-    str  x9, [x28, #0x00]
+    str  x9, [x28]
 
     cmp  w23, #64
     b.lo 80f
-    ldur x10, [x22, #0x00]
+    ldr  x10, [x22]
     cmp  x10, x9
-    cset w11, eq                // magic_ok
-    str  w11, [sp, #76]
-
-    // If HTTP Bearer was not set, check inline binary capability seal [body + 0x10..0x1F]
-    cbnz w25, 1f
-    ldur x12, [x22, #0x10]      // cap_meta
-    cbz  x12, 1f
-    str  x12, [sp, #80]
-    mov  x0, x12
-    ldr  x1, [x19, #ST_CAP_K0]
-    ldr  x2, [x19, #ST_CAP_K1]
-    invoke cap_compute_mac
-    mov  x2, x0
-    ldr  x0, [sp, #80]
-    ldur x1, [x22, #0x18]       // cap_mac
-    ldr  w3, [x19, #ST_CAP_EPOCH]
-    invoke cap_verify
-    cbz  x0, 1f
-    mov  w25, #1
-    ldr  x12, [sp, #80]
-    ubfx x26, x12, #24, #8      // ns_mask
-    and  w27, w12, #0xffff      // rights
-
-1:  ldur w1, [x22, #0x08]       // opcode
-    ldur x3, [x22, #0x38]       // payload_len
-    sub  w9, w23, #64
-    uxtw x9, w9
-    cmp  x3, x9
-    b.hi 80f                    // truncated binary payload -> 400
-    str  w1, [sp, #84]          // opcode
-    str  w3, [sp, #88]          // payload_len
-
-    ldr  w0, [sp, #76]          // magic_ok
-    mov  w2, w25                // cap_ok
+    cset w0, eq
+    ldr  w25, [x22, #0x08]      // opcode
+    ldr  w26, [x22, #0x0C]      // flags
+    ldr  x27, [x22, #0x38]      // payload length
+    mov  w1, w25
+    mov  x2, #1
+    mov  x3, x27
     invoke acp_frame_decide
     cmp  w0, #200
     b.ne 85f
+    ldr  x10, [x22, #0x10]      // the length says exactly what is there: nothing cut off, nothing appended
+    cmp  x10, #0
+    mov  w9, #64
+    mov  w11, #80
+    csel w9, w11, w9, ne
+    add  w9, w9, w27
+    cmp  w9, w23
+    b.ne 80f
+    cbz  x10, 1f
 
-    ldr  w9, [sp, #84]          // opcode (1..6)
-    cmp  w9, #1
-    b.eq 10f
-    cmp  w9, #2
+    // A seal in the frame, when the request has no Authorization header: one credential per request
+    mov  x9, #SVP_HEAD
+    add  x9, x19, x9
+    ldr  w9, [x9, #HD_AUTH]
+    cbnz w9, 80f
+    mov  x0, x22
+    bl   auth_peer_bucket
+    str  x0, [sp, #80]
+    mov  w0, #429
+    cbz  w1, 85f
+    ldp  x0, x1, [x22, #0x10]
+    add  x2, x22, #64
+    add  x2, x2, w27, uxtw
+    bl   seal_accept
+    cbnz w0, 1f
+    ldr  x9, [sp, #80]
+    ldr  w10, [x9, #4]
+    sub  w10, w10, #1           // auth_peer_bucket said that there is one
+    str  w10, [x9, #4]
+    mov  w0, #401
+    b    85f
+
+1:  mov  w0, w25
+    invoke acp_authz_op
+    bl   authz_op
+    cmp  w0, #200
+    b.ne 85f
+    cmp  w25, #2
+    b.lo 10f
     b.eq 20f
-    cmp  w9, #3
-    b.eq 30f
-    cmp  w9, #4
+    cmp  w25, #4
+    b.lo 30f
     b.eq 40f
-    cmp  w9, #5
+    cmp  w25, #5
     b.eq 50f
     b    60f
 
-10: // Opcode 1: STATE_VEC -> 48B binary machine telemetry vector
+10: // STATE_VEC: requests, handshakes, faults, drops, first half of the attestation key; result = audit chain
     ldr  x9,  [x19, #ST_HTTP_REQS]
     str  x9,  [x28, #0x40]
     ldr  x9,  [x19, #ST_TLS_HANDSHAKES]
@@ -2276,31 +4255,28 @@ beacon_handle_acp_binary:
     str  x9,  [x28, #0x50]
     ldr  x9,  [x19, #ST_FW_DROPS]
     str  x9,  [x28, #0x58]
-    add  x11, x19, #ST_TLS_ED25519_PUB
-    ldp  x9, x10, [x11, #0]
+    mov  x11, #ST_ATT_PUB
+    add  x11, x19, x11
+    ldp  x9, x10, [x11]
     stp  x9, x10, [x28, #0x60]
     ldr  x1, [x19, #ST_AUDIT_CHAIN]
     mov  w0, #200
     mov  w2, #48
     b    70f
 
-20: // Opcode 2: KV_GET_BIN (requires /kv bit 1 & READ bit 0)
-    tbz  w26, #1, 84f
-    tbz  w27, #0, 83f
-    ldr  w2, [sp, #88]          // key_len == payload_len
+20: // KV_GET: payload = key; result = version, payload = value
     ldr  x0, [x19, #ST_WS_BASE]
     mov  x9, #WS_LIVE_COW_OFF
     add  x0, x0, x9
+    str  x0, [sp, #80]
     add  x1, x22, #64
+    mov  w2, w27
     bl   kv_find_entry
     cbz  x0, 84f
-    ldr  w9,  [x0, #0x04]       // version
-    ldr  w10, [x0, #0x08]       // val_off
-    ldr  w11, [x0, #0x0C]       // val_len
+    ldp  w9, w10, [x0, #0x04]   // version, offset
+    ldr  w11, [x0, #0x0C]       // length
     stp  w9, w11, [sp, #96]
-    ldr  x12, [x19, #ST_WS_BASE]
-    mov  x13, #WS_LIVE_COW_OFF
-    add  x12, x12, x13
+    ldr  x12, [sp, #80]
     mov  x13, #COW_DATA_OFF
     add  x12, x12, x13
     add  x1, x12, w10, uxtw
@@ -2311,96 +4287,103 @@ beacon_handle_acp_binary:
     mov  w0, #200
     b    70f
 
-30: // Opcode 3: KV_PUT_CAS_BIN (requires /kv bit 1 & WRITE bit 1)
-    tbz  w26, #1, 84f
-    tbz  w27, #1, 83f
-    ldur x9,  [x22, #0x20]      // arg0 = key_len
-    ldr  w10, [sp, #88]         // payload_len
-    cmp  x9, x10
+30: // KV_PUT_CAS: arg0 = key length, arg1 = expected version; flags bit 0 = commit, bits 1-2 = CAS mode 0..2
+    cmp  w26, #5
     b.hi 80f
-    sub  w3, w10, w9            // val_len
-    add  x0, x22, #64           // key_ptr
-    mov  w1, w9                 // key_len
-    add  x2, x0, w9, uxtw       // val_ptr
-    ldur w11, [x22, #0x0C]      // flags: bit0=commit, bits[2:1]=cas_mode
-    ubfx w4, w11, #1, #2
-    ldur x12, [x22, #0x28]      // arg1 = expected_ver
-    mov  w5, w12
-    str  w11, [sp, #96]
-    bl   kv_put_tx
-    stp  w0, w1, [sp, #100]
+    tbz  w26, #0, 31f
+    mov  w0, #32
+    bl   authz_op
     cmp  w0, #200
-    b.eq 31f
-    cmp  w0, #201
-    b.ne 32f
-31: ldr  w11, [sp, #96]
-    tbz  w11, #0, 32f
-    bl   storage_commit_staged
-32: addr x0, str_aud_acp_kv
-    mov  w1, #14
-    ldr  w2, [sp, #100]
-    bl   audit_record_event
-    ldp  w0, w1, [sp, #100]
+    b.ne 85f
+31: ldr  x9, [x22, #0x20]
+    cmp  x9, x27
+    b.hi 80f
+    add  x0, x22, #64           // key and value are text, here as in JSON
+    add  x0, x0, x9
+    sub  w1, w27, w9
+    bl   utf8_check
+    cbz  w0, 80f
+    ldp  x9, x5, [x22, #0x20]
+    lsr  x10, x5, #32
+    cbnz x10, 80f
+    add  x0, x22, #64
+    mov  w1, w9
+    add  x2, x0, x9
+    sub  w3, w27, w9
+    ubfx w4, w26, #1, #2
+    addr x6, str_aud_acp_kv
+    bl   op_kv_put
+    and  w9, w0, #~1            // 200 or 201
+    cmp  w9, #200
+    b.ne 85f
+    stp  w0, w1, [sp, #96]
+    and  w0, w26, #1
+    addr x1, str_aud_acp_kv
+    bl   op_commit_flag
+    ldp  w9, w1, [sp, #96]
+    cmp  w0, #200
+    csel w0, w9, w0, eq
     mov  w2, #0
     b    70f
 
-40: // Opcode 4: RCPU_EVAL_BIN (requires /srv bit 5 & EXEC bit 2)
-    tbz  w26, #5, 84f
-    tbz  w27, #2, 83f
-    ldur x0, [x22, #0x20]       // arg0 = handler_op (1..7)
-    ldur x1, [x22, #0x28]       // arg1 = req_param
+40: // RCPU_EVAL: arg0 = handler_op, arg1 = parameter, optional payload = u64 state
+    ldp  x0, x1, [x22, #0x20]
+    sub  x9, x0, #1
+    cmp  x9, #6
+    b.hi 80f
     mov  x2, #0
-    ldr  w9, [sp, #88]
-    cmp  w9, #8
-    b.lo 41f
-    ldur x2, [x22, #64]         // optional 64-bit state operand in payload
-41: invoke app_exec_node
-    mov  x1, x0
-    mov  w0, #200
+    cbz  w27, 41f
+    cmp  w27, #8
+    b.ne 80f
+    ldr  x2, [x22, #64]
+41: mov  w3, #0
+    bl   el0_run_handler
+    stp  x0, x1, [sp, #80]
+    cmp  x1, #0
+    mov  w0, #500
+    mov  w9, #200
+    csel w0, w9, w0, eq
+    cmp  x1, #3
+    mov  w9, #503
+    csel w0, w9, w0, eq
+    str  w0, [sp, #96]
+    mov  w2, w0
+    addr x0, str_aud_acp_rcpu
+    bl   audit_event
+    ldr  w0, [sp, #96]
+    ldr  x1, [sp, #80]
     mov  w2, #0
     b    70f
 
-50: // Opcode 5: FACTOTUM_SIGN_BIN (requires /factotum bit 3)
-    tbz  w26, #3, 84f
-    ldr  w2, [sp, #88]          // msg_len
-    mov  w0, #2                 // SIGN_ED25519
-    mov  w1, w25
+50: // FACTOTUM_SIGN: payload = message; payload = signature of the attestation key, never of a TLS key
+    mov  w0, #2
+    mov  w1, #1
+    mov  w2, w27
     invoke factotum_decide
     cmp  w0, #200
     b.ne 85f
-    mov  x12, #ST_TLS_ED25519_EXP
-    add  x0, x19, x12
-    add  x1, x19, #ST_TLS_ED25519_PUB
-    add  x2, x22, #64
-    ldr  w3, [sp, #88]
-    uxtw x3, w3
-    add  x4, x28, #64           // write 64B raw Ed25519 signature into frame payload
-    bl   crypto_ed25519_sign
+    add  x0, x22, #64
+    mov  x1, x27
+    add  x2, x28, #64
+    bl   crypto_attest_sign
+    cbz  x0, 86f
     addr x0, str_aud_acp_sig
-    mov  w1, #17
     mov  w2, #200
-    bl   audit_record_event
+    bl   audit_event
     mov  w0, #200
     mov  x1, #64
     mov  w2, #64
     b    70f
 
-60: // Opcode 6: COMMIT_MERKLE (requires COMMIT bit 3)
-    tbz  w27, #3, 83f
-    bl   storage_commit_staged
-    cbz  x0, 86f
+60: // COMMIT_MERKLE: result = generation
     addr x0, str_aud_acp_cmt
-    mov  w1, #17
-    mov  w2, #200
-    bl   audit_record_event
-    mov  w0, #200
-    ubfx x1, x21, #32, #15      // committed generation
+    bl   op_commit
+    mov  x9, #ST_COW_GEN64
+    ldr  x1, [x19, x9]
     mov  w2, #0
     b    70f
 
 80: mov  w0, #400
-    b    85f
-83: mov  w0, #403
     b    85f
 84: mov  w0, #404
     b    85f
@@ -2408,14 +4391,11 @@ beacon_handle_acp_binary:
 85: mov  x1, #0
     mov  w2, #0
 
-70: // Finalize 64B binary ACP response header:
-    // +0x08 status_u32, +0x0C result_len_u32, +0x10 x21 exec_state, +0x18 result_u64, +0x20 32B SHA-256 Merkle root
-    str  w0,  [x28, #0x08]
+70: str  w0,  [x28, #0x08]
     str  w2,  [x28, #0x0C]
     str  x21, [x28, #0x10]
     str  x1,  [x28, #0x18]
     stp  w0, w2, [sp, #96]
-
     add  x0, x28, #0x20
     ldr  x9, [x19, #ST_WS_BASE]
     mov  x10, #WS_LIVE_COW_OFF
@@ -2424,10 +4404,10 @@ beacon_handle_acp_binary:
     mov  x2, #32
     bl   mem_copy_bytes
 
-    ldr  w0, [sp, #96]          // status
+    ldr  w0, [sp, #96]
     mov  x1, #1
     mov  x2, #1
-    ldr  w3, [sp, #72]          // is_tls
+    ldr  w3, [sp, #72]
     invoke beacon_headers
     mov  x3, x0
     ldr  w0, [sp, #96]
@@ -2437,8 +4417,8 @@ beacon_handle_acp_binary:
     mov  x1, x0
     mov  x0, x24
     addr x2, str_mime_bin
-    ldr  w9, [sp, #100]         // result_len
-    add  x3, x9, #64            // total binary body = 64 + result_len
+    ldr  w9, [sp, #100]
+    add  x3, x9, #64
     str  w3, [sp, #104]
     mov  x4, #0
     mov  x5, #0
@@ -2448,130 +4428,12 @@ beacon_handle_acp_binary:
     ldr  w2, [sp, #104]
     bl   buf_putn
     sub  x0, x0, x24
-
     ldr  x28, [sp, #64]
     ldp  x26, x27, [sp, #48]
     ldp  x24, x25, [sp, #32]
     ldp  x22, x23, [sp, #16]
     ldp  x29, x30, [sp, #0]
     add  sp, sp, #112
-    ret
-
-// Apply JSON configuration body (x0=body, w1=len): csp_strict, cache_mode, rotate_token, firewall_enabled, acme_token, acme_key_auth
-// Only the root token may replace the root token. A delegated seal that sends rotate_token gets w0 = -1 and nothing is applied.
-apply_config_body:
-    sub  sp, sp, #304
-    stp  x29, x30, [sp, #0]
-    stp  x22, x23, [sp, #16]
-    stp  x24, x25, [sp, #32]
-    mov  x22, x0
-    mov  w23, w1
-    mov  w24, #0                // mask
-    mov  w25, #0                // vals
-
-    ldr  w9, [x19, #ST_CALLER_ROOT]
-    cbnz w9, 5f
-    mov  x0, x22
-    mov  w1, w23
-    addr x2, str_jkey_rot
-    mov  w3, #14
-    add  x4, sp, #48
-    mov  w5, #96
-    bl   json_extract_str
-    cmn  x0, #1
-    b.eq 5f
-    mov  w0, #-1
-    b    6f
-
-5:  mov  x0, x22
-    mov  w1, w23
-    addr x2, str_jkey_csp
-    mov  w3, #12
-    bl   json_extract_int
-    cmn  x0, #1
-    b.eq 1f
-    orr  w24, w24, #1
-    and  w0, w0, #1
-    orr  w25, w25, w0
-
-1:  mov  x0, x22
-    mov  w1, w23
-    addr x2, str_jkey_cache
-    mov  w3, #12
-    bl   json_extract_int
-    cmn  x0, #1
-    b.eq 2f
-    orr  w24, w24, #2
-    and  w0, w0, #3
-    orr  w25, w25, w0, lsl #1
-
-2:  mov  x0, x22
-    mov  w1, w23
-    addr x2, str_jkey_fw_en
-    mov  w3, #18
-    bl   json_extract_int
-    cmn  x0, #1
-    b.eq 25f
-    orr  w24, w24, #8
-    and  w0, w0, #1
-    orr  w25, w25, w0, lsl #3
-
-25: mov  x0, x22
-    mov  w1, w23
-    addr x2, str_jkey_rot
-    mov  w3, #14
-    add  x4, sp, #48
-    mov  w5, #96
-    bl   json_extract_str
-    cmn  x0, #1
-    b.eq 3f
-    cmp  w0, #8
-    b.lo 3f
-    mov  w1, w0
-    add  x0, sp, #48
-    bl   hash_token_128
-    str  x0, [x19, #ST_TOK_LO]
-    str  x1, [x19, #ST_TOK_HI]
-    mov  w9, #1
-    str  w9, [x19, #ST_AUTH_READY]
-    orr  w24, w24, #4
-
-3:  // Optional ACME HTTP-01 challenge registration ("acme_token" + "acme_key_auth")
-    mov  x0, x22
-    mov  w1, w23
-    addr x2, str_jkey_acme_tok
-    mov  w3, #12
-    mov  x9, #ST_ACME_TOK_STR
-    add  x4, x19, x9
-    mov  w5, #120
-    bl   json_extract_str
-    cmn  x0, #1
-    b.eq 4f
-    mov  x9, #ST_ACME_TOK_LEN
-    str  w0, [x19, x9]
-    mov  x0, x22
-    mov  w1, w23
-    addr x2, str_jkey_acme_val
-    mov  w3, #15
-    mov  x9, #ST_ACME_VAL_STR
-    add  x4, x19, x9
-    mov  w5, #250
-    bl   json_extract_str
-    cmn  x0, #1
-    b.eq 4f
-    mov  x9, #ST_ACME_VAL_LEN
-    str  w0, [x19, x9]
-
-4:  mov  x0, x21
-    mov  w1, w24
-    mov  w2, w25
-    invoke sys_apply_config
-    mov  x21, x0
-    mov  w0, w24
-6:  ldp  x24, x25, [sp, #32]
-    ldp  x22, x23, [sp, #16]
-    ldp  x29, x30, [sp, #0]
-    add  sp, sp, #304
     ret
 
 // ============================================================================
@@ -2597,105 +4459,47 @@ beacon_handle_http:
     ldr  x9, [x19, #ST_HTTP_REQS]
     add  x9, x9, #1
     str  x9, [x19, #ST_HTTP_REQS]
+    str  w3, [x19, #ST_REQ_TLS]
+    ldr  x9, [x19, #ST_REQ_ID]
+    add  x9, x9, #1
+    str  x9, [x19, #ST_REQ_ID]
+    bl   auth_reset_caller
 
+    // The head decides everything up to here: framing, then whether cleartext may carry this request at all. Only then
+    // is the body looked at, and only later a credential.
     mov  x0, x22
     mov  w1, w23
-    bl   find_header_end
-    cbz  x0, 900f
-    mov  w25, w0                // hdr_end_off
-    add  x26, x22, w25, uxtw    // body_ptr
-    sub  w27, w23, w25          // body_len
-
+    bl   http_parse_head
+    cbz  w0, 900f               // never complete
+    cmp  w0, #200
+    b.ne 905f
     mov  x0, x22
-    mov  w1, w25
-    addr x2, str_hdr_clen
-    mov  w3, #17
-    bl   find_header_ci
-    cbz  x0, 1f
-    add  x1, x22, w25, uxtw
-    bl   parse_u64_dec
-    cmp  x0, x27
-    csel w27, w0, w27, lo
-1:
-    // Parse HTTP Method (1=GET 2=HEAD 3=POST 4=PUT 5=DELETE 6=OPTIONS)
-    mov  w28, #0
-    ldrb w9,  [x22, #0]
-    ldrb w10, [x22, #1]
-    ldrb w11, [x22, #2]
-    ldrb w12, [x22, #3]
-    cmp  w9, #'G'
-    b.ne 11f
-    cmp  w10, #'E'
-    b.ne 16f
-    cmp  w11, #'T'
-    b.ne 16f
-    cmp  w12, #' '
-    b.ne 16f
-    mov  w28, #1
-    add  x13, x22, #4
-    b    17f
-11: cmp  w9, #'H'
-    b.ne 12f
-    cmp  w10, #'E'
-    b.ne 16f
-    ldrb w13, [x22, #4]
-    cmp  w13, #' '
-    b.ne 16f
-    mov  w28, #2
-    add  x13, x22, #5
-    b    17f
-12: cmp  w9, #'P'
-    b.ne 14f
-    cmp  w10, #'O'
-    b.ne 13f
-    ldrb w13, [x22, #4]
-    cmp  w13, #' '
-    b.ne 16f
-    mov  w28, #3
-    add  x13, x22, #5
-    b    17f
-13: cmp  w10, #'U'
-    b.ne 16f
-    cmp  w11, #'T'
-    b.ne 16f
-    cmp  w12, #' '
-    b.ne 16f
-    mov  w28, #4
-    add  x13, x22, #4
-    b    17f
-14: cmp  w9, #'D'
-    b.ne 15f
-    ldrb w13, [x22, #6]
-    cmp  w13, #' '
-    b.ne 16f
-    mov  w28, #5
-    add  x13, x22, #7
-    b    17f
-15: cmp  w9, #'O'
-    b.ne 16f
-    ldrb w13, [x22, #7]
-    cmp  w13, #' '
-    b.ne 16f
-    mov  w28, #6
-    add  x13, x22, #8
-    b    17f
-16: mov  x13, x22
-161:add  x14, x22, w25, uxtw
-    cmp  x13, x14
-    b.hs 900f
-    ldrb w9, [x13], #1
-    cmp  w9, #' '
-    b.ne 161b
+    ldr  w1, [sp, #768]
+    bl   http_cleartext_gate
+    cbnz w0, 906f
+    mov  x9, #SVP_HEAD
+    add  x9, x19, x9
+    ldr  w25, [x9, #HD_LEN]
+    ldr  w28, [x9, #HD_METHOD]
+    ldr  w27, [x9, #HD_CLEN]
+    add  x26, x22, w25, uxtw    // body_ptr
+    uxtw x0, w27
+    sub  w1, w23, w25
+    invoke http_body_state
+    cmp  x0, #1
+    b.ne 900f                   // bytes missing, or bytes behind the declared body
+    mov  x9, #SVP_HEAD
+    add  x9, x19, x9
+    ldr  w10, [x9, #HD_TARGET]
+    add  x13, x22, w10, uxtw
 
-17: // Extract raw path into [sp + 128 .. 271] & optional query string into [sp + 464 .. 527]
-    ldrb w9, [x13]
-    cmp  w9, #'/'
-    b.ne 900f
+    // Extract raw path into [sp + 128 .. 271] & optional query string into [sp + 464 .. 527]
     add  x14, sp, #128
     mov  w15, #0
     add  x16, x22, w25, uxtw
     strb wzr, [sp, #464]
     str  wzr, [sp, #104]        // query_len
+    str  wzr, [sp, #116]
 18: cmp  x13, x16
     b.hs 19f
     ldrb w9, [x13], #1
@@ -2727,13 +4531,17 @@ beacon_handle_http:
     b    186b
 187:strb wzr, [x10, w11, uxtw]
     str  w11, [sp, #104]        // query_len
+    ldrb w9, [x13, #-1]
+    cmp  w9, #' '
+    b.eq 19f
+    mov  w9, #1
+    str  w9, [sp, #116]         // the query did not fit: only routes that do not read it may answer
 
 19: strb wzr, [x14, w15, uxtw]
     str  w15, [sp, #72]         // raw_path_len
 
     // Classify HTTP Host: header into host_kind (0=ip/local/adamant, 1=baifai.dev, 2=www.baifai.dev, 3=foreign)
     mov  x0, x22
-    mov  w1, w25
     add  x2, sp, #640
     bl   classify_http_host
     str  w0, [sp, #704]         // host_kind
@@ -2816,13 +4624,20 @@ beacon_handle_http:
     bl   write_http_headers
     b    999f
 
-195:// Evaluate Bearer / Factotum Capability Seal via BAIFAI bf_beacon_auth & bf_cap_verify
+195:// Who is calling? auth_identify fills ST_CALLER_* and SVP_CLASS; authz_op reads them for every operation.
+    mov  x9, #SVP_HEAD
+    add  x9, x19, x9
+    ldr  w10, [x9, #HD_AUTH]
+    ldr  w2, [x9, #HD_AUTH_LEN]
+    add  x1, x22, w10, uxtw
     mov  x0, x22
-    mov  w1, w25
-    bl   check_http_bearer
-    str  w0, [sp, #76]          // authed (0/1)
-    str  w1, [sp, #544]         // caller_ns_mask (0..255)
-    str  w2, [sp, #548]         // caller_rights (0..65535)
+    bl   auth_identify
+    cmp  w0, #429
+    b.eq 907f
+    cmp  w0, #1
+    ccmp w0, #2, #4, ne
+    cset w9, eq
+    str  w9, [sp, #76]          // authed: owner or seal. The bootstrap token opens nothing but config
 
     // Route 0: Native Binary Agent Capsule Protocol ("/_acp" — zero human text!)
     cmp  w28, #3                // POST
@@ -2835,9 +4650,6 @@ beacon_handle_http:
     mov  w1, w27                // body_len
     mov  x2, x24                // out_ptr
     ldr  w3, [sp, #768]          // is_tls
-    ldr  w4, [sp, #76]          // authed
-    ldr  w5, [sp, #544]         // caller_ns_mask
-    ldr  w6, [sp, #548]         // caller_rights
     bl   beacon_handle_acp_binary
     add  x0, x24, x0
     b    999f
@@ -3046,7 +4858,11 @@ beacon_handle_http:
     bl   cow_find_inode
     cbz  x0, 375f
     str  x0, [sp, #80]
-    ldr  w3, [x0, #0x0C]
+    ldr  w0, [x0, #0x0C]
+    bl   file_fits
+    cbz  x0, 375f
+    ldr  x10, [sp, #80]
+    ldr  w3, [x10, #0x0C]
     mov  x0, x24
     mov  x1, x23
     addr x2, str_mime_html
@@ -3088,6 +4904,10 @@ beacon_handle_http:
     b    999f
 
 380:// STATIC_ASSET (200, 206, 304, or 416)
+    ldr  x10, [sp, #80]
+    ldr  w0, [x10, #0x0C]
+    bl   file_fits
+    cbz  x0, 3801f
     ldr  x10, [sp, #80]
     ldr  w0, [x10, #0x04]
     bl   mime_str_ptr
@@ -3206,7 +5026,9 @@ beacon_handle_http:
     b    999f
 
 385:// STATIC_REDIRECT 301 (<raw_path>/[?<query>])
-    add  x0, sp, #288
+    // Built in the out scratch: path (<= 140) + '/' + '?' + query (<= 60) can reach 202 bytes, more than the
+    // 160-byte lookup-path region at [sp + 288 .. 447] holds.
+    add  x0, x24, #0x40000
     add  x1, sp, #128
     ldr  w2, [sp, #72]
     bl   buf_putn
@@ -3218,7 +5040,7 @@ beacon_handle_http:
     strb w9, [x0], #1
     add  x1, sp, #464
     bl   buf_putn
-386:add  x5, sp, #288
+386:add  x5, x24, #0x40000
     sub  w6, w0, w5
     mov  x0, x24
     mov  x1, x23
@@ -3266,56 +5088,36 @@ beacon_handle_http:
     bl   buf_putn
     b    397f
 
-394:// DYNAMIC PROOF-CARRYING BAIFAI MICROSERVICE (/api/<service>)
-    // Parse optional param=<N> or JSON "param":<N> and fault=<0|1>
-    mov  x12, #0                // param
-    mov  w13, #0                // fault_probe
-    ldr  w1, [sp, #104]         // query_len
-    cbz  w1, 3942f
+394:// Deployed service (/api/<name>): ?param=<n>&fault=<0|1>, or a JSON object with "param"
+    ldr  w9, [sp, #116]
+    cbnz w9, 3947f              // the query was cut off
     add  x0, sp, #464
-    addr x2, str_q_param
-    mov  w3, #6                 // "param="
-    bl   find_substr
-    cbz  x0, 3941f
-    add  x1, sp, #464
-    ldr  w9, [sp, #104]
-    add  x1, x1, w9, uxtw
-    bl   parse_u64_dec
-    mov  x12, x0
-3941:add x0, sp, #464
     ldr  w1, [sp, #104]
-    addr x2, str_q_fault
-    mov  w3, #7                 // "fault=1" (7 chars)
-    str  x12, [sp, #112]
-    bl   find_substr
-    ldr  x12, [sp, #112]
-    cmp  x0, #0
-    cset w13, ne
-    b    3943f
-3942:cbz w27, 3943f
-    str  w13, [sp, #112]
+    bl   svc_query
+    cbz  x0, 3947f
+    str  x1, [sp, #112]
+    stp  w2, w3, [sp, #120]     // fault probe, members seen (1 param, 2 fault)
+    cbz  w27, 3941f
     mov  x0, x26
     mov  w1, w27
-    addr x2, str_jkey_param
-    mov  w3, #7
-    bl   json_extract_int
-    ldr  w13, [sp, #112]
-    cmn  x0, #1
-    csel x12, xzr, x0, eq
-
-3943:add x0, sp, #128
+    bl   json_check
+    cbz  w0, 3947f
+    mov  w4, #18
+    arg  json_member_uint_n, str_jkey_param, 7
+    cmp  w1, #2
+    b.eq 3947f
+    cbz  w1, 3941f
+    ldr  w9, [sp, #124]
+    tbnz w9, #0, 3947f          // in the query and in the body
+    str  x0, [sp, #112]
+3941:add x0, sp, #128
     ldr  w1, [sp, #72]
-    mov  x2, x12
-    mov  w3, w13
-    bl   svc_execute_sandboxed
-    cbz  w0, 374b               // undeployed route -> 404
-    cmp  w0, #500
-    b.eq 3945f
-
-    // 200 OK JSON response: {"ok":true,"service":"...","result":<x1>,"kv_version":<w2>}
+    ldr  x2, [sp, #112]
+    ldr  w3, [sp, #120]
+    bl   svc_call
+    cmp  w0, #200
+    b.ne 3942f
     stp  x1, x2, [sp, #112]
-    addr x2, str_mime_json
-    str  x2, [sp, #88]
     add  x0, x24, #0x40000
     addr x1, str_svc_ok1        // {"ok":true,"service":"
     bl   buf_puts
@@ -3332,13 +5134,12 @@ beacon_handle_http:
     bl   buf_put_u64
     mov  w9, #'}'
     strb w9, [x0], #1
-    b    397f
-
-3945:// 500 Fault Isolated JSON response!
-    mov  x9, #500
-    bfi  x23, x9, #0, #16
-    addr x2, str_mime_json
-    str  x2, [sp, #88]
+    b    492f
+3942:cmp w0, #404
+    ccmp x1, #0, #0, eq
+    b.eq 374b                   // nothing is deployed there
+    bfi  x23, x0, #0, #16
+    cbnz x1, 490f
     add  x0, x24, #0x40000
     addr x1, str_svc_flt1       // {"ok":false,"error":"worker_fault_isolated","fault_isolations":
     bl   buf_puts
@@ -3346,6 +5147,15 @@ beacon_handle_http:
     bl   buf_put_u64
     mov  w9, #'}'
     strb w9, [x0], #1
+    b    492f
+3947:mov w0, #400
+    addr x1, str_err_bad_args
+    b    485f
+
+3801:// A file larger than one response can carry
+    mov  w0, #507
+    addr x1, str_err_too_large
+    b    485f
 
 397:add  x10, x24, #0x40000
     sub  x3, x0, x10
@@ -3446,64 +5256,36 @@ beacon_handle_http:
 
 410:mov  w0, w15
     mov  w1, w28                // method
-    ldr  w2, [sp, #76]          // authed
+    mov  w2, #1                 // the table below decides about credentials, per operation
     ldr  w3, [sp, #768]          // is_tls
     invoke admin_route_v2
     mov  x23, x0
-    ubfx x9, x23, #16, #8
+    ubfx x0, x23, #16, #8
+    invoke rest_authz_op
+    str  w0, [sp, #100]
+    cbnz w0, 411f
+    ldr  w9, [sp, #76]          // no such action (404, 405) or OPTIONS (204)
+    cbnz w9, 429f
+    cmp  w28, #6
+    b.eq 429f
+    mov  w0, #401               // a stranger does not learn which names exist
+    addr x1, str_err_unauth
+    b    485f
+411:cmp  w0, #10
+    b.ne 412f
+    mov  x0, x26
+    mov  w1, w27
+    bl   config_row
+    str  w0, [sp, #100]
+412:bl   authz_op
+    cmp  w0, #200
+    b.eq 429f
+    bl   authz_err_text
+    b    485f
+429:ubfx x9, x23, #16, #8
 
     cmp  w9, #10
     b.eq 420f                   // HEALTH
-    cmp  w9, #11
-    b.eq 425f                   // 401
-
-    // Apply the MCP capability gate (bf_agent_tool_decide) to the equivalent REST action.
-    mov  w0, #0
-    cmp  w9, #12                // STATUS (with catalogs) -> list_files
-    mov  w10, #6
-    csel w0, w10, w0, eq
-    cmp  w9, #13                // PUT_FILE
-    mov  w10, #8
-    csel w0, w10, w0, eq
-    cmp  w9, #14                // DEL_FILE
-    mov  w10, #9
-    csel w0, w10, w0, eq
-    cmp  w9, #15                // GET_FILE
-    mov  w10, #7
-    csel w0, w10, w0, eq
-    cmp  w9, #16                // CONFIG
-    mov  w10, #10
-    csel w0, w10, w0, eq
-    cmp  w9, #17                // COMMIT
-    mov  w10, #11
-    csel w0, w10, w0, eq
-    cmp  w9, #18                // ROLLBACK
-    mov  w10, #12
-    csel w0, w10, w0, eq
-    cmp  w9, #25                // KV PUT
-    mov  w10, #16
-    csel w0, w10, w0, eq
-    cmp  w9, #26                // KV GET
-    mov  w10, #15
-    csel w0, w10, w0, eq
-    cmp  w9, #28                // POWER
-    mov  w10, #20
-    csel w0, w10, w0, eq
-    cbz  w0, 429f               // 204/404/405 replies carry no privileged action
-    ldr  w1, [sp, #544]         // caller_ns_mask
-    ldr  w2, [sp, #548]         // caller_rights
-    ldr  w3, [sp, #76]          // authed
-    invoke agent_tool_decide
-    cmp  w0, #200
-    b.eq 429f
-    bfi  x23, x0, #0, #16
-    addr x1, str_err_cap_403
-    addr x10, str_err_ns_404
-    cmp  w0, #404
-    csel x1, x10, x1, eq
-    b    490f
-429:ubfx x9, x23, #16, #8
-
     cmp  w9, #12
     b.eq 430f                   // STATUS
     cmp  w9, #13
@@ -3531,17 +5313,14 @@ beacon_handle_http:
 
 420:add  x0, x24, #0x40000
     mov  w1, #0
-    ldr  w2, [sp, #76]
-    bl   format_status_json_auth
+    bl   format_status_json
     b    492f
-425:addr x1, str_err_unauth
-    b    490f
 430:add  x0, x24, #0x40000
     mov  w1, #1
     bl   format_status_json
     b    492f
 
-435:// site/<path>: site path starts at sp + 128 + prefix_len + 4 (including leading '/')
+435:// site/<path>: the site path keeps its leading '/'
     ldr  w9, [sp, #108]
     add  w9, w9, #4
     add  x0, sp, #128
@@ -3550,22 +5329,14 @@ beacon_handle_http:
     sub  w1, w1, w9
     mov  x2, x26
     mov  w3, w27
-    bl   staged_put_file
+    addr x4, str_aud_rest_put
+    bl   op_put_file
+    and  w9, w0, #~1            // 200 or 201
+    cmp  w9, #200
+    b.ne 485f
     bfi  x23, x0, #0, #16
     str  x1, [sp, #80]
-    str  w0, [sp, #88]
-    addr x0, str_aud_rest_put
-    mov  w1, #13
-    ldr  w2, [sp, #88]
-    bl   audit_record_event
-    ldr  w0, [sp, #88]
-    cmp  w0, #200
-    b.eq 436f
-    cmp  w0, #201
-    b.eq 436f
-    addr x1, str_err_bad_put
-    b    490f
-436:add  x0, x24, #0x40000
+    add  x0, x24, #0x40000
     addr x1, str_put_ok_p1
     bl   buf_puts
     mov  w1, w27
@@ -3584,18 +5355,15 @@ beacon_handle_http:
     add  x0, x0, w9, uxtw
     ldr  w1, [sp, #72]
     sub  w1, w1, w9
-    bl   staged_delete_file
-    cbz  w0, 441f
-    addr x0, str_aud_rest_del
-    mov  w1, #13
-    mov  w2, #200
-    bl   audit_record_event
+    addr x2, str_aud_rest_del
+    bl   op_delete_file
+    cmp  w0, #200
+    b.ne 485f
     addr x1, str_del_ok
     b    490f
-441:mov  x9, #404
-    bfi  x23, x9, #0, #16
+441:mov  w0, #404
     addr x1, str_err_not_found
-    b    490f
+    b    485f
 
 445:ldr  w9, [sp, #108]
     add  w9, w9, #4
@@ -3609,6 +5377,10 @@ beacon_handle_http:
     bl   cow_find_inode
     cbz  x0, 441b
     str  x0, [sp, #80]
+    ldr  w0, [x0, #0x0C]
+    bl   file_fits
+    cbz  x0, 3801b
+    ldr  x0, [sp, #80]
     ldr  w0, [x0, #0x04]
     bl   mime_str_ptr
     mov  x2, x0
@@ -3636,51 +5408,40 @@ beacon_handle_http:
 
 450:mov  x0, x26
     mov  w1, w27
-    bl   apply_config_body
-    cmn  w0, #1
-    b.eq 451f                   // rotate_token from a delegated seal
-    addr x0, str_aud_rest_cfg
-    mov  w1, #11
-    mov  w2, #200
-    bl   audit_record_event
+    bl   json_check
+    mov  w9, w0
+    mov  w0, #400
+    addr x1, str_err_bad_args
+    cbz  w9, 485f
+    mov  x0, x26
+    mov  w1, w27
+    ldr  w2, [sp, #100]         // config_row
+    addr x3, str_aud_rest_cfg
+    bl   op_config
+    cmp  w0, #200
+    b.ne 485f
     add  x0, x24, #0x40000
     mov  w1, #0
     bl   format_status_json
     b    492f
 
-451:mov  x9, #403
-    bfi  x23, x9, #0, #16
-    addr x1, str_err_cap_403
-    b    490f
-
 455:addr x0, str_aud_rest_cmt
-    mov  w1, #11
-    mov  w2, #200
-    bl   audit_record_event
-    bl   storage_commit_staged
-    cbz  x0, 456f
+    bl   op_commit
+    cmp  w0, #200
+    b.ne 485f
     add  x0, x24, #0x40000
     mov  w1, #1
     bl   format_status_json
     b    492f
-456:mov  x9, #500
-    bfi  x23, x9, #0, #16
-    addr x1, str_err_commit
-    b    490f
 
-460:ldr  x10, [x19, #ST_WS_BASE]
-    mov  x9, #WS_STAGE_COW_OFF
-    add  x0, x10, x9
-    mov  x9, #WS_LIVE_COW_OFF
-    add  x1, x10, x9
-    bl   cow_copy_volume
-    bfi  x21, xzr, #56, #1
+460:addr x0, str_aud_rest_rbk
+    bl   op_rollback
     addr x1, str_rollback_ok
     b    490f
 
-465:// REST PUT /_adamant/kv/<key>
+465:// PUT kv/<key>
     ldr  w9, [sp, #108]
-    add  w9, w9, #3             // skip "kv/"
+    add  w9, w9, #3
     add  x0, sp, #128
     add  x0, x0, w9, uxtw
     ldr  w1, [sp, #72]
@@ -3689,16 +5450,14 @@ beacon_handle_http:
     mov  w3, w27
     mov  w4, #0
     mov  w5, #0
-    bl   kv_put_tx
+    addr x6, str_aud_rest_kvp
+    bl   op_kv_put
+    and  w9, w0, #~1            // 200 or 201
+    cmp  w9, #200
+    b.ne 485f
     bfi  x23, x0, #0, #16
     str  w1, [sp, #80]
-    cmp  w0, #200
-    b.eq 466f
-    cmp  w0, #201
-    b.eq 466f
-    addr x1, str_err_bad_put
-    b    490f
-466:add  x0, x24, #0x40000
+    add  x0, x24, #0x40000
     addr x1, str_kv_ok1         // {"ok":true,"version":
     bl   buf_puts
     ldr  w1, [sp, #80]
@@ -3707,66 +5466,41 @@ beacon_handle_http:
     strb w9, [x0], #1
     b    492f
 
-470:// REST GET /_adamant/kv/<key>
+470:// GET kv/<key>
     ldr  w9, [sp, #108]
     add  w9, w9, #3
     ldr  x0, [x19, #ST_WS_BASE]
     mov  x10, #WS_LIVE_COW_OFF
     add  x0, x0, x10
+    str  x0, [sp, #80]
     add  x1, sp, #128
     add  x1, x1, w9, uxtw
     ldr  w2, [sp, #72]
     sub  w2, w2, w9
     bl   kv_find_entry
     cbz  x0, 441b
-    str  x0, [sp, #80]
+    mov  x1, x0
     add  x0, x24, #0x40000
-    addr x1, str_kv_get1        // {"ok":true,"found":true,"version":
-    bl   buf_puts
-    ldr  x10, [sp, #80]
-    ldr  w1, [x10, #0x04]
-    bl   buf_put_u64
-    addr x1, str_kv_get2        // ,"value":"
-    bl   buf_puts
-    ldr  x10, [sp, #80]
-    ldr  w11, [x10, #0x08]
-    ldr  w2,  [x10, #0x0C]
-    ldr  x12, [x19, #ST_WS_BASE]
-    mov  x9, #WS_LIVE_COW_OFF
-    add  x12, x12, x9
-    mov  x9, #COW_DATA_OFF
-    add  x12, x12, x9
-    add  x1, x12, w11, uxtw
-    bl   buf_put_json_escaped
-    addr x1, str_cat_item_p4
-    bl   buf_puts
+    ldr  x2, [sp, #80]
+    bl   format_kv_value_json
     b    492f
 
-475:// REST POST /_adamant/power ({"action":"reboot"|"shutdown"})
+475:// {"action": "reboot" | "shutdown" | "ab_upgrade", "commit": bool}
     mov  x0, x26
     mov  w1, w27
-    addr x2, str_jkey_action
-    mov  w3, #8
-    add  x4, sp, #288
-    mov  w5, #32
-    bl   json_extract_str
-    mov  w9, #3                 // default reboot (PSCI SYSTEM_RESET)
-    add  x0, sp, #288
-    addr x1, str_act_shutdown
-    bl   str_eq
-    cbz  w0, 476f
-    mov  w9, #2                 // shutdown (PSCI SYSTEM_OFF)
-476:str  w9, [sp, #80]
-    addr x0, str_aud_power
-    mov  w1, #9
-    mov  w2, #200
-    bl   audit_record_event
-    bl   storage_commit_staged
-    ldr  w9, [sp, #80]
-    str  w9, [x19, #ST_PENDING_POWER_OP]
-    addr x1, str_pwr_ok
-    b    490f
+    bl   json_check
+    mov  w9, w0
+    mov  w0, #400
+    addr x1, str_err_bad_args
+    cbz  w9, 485f
+    mov  x0, x26
+    mov  w1, w27
+    bl   op_power
+    cmp  w0, #200
+    b.eq 490f
 
+485:// w0 = status, x1 = JSON text
+    bfi  x23, x0, #0, #16
 490:add  x0, x24, #0x40000
     bl   buf_puts
 492:add  x10, x24, #0x40000
@@ -3789,9 +5523,8 @@ beacon_handle_http:
 // ============================================================================
 // 16-Tool Streamable HTTP MCP v2 + Open `baifai-docs` MCP (`POST /mcp`)
 // ============================================================================
-500:// When unauthenticated (authed == 0) AND `.rodata.mcpdocs` is populated (`mcp_docs_count > 0`),
-    // serve the full 133-section `baifai-docs` Streamable HTTP MCP specification (`search`, `fetch`, `resources/*`)!
-    ldr  w9, [sp, #76]          // authed
+500:// Nobody is asking, and this image carries the public documentation: the open documentation server answers.
+    ldr  w9, [x19, #SVP_CLASS]
     cbnz w9, 5005f
     addr x10, mcp_docs_count
     ldr  w10, [x10]
@@ -3810,23 +5543,38 @@ beacon_handle_http:
     b    999f
 
 5005:
+    // rpc_tool_id: w15 does NOT survive json_extract_str (hex_nibble_pair writes w14-w16), so every exit
+    // below either sets it immediately before `b 530f` or leaves through 5300 (no match -> 0).
+    cmp  w28, #3
+    b.ne 5300f
+    mov  x0, x26
+    mov  w1, w27
+    bl   json_check             // one well-formed object without ambiguities, or nothing is looked at
+    cbz  w0, 5300f
     mov  x0, x26
     mov  w1, w27
     add  x2, sp, #288           // JSON-RPC id [sp + 288 .. 319]
     bl   json_extract_id
-
-    mov  w15, #0
-    cmp  w28, #3
-    b.ne 530f
-    mov  x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_method
-    mov  w3, #8
+    add  x9, x26, w27, uxtw
+    str  x9, [sp, #528]         // end of the body
     add  x4, sp, #320
     mov  w5, #60
-    bl   json_extract_str
-    cmn  x0, #1
-    b.eq 530f
+    arg  json_member_str, str_jkey_method, 8
+    cmp  w1, #1
+    b.ne 5300f
+    // From here on x26, w27 are the params object, and for tools/call the arguments object: a member of another object
+    // is never taken for one of these.
+    arg  find_json_key, str_jkey_params, 8
+    cbnz x0, 5006f
+    addr x26, str_empty_obj
+    mov  w27, #2
+    b    5007f
+5006:arg json_member_object, str_jkey_params, 8
+    cbz  x0, 5300f
+    mov  x26, x0
+    ldr  x9, [sp, #528]
+    sub  w27, w9, w26
+5007:
 
     add  x0, sp, #320
     addr x1, str_rpc_init
@@ -3867,17 +5615,24 @@ beacon_handle_http:
 504:add  x0, sp, #320
     addr x1, str_rpc_tcall
     bl   str_eq
-    cbz  w0, 530f
+    cbz  w0, 5300f
 
-    mov  x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_name
-    mov  w3, #6
     add  x4, sp, #384
     mov  w5, #60
-    bl   json_extract_str
-    cmn  x0, #1
-    b.eq 530f
+    arg  json_member_str, str_jkey_name, 6
+    cmp  w1, #1
+    b.ne 5300f
+    arg  find_json_key, str_jkey_args, 11
+    cbnz x0, 5041f
+    addr x26, str_empty_obj
+    mov  w27, #2
+    b    5042f
+5041:arg json_member_object, str_jkey_args, 11
+    cbz  x0, 5300f
+    mov  x26, x0
+    ldr  x9, [sp, #528]
+    sub  w27, w9, w26
+5042:
 
     // Match tool suffix after "adamant_" (8 chars) or "baifai_" (7 chars)!
     add  x14, sp, #384
@@ -3886,14 +5641,14 @@ beacon_handle_http:
     b.ne 505f
     ldrb w9, [x14, #7]
     cmp  w9, #'_'
-    b.ne 530f
+    b.ne 5300f
     add  x14, x14, #8
     b    506f
 505:cmp  w9, #'b'
-    b.ne 530f
+    b.ne 5300f
     ldrb w9, [x14, #6]
     cmp  w9, #'_'
-    b.ne 530f
+    b.ne 5300f
     add  x14, x14, #7
 
 506:str  x14, [sp, #536]
@@ -4040,13 +5795,40 @@ beacon_handle_http:
     ldr  x0, [sp, #536]
     addr x1, str_tsuf_docs
     bl   str_eq
-    cbz  w0, 530f
+    cbz  w0, 5300f
 5299:mov w15, #27
+    b    530f
+5300:mov w15, #0                // unknown method / tool name -> id 0 (400), never a stale register value
 
 530:str  w15, [sp, #84]         // rpc_tool_id
+    mov  w0, #200
+    cmp  w15, #5
+    b.lo 5301f
+    mov  w0, w15
+    cmp  w15, #10
+    b.ne 5303f
+    mov  x0, x26
+    mov  w1, w27
+    bl   config_row
+    b    5302f
+5303:cmp w15, #22
+    b.ne 5302f
+    bl   factotum_row
+    mov  w9, #22                // what no row describes needs at least what reading the public keys needs
+    cmp  w0, #22
+    csel w0, w9, w0, lo
+5302:str w0, [sp, #100]         // row of the matrix
+    bl   authz_op
+    cmp  w0, #200
+    b.eq 5301f
+    ldr  w9, [x19, #SVP_REASON]
+    cmp  w9, #1
+    b.eq 906f                   // in cleartext this tool does not exist
+5301:str w0, [sp, #548]         // what the matrix said
+    cmp  w0, #401
+    cset w2, ne
     mov  w0, w28                // method
-    mov  w1, w15                // rpc_tool_id
-    ldr  w2, [sp, #76]          // authed
+    ldr  w1, [sp, #84]
     ldr  w3, [sp, #768]          // is_tls
     invoke mcp_route_v2
     mov  x23, x0
@@ -4064,6 +5846,14 @@ beacon_handle_http:
     ldr  w15, [sp, #84]
     cmp  w15, #2
     b.eq 398b
+
+    // The request carries an id that cannot be echoed exactly (see json_id_value_copy): answer the JSON-RPC
+    // error and execute nothing, instead of running the call and replying with a different or broken id.
+    ldrb w9, [sp, #288]
+    ldrb w10, [sp, #293]
+    cmp  w9, #'n'
+    ccmp w10, #1, #0, eq
+    b.eq 5841f
 
     add  x0, x24, #0x40000
     addr x1, str_rpc_open
@@ -4088,22 +5878,24 @@ beacon_handle_http:
 
     // Tool result wrapper: {"content":[{"type":"text","text":"..."}],"isError":...}
     str  x12, [sp, #616]
-    add  x0, x24, #0x60000
-    mov  w9, #0
-    str  w9, [sp, #92]          // is_error
-
-    // Enforce Per-Agent Capability Rights & rfork Private Namespace Gate via BAIFAI bf_agent_tool_decide!
-    mov  w0, w15                // rpc_tool_id
-    ldr  w1, [sp, #544]         // caller_ns_mask
-    ldr  w2, [sp, #548]         // caller_rights
-    ldr  w3, [sp, #76]          // authed
-    invoke agent_tool_decide
-    cmp  w0, #404
-    b.eq 5615f
-    cmp  w0, #403
-    b.eq 562f
+    str  wzr, [sp, #92]         // is_error
+    ldr  w0, [sp, #548]
     cmp  w0, #200
-    b.ne 569f
+    b.ne 5620f
+
+    // `"commit": true` is the act of adamant_commit: decided here, before the tool stages anything
+    arg  json_member_bool, str_jkey_commit, 8
+    cmp  w1, #2
+    b.eq 569f
+    cmp  w1, #0
+    csel w0, wzr, w0, eq
+    str  w0, [sp, #544]
+    cbz  w0, 5401f
+    mov  w0, #32
+    bl   authz_op
+    cmp  w0, #200
+    b.ne 5620f
+5401:
     add  x0, x24, #0x60000
     ldr  w15, [sp, #84]
 
@@ -4161,33 +5953,35 @@ beacon_handle_http:
     addr x1, str_empty_obj
     bl   buf_puts
     b    578f
-534:mov  x0, x12
-    ldr  w9, [sp, #76]          // authed: 0 -> open public knowledge/telemetry tools, 1 -> full 23-tool OS suite
-    addr x1, str_mcp_tools_res
-    addr x10, str_mcp_pub_tools_res
+534:// tools/list: what the caller could call. In cleartext that is the documentation alone.
+    ldr  w9, [sp, #76]          // authed
+    addr x1, str_mcp_pub_tools_res
+    addr x10, str_mcp_tools_res
     cmp  w9, #1
-    csel x1, x1, x10, eq
+    csel x1, x10, x1, eq
+    ldr  w9, [sp, #768]
+    addr x10, str_mcp_clear_tools_res
+    cmp  w9, #0
+    csel x1, x10, x1, eq
+    mov  x0, x12
     bl   buf_puts
     b    578f
 535:mov  x0, x12
     addr x1, str_mcp_res_list
     bl   buf_puts
     b    578f
-536:// resources/read (OPEN): extract "uri" into sp+384, classify topic, emit {"contents":[{"uri":"...","mimeType":"application/json","text":"..."}]}
+536:// resources/read (OPEN): {"contents":[{"uri":"...","mimeType":"application/json","text":"..."}]}
     str  x12, [sp, #616]
-    mov  x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_uri
-    mov  w3, #5
     add  x4, sp, #384
     mov  w5, #96
-    bl   json_extract_str
-    cmn  x0, #1
-    b.ne 5361f
-    // Default URI adamant://overview
-    add  x0, sp, #384
+    arg  json_member_str, str_jkey_uri, 5
+    cmp  w1, #2
+    b.eq 5300b
+    cbnz w1, 5361f
+    add  x0, sp, #384           // default: adamant://overview
     addr x1, str_res_default_uri
     bl   buf_puts
+    strb wzr, [x0]
     add  x10, sp, #384
     sub  w0, w0, w10
 5361:str w0, [sp, #96]          // uri_len
@@ -4225,8 +6019,7 @@ beacon_handle_http:
 
 545:// adamant_status
     mov  w1, #0
-    ldr  w2, [sp, #76]
-    bl   format_status_json_auth
+    bl   format_status_json
     b    570f
 
 546:// adamant_list_files
@@ -4234,125 +6027,109 @@ beacon_handle_http:
     bl   format_status_json
     b    570f
 
-547:// adamant_get_file
-    mov  x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_path
-    mov  w3, #6
+547:// adamant_get_file ("path", optional "source": "live" | "staged")
     add  x4, sp, #384
     mov  w5, #140
-    bl   json_extract_str
-    cmn  x0, #1
-    b.eq 569f
-    mov  w14, w0
-    str  w14, [sp, #96]
-
-    mov  x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_source
-    mov  w3, #8
-    add  x4, sp, #320
-    mov  w5, #24
-    bl   json_extract_str
+    arg  json_member_str, str_jkey_path, 6
+    cmp  w1, #1
+    b.ne 569f
+    str  w0, [sp, #96]
     ldr  x10, [x19, #ST_WS_BASE]
     mov  x9, #WS_LIVE_COW_OFF
-    add  x11, x10, x9
-    cmn  x0, #1
-    b.eq 5471f
+    add  x9, x10, x9
+    str  x9, [sp, #104]
+    add  x4, sp, #320
+    mov  w5, #24
+    arg  json_member_str, str_jkey_source, 8
+    cbz  w1, 5471f
+    add  x0, sp, #320
+    addr x1, str_val_live
+    bl   str_eq
+    cbnz w0, 5471f
     add  x0, sp, #320
     addr x1, str_val_staged
     bl   str_eq
+    cbz  w0, 569f
     ldr  x10, [x19, #ST_WS_BASE]
-    mov  x9, #WS_LIVE_COW_OFF
-    add  x11, x10, x9
     mov  x9, #WS_STAGE_COW_OFF
-    add  x12, x10, x9
-    cmp  w0, #1
-    csel x11, x12, x11, eq
-5471:str x11, [sp, #104]
-    mov  x0, x11
-    add  x1, sp, #384
+    add  x9, x10, x9
+    str  x9, [sp, #104]
+5471:add x1, sp, #384
     ldr  w2, [sp, #96]
+5472:// The file x1 (w2 bytes) of the volume at [sp + 104] as JSON
+    str  x1, [sp, #112]
+    str  w2, [sp, #96]
+    ldr  x0, [sp, #104]
     bl   cow_find_inode
     cbz  x0, 568f
-    str  x0, [sp, #112]
+    str  x0, [sp, #120]
+    ldr  x10, [sp, #104]
+    mov  x9, #COW_DATA_OFF
+    add  x10, x10, x9
+    ldp  w11, w1, [x0, #0x08]
+    mov  x9, #HTTP_RESP_MAX
+    cmp  x9, w1, uxtw
+    b.lo 5681f
+    add  x0, x10, w11, uxtw
+    bl   text_check
+    cbz  w0, 5682f              // JSON cannot hold it as it is
     add  x0, x24, #0x60000
     addr x1, str_getf_p1
     bl   buf_puts
-    add  x1, sp, #384
+    ldr  x1, [sp, #112]
     ldr  w2, [sp, #96]
     bl   buf_put_json_escaped
     addr x1, str_cat_item_p2
     bl   buf_puts
-    ldr  x10, [sp, #112]
+    ldr  x10, [sp, #120]
     ldr  w1, [x10, #0x0C]
     bl   buf_put_u64
     addr x1, str_getf_p2
     bl   buf_puts
-    ldr  x10, [sp, #112]
+    ldr  x10, [sp, #120]
     ldr  x11, [sp, #104]
     mov  x9, #COW_DATA_OFF
     add  x11, x11, x9
     ldr  w12, [x10, #0x08]
     add  x1, x11, w12, uxtw
     ldr  w2, [x10, #0x0C]
-    bl   buf_put_json_escaped
+    mov  x3, #HTTP_RESP_MAX
+    add  x3, x24, x3            // the tool text may not leave the response window
+    bl   buf_put_json_escaped_lim
+    cbz  x0, 5681f
     addr x1, str_cat_item_p4
     bl   buf_puts
     b    570f
 
-548:// adamant_put_file
-    mov  x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_path
-    mov  w3, #6
+548:// adamant_put_file ("path", "content", optional "commit")
     add  x4, sp, #384
     mov  w5, #140
-    bl   json_extract_str
-    cmn  x0, #1
-    b.eq 569f
+    arg  json_member_str, str_jkey_path, 6
+    cmp  w1, #1
+    b.ne 569f
     str  w0, [sp, #96]
-
-    mov  x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_content
-    mov  w3, #9
     add  x4, x24, #0x10000      // 192 KiB scratch in WS_HTTP_TX_OFF
     movz w5, #0xf000
     movk w5, #0x0002, lsl #16
-    bl   json_extract_str
-    cmn  x0, #1
-    b.eq 569f
+    arg  json_member_str, str_jkey_content, 9
+    cmp  w1, #1
+    b.ne 569f
     str  w0, [sp, #100]
-
     add  x0, sp, #384
     ldr  w1, [sp, #96]
     add  x2, x24, #0x10000
     ldr  w3, [sp, #100]
-    bl   staged_put_file
+    addr x4, str_aud_mcp_put
+    bl   op_put_file
+    and  w9, w0, #~1            // 200 or 201
+    cmp  w9, #200
+    b.ne 5699f
     str  x1, [sp, #112]
-    str  w0, [sp, #120]
-    addr x0, str_aud_mcp_put
-    mov  w1, #20
-    ldr  w2, [sp, #120]
-    bl   audit_record_event
-    ldr  w0, [sp, #120]
+    ldr  w0, [sp, #544]
+    addr x1, str_aud_mcp_put
+    bl   op_commit_flag
     cmp  w0, #200
-    b.eq 5481f
-    cmp  w0, #201
-    b.ne 567f
-5481:mov x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_commit
-    mov  w3, #8
-    bl   json_extract_int
-    cmp  x0, #1
-    b.ne 5482f
-    bl   storage_commit_staged
-    mov  w14, #1
-    b    5483f
-5482:mov w14, #0
-5483:str w14, [sp, #120]
+    b.ne 5699f
     add  x0, x24, #0x60000
     addr x1, str_put_ok_p1
     bl   buf_puts
@@ -4363,109 +6140,88 @@ beacon_handle_http:
     ldr  x1, [sp, #112]
     bl   buf_put_hex64
     addr x1, str_put_ok_p3
-    bl   buf_puts
-    ldr  w14, [sp, #120]
+5483:bl  buf_puts               // ...,"committed":<flag>}
+    ldr  w9, [sp, #544]
     addr x1, str_true
     addr x10, str_false
-    cmp  w14, #1
+    cmp  w9, #1
+    csel x1, x1, x10, eq
+    bl   buf_puts
+    addr x1, str_st_durable     // ,"durable":
+    bl   buf_puts
+    ldr  w9, [sp, #544]
+    ldr  w10, [x19, #ST_STORAGE_MODE]
+    cmp  w9, #1
+    ccmp w10, #1, #0, eq        // committed, and to a disk
+    addr x1, str_true
+    addr x10, str_false
     csel x1, x1, x10, eq
     bl   buf_puts
     mov  w9, #'}'
     strb w9, [x0], #1
     b    570f
 
-549:// adamant_delete_file
-    mov  x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_path
-    mov  w3, #6
+549:// adamant_delete_file ("path", optional "commit")
     add  x4, sp, #384
     mov  w5, #140
-    bl   json_extract_str
-    cmn  x0, #1
-    b.eq 569f
+    arg  json_member_str, str_jkey_path, 6
+    cmp  w1, #1
+    b.ne 569f
     mov  w1, w0
     add  x0, sp, #384
-    bl   staged_delete_file
-    cbz  w0, 568f
-    addr x0, str_aud_mcp_del
-    mov  w1, #23
-    mov  w2, #200
-    bl   audit_record_event
-    mov  x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_commit
-    mov  w3, #8
-    bl   json_extract_int
-    cmp  x0, #1
-    b.ne 5491f
-    bl   storage_commit_staged
-5491:add x0, x24, #0x60000
+    addr x2, str_aud_mcp_del
+    bl   op_delete_file
+    cmp  w0, #200
+    b.ne 5699f
+    ldr  w0, [sp, #544]
+    addr x1, str_aud_mcp_del
+    bl   op_commit_flag
+    cmp  w0, #200
+    b.ne 5699f
     addr x1, str_del_ok
-    bl   buf_puts
-    b    570f
+    b    5698f
 
 550:// adamant_configure
     mov  x0, x26
     mov  w1, w27
-    bl   apply_config_body
-    cmn  w0, #1
-    b.eq 562f                   // rotate_token from a delegated seal
-    addr x0, str_aud_mcp_cfg
-    mov  w1, #21
-    mov  w2, #200
-    bl   audit_record_event
-    mov  x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_commit
-    mov  w3, #8
-    bl   json_extract_int
-    cmp  x0, #1
-    b.ne 5501f
-    bl   storage_commit_staged
-5501:add x0, x24, #0x60000
+    ldr  w2, [sp, #100]         // config_row
+    addr x3, str_aud_mcp_cfg
+    bl   op_config
+    cmp  w0, #200
+    b.ne 5699f
+    add  x0, x24, #0x60000
     mov  w1, #0
     bl   format_status_json
     b    570f
 
 551:// adamant_commit
     addr x0, str_aud_mcp_cmt
-    mov  w1, #18
-    mov  w2, #200
-    bl   audit_record_event
-    bl   storage_commit_staged
-    cbz  x0, 566f
+    bl   op_commit
+    cmp  w0, #200
+    b.ne 5699f
     add  x0, x24, #0x60000
     mov  w1, #1
     bl   format_status_json
     b    570f
 
 552:// adamant_rollback
-    ldr  x10, [x19, #ST_WS_BASE]
-    mov  x9, #WS_STAGE_COW_OFF
-    add  x0, x10, x9
-    mov  x9, #WS_LIVE_COW_OFF
-    add  x1, x10, x9
-    bl   cow_copy_volume
-    bfi  x21, xzr, #56, #1
     addr x0, str_aud_mcp_rbk
-    mov  w1, #20
-    mov  w2, #200
-    bl   audit_record_event
-    add  x0, x24, #0x60000
+    bl   op_rollback
     addr x1, str_rollback_ok
-    bl   buf_puts
-    b    570f
+    b    5698f
 
 553:// adamant_snapshot_create
     addr x0, str_aud_mcp_snc
-    mov  w1, #27
     mov  w2, #200
-    bl   audit_record_event
+    bl   audit_event
     bl   cow_snapshot_create
-    cmn  x0, #1
-    b.eq 566f
-    str  w0, [sp, #96]
+    cmn  w0, #1
+    b.ne 5531f
+    addr x0, str_aud_mcp_snc
+    bl   commit_failed
+    b    5699f
+5531:str w0, [sp, #96]
+    str  wzr, [x19, #SVP_DIRTY] // everything staged was committed with it
     add  x0, x24, #0x60000
     addr x1, str_snap_c_ok1     // {"ok":true,"slot":
     bl   buf_puts
@@ -4479,271 +6235,288 @@ beacon_handle_http:
     strb w9, [x0], #1
     b    570f
 
-554:// adamant_snapshot_restore
-    mov  x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_slot
-    mov  w3, #6
-    bl   json_extract_int
-    cmn  x0, #1
-    b.eq 569f
+554:// adamant_snapshot_restore ("slot")
+    arg  json_member_uint, str_jkey_slot, 6
+    cmp  w1, #1
+    b.ne 569f
+    cmp  x0, #7
+    b.hi 569f
     str  w0, [sp, #96]
-    bl   cow_snapshot_restore
-    cbz  x0, 568f
+    ldr  w9, [x19, #ST_SNAP_MASK]
+    lsr  w9, w9, w0
+    tbz  w9, #0, 568f
     addr x0, str_aud_mcp_snr
-    mov  w1, #28
     mov  w2, #200
-    bl   audit_record_event
+    bl   audit_event
+    ldr  w0, [sp, #96]
+    bl   cow_snapshot_restore
+    cbnz x0, 5541f
+    addr x0, str_aud_mcp_snr    // the snapshot does not verify, or the commit failed
+    bl   commit_failed
+    addr x1, str_err_restore
+    b    5699f
+5541:str wzr, [x19, #SVP_DIRTY]
     add  x0, x24, #0x60000
     mov  w1, #1
     bl   format_status_json
     b    570f
 
-555:// adamant_kv_get
-    mov  x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_key
-    mov  w3, #5
+555:// adamant_kv_get ("key")
     add  x4, sp, #384
     mov  w5, #64
-    bl   json_extract_str
-    cmn  x0, #1
-    b.eq 569f
+    arg  json_member_str, str_jkey_key, 5
+    cmp  w1, #1
+    b.ne 569f
     mov  w2, w0
     ldr  x0, [x19, #ST_WS_BASE]
     mov  x9, #WS_LIVE_COW_OFF
     add  x0, x0, x9
+    str  x0, [sp, #104]
     add  x1, sp, #384
     bl   kv_find_entry
-    cbnz x0, 5551f
-    add  x0, x24, #0x60000
     addr x1, str_kv_miss
-    bl   buf_puts
-    b    570f
-5551:str x0, [sp, #96]
+    cbz  x0, 5698f
+5551:mov x1, x0                 // the entry of the volume at [sp + 104]
     add  x0, x24, #0x60000
-    addr x1, str_kv_get1
-    bl   buf_puts
-    ldr  x10, [sp, #96]
-    ldr  w1, [x10, #0x04]
-    bl   buf_put_u64
-    addr x1, str_kv_get2
-    bl   buf_puts
-    ldr  x10, [sp, #96]
-    ldr  w11, [x10, #0x08]
-    ldr  w2,  [x10, #0x0C]
-    ldr  x12, [x19, #ST_WS_BASE]
-    mov  x9, #WS_LIVE_COW_OFF
-    add  x12, x12, x9
-    mov  x9, #COW_DATA_OFF
-    add  x12, x12, x9
-    add  x1, x12, w11, uxtw
-    bl   buf_put_json_escaped
-    addr x1, str_cat_item_p4
-    bl   buf_puts
+    ldr  x2, [sp, #104]
+    bl   format_kv_value_json
     b    570f
 
-556:// adamant_kv_put (supports ACID CAS: cas_mode=0|1|2, expected_version=<N>, commit=true|false)
-    mov  x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_key
-    mov  w3, #5
+556:// adamant_kv_put ("key", "value", optional "cas_mode": 0 any, 1 expected_version, 2 must not exist; "commit")
     add  x4, sp, #384
     mov  w5, #64
-    bl   json_extract_str
-    cmn  x0, #1
-    b.eq 569f
+    arg  json_member_str, str_jkey_key, 5
+    cmp  w1, #1
+    b.ne 569f
     str  w0, [sp, #96]
-
-    mov  x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_value
-    mov  w3, #7
     add  x4, x24, #0x10000
     mov  w5, #16384
-    bl   json_extract_str
-    cmn  x0, #1
-    b.eq 569f
+    arg  json_member_str, str_jkey_value, 7
+    cmp  w1, #1
+    b.ne 569f
     str  w0, [sp, #100]
-
-    mov  x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_cas
-    mov  w3, #10
-    bl   json_extract_int
-    cmn  x0, #1
-    csel w14, wzr, w0, eq
-    str  w14, [sp, #112]
-
-    mov  x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_expver
-    mov  w3, #18
-    bl   json_extract_int
-    cmn  x0, #1
-    csel w15, wzr, w0, eq
-
+    arg_uint str_jkey_cas, 10, 0, 569f
+    cmp  x0, #2
+    b.hi 569f
+    str  w0, [sp, #112]
+    arg_uint str_jkey_expver, 18, 0, 569f
+    lsr  x9, x0, #32
+    cbnz x9, 569f
+    mov  w5, w0
     add  x0, sp, #384
     ldr  w1, [sp, #96]
     add  x2, x24, #0x10000
     ldr  w3, [sp, #100]
     ldr  w4, [sp, #112]
-    mov  w5, w15
-    bl   kv_put_tx
-    stp  w0, w1, [sp, #112]
-    addr x0, str_aud_mcp_kvp
-    mov  w1, #18
-    ldr  w2, [sp, #112]
-    bl   audit_record_event
-
-    ldp  w0, w1, [sp, #112]
-    cmp  w0, #409
-    b.eq 565f
+    addr x6, str_aud_mcp_kvp
+    bl   op_kv_put
+    and  w9, w0, #~1            // 200 or 201
+    cmp  w9, #200
+    b.ne 5699f
+    str  w1, [sp, #112]
+    ldr  w0, [sp, #544]
+    addr x1, str_aud_mcp_kvp
+    bl   op_commit_flag
     cmp  w0, #200
-    b.eq 5561f
-    cmp  w0, #201
-    b.ne 567f
-5561:mov x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_commit
-    mov  w3, #8
-    bl   json_extract_int
-    cmp  x0, #1
-    b.ne 5562f
-    bl   storage_commit_staged
-5562:add x0, x24, #0x60000
+    b.ne 5699f
+    add  x0, x24, #0x60000
     addr x1, str_kv_ok1
     bl   buf_puts
-    ldr  w1, [sp, #116]
+    ldr  w1, [sp, #112]
     bl   buf_put_u64
-    mov  w9, #'}'
-    strb w9, [x0], #1
-    b    570f
+    addr x1, str_tlsc_ok3       // ,"committed":
+    b    5483b
 
-557:// adamant_service_deploy (proof-carrying .bf admission gate!)
+557:// adamant_service_deploy: a built-in handler under a route of its own. The request names the code by its SHA-256
+    // ("module_sha256", published as service_handlers in the status) and every power the service gets.
     mov  x0, x26
     mov  w1, w27
-    addr x2, str_jkey_route
-    mov  w3, #7
+    bl   json_has_assertion
+    cbnz w0, 5579f
     add  x4, sp, #384
     mov  w5, #63
-    bl   json_extract_str
-    cmn  x0, #1
-    b.eq 569f
+    arg  json_member_str, str_jkey_route, 7
+    cmp  w1, #1
+    b.ne 569f
     str  w0, [sp, #96]
-
-    mov  x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_kvkey
-    mov  w3, #8
     add  x4, sp, #320
     mov  w5, #63
-    bl   json_extract_str
-    cmn  x0, #1
-    csel w0, wzr, w0, eq
+    arg  json_member_str, str_jkey_kvkey, 8
+    cmp  w1, #2
+    b.eq 569f
     str  w0, [sp, #100]
-
-    mov  x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_hop
-    mov  w3, #12
-    bl   json_extract_int
-    cmn  x0, #1
-    mov  w9, #2                 // default COUNTER_INC
-    csel w0, w9, w0, eq
+    arg  json_member_uint, str_jkey_hop, 12
+    cmp  w1, #1
+    b.ne 569f
+    lsr  x9, x0, #8
+    cbnz x9, 569f
     str  w0, [sp, #112]
+    add  x2, sp, #552
+    bl   module_arg
+    cmp  w0, #1
+    b.ne 569f
 
+    // Grants: `public` lets strangers call it, `plumb` lets the router call it, kv_read / kv_write open the bound key. The
+    // deployer has to hold every right that is handed on.
+    str  wzr, [sp, #116]
+    addr x9, tbl_grants
+    str  x9, [sp, #120]
+5571:ldr x2, [sp, #120]
+    ldrb w3, [x2, #2]
+    cbz  w3, 5574f
+    add  x9, x2, w3, uxtw
+    add  x9, x9, #3
+    str  x9, [sp, #120]
+    ldrb w9, [x2, #0]
+    ldrb w10, [x2, #1]
+    str  w9, [sp, #584]         // SVC_FLAGS bit
+    str  w10, [sp, #588]        // row of the matrix
+    add  x2, x2, #3
     mov  x0, x26
     mov  w1, w27
-    addr x2, str_jkey_bf2ok
-    mov  w3, #11
-    bl   json_extract_int
-    cmn  x0, #1
-    mov  w9, #1
-    csel w0, w9, w0, eq
-    str  w0, [sp, #116]
-
-    mov  x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_proven
-    mov  w3, #14
-    bl   json_extract_int
-    cmn  x0, #1
-    b.eq 569f                   // caller MUST supply explicit proven_total flag!
-    str  w0, [sp, #120]
-
-    mov  x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_forbid
-    mov  w3, #18
-    bl   json_extract_int
-    cmn  x0, #1
-    csel w7, wzr, w0, eq
-
-    add  x0, sp, #384
+    bl   json_member_bool
+    cmp  w1, #2
+    b.eq 569f
+    cbz  w1, 5571b
+    cbz  w0, 5571b
+    ldr  w9, [sp, #584]
+    ldr  w0, [sp, #588]
+    ldr  w10, [sp, #116]
+    orr  w10, w10, w9
+    str  w10, [sp, #116]
+    bl   authz_op
+    cmp  w0, #200
+    b.ne 5620f
+    b    5571b
+5574:add x0, sp, #384
     ldr  w1, [sp, #96]
     ldr  w2, [sp, #112]
     add  x3, sp, #320
     ldr  w4, [sp, #100]
     ldr  w5, [sp, #116]
-    ldr  w6, [sp, #120]
+    add  x6, sp, #552
     bl   svc_deploy_module
-    str  w0, [sp, #112]
+    str  w0, [sp, #120]
+    mov  w2, w0
     addr x0, str_aud_mcp_svc
-    mov  w1, #26
-    ldr  w2, [sp, #112]
-    bl   audit_record_event
-    ldr  w0, [sp, #112]
+    bl   audit_event
+    ldr  w0, [sp, #120]
+    addr x1, str_err_module
     cmp  w0, #422
-    b.eq 564f
+    b.eq 5699f
+    addr x1, str_err_quota
+    cmp  w0, #507
+    b.eq 5699f
     cmp  w0, #200
     b.ne 569f
-
-    mov  x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_commit
-    mov  w3, #8
-    bl   json_extract_int
-    cmp  x0, #1
-    b.ne 5571f
-    bl   storage_commit_staged
-5571:add x0, x24, #0x60000
-    addr x1, str_svc_dep_ok
+    ldr  w0, [sp, #544]
+    addr x1, str_aud_mcp_svc
+    bl   op_commit_flag
+    cmp  w0, #200
+    b.ne 5699f
+    add  x0, x24, #0x60000
+    addr x1, str_svc_dep_ok     // {"ok":true,"deployed":true,"flags":
     bl   buf_puts
-    b    570f
+    ldr  w1, [sp, #116]
+    bl   buf_put_u64
+    addr x1, str_tlsc_ok3       // ,"committed":
+    b    5483b
+5579:addr x0, str_aud_mcp_svc   // the request vouches for itself (bf2_valid, proven_total, ...)
+    mov  w2, #400
+    bl   audit_event
+    addr x1, str_err_assertion
+    b    5699f
 
-558:// adamant_firewall_rule
+558:// adamant_firewall_rule: parse into the frame, admit via verified BAIFAI bf_fw_rule_admit, only then store.
+    // Candidate rule = current rule overridden by the supplied members: [sp+96] deny_ip, [sp+100] deny_mask,
+    // [sp+112] syn_cap, [sp+116] which were supplied: bit 0 syn_cap, bit 1 deny_ipv4, bit 2 deny_mask.
+    // Nothing is written to the state block before admission. A member that is not a plain integer refuses the rule.
+    ldr  w9, [x19, #ST_FW_DENY_IP]
+    str  w9, [sp, #96]
+    ldr  w9, [x19, #ST_FW_DENY_MASK]
+    str  w9, [sp, #100]
+    ldr  w9, [x19, #ST_FW_SYN_CAP]
+    str  w9, [sp, #112]
+    str  wzr, [sp, #116]
     mov  x0, x26
     mov  w1, w27
     addr x2, str_jkey_denyip
     mov  w3, #11
-    bl   json_extract_int
-    cmn  x0, #1
-    b.eq 5581f
-    str  w0, [x19, #ST_FW_DENY_IP]
+    bl   json_member_uint
+    cbz  w1, 5581f
+    tbnz w1, #1, 5584f
+    lsr  x9, x0, #32
+    cbnz x9, 5584f              // does not fit an IPv4 address: reject instead of truncating
+    str  w0, [sp, #96]
+    ldr  w9, [sp, #116]
+    orr  w9, w9, #2
+    str  w9, [sp, #116]
 5581:mov x0, x26
     mov  w1, w27
     addr x2, str_jkey_denymask
     mov  w3, #11
-    bl   json_extract_int
-    cmn  x0, #1
-    b.eq 5582f
-    str  w0, [x19, #ST_FW_DENY_MASK]
+    bl   json_member_uint
+    cbz  w1, 5582f
+    tbnz w1, #1, 5584f
+    lsr  x9, x0, #32
+    cbnz x9, 5584f
+    str  w0, [sp, #100]
+    ldr  w9, [sp, #116]
+    orr  w9, w9, #4
+    str  w9, [sp, #116]
 5582:mov x0, x26
     mov  w1, w27
     addr x2, str_jkey_syncap
     mov  w3, #15
-    bl   json_extract_int
-    cmn  x0, #1
-    b.eq 5583f
-    str  w0, [x19, #ST_FW_SYN_CAP]
-    str  w0, [x19, #ST_FW_SYN_TOKENS]
-5583:mov x9, #1
+    bl   json_member_uint
+    cbz  w1, 5583f
+    tbnz w1, #1, 5584f
+    lsr  x9, x0, #32
+    cbnz x9, 5584f
+    str  w0, [sp, #112]
+    ldr  w9, [sp, #116]
+    orr  w9, w9, #1
+    str  w9, [sp, #116]
+5583:ldr w10, [sp, #116]
+    lsr  w10, w10, #1
+    mov  w0, #0                 // neither address nor mask supplied: the rule in force is not judged again
+    cbz  w10, 5586f
+    ldr  w0, [sp, #100]         // deny_mask: 0 (no CIDR rule) or a contiguous prefix of /8 or longer
+    cbnz w0, 5586f
+    cmp  w10, #1
+    b.ne 5586f                  // deny_mask 0 was supplied: the rule is lifted
+    ldr  w10, [sp, #96]
+    cbnz w10, 5584f             // an address with no mask, supplied or in force, would block nothing
+5586:ldr w1, [sp, #112]         // syn_burst_cap
+    invoke fw_rule_admit
+    cbz  x0, 5584f
+    ldr  w9, [sp, #96]
+    str  w9, [x19, #ST_FW_DENY_IP]
+    ldr  w9, [sp, #100]
+    str  w9, [x19, #ST_FW_DENY_MASK]
+    ldr  w9, [sp, #116]
+    tbz  w9, #0, 5585f
+    ldr  w9, [sp, #112]
+    str  w9, [x19, #ST_FW_SYN_CAP]
+    str  w9, [x19, #ST_FW_SYN_TOKENS]
+    b    5585f
+5584:addr x0, str_aud_mcp_fw    // rejected: state untouched, audited with 422
+    mov  w2, #422
+    bl   audit_event
+    addr x1, str_err_fw_rule
+    b    5699f
+5585:mov x9, #1
     bfi  x21, x9, #56, #1
+    mov  w0, #(1 << 4)          // /net
+    bl   svc_note_change
     addr x0, str_aud_mcp_fw
-    mov  w1, #25
     mov  w2, #200
-    bl   audit_record_event
+    bl   audit_event
+    ldr  w0, [sp, #544]
+    addr x1, str_aud_mcp_fw
+    bl   op_commit_flag
+    cmp  w0, #200
+    b.ne 5699f
     add  x0, x24, #0x60000
     addr x1, str_fw_ok1
     bl   buf_puts
@@ -4758,478 +6531,234 @@ beacon_handle_http:
     bl   format_audit_logs_json
     b    570f
 
-560:// adamant_system_power ("reboot" | "shutdown" | "ab_upgrade")
+560:// adamant_system_power
     mov  x0, x26
     mov  w1, w27
-    addr x2, str_jkey_action
-    mov  w3, #8
-    add  x4, sp, #384
-    mov  w5, #32
-    bl   json_extract_str
-    cmn  x0, #1
-    b.eq 569f
+    bl   op_power
+    cmp  w0, #200
+    b.ne 5699f
+    b    5698f
 
-    add  x0, sp, #384
-    addr x1, str_act_ab_upg
-    bl   str_eq
-    cbz  w0, 5605f
-    // Signed A/B Boot Slot Upgrade staging: version16 | (tries=3 << 16) | (sig_valid << 21)
-    mov  x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_version
-    mov  w3, #9
-    bl   json_extract_int
-    cmn  x0, #1
-    mov  w9, #2
-    csel w14, w9, w0, eq
-    str  w14, [sp, #96]
-
-    mov  x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_sigok
-    mov  w3, #11
-    bl   json_extract_int
-    cmn  x0, #1
-    csel w15, wzr, w0, eq
-    and  w15, w15, #1
-    ldr  w14, [sp, #96]
-    and  w14, w14, #0xffff
-    mov  w9, #(3 << 16)
-    orr  w14, w14, w9
-    orr  w14, w14, w15, lsl #21
-    str  x14, [x19, #ST_AB_SLOT_B_META]
-
-    // Verify bootable via verified BAIFAI bf_ab_slot_bootable!
-    mov  x0, x14
-    invoke ab_slot_bootable
-    cbz  x0, 563f
-    addr x0, str_aud_mcp_ab
-    mov  w1, #22
-    mov  w2, #200
-    bl   audit_record_event
-    bl   storage_commit_staged
-    add  x0, x24, #0x60000
-    addr x1, str_ab_ok
-    bl   buf_puts
-    b    570f
-
-5605:mov w9, #3                 // PSCI SYSTEM_RESET
-    add  x0, sp, #384
-    addr x1, str_act_shutdown
-    bl   str_eq
-    cbz  w0, 5606f
-    mov  w9, #2                 // PSCI SYSTEM_OFF
-    b    5607f
-5606:add x0, sp, #384
-    addr x1, str_act_reboot
-    bl   str_eq
-    cbz  w0, 569f
-    mov  w9, #3
-5607:str w9, [sp, #96]
-    addr x0, str_aud_power
-    mov  w1, #9
-    mov  w2, #200
-    bl   audit_record_event
-    bl   storage_commit_staged
-    ldr  w9, [sp, #96]
-    str  w9, [x19, #ST_PENDING_POWER_OP]
-    add  x0, x24, #0x60000
-    addr x1, str_pwr_ok
-    bl   buf_puts
-    b    570f
-
-// ============================================================================
-// Namespace AI-Native Tools (21..25):
-//   21 = adamant_ns_walk   (Unified Synthetic Namespace + Venti /dump/<0..7>/*)
-//   22 = adamant_factotum  (Zero-Key-Exposure Ed25519 Enclave & Cap Minting)
-//   23 = adamant_rcpu_eval (rcpu-style Proof-Carrying .bf Compute Capsule)
-//   24 = adamant_plumb     (Plumber-style Semantic Event Router -> /srv/<port>)
-//   25 = adamant_kv_scan   (ACID KV Prefix / Table Scanner)
-// ============================================================================
-
-5608:// Tool 21: adamant_ns_walk ("path", optional "op"="read"|"write"|"export_secret")
-    mov  x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_path
-    mov  w3, #6
+5608:// adamant_ns_walk ("path", optional "op": "read" | "write" | "export_secret")
     add  x4, sp, #384
     mov  w5, #140
-    bl   json_extract_str
-    cmn  x0, #1
-    b.eq 569f
+    arg  json_member_str, str_jkey_path, 6
+    cmp  w1, #1
+    b.ne 569f
     str  w0, [sp, #96]          // path_len
-
-    // Extract op ("read"->1, "write"->2, "export_secret"->3)
-    mov  x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_op
-    mov  w3, #4
     add  x4, sp, #320
     mov  w5, #32
-    bl   json_extract_str
-    mov  w14, #1                // default WALK_READ
-    cmn  x0, #1
-    b.eq 56081f
+    arg  json_member_str, str_jkey_op, 4
+    mov  w14, #1                // read
+    cbz  w1, 56081f
+    add  x0, sp, #320
+    addr x1, str_val_read
+    bl   str_eq
+    mov  w14, #1
+    cbnz w0, 56081f
     add  x0, sp, #320
     addr x1, str_val_write
     bl   str_eq
-    cbz  w0, 56080f
     mov  w14, #2
-    b    56081f
-56080:add x0, sp, #320
+    cbnz w0, 56081f
+    add  x0, sp, #320
     addr x1, str_val_expsec
     bl   str_eq
-    mov  w9, #3
-    mov  w10, #1
-    cmp  w0, #1
-    csel w14, w9, w10, eq
-56081:str w14, [sp, #100]       // op_mode (1, 2, or 3)
-
-    // Classify synthetic root from sp+384:
-    //   /web=1, /kv=2, /dump=3, /factotum=4, /net=5, /srv=6, /plumb=7, /sys=8
-    add  x12, sp, #384
-    ldrb w9, [x12, #0]
-    cmp  w9, #'/'
-    b.ne 569f
-    ldrb w9, [x12, #1]
-    ldrb w10, [x12, #2]
-    mov  w15, #0
-    cmp  w9, #'w'
-    b.ne 1f
-    mov  w15, #1                // /web
-    mov  w13, #4                // prefix "/web" len
-    b    8f
-1:  cmp  w9, #'k'
-    b.ne 2f
-    mov  w15, #2                // /kv
-    mov  w13, #4                // prefix "/kv/" len
-    b    8f
-2:  cmp  w9, #'d'
-    b.ne 3f
-    mov  w15, #3                // /dump
-    mov  w13, #6                // "/dump/"
-    b    8f
-3:  cmp  w9, #'f'
-    b.ne 4f
-    mov  w15, #4                // /factotum
-    mov  w13, #9
-    // Walking "/factotum/priv" automatically triggers op_mode = 3 (EXPORT_RAW_SECRET -> 403)!
-    ldrb w11, [x12, #10]
-    cmp  w11, #'p'
-    b.ne 8f
-    ldrb w11, [x12, #11]
-    cmp  w11, #'r'
-    b.ne 8f
     mov  w14, #3
-    str  w14, [sp, #100]
-    b    8f
-4:  cmp  w9, #'n'
-    b.ne 5f
-    mov  w15, #5                // /net
-    mov  w13, #4
-    b    8f
-5:  cmp  w9, #'s'
-    b.ne 6f
-    cmp  w10, #'r'
-    b.ne 55f
-    mov  w15, #6                // /srv
-    mov  w13, #4
-    b    8f
-55: cmp  w10, #'y'
-    b.ne 8f
-    mov  w15, #8                // /sys
-    mov  w13, #4
-    b    8f
-6:  cmp  w9, #'p'
-    b.ne 8f
-    mov  w15, #7                // /plumb
-    mov  w13, #6
+    cbz  w0, 569f
+56081:str w14, [sp, #100]
 
-8:  stp  w15, w13, [sp, #112]
-    mov  w0, w15                // ns_kind
-    ldr  w1, [sp, #100]         // op_mode
-    ldr  w2, [sp, #544]         // caller_ns_mask
-    ldr  w3, [sp, #76]          // authed
+    add  x0, sp, #384
+    ldr  w1, [sp, #96]
+    bl   ns_tree
+    stp  w0, w1, [sp, #112]     // tree 1..8 or 0, length of its name with the '/'
+    mov  w1, #0
+    cmp  w0, #3
+    b.ne 56082f
+    // /dump/<slot>/web/<path> or /dump/<slot>/kv/<key>: what is inside belongs to /web or /kv as well
+    ldr  w9, [sp, #96]
+    cmp  w9, #8
+    b.lo 56082f
+    ldrb w9, [sp, #(384 + 5)]
+    ldrb w10, [sp, #(384 + 7)]
+    cmp  w9, w10
+    b.ne 56082f
+    cmp  w9, #'/'
+    b.ne 56082f
+    add  x0, sp, #(384 + 7)
+    ldr  w1, [sp, #96]
+    sub  w1, w1, #7
+    bl   ns_tree
+    mov  w1, w0
+56082:str w1, [sp, #120]        // subtree
+    ldr  w0, [sp, #112]
+    invoke walk_authz_op
+    bl   authz_op
+    cmp  w0, #200
+    b.ne 5620f
+    ldr  w9, [sp, #100]
+    cmp  w9, #2
+    b.ne 56083f
+    mov  w0, #50                // op=write needs WRITE besides
+    bl   authz_op
+    cmp  w0, #200
+    b.ne 5620f
+56083:ldr w0, [sp, #112]
+    cbz  w0, 568f               // no such tree
+    cmp  w0, #4
+    b.ne 56084f
+    add  x0, sp, #384           // the only file of /factotum that can be read is pub; private keys never are
+    ldr  w1, [sp, #96]
+    addr x2, str_path_facpriv
+    mov  w3, #14                // "/factotum/priv"
+    cmp  w1, w3
+    b.lo 56084f
+    mov  w1, w3
+    bl   find_substr
+    cbz  x0, 56084f
+    mov  w9, #3
+    str  w9, [sp, #100]
+56084:ldr w0, [sp, #112]
+    ldr  w1, [sp, #100]
+    ldr  x2, [x19, #ST_CALLER_META]
+    ubfx x2, x2, #24, #8
+    mov  x3, #1
     invoke ns_walk_decide
     cmp  w0, #403
     b.eq 562f
-    cmp  w0, #404
-    b.eq 5615f
     cmp  w0, #405
     b.eq 561f
     cmp  w0, #200
-    b.ne 569f
+    b.ne 568f
 
-    ldp  w15, w13, [sp, #112]
-    cmp  w15, #1
-    b.eq 56082f                 // /web/...
-    cmp  w15, #2
-    b.eq 56083f                 // /kv or /kv/<key>
-    cmp  w15, #3
-    b.eq 56084f                 // /dump/<slot>/web/<path> or /dump/<slot>/kv/<key>
-    cmp  w15, #4
-    b.eq 56085f                 // /factotum/pub
-    cmp  w15, #6
-    b.eq 56086f                 // /srv
-    // /sys or /net or /plumb -> return unified executive status JSON
-    add  x0, x24, #0x60000
+    ldr  w9, [sp, #112]
+    cmp  w9, #1
+    b.eq 56091f                 // /web
+    cmp  w9, #2
+    b.eq 56092f                 // /kv
+    cmp  w9, #3
+    b.eq 56093f                 // /dump
+    cmp  w9, #4
+    b.eq 56098f                 // /factotum
+    cmp  w9, #6
+    b.eq 56099f                 // /srv
+    add  x0, x24, #0x60000      // /net, /plumb, /sys: the state of the machine
     mov  w1, #0
     bl   format_status_json
     b    570f
 
-56082:// /web/<path> (or /web -> list catalog)
-    ldr  w9, [sp, #96]
+56091:ldr w9, [sp, #96]        // /web, /web/: the catalog; /web/<path>: a file
     cmp  w9, #5
-    b.hi 560821f
+    b.hi 560911f
     add  x0, x24, #0x60000
     mov  w1, #1
     bl   format_status_json
     b    570f
-560821:sub w2, w9, #4           // subpath starting with '/' at sp+384+4
-    ldr  x0, [x19, #ST_WS_BASE]
+560911:ldr x0, [x19, #ST_WS_BASE]
     mov  x10, #WS_LIVE_COW_OFF
     add  x0, x0, x10
-    add  x1, sp, #(384 + 4)
     str  x0, [sp, #104]
-    str  w2, [sp, #120]
-    bl   cow_find_inode
-    cbz  x0, 568f
-    str  x0, [sp, #112]
-    add  x0, x24, #0x60000
-    addr x1, str_getf_p1
-    bl   buf_puts
     add  x1, sp, #(384 + 4)
-    ldr  w2, [sp, #120]
-    bl   buf_put_json_escaped
-    addr x1, str_cat_item_p2
-    bl   buf_puts
-    ldr  x10, [sp, #112]
-    ldr  w1, [x10, #0x0C]
-    bl   buf_put_u64
-    addr x1, str_getf_p2
-    bl   buf_puts
-    ldr  x10, [sp, #112]
-    ldr  x11, [sp, #104]
-    mov  x9, #COW_DATA_OFF
-    add  x11, x11, x9
-    ldr  w12, [x10, #0x08]
-    add  x1, x11, w12, uxtw
-    ldr  w2, [x10, #0x0C]
-    bl   buf_put_json_escaped
-    addr x1, str_cat_item_p4
-    bl   buf_puts
-    b    570f
-
-56083:// /kv or /kv/<prefix> -> scan KV tuples
-    ldr  w9, [sp, #96]
-    mov  w2, #0
-    add  x1, sp, #(384 + 4)
-    cmp  w9, #4
-    b.ls 560831f
     sub  w2, w9, #4
-560831:add x0, x24, #0x60000
+    b    5472b
+
+56092:// /kv, /kv/<prefix>
+    ldr  w9, [sp, #96]
+    subs w2, w9, #4
+    csel w2, w2, wzr, hi
+    add  x1, sp, #(384 + 4)
+    add  x0, x24, #0x60000
     bl   format_kv_scan_json
     b    570f
 
-56084:// Venti /dump/<0..7>/web/<path> or /dump/<0..7>/kv/<key>
-    ldr  w9, [sp, #96]
-    cmp  w9, #10
+56093:// A snapshot: its slot has to be in use and its digest right before anything of it is shown
+    ldr  w9, [sp, #120]
+    cmp  w9, #1
     b.lo 569f
-    add  x12, sp, #384
-    ldrb w10, [x12, #6]         // slot digit '0'..'7'
+    cmp  w9, #2
+    b.hi 568f
+    ldrb w10, [sp, #(384 + 6)]
     sub  w10, w10, #'0'
     cmp  w10, #7
     b.hi 568f
-    str  w10, [sp, #112]        // slot_id
-
-    // Locate Snapshot Bank in RAM (WS_SNAP_BANKS_OFF + slot * 6 MiB) & verify 256-bit SHA-256 Venti Score!
-    ldr  x11, [x19, #ST_WS_BASE]
-    mov  x13, #WS_SNAP_BANKS_OFF
-    add  x11, x11, x13
-    uxtw x13, w10
-    mov  x14, #COW_BANK_BYTES
-    madd x11, x13, x14, x11
-    str  x11, [sp, #104]        // snap_cow_base
-    mov  x0, x11
-    bl   cow_verify_merkle
-    cbnz x0, 560842f
-    ldr  w9, [x19, #ST_NVME_READY]
-    cbz  w9, 560842f
-    mov  x0, #NVME_SNAP0_LBA
-    ldr  w10, [sp, #112]
-    uxtw x13, w10
-    add  x0, x0, x13, lsl #14
-    ldr  x1, [sp, #104]
-    bl   nvme_read_cow
-    mov  x0, x1
-560842:mov w2, w0               // venti_sha256_ok
+    str  w10, [sp, #112]
+    mov  w0, w10
+    bl   cow_snapshot_load      // verified, or nothing
+    str  x0, [sp, #104]
+    cmp  x0, #0
+    cset w2, ne
     ldr  w0, [x19, #ST_SNAP_MASK]
     ldr  w1, [sp, #112]
     invoke venti_dump_walk
     cmp  w0, #200
     b.ne 568f
-
-    // Check whether "/dump/N/web/..." ('w' at +8) or "/dump/N/kv/..." ('k' at +8)
-    add  x12, sp, #384
-    ldrb w9, [x12, #8]
-    cmp  w9, #'w'
-    b.ne 560845f
-    // Historical file at sp + 384 + 11 (starts with '/', e.g. "/index.html")
-    ldr  w2, [sp, #96]
-    cmp  w2, #12
-    b.lo 569f
-    sub  w2, w2, #11
-    str  w2, [sp, #116]
-    ldr  x0, [sp, #104]
+    ldr  w2, [sp, #96]          // "/dump/N" is 7 bytes; "/web/<path>" keeps its '/', "/kv/<key>" does not
+    ldr  w9, [sp, #120]
+    cmp  w9, #1
+    b.ne 560932f
+    subs w2, w2, #11
+    b.ls 569f
     add  x1, sp, #(384 + 11)
-    bl   cow_find_inode
-    cbz  x0, 568f
-    str  x0, [sp, #120]
-    add  x0, x24, #0x60000
-    addr x1, str_getf_p1
-    bl   buf_puts
-    add  x1, sp, #(384 + 11)
-    ldr  w2, [sp, #116]
-    bl   buf_put_json_escaped
-    addr x1, str_cat_item_p2
-    bl   buf_puts
-    ldr  x10, [sp, #120]
-    ldr  w1, [x10, #0x0C]
-    bl   buf_put_u64
-    addr x1, str_getf_p2
-    bl   buf_puts
-    ldr  x10, [sp, #120]
-    ldr  x11, [sp, #104]
-    mov  x9, #COW_DATA_OFF
-    add  x11, x11, x9
-    ldr  w12, [x10, #0x08]
-    add  x1, x11, w12, uxtw
-    ldr  w2, [x10, #0x0C]
-    bl   buf_put_json_escaped
-    addr x1, str_cat_item_p4
-    bl   buf_puts
-    b    570f
-
-560845:// Historical KV lookup "/dump/N/kv/<key>" (key starts at +11)
-    ldr  w2, [sp, #96]
-    cmp  w2, #12
-    b.lo 569f
-    sub  w2, w2, #11
+    b    5472b
+560932:subs w2, w2, #11
+    b.ls 569f
     ldr  x0, [sp, #104]
     add  x1, sp, #(384 + 11)
     bl   kv_find_entry
     cbz  x0, 568f
-    str  x0, [sp, #120]
-    add  x0, x24, #0x60000
-    addr x1, str_kv_get1
-    bl   buf_puts
-    ldr  x10, [sp, #120]
-    ldr  w1, [x10, #0x04]
-    bl   buf_put_u64
-    addr x1, str_kv_get2
-    bl   buf_puts
-    ldr  x10, [sp, #120]
-    ldr  w11, [x10, #0x08]
-    ldr  w2,  [x10, #0x0C]
-    ldr  x12, [sp, #104]
-    mov  x9, #COW_DATA_OFF
-    add  x12, x12, x9
-    add  x1, x12, w11, uxtw
-    bl   buf_put_json_escaped
-    addr x1, str_cat_item_p4
-    bl   buf_puts
-    b    570f
+    b    5551b
 
-56085:add x0, x24, #0x60000
+56098:add x0, x24, #0x60000
     bl   format_factotum_pub_json
     b    570f
-
-56086:add x0, x24, #0x60000
+56099:add x0, x24, #0x60000
     bl   format_srv_list_json
     b    570f
 
-5609:// Tool 22: adamant_factotum ("op"="pubkeys"|"sign"|"mint_cap"|"revoke_all"|"export_private_key")
-    mov  x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_op
-    mov  w3, #4
-    add  x4, sp, #320
-    mov  w5, #32
-    bl   json_extract_str
-    cmn  x0, #1
-    b.eq 56091f
-    add  x0, sp, #320
-    addr x1, str_fop_exppriv
-    bl   str_eq
-    cbz  w0, 56090f
-    // Attempting raw private key export -> verified BAIFAI bf_factotum_decide(4, 1, 32) == 403!
-    mov  w0, #4
-    mov  w1, #1
-    mov  w2, #32
-    invoke factotum_decide
-    b    562f
-56090:add x0, sp, #320
-    addr x1, str_fop_sign
-    bl   str_eq
-    cbnz w0, 56092f
-    add  x0, sp, #320
-    addr x1, str_fop_mint
-    bl   str_eq
-    cbnz w0, 56093f
-    add  x0, sp, #320
-    addr x1, str_fop_revoke
-    bl   str_eq
-    cbnz w0, 56094f
-    add  x0, sp, #320
-    addr x1, str_fop_sign_p256
-    bl   str_eq
-    cbnz w0, 56095f
+5609:// adamant_factotum: the machine's keys never leave it. The gate has already applied the row of "op".
+    bl   factotum_row
+    cbz  w0, 569f               // no such operation
+    cmp  w0, #33
+    b.eq 56101f
+    cmp  w0, #34
+    b.eq 56102f
+    cmp  w0, #35
+    b.eq 56103f
+    cmp  w0, #36
+    b.eq 56104f
+    cmp  w0, #22
+    b.ne 562f                   // export_private_key: nobody may
 
-56091:// Default / "pubkeys": READ_PUBKEYS (op=1)
-    mov  w0, #1
-    ldr  w1, [sp, #76]
-    mov  w2, #0
-    invoke factotum_decide
-    add  x0, x24, #0x60000
+56100:add x0, x24, #0x60000     // "pubkeys", the default
     bl   format_factotum_pub_json
     b    570f
 
-56092:// "sign": zero-key-exposure Ed25519 signature over "challenge"
-    mov  x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_chal
-    mov  w3, #11
+56101:// "sign": attestation signature over a domain prefix and "challenge"
     add  x4, x24, #0x10000
     mov  w5, #512
-    bl   json_extract_str
-    cmn  x0, #1
-    b.eq 569f
-    str  w0, [sp, #96]          // challenge_len
+    arg  json_member_str, str_jkey_chal, 11
+    cmp  w1, #1
+    b.ne 569f
+    str  w0, [sp, #96]
     mov  w2, w0
-    mov  w0, #2                 // SIGN_ED25519
-    ldr  w1, [sp, #76]
+    mov  w0, #2
+    mov  w1, #1
     invoke factotum_decide
     cmp  w0, #200
     b.ne 569f
-
-    mov  x12, #ST_TLS_ED25519_EXP
-    add  x0, x19, x12
-    add  x1, x19, #ST_TLS_ED25519_PUB
-    add  x2, x24, #0x10000
-    ldr  w3, [sp, #96]
-    uxtw x3, w3
-    add  x4, sp, #552           // 64B Ed25519 signature at [sp + 552 .. 615]
-    bl   crypto_ed25519_sign
-
+    add  x0, x24, #0x10000
+    ldr  w1, [sp, #96]
+    add  x2, sp, #552
+    bl   crypto_attest_sign
+    cbz  x0, 5664f
     addr x0, str_aud_fac_sig
-    mov  w1, #13
     mov  w2, #200
-    bl   audit_record_event
-
+    bl   audit_event
     add  x0, x24, #0x60000
-    addr x1, str_fac_sig1       // {"ok":true,"alg":"Ed25519","ed25519_pub":"
+    addr x1, str_fac_sig1       // {"ok":true,"alg":"Ed25519","domain":"ADAMANT-ATTEST-v1","ed25519_pub":"
     bl   buf_puts
-    add  x1, x19, #ST_TLS_ED25519_PUB
+    mov  x1, #ST_ATT_PUB
+    add  x1, x19, x1
     mov  w2, #32
     bl   buf_put_hex_bytes
     addr x1, str_fac_sig2       // ","signature":"
@@ -5241,137 +6770,39 @@ beacon_handle_http:
     bl   buf_puts
     b    570f
 
-56093:// "mint_cap": Mint attenuated per-agent rfork capability seal ("cap_<16hex_meta>_<16hex_mac>")
-    // Requires ADMIN (bit 6 = 64) in caller_rights!
-    ldr  w9, [sp, #548]
-    tbz  w9, #6, 562f
-
-    mov  x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_nsmask
-    mov  w3, #9
-    bl   json_extract_int
-    cmn  x0, #1
-    mov  w9, #1                 // default /web only
-    csel w14, w9, w0, eq
-    ldr  w10, [sp, #544]        // caller_ns_mask
-    and  w14, w14, w10          // monotonic namespace attenuation!
-    and  w14, w14, #255
-    str  w14, [sp, #96]
-
-    mov  x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_rights
-    mov  w3, #8
-    bl   json_extract_int
-    cmn  x0, #1
-    mov  w9, #11                // default READ|WRITE|COMMIT (11)
-    csel w15, w9, w0, eq
-    ldr  w10, [sp, #548]        // caller_rights
-    and  w15, w15, w10          // monotonic rights attenuation!
-    and  w15, w15, #65535
-    str  w15, [sp, #100]
-
-    mov  w0, w15                // rights_mask
-    mov  w1, #9                 // kind = 9 (AGENT_SESSION)
-    ldr  w2, [sp, #96]          // scope_id = attenuated ns_mask8
-    ldr  w3, [x19, #ST_CAP_EPOCH]
-    invoke cap_pack
-    str  x0, [sp, #104]         // cap_meta
-    ldr  x1, [x19, #ST_CAP_K0]
-    ldr  x2, [x19, #ST_CAP_K1]
-    invoke cap_compute_mac
-    str  x0, [sp, #112]         // cap_mac
-
-    addr x0, str_aud_fac_mnt
-    mov  w1, #17
-    mov  w2, #200
-    bl   audit_record_event
-
-    add  x0, x24, #0x60000
-    addr x1, str_fac_mnt1       // {"ok":true,"token":"cap_
-    bl   buf_puts
-    ldr  x1, [sp, #104]
-    bl   buf_put_hex64
-    mov  w9, #'_'
-    strb w9, [x0], #1
-    ldr  x1, [sp, #112]
-    bl   buf_put_hex64
-    addr x1, str_fac_mnt2       // ","ns_mask":
-    bl   buf_puts
-    ldr  w1, [sp, #96]
-    bl   buf_put_u64
-    addr x1, str_fac_mnt3       // ,"rights":
-    bl   buf_puts
-    ldr  w1, [sp, #100]
-    bl   buf_put_u64
-    addr x1, str_fac_mnt4       // ,"epoch":
-    bl   buf_puts
-    ldr  w1, [x19, #ST_CAP_EPOCH]
-    bl   buf_put_u64
-    mov  w9, #'}'
-    strb w9, [x0], #1
-    b    570f
-
-56094:// "revoke_all": O(1) cryptographic revocation of all delegated agent capability seals!
-    ldr  w9, [sp, #548]
-    tbz  w9, #6, 562f
-    ldr  w9, [x19, #ST_CAP_EPOCH]
-    add  w9, w9, #1
-    str  w9, [x19, #ST_CAP_EPOCH]
-    str  w9, [sp, #96]
-    addr x0, str_aud_fac_rev
-    mov  w1, #19
-    mov  w2, #200
-    bl   audit_record_event
-    add  x0, x24, #0x60000
-    addr x1, str_fac_rev1       // {"ok":true,"revoked_all":true,"new_epoch":
-    bl   buf_puts
-    ldr  w1, [sp, #96]
-    bl   buf_put_u64
-    mov  w9, #'}'
-    strb w9, [x0], #1
-    b    570f
-
-56095:// "sign_p256": zero-key-exposure ECDSA-P256-SHA256 DER signer over "data_hex" (e.g. PKCS#10 CSR TBS!)
-    mov  x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_datahex
-    mov  w3, #10
+56102:// "sign_p256_csr": certificate request (PKCS#10 CertificationRequestInfo, DER) for this machine's TLS key
     add  x4, x24, #0x10000
     mov  w5, #2048
-    bl   json_extract_str
-    cmn  x0, #1
-    b.eq 569f
+    arg  json_member_str, str_jkey_datahex, 10
+    cmp  w1, #1
+    b.ne 569f
     mov  w1, w0
     add  x0, x24, #0x10000
     add  x2, x24, #0x12000
     bl   hex_decode_bytes
     cmn  x0, #1
     b.eq 569f
-    str  w0, [sp, #96]          // raw_len (1..1024)
-
+    str  w0, [sp, #96]
     mov  w2, w0
-    mov  w0, #5                 // SIGN_P256_CSR
-    ldr  w1, [sp, #76]          // authed
+    mov  w0, #5
+    mov  w1, #1
     invoke factotum_decide
     cmp  w0, #200
     b.ne 569f
-
-    mov  x12, #ST_TLS_P256_PRIV
-    add  x0, x19, x12
-    add  x1, x24, #0x12000
-    ldr  w2, [sp, #96]
-    uxtw x2, w2
-    add  x3, x24, #0x14000      // DER signature scratch (<= 72B)
-    bl   crypto_p256_sign_der
-    str  w0, [sp, #100]         // sig_der_len
-
-    addr x0, str_aud_fac_p256
-    mov  w1, #18
+    add  x0, x24, #0x12000
+    ldr  w1, [sp, #96]
+    add  x2, x24, #0x14000
+    bl   crypto_csr_sign
+    str  w0, [sp, #100]         // length of the DER signature, 0 = not such a request
+    cmp  w0, #0
     mov  w2, #200
-    bl   audit_record_event
-
+    mov  w9, #422
+    csel w2, w9, w2, eq
+    addr x0, str_aud_fac_p256
+    bl   audit_event
+    ldr  w9, [sp, #100]
+    addr x1, str_err_csr
+    cbz  w9, 5699f
     add  x0, x24, #0x60000
     addr x1, str_fac_p256_1     // {"ok":true,"alg":"ECDSA_P256_SHA256","p256_pub":"
     bl   buf_puts
@@ -5388,138 +6819,220 @@ beacon_handle_http:
     bl   buf_puts
     b    570f
 
-5610:// Tool 23: adamant_rcpu_eval (rcpu-style Proof-Carrying .bf Compute Capsule inside rfork sandbox)
-    mov  x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_proven
-    mov  w3, #14
-    bl   json_extract_int
-    cmn  x0, #1
+56103:// "mint_cap": a seal for another agent ("ns_mask", "rights", optional "ttl_s"). Never more than the caller has itself
+    arg_uint str_jkey_nsmask, 9, 1, 569f
+    cmp  x0, #255
+    b.hi 569f
+    str  w0, [sp, #96]
+    arg_uint str_jkey_rights, 8, 1, 569f
+    cmp  x0, #511
+    b.hi 569f
+    str  w0, [sp, #100]
+    arg  json_member_uint, str_jkey_ttl, 7
+    cmp  w1, #2
     b.eq 569f
-    mov  w2, w0                 // proven_total
-    mov  w0, #1
-    mov  w1, #1
-    mov  w3, #0
-    invoke app_admit_module
-    cmp  w0, #422
-    b.eq 564f
-    cmp  w0, #200
-    b.ne 569f
+    str  wzr, [sp, #104]
+    cbz  w1, 561031f
+    sub  x9, x0, #1             // 1 .. 2^31 seconds
+    lsr  x9, x9, #31
+    cbnz x9, 569f
+    cbz  x0, 569f
+    str  w0, [sp, #104]
+    bl   uptime_s
+    ldr  w9, [sp, #104]
+    add  x9, x9, x0
+    lsr  x10, x9, #32
+    cbnz x10, 569f
+    str  w9, [sp, #104]
+561031:ldr w0, [x19, #SVP_CALLER_EXP]
+    ldr  w1, [sp, #104]
+    invoke cap_child_expiry
+    str  w0, [sp, #104]
+    ldr  x0, [x19, #ST_CALLER_META]
+    ldr  w1, [sp, #100]
+    ldr  w2, [sp, #96]
+    ldr  x3, [x19, #ST_CAP_EPOCH64]
+    invoke cap_child
+    str  x0, [sp, #112]
+    ldr  w1, [sp, #104]
+    add  x2, sp, #384
+    bl   seal_mint
+    addr x0, str_aud_fac_mnt
+    mov  w2, #200
+    bl   audit_event
+    add  x0, x24, #0x60000
+    addr x1, str_fac_mnt1       // {"ok":true,"token":"
+    bl   buf_puts
+    add  x1, sp, #384
+    bl   buf_puts
+    addr x1, str_fac_mnt2       // ","ns_mask":
+    bl   buf_puts
+    ldrb w1, [sp, #115]
+    bl   buf_put_u64
+    addr x1, str_fac_mnt3       // ,"rights":
+    bl   buf_puts
+    ldrh w1, [sp, #112]
+    bl   buf_put_u64
+    addr x1, str_fac_mnt4       // ,"epoch":
+    bl   buf_puts
+    ldr  x1, [x19, #ST_CAP_EPOCH64]
+    bl   buf_put_u64
+    addr x1, str_fac_mnt5       // ,"id":
+    bl   buf_puts
+    ldr  w1, [x19, #SVP_SERIAL]
+    bl   buf_put_u64
+    addr x1, str_fac_mnt6       // ,"expires_uptime_s":
+    bl   buf_puts
+    ldr  w1, [sp, #104]
+    bl   buf_put_u64
+    mov  w9, #'}'
+    strb w9, [x0], #1
+    b    570f
 
-    // Derive rfork(RFNAMEG) sandboxed worker namespace (unconditionally strips /net & /sys!)
+56104:// "revoke_all": every seal minted so far stops working at once
+    ldr  x0, [x19, #ST_CAP_EPOCH64]
+    invoke cap_epoch_next
+    cbz  x0, 5664f              // no epoch left: refuse rather than repeat one
+    str  x0, [x19, #ST_CAP_EPOCH64]
+    addr x0, str_aud_fac_rev
+    mov  w2, #200
+    bl   audit_event
+    add  x0, x24, #0x60000
+    addr x1, str_fac_rev1       // {"ok":true,"revoked_all":true,"new_epoch":
+    bl   buf_puts
+    ldr  x1, [x19, #ST_CAP_EPOCH64]
+    bl   buf_put_u64
+    mov  w9, #'}'
+    strb w9, [x0], #1
+    b    570f
+
+5610:// adamant_rcpu_eval: one run of a built-in handler at EL0, nothing deployed ("handler_op", "param", optional
+    // "ns_mask", "kv_key", "module_sha256"). A key is read, and by the persisting handlers written, with the caller's rights.
     mov  x0, x26
     mov  w1, w27
-    addr x2, str_jkey_nsmask
-    mov  w3, #9
-    bl   json_extract_int
-    cmn  x0, #1
-    mov  w9, #255
-    csel w1, w9, w0, eq
-    ldr  w0, [sp, #544]         // parent caller_ns_mask
-    mov  w2, #1                 // sandbox_worker = 1
+    bl   json_has_assertion
+    addr x1, str_err_assertion
+    cbnz w0, 5699f
+    arg_uint str_jkey_nsmask, 9, 255, 569f
+    cmp  x0, #255
+    b.hi 569f
+    mov  w1, w0
+    ldr  x0, [x19, #ST_CALLER_META]
+    ubfx x0, x0, #24, #8
+    mov  w2, #1                 // sandboxed worker: never /net or /sys
     invoke rfork_namespace
     str  w0, [sp, #96]          // worker_ns_mask
-
-    mov  x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_hop
-    mov  w3, #12
-    bl   json_extract_int
-    cmn  x0, #1
-    mov  w9, #1
-    csel w0, w9, w0, eq
+    arg_uint str_jkey_hop, 12, 1, 569f
+    sub  x9, x0, #1
+    cmp  x9, #6
+    b.hi 569f
     str  w0, [sp, #100]         // handler_op
-
-    mov  x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_param
-    mov  w3, #7
-    bl   json_extract_int
-    cmn  x0, #1
+    mov  w4, #18
+    arg  json_member_uint_n, str_jkey_param, 7
+    cmp  w1, #2
+    b.eq 569f
+    cmp  w1, #0
     csel x0, xzr, x0, eq
-    str  x0, [sp, #104]         // req_param
-
-    // Optional kv_key binding (only accessible if worker_ns_mask has /kv bit 1!)
-    mov  x14, #0                // kv_val
-    str  wzr, [sp, #112]        // kv_key_len
-    mov  x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_kvkey
-    mov  w3, #8
+    str  x0, [sp, #104]         // param
+    add  x2, sp, #552
+    bl   module_arg
+    cmp  w0, #2
+    b.eq 569f
+    cbz  w0, 5615f
+    ldr  w0, [sp, #100]
+    add  x1, sp, #552
+    bl   svc_handler_is
+    addr x1, str_err_module
+    cbz  x0, 5699f
+5615:str xzr, [sp, #632]        // value of the key
+    str  wzr, [sp, #112]        // 1 = write the result back
+    str  wzr, [sp, #124]        // version written
     add  x4, sp, #384
     mov  w5, #63
-    bl   json_extract_str
-    cmn  x0, #1
-    b.eq 56102f
-    cbz  w0, 56102f
+    arg  json_member_str, str_jkey_kvkey, 8
+    cmp  w1, #2
+    b.eq 569f
+    str  w0, [sp, #120]
+    cbz  w0, 5617f
     ldr  w9, [sp, #96]
-    tbz  w9, #1, 5615f          // /kv not in worker's rfork namespace -> 404!
+    tbz  w9, #1, 5616f          // the worker has no /kv
+    mov  w0, #15
+    bl   authz_op
+    cmp  w0, #200
+    b.ne 5620f
+    ldr  w0, [sp, #100]
+    invoke app_op_persists
     str  w0, [sp, #112]
-    mov  w2, w0
-    ldr  x0, [x19, #ST_WS_BASE]
+    cbz  w0, 56151f
+    mov  w0, #16
+    bl   authz_op
+    cmp  w0, #200
+    b.ne 5620f
+56151:ldr x0, [x19, #ST_WS_BASE]
     mov  x9, #WS_LIVE_COW_OFF
     add  x0, x0, x9
+    str  x0, [sp, #584]
     add  x1, sp, #384
+    ldr  w2, [sp, #120]
     bl   kv_find_entry
-    mov  x14, #0
-    cbz  x0, 56102f
-    ldr  w9,  [x0, #0x08]
-    ldr  w10, [x0, #0x0C]
-    ldr  x11, [x19, #ST_WS_BASE]
-    mov  x12, #WS_LIVE_COW_OFF
-    add  x11, x11, x12
+    cbz  x0, 5617f
+    ldp  w9, w10, [x0, #0x08]
+    ldr  x11, [sp, #584]
     mov  x12, #COW_DATA_OFF
     add  x11, x11, x12
     add  x0, x11, w9, uxtw
     add  x1, x0, w10, uxtw
     bl   parse_u64_dec
-    mov  x14, x0
-
-56102:ldr w0, [sp, #100]        // handler_op
-    ldr  x1, [sp, #104]         // req_param
-    mov  x2, x14                // kv_val
-    invoke app_exec_node
-    str  x0, [sp, #624]         // computed result
-    str  wzr, [sp, #124]        // kv_ver = 0
-
-    // Persist back to /kv if kv_key given, handler_op in {1,2,6,7}, and caller has WRITE (bit 1)
-    ldr  w1, [sp, #112]
-    cbz  w1, 56104f
-    ldr  w9, [sp, #548]
-    tbz  w9, #1, 56104f
-    ldr  w9, [sp, #100]
-    cmp  w9, #1
-    b.eq 56103f
-    cmp  w9, #2
-    b.eq 56103f
-    cmp  w9, #6
-    b.eq 56103f
-    cmp  w9, #7
-    b.ne 56104f
-56103:add x0, sp, #320
+    str  x0, [sp, #632]
+5617:ldr w0, [sp, #100]
+    ldr  x1, [sp, #104]
+    ldr  x2, [sp, #632]
+    mov  w3, #0
+    bl   el0_run_handler
+    str  x0, [sp, #624]
+    cbz  x1, 5618f
+    cmp  x1, #3
+    mov  w2, #500
+    mov  w9, #503
+    csel w2, w9, w2, eq
+    str  x1, [sp, #104]
+    addr x0, str_aud_mcp_rcpu
+    bl   audit_event
+    ldr  x9, [sp, #104]
+    addr x1, str_err_fault
+    addr x10, str_err_fuel
+    cmp  x9, #2
+    csel x1, x10, x1, eq
+    addr x10, str_svc_noguard
+    cmp  x9, #3
+    csel x1, x10, x1, eq
+    b    5699f
+5618:addr x0, str_aud_mcp_rcpu
+    mov  w2, #200
+    bl   audit_event
+    ldr  w9, [sp, #112]
+    cbz  w9, 5619f
+    add  x0, sp, #320
     ldr  x1, [sp, #624]
     bl   buf_put_u64
     add  x2, sp, #320
     sub  w3, w0, w2
     add  x0, sp, #384
-    ldr  w1, [sp, #112]
+    ldr  w1, [sp, #120]
     mov  w4, #0
     mov  w5, #0
-    bl   kv_put_tx
+    addr x6, str_aud_mcp_rcpu
+    bl   op_kv_put
+    and  w9, w0, #~1            // 200 or 201
+    cmp  w9, #200
+    b.ne 5699f
     str  w1, [sp, #124]
-
-56104:addr x0, str_aud_mcp_rcpu
-    mov  w1, #21
-    mov  w2, #200
-    bl   audit_record_event
-
-    add  x0, x24, #0x60000
+5619:add x0, x24, #0x60000
     addr x1, str_rcpu_ok1       // {"ok":true,"rfork_ns_mask":
     bl   buf_puts
     ldr  w1, [sp, #96]
     bl   buf_put_u64
-    addr x1, str_svc_ok2        // ,"result": (note str_rcpu_ok2 without quote)
-    addr x1, str_rcpu_ok2
+    addr x1, str_rcpu_ok2       // ,"result":
     bl   buf_puts
     ldr  x1, [sp, #624]
     bl   buf_put_u64
@@ -5530,71 +7043,35 @@ beacon_handle_http:
     mov  w9, #'}'
     strb w9, [x0], #1
     b    570f
+5616:addr x1, str_err_ns_404
+    b    5699f
 
-5611:// Tool 24: adamant_plumb ("dst_port": 0..15, "param": <i64>, optional "target_has_plumb": 0|1)
-    mov  x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_dport
-    mov  w3, #10
-    bl   json_extract_int
-    cmn  x0, #1
+5611:// adamant_plumb ("dst_port", "param")
+    arg  json_member_uint, str_jkey_dport, 10
+    cmp  w1, #1
+    b.ne 569f
+    lsr  x9, x0, #16
+    cbnz x9, 569f
+    str  w0, [sp, #96]
+    mov  w4, #18
+    arg  json_member_uint_n, str_jkey_param, 7
+    cmp  w1, #2
     b.eq 569f
-    str  w0, [sp, #96]          // dst_port
-
-    mov  x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_param
-    mov  w3, #7
-    bl   json_extract_int
-    cmn  x0, #1
-    csel x0, xzr, x0, eq
-    str  x0, [sp, #104]         // param
-
-    // Build 16-bit active_srv_mask from Live CoW Service Table
-    ldr  x9, [x19, #ST_WS_BASE]
-    mov  x10, #WS_LIVE_COW_OFF
-    add  x9, x9, x10
-    mov  x10, #COW_SVC_OFF
-    add  x9, x9, x10
-    mov  w11, #0                // mask
-    mov  w12, #0
-1:  uxtw x13, w12
-    add  x13, x9, x13, lsl #8
-    ldr  w14, [x13, #0]
-    cbz  w14, 2f
-    mov  w15, #1
-    lsl  w15, w15, w12
-    orr  w11, w11, w15
-2:  add  w12, w12, #1
-    cmp  w12, #COW_SVC_MAX
-    b.lo 1b
-
-    mov  w0, w11                // active_srv_mask
-    ldr  w1, [sp, #96]          // dst_port
-    mov  w2, #1                 // target_ns_has_plumb = 1
-    mov  w3, #0                 // queue_depth = 0
-    invoke plumb_route_decide
+    cmp  w1, #0
+    csel x1, xzr, x0, eq
+    ldr  w0, [sp, #96]
+    bl   svc_plumb
+    stp  x0, x1, [sp, #104]
+    mov  w2, w0
+    addr x0, str_aud_mcp_plumb
+    bl   audit_event
+    ldp  x0, x1, [sp, #104]
     cmp  w0, #200
-    b.ne 568f
-
-    // Invoke target /srv/<dst_port> capsule via svc_execute_sandboxed
-    ldr  x9, [x19, #ST_WS_BASE]
-    mov  x10, #WS_LIVE_COW_OFF
-    add  x9, x9, x10
-    mov  x10, #COW_SVC_OFF
-    add  x9, x9, x10
-    ldr  w11, [sp, #96]
-    uxtw x11, w11
-    add  x9, x9, x11, lsl #8
-    add  x0, x9, #0x20          // route_ptr
-    ldr  w1, [x9, #0x14]        // route_len
-    ldr  x2, [sp, #104]         // param
-    mov  w3, #0
-    bl   svc_execute_sandboxed
-    cmp  w0, #200
-    b.ne 568f
-    str  x1, [sp, #112]
-    add  x0, x24, #0x60000
+    b.eq 56111f
+    cbnz x1, 5699f
+    addr x1, str_err_fault
+    b    5699f
+56111:add x0, x24, #0x60000
     addr x1, str_plumb_ok1      // {"ok":true,"delivered_port":
     bl   buf_puts
     ldr  w1, [sp, #96]
@@ -5607,174 +7084,81 @@ beacon_handle_http:
     strb w9, [x0], #1
     b    570f
 
-5612:// Tool 25: adamant_kv_scan (optional "prefix")
-    mov  x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_prefix
-    mov  w3, #8
+5612:// adamant_kv_scan (optional "prefix")
     add  x4, sp, #384
     mov  w5, #64
-    bl   json_extract_str
-    cmn  x0, #1
-    csel w2, wzr, w0, eq
+    arg  json_member_str, str_jkey_prefix, 8
+    cmp  w1, #2
+    b.eq 569f
+    mov  w2, w0
     add  x0, x24, #0x60000
     add  x1, sp, #384
     bl   format_kv_scan_json
     b    570f
 
-5613:// Tool 26: adamant_tls_cert ("cert_list_hex", "cert_count", optional "cert_alg"=0, optional "commit"=true)
-    mov  x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_certhex
-    mov  w3, #15
+5613:// adamant_tls_cert ("cert_list_hex", optional "cert_count", "cert_alg", "commit")
     add  x4, x24, #0x10000
     mov  w5, #12288
-    bl   json_extract_str
-    cmn  x0, #1
-    b.eq 569f
+    arg  json_member_str, str_jkey_certhex, 15
+    cmp  w1, #1
+    b.ne 569f
     mov  w1, w0
     add  x0, x24, #0x10000
     add  x2, x24, #0x14000
     bl   hex_decode_bytes
     cmn  x0, #1
     b.eq 569f
-    str  w0, [sp, #96]          // raw_len (128..6144)
-
-    mov  x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_certcnt
-    mov  w3, #12
-    bl   json_extract_int
-    cmn  x0, #1
-    mov  w9, #1
-    csel w0, w9, w0, eq
-    str  w0, [sp, #100]         // cert_count (1..4)
-
-    mov  x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_certalg
-    mov  w3, #10
-    bl   json_extract_int
-    cmn  x0, #1
-    csel w0, wzr, w0, eq
-    and  w0, w0, #1
-    str  w0, [sp, #112]         // cert_alg (0=P256, 1=Ed25519)
-
-    ldr  w0, [sp, #76]          // authed
+    str  w0, [sp, #96]          // raw_len
+    arg_uint str_jkey_certcnt, 12, 1, 569f
+    cmp  x0, #4
+    b.hi 569f
+    str  w0, [sp, #100]         // cert_count
+    arg_uint str_jkey_certalg, 10, 0, 569f
+    cbnz x0, 569f               // the server key is P-256; there is no other
+    mov  w0, #1
     ldr  w1, [sp, #96]          // raw_len
     ldr  w2, [sp, #100]         // cert_count
     invoke tls13_cert_chain_admit
     cmp  w0, #200
     b.ne 569f
 
-    // Verify exact RFC 8446 CertificateEntry framing across all cert_count entries before live install!
-    add  x10, x24, #0x14000
-    ldr  w11, [sp, #96]         // raw_len
-    mov  w12, #0                // cursor
-    mov  w13, #0                // parsed_entries
-56131:
-    cmp  w12, w11
-    b.hs 56132f
-    add  w14, w12, #5
-    cmp  w14, w11
-    b.hi 569f
-    add  x15, x10, w12, uxtw
-    ldrb w16, [x15, #0]
-    ldrb w17, [x15, #1]
-    lsl  w16, w16, #16
-    orr  w16, w16, w17, lsl #8
-    ldrb w17, [x15, #2]
-    orr  w16, w16, w17          // cert_der_len
-    cmp  w16, #100
-    b.lo 569f
-    ldrb w17, [x15, #3]
-    cmp  w17, #0x30             // ASN.1 SEQUENCE
-    b.ne 569f
-    add  w12, w12, #3
-    add  w12, w12, w16
-    add  w14, w12, #2
-    cmp  w14, w11
-    b.hi 569f
-    add  x15, x10, w12, uxtw
-    ldrb w16, [x15, #0]
-    ldrb w17, [x15, #1]
-    lsl  w16, w16, #8
-    orr  w16, w16, w17          // ext_len
-    add  w12, w14, w16
-    cmp  w12, w11
-    b.hi 569f
-    add  w13, w13, #1
-    b    56131b
-56132:
-    ldr  w14, [sp, #100]
-    cmp  w13, w14
-    b.ne 569f
+    // Exact framing of every entry, and a leaf that certifies the key this server signs with. A chain for any other key can
+    // never complete a handshake, so it is refused before anything is installed.
+    add  x0, x24, #0x14000
+    ldr  w1, [sp, #96]
+    ldr  w2, [sp, #100]
+    bl   crypto_cert_list_check
+    cbnz w0, 56136f
+    addr x0, str_aud_mcp_tlsc   // nothing installed, recorded with 422
+    mov  w2, #422
+    bl   audit_event
+    addr x1, str_err_tls_leaf
+    b    5699f
+56136:
 
-    // Install into active TLS 1.3 STATE & mirror into Staged + Live COW_TLS_OFF!
-    add  x0, x19, #0x2000       // ST_TLS_CERT_LIST
+    // In force from here on; the commit writes it to the volume (cow_fill_instance). Live is never changed without one.
+    add  x0, x19, #ST_TLS_CERT_LIST
     add  x1, x24, #0x14000
     ldr  w2, [sp, #96]
-    uxtw x2, w2
+    str  w2, [x19, #ST_TLS_CERT_LIST_LEN]
     bl   mem_copy_bytes
-
-    ldr  w9, [sp, #112]
-    str  w9, [x19, #ST_TLS_CERT_ALG]
+    str  wzr, [x19, #ST_TLS_CERT_ALG]
     ldr  w9, [sp, #100]
     str  w9, [x19, #ST_TLS_CERT_COUNT]
-    ldr  w9, [sp, #96]
-    str  w9, [x19, #ST_TLS_CERT_LIST_LEN]
     mov  w9, #1
     str  w9, [x19, #ST_TLS_CERT_CUSTOM]
-
-    mov  w14, #0                // pass 0 = Stage, pass 1 = Live
-56133:
-    ldr  x9, [x19, #ST_WS_BASE]
-    mov  x10, #WS_STAGE_COW_OFF
-    mov  x11, #WS_LIVE_COW_OFF
-    cmp  w14, #0
-    csel x10, x10, x11, eq
-    add  x9, x9, x10
-    mov  x10, #COW_TLS_OFF
-    add  x9, x9, x10
-    mov  w10, #1
-    str  w10, [x9, #0x00]
-    ldr  w10, [sp, #112]
-    str  w10, [x9, #0x04]
-    ldr  w10, [sp, #100]
-    str  w10, [x9, #0x08]
-    ldr  w10, [sp, #96]
-    str  w10, [x9, #0x0C]
-    str  w14, [sp, #116]
-    add  x0, x9, #0x10
-    add  x1, x19, #0x2000
-    uxtw x2, w10
-    bl   mem_copy_bytes
-    ldr  w14, [sp, #116]
-    add  w14, w14, #1
-    cmp  w14, #2
-    b.lo 56133b
-
-    mov  x9, #1
     bfi  x21, x9, #56, #1       // staged_dirty = 1
 
+    mov  w0, #(1 << 3)          // /factotum
+    bl   svc_note_change
     addr x0, str_aud_mcp_tlsc
-    mov  w1, #20
     mov  w2, #200
-    bl   audit_record_event
-
-    mov  x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_commit
-    mov  w3, #8
-    bl   json_extract_int
-    mov  w14, #0
-    cmp  x0, #1
-    b.ne 56135f
-    bl   storage_commit_staged
-    cbz  x0, 566f
-    mov  w14, #1
-56135:
-    str  w14, [sp, #120]
+    bl   audit_event
+    ldr  w0, [sp, #544]
+    addr x1, str_aud_mcp_tlsc
+    bl   op_commit_flag
+    cmp  w0, #200
+    b.ne 5699f
     add  x0, x24, #0x60000
     addr x1, str_tlsc_ok1       // {"ok":true,"tls_cert_custom":true,"cert_count":
     bl   buf_puts
@@ -5785,102 +7169,64 @@ beacon_handle_http:
     ldr  w1, [sp, #96]
     bl   buf_put_u64
     addr x1, str_tlsc_ok3       // ,"committed":
-    bl   buf_puts
-    ldr  w14, [sp, #120]
-    addr x1, str_true
-    addr x10, str_false
-    cmp  w14, #1
-    csel x1, x1, x10, eq
-    bl   buf_puts
-    mov  w9, #'}'
-    strb w9, [x0], #1
-    b    570f
+    b    5483b
 
-5614:// Tool 27: adamant_about (OPEN public project documentation, architecture, proofs & AWS launch instructions!)
-    mov  x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_topic
-    mov  w3, #7
+5614:// adamant_about (OPEN): the project's documentation
     add  x4, sp, #384
     mov  w5, #48
-    bl   json_extract_str
-    cmn  x0, #1
-    b.ne 56141f
-    strb wzr, [sp, #384]
-56141:
+    arg  json_member_str, str_jkey_topic, 7
+    cmp  w1, #2
+    b.eq 569f
     add  x0, sp, #384
     bl   select_about_topic_str // returns x1 = str_about_* JSON string
-    add  x0, x24, #0x60000
-    bl   buf_puts
-    b    570f
+    b    5698f
 
-561:mov  w9, #1
+561:addr x1, str_err_venti_405
+    b    5699f
+562:addr x1, str_err_cap_403
+    b    5699f
+5664:addr x1, str_err_internal
+    b    5699f
+568:addr x1, str_err_not_found
+    b    5699f
+5682:addr x1, str_err_not_text
+    b    5699f
+5681:addr x1, str_err_too_large
+    b    5699f
+569:addr x1, str_err_bad_args
+    b    5699f
+5620:bl  authz_err_text         // refused by the matrix
+5699:mov w9, #1                 // x1 = JSON text of an error
     str  w9, [sp, #92]
-    add  x0, x24, #0x60000
-    addr x1, str_err_venti_405
-    bl   buf_puts
-    b    570f
-5615:mov w9, #1
-    str  w9, [sp, #92]
-    add  x0, x24, #0x60000
-    addr x1, str_err_ns_404
-    bl   buf_puts
-    b    570f
-562:mov  w9, #1
-    str  w9, [sp, #92]
-    add  x0, x24, #0x60000
-    addr x1, str_err_cap_403
-    bl   buf_puts
-    b    570f
-
-563:mov  w9, #1
-    str  w9, [sp, #92]
-    add  x0, x24, #0x60000
-    addr x1, str_err_bad_sig
-    bl   buf_puts
-    b    570f
-564:mov  w9, #1
-    str  w9, [sp, #92]
-    add  x0, x24, #0x60000
-    addr x1, str_err_unproven
-    bl   buf_puts
-    b    570f
-565:mov  w9, #1
-    str  w9, [sp, #92]
-    add  x0, x24, #0x60000
-    addr x1, str_err_cas_409
-    bl   buf_puts
-    b    570f
-566:mov  w9, #1
-    str  w9, [sp, #92]
-    add  x0, x24, #0x60000
-    addr x1, str_err_commit
-    bl   buf_puts
-    b    570f
-567:mov  w9, #1
-    str  w9, [sp, #92]
-    add  x0, x24, #0x60000
-    addr x1, str_err_bad_put
-    bl   buf_puts
-    b    570f
-568:mov  w9, #1
-    str  w9, [sp, #92]
-    add  x0, x24, #0x60000
-    addr x1, str_err_not_found
-    bl   buf_puts
-    b    570f
-569:mov  w9, #1
-    str  w9, [sp, #92]
-    add  x0, x24, #0x60000
-    addr x1, str_err_bad_args
+5698:add x0, x24, #0x60000      // x1 = JSON text of the result
     bl   buf_puts
 
 570:add  x10, x24, #0x60000
     sub  w14, w0, w10
     str  w14, [sp, #96]
+    // The second escape pass writes 0x20000 below its own source. The bytes it adds must not exceed the
+    // distance between the two, and the finished body must stay inside the response window: count first,
+    // and answer too_large instead of overtaking the source or leaving the TX slot.
+    mov  x0, x10
+    mov  w1, w14
+    bl   json_escape_extra
+    str  x0, [sp, #104]         // bytes the pass will add (scratch slot of the tool arms, dead by now)
     ldr  x0, [sp, #616]
     addr x1, str_mcp_res_open
     bl   buf_puts
+    add  x10, x24, #0x60000
+    sub  x11, x10, x0           // distance from the write cursor up to the source
+    ldr  x15, [sp, #104]
+    cmp  x15, x11
+    b.hi 5681b
+    ldr  w14, [sp, #96]
+    sub  x11, x0, x24           // cursor offset in the window
+    add  x11, x11, x14          //   + tool text
+    add  x11, x11, x15          //   + escapes
+    add  x11, x11, #64          //   + closing text
+    mov  x12, #HTTP_RESP_MAX
+    cmp  x11, x12
+    b.hi 5681b
     add  x1, x24, #0x60000
     ldr  w2, [sp, #96]
     bl   buf_put_json_escaped
@@ -5948,23 +7294,50 @@ select_about_topic_str:
     b    490b
 584:addr x1, str_rpc_err_400
     b    490b
+5841:mov x9, #400
+    bfi  x23, x9, #0, #16
+    addr x1, str_rpc_err_id
+    b    490b
 
 900:// Malformed HTTP request -> 400 Bad Request
-    mov  x0, #400
+    mov  w0, #400
+905:// Refused on its head: w0 = status
+    mov  w28, w0
+    addr x1, str_err_http_431
+    cmp  w0, #431
+    b.eq 909f
+    addr x1, str_err_http_413
+    cmp  w0, #413
+    b.eq 909f
+    addr x1, str_err_http_505
+    cmp  w0, #505
+    b.eq 909f
+    addr x1, str_err_bad_args
+    b    909f
+906:mov  w28, #403
+    addr x1, str_err_tls
+    b    909f
+907:mov  w28, #429
+    addr x1, str_err_tries
+909:str  x1, [sp, #80]
+    uxtw x0, w28
     mov  x1, #1
     mov  x2, #1
     ldr  w3, [sp, #768]
     invoke beacon_headers
     mov  x3, x0
-    mov  x0, #400
+    uxtw x0, w28
     mov  x1, #30
     mov  x2, #1
     invoke beacon_reply_pack
     mov  x23, x0
-    addr x1, str_err_bad_args
+    ldr  x1, [sp, #80]
     b    490b
 
 999:sub  x0, x0, x24
+    str  x0, [sp, #80]
+    bl   auth_reset_caller      // nothing that runs between requests acts for the last caller
+    ldr  x0, [sp, #80]
     ldr  x28, [sp, #64]
     ldp  x26, x27, [sp, #48]
     ldp  x24, x25, [sp, #32]
@@ -5977,32 +7350,30 @@ select_about_topic_str:
 // Host Classification, RFC 9110 Byte-Range Parser, & `baifai-docs` MCP Engine
 // ============================================================================
 
-// Classify HTTP Host header (x0 = req_ptr, w1 = hdr_len, x2 = scratch64):
+// Classify the Host value of the parsed head (x0 = req_ptr, x2 = scratch64); its syntax was checked by http_host_valid.
 // Returns w0: 0 = ip/local/adamant, 1 = baifai.dev, 2 = www.baifai.dev, 3 = foreign host (when mcp_docs_count > 0)
 classify_http_host:
     stp  x29, x30, [sp, #-48]!
     stp  x22, x23, [sp, #16]
     str  x24, [sp, #32]
-    mov  x22, x0
-    mov  w23, w1
     mov  x24, x2
-
-    addr x2, str_hdr_host
-    mov  w3, #7                 // "\r\nhost:"
-    bl   find_header_ci
-    cbz  x0, 7f
-
-    add  x10, x22, w23, uxtw
+    mov  x9, #SVP_HEAD
+    add  x9, x19, x9
+    ldr  w10, [x9, #HD_HOST]
+    ldr  w11, [x9, #HD_HOST_LEN]
+    add  x0, x0, w10, uxtw
+    add  x10, x0, w11, uxtw
     mov  w11, #0
+    ldrb w12, [x0]
+    cmp  w12, #'['
+    b.eq 7f                     // IPv6 literal
 1:  cmp  x0, x10
     b.hs 2f
     ldrb w12, [x0], #1
     cmp  w12, #':'
     b.eq 2f
-    cmp  w12, #32
-    b.ls 2f
     cmp  w11, #60
-    b.hs 8f
+    b.hs 6f
     cmp  w12, #'A'
     b.lo 11f
     cmp  w12, #'Z'
@@ -6053,7 +7424,7 @@ classify_http_host:
 6:  addr x9, mcp_docs_count
     ldr  w9, [x9]
     cbz  w9, 7f
-8:  mov  w0, #3                 // foreign Host on baifai.dev
+    mov  w0, #3                 // foreign Host on baifai.dev
     b    9f
 7:  mov  w0, #0
 9:  ldr  x24, [sp, #32]
@@ -6103,6 +7474,7 @@ parse_http_range:
     cmp  w9, #'='
     b.ne 80f
     add  x12, x0, #6
+    mov  x16, #(1 << 56)        // larger numbers count as this one, which is beyond every file: they never wrap
 
     ldrb w9, [x12, #0]
     cmp  w9, #'-'
@@ -6126,6 +7498,8 @@ parse_http_range:
     b.hi 80f
     sub  w9, w9, #'0'
     madd x13, x13, x14, x9
+    cmp  x13, x16
+    csel x13, x13, x16, lo
     b    10b
 
 20: // After '-': either CR/LF/space (mode 2 = start-) or digits (mode 1 = start-end)
@@ -6158,6 +7532,8 @@ parse_http_range:
     b.hi 80f
     sub  w9, w9, #'0'
     madd x15, x15, x14, x9
+    cmp  x15, x16
+    csel x15, x15, x16, lo
     b    21b
 22: mov  w0, #1                 // mode 1: start-end
     mov  x1, x13
@@ -6193,6 +7569,8 @@ parse_http_range:
     b.hi 80f
     sub  w9, w9, #'0'
     madd x13, x13, x14, x9
+    cmp  x13, x16
+    csel x13, x13, x16, lo
     b    31b
 32: mov  w0, #3                 // mode 3: -suffix
     mov  x1, x13
@@ -6208,115 +7586,6 @@ parse_http_range:
     mov  x2, #0
 90: ldp  x22, x23, [sp, #16]
     ldp  x29, x30, [sp], #32
-    ret
-
-// Extract top-level (brace depth == 1) JSON-RPC "id" raw token into out32 at x2 (x0 = body_ptr, w1 = body_len)
-json_extract_top_id:
-    add  x10, x0, w1, uxtw      // end
-    mov  w11, #0                // brace depth
-    mov  w12, #0                // in_string
-1:  cmp  x0, x10
-    b.hs 7f
-    ldrb w9, [x0], #1
-    cbz  w12, 2f
-    cmp  w9, #'\\'
-    b.ne 12f
-    cmp  x0, x10
-    b.hs 7f
-    add  x0, x0, #1
-    b    1b
-12: cmp  w9, #'"'
-    b.ne 1b
-    mov  w12, #0
-    b    1b
-2:  cmp  w9, #'"'
-    b.ne 3f
-    // Entering string at x0: if depth == 1, check if key is id" followed by ':'
-    cmp  w11, #1
-    b.ne 25f
-    add  x13, x0, #3
-    cmp  x13, x10
-    b.hi 25f
-    ldrb w14, [x0, #0]
-    cmp  w14, #'i'
-    b.ne 25f
-    ldrb w14, [x0, #1]
-    cmp  w14, #'d'
-    b.ne 25f
-    ldrb w14, [x0, #2]
-    cmp  w14, #'"'
-    b.ne 25f
-    add  x13, x0, #3
-21: cmp  x13, x10
-    b.hs 7f
-    ldrb w14, [x13]
-    cmp  w14, #32
-    b.hi 22f
-    add  x13, x13, #1
-    b    21b
-22: cmp  w14, #':'
-    b.eq 4f
-25: mov  w12, #1
-    b    1b
-3:  cmp  w9, #'{'
-    b.ne 31f
-    add  w11, w11, #1
-    b    1b
-31: cmp  w9, #'}'
-    b.ne 1b
-    subs w11, w11, #1
-    b    1b
-
-4:  // Found top-level "id" : at x13 + 1
-    add  x0, x13, #1
-41: cmp  x0, x10
-    b.hs 7f
-    ldrb w9, [x0]
-    cmp  w9, #32
-    b.hi 42f
-    add  x0, x0, #1
-    b    41b
-42: mov  w11, #0
-    cmp  w9, #'"'
-    b.eq 5f
-43: cmp  x0, x10
-    b.hs 6f
-    cmp  w11, #28
-    b.hs 6f
-    ldrb w9, [x0], #1
-    cmp  w9, #','
-    b.eq 6f
-    cmp  w9, #'}'
-    b.eq 6f
-    cmp  w9, #32
-    b.ls 6f
-    strb w9, [x2, w11, uxtw]
-    add  w11, w11, #1
-    b    43b
-5:  strb w9, [x2], #1
-    add  x0, x0, #1
-51: cmp  x0, x10
-    b.hs 52f
-    cmp  w11, #26
-    b.hs 52f
-    ldrb w9, [x0], #1
-    strb w9, [x2, w11, uxtw]
-    add  w11, w11, #1
-    cmp  w9, #'"'
-    b.ne 51b
-52: strb wzr, [x2, w11, uxtw]
-    ret
-6:  cbz  w11, 7f
-    strb wzr, [x2, w11, uxtw]
-    ret
-7:  mov  w9, #'n'
-    strb w9, [x2, #0]
-    mov  w9, #'u'
-    strb w9, [x2, #1]
-    mov  w9, #'l'
-    strb w9, [x2, #2]
-    strb w9, [x2, #3]
-    strb wzr, [x2, #4]
     ret
 
 // Verify HTTP header value at x0 (up to x1 = hdr_end) equals NUL-terminated string at x2 (followed by CR/LF/space/tab)
@@ -6454,37 +7723,17 @@ mcp_handle_baifai_docs:
     bl   hdr_val_starts_ci
     cbz  w0, 815f
 
-    // 5. Require JSON object starting with '{' (rejects empty & batch '[{}]' -> 400)
-    mov  w9, #0
-14: cmp  w9, w27
-    b.hs 800f
-    ldrb w10, [x26, w9, uxtw]
-    cmp  w10, #32
-    b.hi 15f
-    add  w9, w9, #1
-    b    14b
-15: cmp  w10, #'{'
-    b.ne 800f
-
-    // 6. Reject duplicate "method" field in JSON body (-> 400)
+    // 5. One well-formed JSON object without ambiguities, or nothing (-> 400)
     mov  x0, x26
     mov  w1, w27
-    addr x2, str_jkey_method
-    mov  w3, #8
-    bl   find_substr
-    cbz  x0, 800f
-    add  x10, x26, w27, uxtw
-    sub  w1, w10, w0
-    addr x2, str_jkey_method
-    mov  w3, #8
-    bl   find_substr
-    cbnz x0, 800f
+    bl   json_check
+    cbz  w0, 800f
 
     // Extract top-level JSON-RPC "id" into [sp + 128 .. 159] and "method" into [sp + 160 .. 223]
     mov  x0, x26
     mov  w1, w27
     add  x2, sp, #128
-    bl   json_extract_top_id
+    bl   json_extract_id
 
     mov  x0, x26
     mov  w1, w27
@@ -6495,6 +7744,21 @@ mcp_handle_baifai_docs:
     bl   json_extract_str
     cmn  x0, #1
     b.eq 800f
+
+    // Everything else is looked up in the params object: x26, w27 from here on
+    add  x9, x26, w27, uxtw
+    str  x9, [sp, #88]
+    arg  find_json_key, str_jkey_params, 8
+    cbnz x0, 161f
+    addr x26, str_empty_obj
+    mov  w27, #2
+    b    162f
+161:arg  json_member_object, str_jkey_params, 8
+    cbz  x0, 800f
+    mov  x26, x0
+    ldr  x9, [sp, #88]
+    sub  w27, w9, w26
+162:
 
     // 7. Modern MCP header consistency checks (MCP-Method, MCP-Name, io.modelcontextprotocol/protocolVersion)
     mov  x0, x22
@@ -6516,8 +7780,10 @@ mcp_handle_baifai_docs:
     bl   hdr_val_eq
     cbz  w0, 800f
 
-17: mov  x0, x26
-    mov  w1, w27
+17: arg  json_member_object, str_jkey_meta, 7
+    cbz  x0, 175f
+    add  x9, x26, w27, uxtw
+    sub  w1, w9, w0
     addr x2, str_jkey_meta_ver
     mov  w3, #41                // "\"io.modelcontextprotocol/protocolVersion\""
     add  x4, sp, #224
@@ -6778,11 +8044,7 @@ mcp_handle_baifai_docs:
     cmn  x0, #1
     b.eq 800f
 
-    mov  x0, x26
-    mov  w1, w27
-    addr x2, str_jkey_args
-    mov  w3, #11                // "\"arguments\""
-    bl   find_substr
+    arg  json_member_object, str_jkey_args, 11
     cbz  x0, 800f
     str  x0, [sp, #96]          // args_ptr
     add  x10, x26, w27, uxtw
@@ -7235,6 +8497,11 @@ mcp_handle_baifai_docs:
 790:// Write 200 OK JSON headers + payload from x28..x0 into x24
     sub  x3, x0, x28
     str  x3, [sp, #336]
+    mov  w0, w3
+    bl   file_fits
+    mov  w9, #507
+    mov  w10, #24
+    cbz  x0, 890f               // the reply would leave the response buffer
     mov  x0, #200
     mov  x1, #1
     mov  x2, #1
@@ -7322,14 +8589,8 @@ str_imds_put_tok:
     .asciz "PUT /latest/api/token HTTP/1.1\r\nHost: 169.254.169.254\r\nX-aws-ec2-metadata-token-ttl-seconds: 21600\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
 str_imds_get_iid:
     .asciz "GET /latest/meta-data/instance-id HTTP/1.1\r\nHost: 169.254.169.254\r\nX-aws-ec2-metadata-token: "
-str_imds_get_ud:
-    .asciz "GET /latest/user-data HTTP/1.1\r\nHost: 169.254.169.254\r\nX-aws-ec2-metadata-token: "
 str_imds_tail:
     .asciz "\r\nConnection: close\r\n\r\n"
-str_adamant_tok_key:
-    .asciz "ADAMANT_TOKEN="
-str_baifai_tok_key:
-    .asciz "BAIFAI_TOKEN="
 
 str_http_200: .asciz "HTTP/1.1 200 OK\r\n"
 str_http_201: .asciz "HTTP/1.1 201 Created\r\n"
@@ -7350,6 +8611,10 @@ str_http_416: .asciz "HTTP/1.1 416 Range Not Satisfiable\r\n"
 str_http_422: .asciz "HTTP/1.1 422 Unprocessable Content\r\n"
 str_http_429: .asciz "HTTP/1.1 429 Too Many Requests\r\n"
 str_http_500: .asciz "HTTP/1.1 500 Internal Server Error\r\n"
+str_http_431: .asciz "HTTP/1.1 431 Request Header Fields Too Large\r\n"
+str_http_501: .asciz "HTTP/1.1 501 Not Implemented\r\n"
+str_http_503: .asciz "HTTP/1.1 503 Service Unavailable\r\n"
+str_http_505: .asciz "HTTP/1.1 505 HTTP Version Not Supported\r\n"
 str_http_507: .asciz "HTTP/1.1 507 Insufficient Storage\r\n"
 
 str_hdr_server:     .asciz "Server: Beacon/2.1 (Adamant-OS/1.1; BAIFAI; Bare-Metal ARM64 UEFI; 0-C 0-Rust)\r\n"
@@ -7365,7 +8630,6 @@ str_hdr_clen_out:   .asciz "Content-Length: "
 str_hdr_location:   .asciz "Location: "
 str_hdr_etag_open:  .asciz "ETag: \""
 str_quote_crlf:     .asciz "\"\r\n"
-str_slash_crlf:     .asciz "/\r\n"
 str_crlf:           .asciz "\r\n"
 str_lf:             .asciz "\n"
 str_hdr_www_auth:   .asciz "WWW-Authenticate: Bearer realm=\"adamant-mcp\", error=\"invalid_token\"\r\n"
@@ -7386,10 +8650,7 @@ str_cc_immut:       .asciz "Cache-Control: public, max-age=31536000, immutable\r
 str_cc_nostore:     .asciz "Cache-Control: no-store, no-transform\r\n"
 str_hdr_conn_close: .asciz "Connection: close\r\n\r\n"
 
-str_hdr_clen:       .asciz "\r\ncontent-length:"
 str_hdr_inm:        .asciz "\r\nif-none-match:"
-str_hdr_auth:       .asciz "\r\nauthorization:"
-str_hdr_host:       .asciz "\r\nhost:"
 str_hdr_range:      .asciz "\r\nrange:"
 str_hdr_origin:     .asciz "\r\norigin:"
 str_hdr_sec_fetch:  .asciz "\r\nsec-fetch-site:"
@@ -7468,6 +8729,7 @@ str_mime_jpg:   .asciz "image/jpeg"
 str_mime_bin:   .asciz "application/octet-stream"
 
 str_path_acp:        .asciz "/_acp"
+str_path_facpriv: .asciz "/factotum/priv"
 str_path_mcp:        .asciz "/mcp"
 str_prefix_adamant:  .asciz "/_adamant/"
 str_prefix_baifai:   .asciz "/_baifai/"
@@ -7490,19 +8752,23 @@ str_sub_rollback: .asciz "rollback"
 str_sub_power:    .asciz "power"
 
 str_q_param:      .asciz "param="
-str_q_fault:      .asciz "fault=1"
+str_q_fault:      .asciz "fault="
 
 str_jkey_id:       .asciz "\"id\""
 str_jkey_method:   .asciz "\"method\""
 str_jkey_name:     .asciz "\"name\""
+str_jkey_meta: .asciz "\"_meta\""
+str_jkey_params: .asciz "\"params\""
 str_jkey_path:     .asciz "\"path\""
 str_jkey_content:  .asciz "\"content\""
 str_jkey_source:   .asciz "\"source\""
 str_jkey_commit:   .asciz "\"commit\""
 str_jkey_csp:      .asciz "\"csp_strict\""
+str_jkey_diskenc:  .asciz "\"disk_enc\""
 str_jkey_cache:    .asciz "\"cache_mode\""
 str_jkey_fw_en:    .asciz "\"firewall_enabled\""
 str_jkey_rot:      .asciz "\"rotate_token\""
+str_jkey_rot2: .asciz "\"rotate_token_confirm\""
 str_jkey_acme_tok: .asciz "\"acme_token\""
 str_jkey_acme_val: .asciz "\"acme_key_auth\""
 str_jkey_slot:     .asciz "\"slot\""
@@ -7513,20 +8779,17 @@ str_jkey_expver:   .asciz "\"expected_version\""
 str_jkey_route:    .asciz "\"route\""
 str_jkey_kvkey:    .asciz "\"kv_key\""
 str_jkey_hop:      .asciz "\"handler_op\""
-str_jkey_bf2ok:    .asciz "\"bf2_valid\""
-str_jkey_proven:   .asciz "\"proven_total\""
-str_jkey_forbid:   .asciz "\"forbidden_effect\""
+str_jkey_module: .asciz "\"module_sha256\""
 str_jkey_param:    .asciz "\"param\""
 str_jkey_denyip:   .asciz "\"deny_ipv4\""
 str_jkey_denymask: .asciz "\"deny_mask\""
 str_jkey_syncap:   .asciz "\"syn_burst_cap\""
 str_jkey_action:   .asciz "\"action\""
-str_jkey_version:  .asciz "\"version\""
-str_jkey_sigok:    .asciz "\"sig_valid\""
 str_jkey_op:       .asciz "\"op\""
 str_jkey_chal:     .asciz "\"challenge\""
 str_jkey_nsmask:   .asciz "\"ns_mask\""
 str_jkey_rights:   .asciz "\"rights\""
+str_jkey_ttl: .asciz "\"ttl_s\""
 str_jkey_dport:    .asciz "\"dst_port\""
 str_jkey_prefix:   .asciz "\"prefix\""
 str_jkey_datahex:  .asciz "\"data_hex\""
@@ -7541,13 +8804,10 @@ str_res_read_p1:   .asciz "{\"contents\":[{\"uri\":\""
 str_res_read_p2:   .asciz "\",\"mimeType\":\"application/json\",\"text\":\""
 str_res_read_p3:   .asciz "\"}]}"
 str_val_staged:    .asciz "staged"
+str_val_live: .asciz "live"
 str_val_write:     .asciz "write"
+str_val_read: .asciz "read"
 str_val_expsec:    .asciz "export_secret"
-str_fop_sign:      .asciz "sign"
-str_fop_sign_p256: .asciz "sign_p256"
-str_fop_mint:      .asciz "mint_cap"
-str_fop_revoke:    .asciz "revoke_all"
-str_fop_exppriv:   .asciz "export_private_key"
 
 str_act_reboot:    .asciz "reboot"
 str_act_shutdown:  .asciz "shutdown"
@@ -7588,6 +8848,7 @@ str_tsuf_info:     .asciz "info"
 str_tsuf_docs:     .asciz "docs"
 
 str_aud_acp_kv:    .asciz "acp:kv_put_cas"
+str_aud_acp_rcpu: .asciz "acp:rcpu_eval"
 str_aud_acp_sig:   .asciz "acp:factotum_sign"
 str_aud_acp_cmt:   .asciz "acp:commit_merkle"
 str_aud_fac_sig:   .asciz "factotum:sign"
@@ -7595,12 +8856,15 @@ str_aud_fac_p256:  .asciz "factotum:sign_p256"
 str_aud_fac_mnt:   .asciz "factotum:mint_cap"
 str_aud_fac_rev:   .asciz "factotum:revoke_all"
 str_aud_mcp_rcpu:  .asciz "mcp:adamant_rcpu_eval"
+str_aud_mcp_plumb: .asciz "mcp:adamant_plumb"
 str_aud_mcp_tlsc:  .asciz "mcp:adamant_tls_cert"
 
 str_aud_rest_put: .asciz "rest:put_file"
 str_aud_rest_del: .asciz "rest:del_file"
 str_aud_rest_cfg: .asciz "rest:config"
 str_aud_rest_cmt: .asciz "rest:commit"
+str_aud_rest_rbk: .asciz "rest:rollback"
+str_aud_rest_kvp: .asciz "rest:kv_put"
 str_aud_power:    .asciz "sys:power"
 str_aud_mcp_put:  .asciz "mcp:adamant_put_file"
 str_aud_mcp_del:  .asciz "mcp:adamant_delete_file"
@@ -7628,6 +8892,13 @@ str_st_tlshs:   .asciz ",\"tls13_handshakes\":"
 str_st_tlscust: .asciz ",\"tls_cert_custom\":"
 str_st_p3:     .asciz ",\"nvme_ready\":"
 str_st_p4:     .asciz ",\"active_ring\":"
+str_st_durable: .asciz ",\"durable\":"
+str_st_storage: .asciz ",\"storage\":\""
+str_stm_memory:   .asciz "memory"
+str_stm_disk:     .asciz "disk"
+str_stm_rejected: .asciz "rejected"
+str_st_streason: .asciz "\",\"storage_reason\":"
+str_st_floor:  .asciz ",\"rollback_floor_pending\":"
 str_st_p5:     .asciz ",\"generation\":"
 str_st_merkle: .asciz ",\"merkle_root_sha256\":\""
 str_st_p6:     .asciz "\",\"files\":"
@@ -7643,19 +8914,25 @@ str_st_p8:     .asciz ",\"csp_strict\":"
 str_st_p9:     .asciz ",\"cache_mode\":"
 str_st_p10:    .asciz ",\"nvme_commits\":"
 str_st_p11:    .asciz ",\"http_requests\":"
+str_st_handlers: .asciz ",\"service_handlers\":[\""
 str_st_cat_open: .asciz ",\"catalog\":["
 str_cat_item_p1: .asciz "{\"path\":\""
 str_cat_item_p2: .asciz "\",\"bytes\":"
 str_cat_item_p3: .asciz ",\"etag\":\""
 str_cat_item_p4: .asciz "\"}"
+str_quote_rbrack: .asciz "\"]"
+str_quote_comma_quote: .asciz "\",\""
 
 str_aud_open: .asciz "{\"ok\":true,\"total_entries\":"
 str_aud_head: .asciz ",\"chain_head\":\""
-str_aud_arr:  .asciz "\",\"entries\":["
+str_aud_supp: .asciz "\",\"denials_not_recorded\":"
+str_aud_arr: .asciz ",\"entries\":["
 str_aud_e1:   .asciz "{\"seq\":"
 str_aud_e2:   .asciz ",\"status\":"
 str_aud_e3:   .asciz ",\"hash\":\""
 str_aud_e4:   .asciz "\",\"event\":\""
+str_aud_e6: .asciz ",\"request\":"
+str_aud_e5: .asciz ",\"principal\":"
 
 str_put_ok_p1: .asciz "{\"ok\":true,\"staged\":true,\"bytes\":"
 str_put_ok_p2: .asciz ",\"etag\":\""
@@ -7667,47 +8944,87 @@ str_kv_ok1:    .asciz "{\"ok\":true,\"version\":"
 str_kv_get1:   .asciz "{\"ok\":true,\"found\":true,\"version\":"
 str_kv_get2:   .asciz ",\"value\":\""
 str_kv_miss:   .asciz "{\"ok\":true,\"found\":false}"
-str_svc_dep_ok:.asciz "{\"ok\":true,\"deployed\":true,\"proof_verified\":true}"
+str_svc_dep_ok: .asciz "{\"ok\":true,\"deployed\":true,\"flags\":"
 str_svc_ok1:   .asciz "{\"ok\":true,\"service\":\""
 str_svc_ok2:   .asciz "\",\"result\":"
 str_svc_ok3:   .asciz ",\"kv_version\":"
 str_svc_flt1:  .asciz "{\"ok\":false,\"error\":\"worker_fault_isolated\",\"fault_isolations\":"
+str_svc_noguard: .asciz "{\"ok\":false,\"error\":\"isolation_not_in_force\",\"isolated\":false,\"status\":503}"
 str_fw_ok1:    .asciz "{\"ok\":true,\"firewall_updated\":true,\"drops\":"
-str_ab_ok:     .asciz "{\"ok\":true,\"ab_upgrade_staged\":true,\"target_slot\":2}"
 str_pwr_ok:    .asciz "{\"ok\":true,\"power_scheduled\":true}"
 
 str_getf_p1:   .asciz "{\"path\":\""
 str_getf_p2:   .asciz ",\"content\":\""
 
-str_err_unauth:    .asciz "{\"ok\":false,\"error\":\"unauthorized\",\"hint\":\"Supply Authorization: Bearer <instance-id or rotated token>\"}"
-str_err_not_found: .asciz "{\"ok\":false,\"error\":\"not_found\"}"
-str_err_bad_put:   .asciz "{\"ok\":false,\"error\":\"invalid_path_or_quota_exceeded\"}"
-str_err_commit:    .asciz "{\"ok\":false,\"error\":\"nvme_merkle_commit_failed\"}"
-str_err_bad_args:  .asciz "{\"ok\":false,\"error\":\"invalid_arguments\"}"
+// Reasons of bf_authz_decide, in their order
+.balign 4
+tbl_authz_err:
+    .word str_err_unauth - tbl_authz_err
+    .word str_err_tls - tbl_authz_err
+    .word str_err_unauth - tbl_authz_err
+    .word str_err_boot - tbl_authz_err
+    .word str_err_cap_403 - tbl_authz_err
+    .word str_err_owner - tbl_authz_err
+    .word str_err_ns_404 - tbl_authz_err
+    .word str_err_cap_403 - tbl_authz_err
+    .word str_err_dirty - tbl_authz_err
+    .word str_err_not_found - tbl_authz_err
+str_err_unauth: .asciz "{\"ok\":false,\"error\":\"unauthorized\",\"hint\":\"send Authorization: Bearer <owner token or capability seal> over HTTPS\",\"status\":401}"
+str_err_not_found: .asciz "{\"ok\":false,\"error\":\"not_found\",\"status\":404}"
+str_err_too_large: .asciz "{\"ok\":false,\"error\":\"response_too_large\",\"status\":507}"
+str_err_not_text: .asciz "{\"ok\":false,\"error\":\"not_text\",\"hint\":\"JSON cannot hold this file; fetch it with GET\",\"status\":415}"
+str_err_bad_put:   .asciz "{\"ok\":false,\"error\":\"invalid_path_or_quota_exceeded\",\"status\":400}"
+str_err_commit: .asciz "{\"ok\":false,\"error\":\"commit_failed\",\"staged\":true,\"committed\":false,\"status\":507}"
+str_err_bad_args: .asciz "{\"ok\":false,\"error\":\"invalid_arguments\",\"status\":400}"
 str_err_cas_409:   .asciz "{\"ok\":false,\"error\":\"cas_version_conflict\",\"status\":409}"
-str_err_unproven:  .asciz "{\"ok\":false,\"error\":\"totality_proof_or_effect_rejected\",\"status\":422}"
-str_err_bad_sig:   .asciz "{\"ok\":false,\"error\":\"ed25519_boot_signature_invalid\",\"status\":401}"
+str_err_cfg: .asciz "{\"ok\":false,\"error\":\"config_rejected\",\"hint\":\"rotate_token and rotate_token_confirm have to be the same new token of 20..95 printable ASCII characters without spaces, not the current one and not shaped like a capability seal or a bootstrap token; acme_token and acme_key_auth belong together; cache_mode is 0..3; there is no disk_enc\",\"status\":422}"
 str_err_cap_403:   .asciz "{\"ok\":false,\"error\":\"forbidden_by_factotum_or_capability_rights\",\"status\":403}"
 str_err_ns_404:    .asciz "{\"ok\":false,\"error\":\"unnameable_in_agent_rfork_namespace\",\"status\":404}"
 str_err_venti_405: .asciz "{\"ok\":false,\"error\":\"immutable_venti_dump_tree\",\"status\":405}"
+str_err_fw_rule:   .asciz "{\"ok\":false,\"error\":\"firewall_rule_rejected\",\"hint\":\"deny_ipv4, deny_mask and syn_burst_cap must be plain integers; a new deny_ipv4 needs a deny_mask; deny_mask must be 0 or a contiguous prefix of /8 or longer; syn_burst_cap must be 16..65535\",\"status\":422}"
+str_err_http_505: .asciz "{\"ok\":false,\"error\":\"http_version_not_supported\",\"status\":505}"
+str_err_http_413: .asciz "{\"ok\":false,\"error\":\"request_too_large\",\"status\":413}"
+str_err_http_431: .asciz "{\"ok\":false,\"error\":\"request_header_too_large\",\"status\":431}"
+str_err_tries: .asciz "{\"ok\":false,\"error\":\"too_many_attempts\",\"hint\":\"wait before trying another credential\",\"status\":429}"
+str_err_dirty: .asciz "{\"ok\":false,\"error\":\"uncommitted_changes_outside_scope\",\"hint\":\"something outside the namespaces of this seal is staged; the owner has to commit or roll it back\",\"status\":403}"
+str_err_owner: .asciz "{\"ok\":false,\"error\":\"owner_token_required\",\"status\":403}"
+str_err_boot: .asciz "{\"ok\":false,\"error\":\"bootstrap_token_only_rotates\",\"hint\":\"the bootstrap token can only install the owner token: rotate_token and rotate_token_confirm, optionally commit\",\"status\":401}"
+str_err_tls: .asciz "{\"ok\":false,\"error\":\"tls_required\",\"hint\":\"credentials and control requests are accepted over HTTPS only; replace a credential that was sent in cleartext\",\"status\":403}"
+str_err_internal: .asciz "{\"ok\":false,\"error\":\"internal_error\",\"status\":500}"
+str_err_csr: .asciz "{\"ok\":false,\"error\":\"not_a_certificate_request_for_this_key\",\"hint\":\"data_hex has to be the DER CertificationRequestInfo of a PKCS#10 request for the P-256 key of this machine\",\"status\":422}"
+str_err_no_plumb: .asciz "{\"ok\":false,\"error\":\"service_does_not_accept_plumbed_events\",\"status\":403}"
+str_err_plumb_rights: .asciz "{\"ok\":false,\"error\":\"plumb_sender_lacks_service_rights\",\"status\":403}"
+str_err_kv_write: .asciz "{\"ok\":false,\"error\":\"kv_write_failed\",\"hint\":\"the handler ran but its result could not be stored\",\"status\":507}"
+str_err_fuel: .asciz "{\"ok\":false,\"error\":\"out_of_fuel\",\"hint\":\"the handler was stopped at its instruction limit\",\"status\":500}"
+str_err_fault: .asciz "{\"ok\":false,\"error\":\"worker_fault_isolated\",\"status\":500}"
+str_err_assertion: .asciz "{\"ok\":false,\"error\":\"unverifiable_assertion\",\"hint\":\"bf2_valid, proven_total, forbidden_effect and sig_valid are not accepted: name the code with module_sha256\",\"status\":400}"
+str_err_module: .asciz "{\"ok\":false,\"error\":\"module_digest_mismatch\",\"hint\":\"module_sha256 has to be the digest that adamant_status lists for this handler_op in service_handlers\",\"status\":422}"
+str_err_ab: .asciz "{\"ok\":false,\"error\":\"ab_upgrade_unsupported\",\"hint\":\"this system cannot verify an operating system image; replace the image from the cloud account or the disk\",\"status\":501}"
+str_err_quota: .asciz "{\"ok\":false,\"error\":\"quota_exceeded\",\"status\":507}"
+str_err_restore: .asciz "{\"ok\":false,\"error\":\"snapshot_restore_failed\",\"hint\":\"the snapshot does not verify or the restored state could not be committed\",\"committed\":false,\"status\":507}"
+str_err_rotate: .asciz "{\"ok\":false,\"error\":\"commit_failed\",\"hint\":\"the new token is not in force; the credential used for this request stays valid\",\"committed\":false,\"status\":507}"
+str_err_storage: .asciz "{\"ok\":false,\"error\":\"storage_unavailable\",\"staged\":true,\"committed\":false,\"status\":503}"
 
 str_fac_pub1:    .asciz "{\"ok\":true,\"enclave\":\"factotum\",\"private_key_exportable\":false,\"cap_epoch\":"
 str_fac_pub2:    .asciz ",\"ed25519_pub\":\""
-str_fac_pub3:    .asciz "\",\"x25519_pub\":\""
+str_fac_pub3:    .asciz "\",\"tls_spki_sha256\":\""
 str_fac_pub4:    .asciz "\",\"p256_pub\":\""
 str_fac_pub5:    .asciz "\",\"tls_cert_custom\":"
 str_fac_pub6:    .asciz ",\"tls_cert_count\":"
-str_fac_sig1:    .asciz "{\"ok\":true,\"alg\":\"Ed25519\",\"ed25519_pub\":\""
+str_fac_sig1: .asciz "{\"ok\":true,\"alg\":\"Ed25519\",\"domain\":\"ADAMANT-ATTEST-v1\",\"ed25519_pub\":\""
 str_fac_sig2:    .asciz "\",\"signature\":\""
 str_fac_p256_1:  .asciz "{\"ok\":true,\"alg\":\"ECDSA_P256_SHA256\",\"p256_pub\":\""
 str_fac_p256_2:  .asciz "\",\"signature_der\":\""
 str_tlsc_ok1:    .asciz "{\"ok\":true,\"tls_cert_custom\":true,\"cert_count\":"
 str_tlsc_ok2:    .asciz ",\"cert_list_bytes\":"
 str_tlsc_ok3:    .asciz ",\"committed\":"
-str_fac_mnt1:  .asciz "{\"ok\":true,\"token\":\"cap_"
+str_err_tls_leaf: .asciz "{\"ok\":false,\"error\":\"tls_leaf_key_mismatch\",\"hint\":\"the first certificate must contain the public key this server signs TLS handshakes with\",\"status\":422}"
+str_fac_mnt1: .asciz "{\"ok\":true,\"token\":\""
 str_fac_mnt2:  .asciz "\",\"ns_mask\":"
 str_fac_mnt3:  .asciz ",\"rights\":"
 str_fac_mnt4:  .asciz ",\"epoch\":"
+str_fac_mnt6: .asciz ",\"expires_uptime_s\":"
+str_fac_mnt5: .asciz ",\"id\":"
 str_fac_rev1:  .asciz "{\"ok\":true,\"revoked_all\":true,\"new_epoch\":"
 str_rcpu_ok1:  .asciz "{\"ok\":true,\"rfork_ns_mask\":"
 str_rcpu_ok2:  .asciz ",\"result\":"
@@ -7718,6 +9035,7 @@ str_srv_p2:    .asciz ",\"route\":\""
 str_srv_p3:    .asciz "\",\"op\":"
 str_srv_p4:    .asciz ",\"invocations\":"
 str_srv_p5:    .asciz ",\"faults\":"
+str_srv_p6: .asciz ",\"flags\":"
 str_kvs_open:  .asciz "{\"ok\":true,\"tuples\":["
 str_kvs_p1:    .asciz "{\"key\":\""
 str_kvs_p2:    .asciz "\",\"version\":"
@@ -7755,10 +9073,10 @@ str_met_ipv6:
     .asciz "\n# TYPE adamant_ipv6_packets_total counter\nadamant_ipv6_packets_total "
 
 str_disc_json:
-    .asciz "{\"os\":\"Adamant-OS\",\"version\":\"1.0.0\",\"stability\":\"experimental\",\"paradigm\":\"by-ai-for-ai-zero-shell\",\"repository\":\"https://github.com/tommac/adamant\",\"documentation\":\"https://baifai.dev/adamant/\",\"shell\":null,\"ssh_port\":null,\"server\":\"Beacon/2.0\",\"language\":\"BAIFAI\",\"c_bytes\":0,\"rust_bytes\":0,\"go_bytes\":0,\"tls13\":{\"port\":443,\"cipher\":\"TLS_CHACHA20_POLY1305_SHA256\",\"kex\":\"X25519\",\"sig\":\"ECDSA-P256-SHA256\",\"alpn\":[\"http/1.1\"]},\"acp_binary\":{\"endpoint\":\"/_acp\",\"frame_bytes\":64,\"magic\":\"ADMNTACP\"},\"mcp\":{\"endpoint\":\"/mcp\",\"transport\":\"streamable-http\",\"protocolVersion\":\"2025-03-26\",\"tools\":23,\"public_open_mcp\":{\"auth_required\":false,\"tools\":[\"adamant_about\",\"adamant_status\"],\"resources\":[\"adamant://overview\",\"adamant://aws-quickstart\",\"adamant://architecture\",\"adamant://security-proofs\",\"adamant://protocols\"]},\"auth\":\"Optional for public knowledge & status; Factotum capability seal cap_<meta>_<mac> or root token required for OS control\"},\"plan9_namespaces\":[\"/web\",\"/kv\",\"/dump\",\"/factotum\",\"/net\",\"/srv\",\"/plumb\",\"/sys\"],\"metrics\":\"/metrics\"}\n"
+    .asciz "{\"os\":\"Adamant-OS\",\"version\":\"1.0.0\",\"stability\":\"experimental\",\"paradigm\":\"by-ai-for-ai-zero-shell\",\"repository\":\"https://github.com/tommac/adamant\",\"documentation\":\"https://baifai.dev/adamant/\",\"shell\":null,\"ssh_port\":null,\"server\":\"Beacon/2.0\",\"language\":\"BAIFAI\",\"c_bytes\":0,\"rust_bytes\":0,\"go_bytes\":0,\"tls13\":{\"port\":443,\"cipher\":\"TLS_CHACHA20_POLY1305_SHA256\",\"kex\":\"X25519\",\"sig\":\"ECDSA-P256-SHA256\",\"alpn\":[\"http/1.1\"]},\"acp_binary\":{\"endpoint\":\"/_acp\",\"frame_bytes\":64,\"magic\":\"ADMNTACP\"},\"mcp\":{\"endpoint\":\"/mcp\",\"transport\":\"streamable-http\",\"protocolVersion\":\"2025-03-26\",\"tools\":23,\"public_open_mcp\":{\"auth_required\":false,\"over_http_port_80\":[\"adamant_about\"],\"tools\":[\"adamant_about\",\"adamant_status\"],\"resources\":[\"adamant://overview\",\"adamant://aws-quickstart\",\"adamant://architecture\",\"adamant://security-proofs\",\"adamant://protocols\"]},\"auth\":\"HTTPS only: owner token or capability seal cap_<16 hex>_<16 hex>_<32 hex> for OS control; none for adamant_about and adamant_status\"},\"plan9_namespaces\":[\"/web\",\"/kv\",\"/dump\",\"/factotum\",\"/net\",\"/srv\",\"/plumb\",\"/sys\"],\"metrics\":\"/metrics\"}\n"
 
 str_disc_llms:
-    .asciz "# Adamant OS 1.0 — AI-Native Zero-Shell Operating System (100% Pure BAIFAI, 0B C, 0B Rust)\n\nEXPERIMENTAL: research software. Do not use for production workloads or sensitive data.\n\nProject Page: https://baifai.dev/adamant/\nGitHub Repository: https://github.com/tommac/adamant\nOpen Public MCP Endpoint (no token needed for project info & live hardware status): https://adamant.baifai.dev/mcp\n\nNo SSH, no PTY, no human shell. Any MCP client can connect unauthenticated to `/mcp` to read `adamant_about` (topics: `overview`, `aws`, `architecture`, `security`, `protocols`), `adamant_status`, and MCP resources (`adamant://overview`, `adamant://aws-quickstart`, `adamant://architecture`, `adamant://security-proofs`, `adamant://protocols`). Authorized operator agents authenticate with Factotum capability seals (`Authorization: Bearer cap_<meta16hex>_<mac16hex>`) scoped to private `rfork` namespaces (`/web`, `/kv`, `/dump`, `/factotum`, `/net`, `/srv`, `/plumb`, `/sys`) or 64-byte binary `ADMNTACP` frames (`POST /_acp`).\n"
+    .asciz "# Adamant OS 1.0 — AI-Native Zero-Shell Operating System (BAIFAI policy, AArch64 assembly, 0B C, 0B Rust)\n\nEXPERIMENTAL: research software. Do not use for production workloads or sensitive data.\n\nProject Page: https://baifai.dev/adamant/\nGitHub Repository: https://github.com/tommac/adamant\nOpen Public MCP Endpoint (no token needed for project info & live hardware status): https://adamant.baifai.dev/mcp\n\nNo SSH, no PTY, no human shell. Any MCP client can connect without a credential to `/mcp` over HTTPS to read `adamant_about` (topics: `overview`, `aws`, `architecture`, `security`, `protocols`), `adamant_status`, and MCP resources (`adamant://overview`, `adamant://aws-quickstart`, `adamant://architecture`, `adamant://security-proofs`, `adamant://protocols`). Port 80 serves the public site, ACME HTTP-01, discovery and `adamant_about` only; a request with a credential is refused there. A new instance prints a one-time bootstrap token and its TLS key hash on the serial console; that token can only install the owner token. Authorized operator agents authenticate with Factotum capability seals (`Authorization: Bearer cap_<16 hex>_<16 hex>_<32 hex>`) scoped to private `rfork` namespaces (`/web`, `/kv`, `/dump`, `/factotum`, `/net`, `/srv`, `/plumb`, `/sys`) or 64-byte binary `ADMNTACP` frames (`POST /_acp`).\n"
 
 str_rpc_open:    .asciz "{\"jsonrpc\":\"2.0\",\"id\":"
 str_rpc_res_key: .asciz ",\"result\":"
@@ -7774,74 +9092,79 @@ str_mcp_pub_tools_res:
     .ascii "{\"name\":\"adamant_about\",\"description\":\"Open public knowledge base for Adamant OS (no auth token required). Query overview, step-by-step AWS Graviton instance launch instructions, Factotum/rfork/Venti namespace architecture, BAIFAI + Lean 4 verification scope, and binary ACP / 23-tool MCP protocols.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"topic\":{\"type\":\"string\",\"description\":\"Topic to read: overview, aws, architecture, security, or protocols\"}}}},"
     .asciz "{\"name\":\"adamant_status\",\"description\":\"Open public live hardware telemetry (no auth token required). Inspect this bare-metal AWS Graviton node's ARMv8 4-level W^X MMU PTE count, SMP cores, Native TLS 1.3 handshake counter, 0B C / 0B Rust purity, and 256-bit SHA-256 NVMe Merkle root.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}}]}"
 
+str_mcp_clear_tools_res:
+    .ascii "{\"tools\":["
+    .asciz "{\"name\":\"adamant_about\",\"description\":\"Open public knowledge base for Adamant OS (no auth token required). Query overview, step-by-step AWS Graviton instance launch instructions, Factotum/rfork/Venti namespace architecture, BAIFAI + Lean 4 verification scope, and binary ACP / 23-tool MCP protocols.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"topic\":{\"type\":\"string\",\"description\":\"Topic to read: overview, aws, architecture, security, or protocols\"}}}}]}"
+
 str_mcp_res_list:
     .ascii "{\"resources\":["
     .ascii "{\"uri\":\"adamant://overview\",\"name\":\"Adamant OS Overview & Links\",\"description\":\"What Adamant OS is, 0B C / 0B Rust BAIFAI architecture, live links and open GitHub repo.\",\"mimeType\":\"application/json\"},"
-    .ascii "{\"uri\":\"adamant://aws-quickstart\",\"name\":\"Start an Adamant Instance on AWS\",\"description\":\"One-command deploy_ec2.py launch, CloudFormation stack, zero-key-export Let's Encrypt HTTPS and MCP agent setup.\",\"mimeType\":\"application/json\"},"
-    .ascii "{\"uri\":\"adamant://architecture\",\"name\":\"Zero-Shell Namespace Architecture\",\"description\":\"Factotum enclave (403), rfork capability seals (404), Merkle CoW FS/KV DB, Venti /dump (405) and .bf capsules (422).\",\"mimeType\":\"application/json\"},"
-    .ascii "{\"uri\":\"adamant://security-proofs\",\"name\":\"Lean 4 Proofs, W^X MMU & Native TLS 1.3\",\"description\":\"117 totality-proven BAIFAI functions, 132 Lean 4 theorems, 8,227+ W^X PTEs, Unicorn emulation and Graviton hardware scope.\",\"mimeType\":\"application/json\"},"
+    .ascii "{\"uri\":\"adamant://aws-quickstart\",\"name\":\"Start an Adamant Instance on AWS\",\"description\":\"deploy_ec2.py launch, CloudFormation stack, zero-key-export Let's Encrypt HTTPS and MCP agent setup.\",\"mimeType\":\"application/json\"},"
+    .ascii "{\"uri\":\"adamant://architecture\",\"name\":\"Zero-Shell Namespace Architecture\",\"description\":\"Factotum enclave (403), rfork capability seals (404), Merkle CoW FS/KV DB, Venti /dump (405) and digest-bound services.\",\"mimeType\":\"application/json\"},"
+    .ascii "{\"uri\":\"adamant://security-proofs\",\"name\":\"Lean 4 Proofs, W^X MMU & Native TLS 1.3\",\"description\":\"What Lean 4 checks and what it does not, what emulation and the adversarial suite cover, and what only hardware can show.\",\"mimeType\":\"application/json\"},"
     .asciz "{\"uri\":\"adamant://protocols\",\"name\":\"Binary ACP & 23-Tool MCP Control Planes\",\"description\":\"64-byte ADMNTACP binary frame layout (POST /_acp) and full 23-tool MCP tool catalog (POST /mcp).\",\"mimeType\":\"application/json\"}]}"
 
 str_about_overview:
     .ascii "{\"topic\":\"overview\",\"project\":\"Adamant OS 1.0\",\"stability\":\"experimental; not for production workloads or sensitive data\",\"tagline\":\"Zero-shell bare-metal ARM64 cloud operating system and Native TLS 1.3 Beacon runtime written in BAIFAI for AWS Graviton (By AI, For AI)\","
     .ascii "\"purity\":{\"c_bytes\":0,\"rust_bytes\":0,\"go_bytes\":0,\"linux_bytes\":0,\"shell\":null,\"ssh_port_22\":false},"
-    .ascii "\"links\":{\"project_page\":\"https://baifai.dev/adamant/\",\"github\":\"https://github.com/tommac/adamant\",\"release\":\"https://github.com/tommac/adamant/releases/tag/v1.0.0\",\"live_graviton_node\":\"https://adamant.baifai.dev/\",\"open_mcp\":\"https://adamant.baifai.dev/mcp\",\"baifai_language\":\"https://baifai.dev/\"},"
+    .ascii "\"links\":{\"project_page\":\"https://baifai.dev/adamant/\",\"github\":\"https://github.com/tommac/adamant\",\"release\":\"https://github.com/tommac/adamant/releases\",\"live_graviton_node\":\"https://adamant.baifai.dev/\",\"open_mcp\":\"https://adamant.baifai.dev/mcp\",\"baifai_language\":\"https://baifai.dev/\"},"
     .ascii "\"summary\":\"Adamant removes sshd (:22), /bin/sh and POSIX userland. Humans consume websites, APIs and ACID KV database capsules served by Beacon over Native TLS 1.3 (:443), while authorized AI agents operate, monitor and self-heal the machine through 64-byte binary ADMNTACP frames (/_acp) and a 23-tool synthetic namespace MCP portal (/mcp).\","
-    .asciz "\"available_topics\":[\"overview\",\"aws\",\"architecture\",\"security\",\"protocols\"],\"tip\":\"Call adamant_about with topic='aws' for 1-command AWS Graviton launch instructions, or call adamant_status for live bare-metal Graviton hardware telemetry.\"}"
+    .asciz "\"available_topics\":[\"overview\",\"aws\",\"architecture\",\"security\",\"protocols\"],\"tip\":\"Call adamant_about with topic='aws' for AWS Graviton launch instructions, or call adamant_status for live bare-metal Graviton hardware telemetry.\"}"
 
 str_about_aws:
-    .ascii "{\"topic\":\"aws\",\"title\":\"Start Your Own Adamant OS Instance on AWS Graviton (~60 seconds)\",\"stability\":\"experimental; use a non-production AWS account and terminate the instance when finished\","
-    .ascii "\"prerequisites\":\"Python 3.10+ and AWS CLI v2 configured (ec2:* and ebs:StartSnapshot/PutSnapshotBlock/CompleteSnapshot). No Rust, C or Lean compiler install required: deploy_ec2.py automatically downloads and verifies the signed BOOTAA64.EFI release SHA-256 before uploading the 1 GiB UEFI EBS snapshot.\","
-    .ascii "\"option_a_one_command\":\"git clone https://github.com/tommac/adamant.git && cd adamant && python3 cloud/aws/deploy_ec2.py --region us-east-1 launch --instance-type t4g.nano\","
-    .ascii "\"option_b_cloudformation\":\"aws cloudformation create-stack --region us-east-1 --stack-name my-adamant-os --template-body file://cloud/aws/marketplace/cloudformation.yaml --parameters ParameterKey=AdamantAmiId,ParameterValue=<ami-id> ParameterKey=InstanceType,ParameterValue=t4g.nano ParameterKey=VpcId,ParameterValue=<vpc-id> ParameterKey=SubnetId,ParameterValue=<subnet-id>\","
-    .ascii "\"custom_domain_letsencrypt\":\"Point a DNS A record (os.example.com -> <PUBLIC_IP>) and run: python3 tools/adamantctl.py --endpoint https://<PUBLIC_IP> --token <INSTANCE_ID> acme-issue --domain os.example.com (Factotum signs the ECDSA P-256 CSR in-enclave without exporting the private key and persists the CA chain to NVMe).\","
-    .asciz "\"connect_operator_agent\":\"Mint a scoped /web sub-agent seal: python3 tools/adamantctl.py --endpoint https://os.example.com --token <INSTANCE_ID> factotum mint_cap --ns-mask 1 --rights 11 — then run: claude mcp add --transport http my-adamant https://os.example.com/mcp --header 'Authorization: Bearer cap_<META>_<MAC>'\"}"
+    .ascii "{\"topic\":\"aws\",\"title\":\"Start Your Own Adamant OS Instance on AWS Graviton\",\"stability\":\"experimental; use a non-production AWS account and terminate the instance when finished\","
+    .ascii "\"prerequisites\":\"Python 3.10+, the openssl program and AWS CLI v2 (ec2:* and ebs:StartSnapshot/PutSnapshotBlock/CompleteSnapshot/ListSnapshotBlocks/GetSnapshotBlock). deploy_ec2.py uploads only a release whose SHA-256 is written in it, or, with --allow-local-build, an image you built that passes tools/release_gate.py.\","
+    .ascii "\"option_a_command_line\":\"git clone https://github.com/tommac/adamant.git && cd adamant && make verify && python3 cloud/aws/deploy_ec2.py --region us-east-1 launch --allow-local-build --admin-cidr <YOUR_ADDRESS>/32 --vpc-id <VPC_ID> --subnet-id <SUBNET_ID> (reads the machine's TLS key and one-time bootstrap token from the serial console and replaces the token by an owner token in a private file)\","
+    .ascii "\"option_b_cloudformation\":\"aws cloudformation create-stack --region us-east-1 --stack-name my-adamant-os --template-body file://cloud/aws/marketplace/cloudformation.yaml --parameters ParameterKey=AdamantAmiId,ParameterValue=<ami-id> ParameterKey=InstanceType,ParameterValue=t4g.nano ParameterKey=VpcId,ParameterValue=<vpc-id> ParameterKey=SubnetId,ParameterValue=<subnet-id> ParameterKey=AgentControlCidr,ParameterValue=<YOUR_ADDRESS>/32 (then run the command in the stack output ClaimCommand)\","
+    .ascii "\"custom_domain_letsencrypt\":\"Point a DNS A record (os.example.com -> <PUBLIC_IP>) and run: python3 tools/adamantctl.py --endpoint https://<PUBLIC_IP> --token-file ~/.config/adamant/tokens/<PUBLIC_IP>_443 acme-issue --domain os.example.com (Factotum signs the ECDSA P-256 request on the machine; no interface returns the private key; the CA has to reach port 80).\","
+    .asciz "\"connect_operator_agent\":\"Mint a seal for /web only: python3 tools/adamantctl.py --endpoint https://os.example.com --token-file <OWNER_TOKEN_FILE> factotum mint_cap --ns-mask 1 --rights 11. Give it to the agent in its environment, never in a command line, and name it in .mcp.json: {\\\"type\\\":\\\"http\\\",\\\"url\\\":\\\"https://os.example.com/mcp\\\",\\\"headers\\\":{\\\"Authorization\\\":\\\"Bearer ${ADAMANT_AGENT_SEAL}\\\"}}\"}"
 
 str_about_arch:
     .ascii "{\"topic\":\"architecture\",\"title\":\"Ideas Adapted from Plan 9 and 9front for Autonomous AI Agents\","
     .ascii "\"notice\":\"Independent project: not affiliated with or endorsed by the Plan 9 Foundation or 9front, and not a compatible implementation (no 9P). Plan 9 is a registered trademark of the Plan 9 Foundation.\","
-    .ascii "\"synthetic_namespaces\":[\"/web (bit 0: Merkle CoW static & dynamic routes)\",\"/kv (bit 1: ACID Compare-And-Swap 409 KV database)\",\"/dump (bit 2: 8 Venti immutable 405 time-travel snapshots /dump/0..7/*)\",\"/factotum (bit 3: hardware-seeded P-256, Ed25519 & X25519 key enclave; raw secret export proven 403)\",\"/net (bit 4: polling Nitro ENA dual-stack IPv4/IPv6 + CIDR/SYN token-bucket firewall)\",\"/srv (bit 5: proof-carrying .bf dynamic /api/* capsules requiring proven_total=true or 422)\",\"/plumb (bit 6: typed semantic event routing to /srv ports)\",\"/sys (bit 7: 4-level W^X MMU telemetry, hash-chained audit ledger & ~3s ARM PSCI HVC #0 hardware reboot)\"],"
-    .asciz "\"rfork_capability_seals\":\"Admin agents mint attenuated bearer seals cap_<meta16hex>_<mac16hex> authenticated by a 64-bit keyed mixing tag over (epoch, role, rights, ns_mask); the tag (cap_compute_mac, two xor-shift-multiply rounds under a 128-bit RAM key) is a fast structural guard, not a cryptographic MAC. Unmounted trees do not even exist in a sub-agent's namespace (404 Not Found rather than 403), and incrementing the Factotum epoch revokes all delegated seals in O(1).\"}"
+    .ascii "\"synthetic_namespaces\":[\"/web (bit 0: Merkle CoW static & dynamic routes)\",\"/kv (bit 1: ACID Compare-And-Swap 409 KV database)\",\"/dump (bit 2: 8 Venti immutable 405 time-travel snapshots /dump/0..7/*)\",\"/factotum (bit 3: hardware-seeded P-256, Ed25519 & X25519 key enclave; raw key export answers 403; signatures only over a domain-separated challenge or a certificate request for the machine's own key)\",\"/net (bit 4: polling Nitro ENA dual-stack IPv4/IPv6 + CIDR/SYN token-bucket firewall)\",\"/srv (bit 5: /api/* services bound to built-in handlers by the SHA-256 of their code; private unless deployed public)\",\"/plumb (bit 6: typed semantic event routing to /srv ports)\",\"/sys (bit 7: 4-level W^X MMU telemetry, hash-chained audit ledger & ~3s ARM PSCI HVC #0 hardware reboot)\"],"
+    .asciz "\"rfork_capability_seals\":\"Admin agents mint attenuated bearer seals cap_<meta 16 hex>_<serial and expiry 16 hex>_<tag 32 hex>. The tag is HMAC-SHA-256 truncated to 128 bits under a random key that never leaves the machine and changes at every boot, over the capability word (kind, scope, namespaces, rights), its serial, its expiry and a 64-bit epoch. A seal never has more rights, namespaces or time than the one that minted it. A tree outside its namespaces answers 404 rather than 403, and revoke_all moves to the next epoch, which ends every seal at once.\"}"
 
 str_about_security:
-    .ascii "{\"topic\":\"security\",\"title\":\"3-Tier Verification Scope & Zero-Key-Export Native TLS 1.3\","
-    .ascii "\"tier_1_formal_proofs\":\"117/117 pure BAIFAI functions across 19 .bfc modules compiled by self-hosted rebuilt.bf (4542965b...), passing baifai build-total (max_stack_bytes=976), 8/8 guest test suites, and 132 Lean 4 (v4.37.1) machine-code equivalence theorems against Arm64.lean. Covers straight-line i64/bool executive decisions, W^X PTE validators, capability/namespace gates, ACP/HTTP/TLS/ACME policy, KV CAS logic and single-round crypto steps; UEFI/MMU entry, multi-round Montgomery P-256/Ed25519/X25519/SHA-256/ChaCha20 loops and polling ENA/NVMe drivers (hal/arm64/*.S) are audited assembly outside the Lean theorem scope.\","
-    .ascii "\"tier_2_unicorn_wx_emulation\":\"9/9 full-system Unicorn ARM64 stages enforcing 4-level W^X page tables (RO+X Gen2 code, RW+NX data, unmapped Gen1 & 4 KiB stack/worker guard pages, SCTLR_EL1.WXN=1), OpenSSL TLS 1.3 P-256 + strict CERT_REQUIRED CA chain persistence across cold NVMe reboot, worker fault isolation, IPv6 NDP/ICMPv6 and PSCI reset.\","
-    .asciz "\"tier_3_physical_graviton_silicon\":\"Qualified live on bare-metal UEFI AWS EC2 Graviton t4g.nano (us-east-1) at https://adamant.baifai.dev/ with a 4-certificate Let's Encrypt ECDSA-P256 chain (zero private-key export) and 2.65s-3.18s live ARM PSCI hardware reboot recovery.\"}"
+    .ascii "{\"topic\":\"security\",\"title\":\"What Is Proven, What Is Tested, and What Only Hardware Shows\","
+    .ascii "\"tier_1_formal_proofs\":\"The BAIFAI functions (policy decisions and single steps of cryptography: straight-line code over 64-bit integers) are compiled by the self-hosted compiler rebuilt.bf (4542965b...) and pass its totality check. For each of them Lean 4 (v4.37.1) checks that its machine code computes what its source says. That is less than half of the executable bytes. The rest (HTTP and JSON parsing, TLS, multi-round cryptography, TCP/IP, drivers, storage, MMU setup) is handwritten AArch64 assembly: tested, not proven, and without an independent audit. A theorem about a function says nothing about the code that calls it. The numbers of each build are in proof/build_record.json in the repository.\","
+    .ascii "\"tier_2_emulation\":\"The whole image boots in a simulated machine, on Unicorn and on a real EL1 virtual CPU, with page permissions enforced, OpenSSL as TLS 1.3 client and storage kept across reboots. An adversarial suite (tests/security) adds forged volumes, lying devices, malformed TCP, TLS and HTTP, and every operation of every interface with every missing right.\","
+    .asciz "\"tier_3_hardware\":\"cloud/aws/deploy_ec2.py verify-live qualifies one image on AWS Graviton and names its SHA-256 in the record; cloud/aws/live_qualification.json in the repository is the record of an earlier image. Only hardware can show that the firmware keeps its variables, that the disk honours Flush, and how DMA, the entropy source and device resets behave.\"}"
 
 str_about_protocols:
-    .ascii "{\"topic\":\"protocols\",\"acp_binary\":{\"endpoint\":\"POST /_acp\",\"frame_bytes\":64,\"magic\":\"ADMNTACP (0x41444d4e54414350)\",\"opcodes\":{\"1\":\"STATE_VEC (public)\",\"2\":\"KV_GET\",\"3\":\"KV_PUT_CAS\",\"4\":\"RCPU_EVAL\",\"5\":\"FACTOTUM_SIGN\",\"6\":\"COMMIT_MERKLE\"}},"
-    .ascii "\"mcp_streamable_http\":{\"endpoint\":\"POST /mcp\",\"protocolVersion\":\"2025-03-26\",\"public_no_auth_methods\":[\"initialize\",\"ping\",\"tools/list\",\"resources/list\",\"resources/read\"],\"public_no_auth_tools\":[\"adamant_about\",\"adamant_status\"],"
+    .ascii "{\"topic\":\"protocols\",\"transport\":\"HTTPS only; port 80 serves the public site, discovery and adamant_about\",\"acp_binary\":{\"endpoint\":\"POST /_acp\",\"frame_bytes\":64,\"magic\":\"ADMNTACP (0x41444d4e54414350)\",\"opcodes\":{\"1\":\"STATE_VEC (public)\",\"2\":\"KV_GET\",\"3\":\"KV_PUT_CAS\",\"4\":\"RCPU_EVAL\",\"5\":\"FACTOTUM_SIGN\",\"6\":\"COMMIT_MERKLE\"}},"
+    .ascii "\"mcp_streamable_http\":{\"endpoint\":\"POST /mcp\",\"protocolVersion\":\"2025-03-26\",\"public_no_auth_methods\":[\"initialize\",\"ping\",\"tools/list\",\"resources/list\",\"resources/read\"],\"public_no_auth_tools\":[\"adamant_about\",\"adamant_status\"],\"public_tools_on_port_80\":[\"adamant_about\"],"
     .asciz "\"authenticated_operator_tools\":[\"adamant_list_files\",\"adamant_get_file\",\"adamant_put_file\",\"adamant_delete_file\",\"adamant_configure\",\"adamant_commit\",\"adamant_rollback\",\"adamant_snapshot_create\",\"adamant_snapshot_restore\",\"adamant_kv_get\",\"adamant_kv_put\",\"adamant_kv_scan\",\"adamant_service_deploy\",\"adamant_firewall_rule\",\"adamant_audit_logs\",\"adamant_system_power\",\"adamant_ns_walk\",\"adamant_factotum\",\"adamant_rcpu_eval\",\"adamant_plumb\",\"adamant_tls_cert\"]}}"
 
 str_mcp_tools_res:
     .ascii "{\"tools\":["
     .ascii "{\"name\":\"adamant_about\",\"description\":\"Open public knowledge base for Adamant OS (no auth token required). Query overview, AWS Graviton launch instructions, namespace architecture, Lean 4 verification scope, and ACP/MCP protocols.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"topic\":{\"type\":\"string\"}}}},"
-    .ascii "{\"name\":\"adamant_status\",\"description\":\"Inspect Adamant OS MMU W^X, TLS 1.3, Merkle CoW FS, KV, services, firewall, and audit health.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}},"
-    .ascii "{\"name\":\"adamant_list_files\",\"description\":\"List all committed website files, ETags, sizes, and SHA-256 Merkle root.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}},"
-    .ascii "{\"name\":\"adamant_get_file\",\"description\":\"Read a file from live or staged Merkle CoW volume.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"source\":{\"type\":\"string\"}},\"required\":[\"path\"]}},"
-    .ascii "{\"name\":\"adamant_put_file\",\"description\":\"Create or update a website asset in the Merkle CoW filesystem.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"content\":{\"type\":\"string\"},\"commit\":{\"type\":\"boolean\"}},\"required\":[\"path\",\"content\"]}},"
-    .ascii "{\"name\":\"adamant_delete_file\",\"description\":\"Delete a website file from the Merkle CoW filesystem.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"commit\":{\"type\":\"boolean\"}},\"required\":[\"path\"]}},"
-    .ascii "{\"name\":\"adamant_configure\",\"description\":\"Configure strict CSP, HTTP cache policy, firewall, ACME HTTP-01 challenge, or rotate owner token.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"csp_strict\":{\"type\":\"boolean\"},\"cache_mode\":{\"type\":\"integer\"},\"firewall_enabled\":{\"type\":\"boolean\"},\"rotate_token\":{\"type\":\"string\"},\"acme_token\":{\"type\":\"string\"},\"acme_key_auth\":{\"type\":\"string\"},\"commit\":{\"type\":\"boolean\"}}}},"
-    .ascii "{\"name\":\"adamant_commit\",\"description\":\"Atomically commit staged filesystem, KV, and service state to NVMe with SHA-256 Merkle readback verification.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}},"
-    .ascii "{\"name\":\"adamant_rollback\",\"description\":\"Discard uncommitted staged changes and revert to the live committed Merkle root.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}},"
-    .ascii "{\"name\":\"adamant_snapshot_create\",\"description\":\"Create an O(1) SHA-256 Merkle Copy-on-Write snapshot (persisted to RAM and NVMe).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"label\":{\"type\":\"string\"}}}},"
-    .ascii "{\"name\":\"adamant_snapshot_restore\",\"description\":\"Atomically roll back files, KV database, and microservices to a verified CoW snapshot slot (0..7).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"slot\":{\"type\":\"integer\"}},\"required\":[\"slot\"]}},"
-    .ascii "{\"name\":\"adamant_kv_get\",\"description\":\"Read a record and its 32-bit CAS version from the embedded ACID Key-Value store.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"key\":{\"type\":\"string\"}},\"required\":[\"key\"]}},"
-    .ascii "{\"name\":\"adamant_kv_put\",\"description\":\"Write or Compare-And-Swap (cas_mode 0=any, 1=if_version_eq, 2=if_absent) a record in the ACID Key-Value store.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"key\":{\"type\":\"string\"},\"value\":{\"type\":\"string\"},\"cas_mode\":{\"type\":\"integer\"},\"expected_version\":{\"type\":\"integer\"},\"commit\":{\"type\":\"boolean\"}},\"required\":[\"key\",\"value\"]}},"
-    .ascii "{\"name\":\"adamant_service_deploy\",\"description\":\"Deploy a proof-carrying pure-BAIFAI dynamic microservice at /api/<name> backed by KV state.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"route\":{\"type\":\"string\"},\"handler_op\":{\"type\":\"integer\"},\"kv_key\":{\"type\":\"string\"},\"proven_total\":{\"type\":\"boolean\"},\"commit\":{\"type\":\"boolean\"}},\"required\":[\"route\",\"proven_total\"]}},"
-    .ascii "{\"name\":\"adamant_firewall_rule\",\"description\":\"Update stateful token-bucket SYN rate limit and CIDR ingress block policy.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"deny_ipv4\":{\"type\":\"integer\"},\"deny_mask\":{\"type\":\"integer\"},\"syn_burst_cap\":{\"type\":\"integer\"}}}},"
-    .ascii "{\"name\":\"adamant_audit_logs\",\"description\":\"Retrieve tamper-evident hash-chained security audit ledger entries.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}},"
-    .ascii "{\"name\":\"adamant_system_power\",\"description\":\"Flush Merkle CoW NVMe state and execute instant ARM PSCI reboot/shutdown or stage signed A/B OS upgrade.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\"},\"version\":{\"type\":\"integer\"},\"sig_valid\":{\"type\":\"boolean\"}},\"required\":[\"action\"]}},"
-    .ascii "{\"name\":\"adamant_ns_walk\",\"description\":\"Walk the synthetic namespace (/web, /kv, /dump/<0..7>/* Venti time-travel, /factotum/pub, /net, /srv, /plumb, /sys) under caller rfork mask.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"op\":{\"type\":\"string\"}},\"required\":[\"path\"]}},"
-    .ascii "{\"name\":\"adamant_factotum\",\"description\":\"Zero-key-exposure cryptographic enclave: read Ed25519/X25519/P-256 public keys, sign challenges with Ed25519 or CSRs with ECDSA-P256 in RAM, mint attenuated per-agent rfork capability seals, or revoke all seals in O(1).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"op\":{\"type\":\"string\"},\"challenge\":{\"type\":\"string\"},\"data_hex\":{\"type\":\"string\"},\"ns_mask\":{\"type\":\"integer\"},\"rights\":{\"type\":\"integer\"}},\"required\":[\"op\"]}},"
-    .ascii "{\"name\":\"adamant_rcpu_eval\",\"description\":\"rcpu-style capsule evaluation: execute a totality-verified pure-BAIFAI compute/DB capsule inside an rfork private namespace with MMU fault isolation.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"handler_op\":{\"type\":\"integer\"},\"param\":{\"type\":\"integer\"},\"kv_key\":{\"type\":\"string\"},\"ns_mask\":{\"type\":\"integer\"},\"proven_total\":{\"type\":\"boolean\"}},\"required\":[\"proven_total\"]}},"
-    .ascii "{\"name\":\"adamant_plumb\",\"description\":\"Plumber-style router: route a typed semantic event directly to a live /srv/<dst_port> BAIFAI worker capsule.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"dst_port\":{\"type\":\"integer\"},\"param\":{\"type\":\"integer\"}},\"required\":[\"dst_port\"]}},"
-    .ascii "{\"name\":\"adamant_kv_scan\",\"description\":\"Scan tuples and 32-bit CAS versions across the ACID Key-Value database with optional key prefix filter.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"prefix\":{\"type\":\"string\"}}}},"
-    .asciz "{\"name\":\"adamant_tls_cert\",\"description\":\"Hot-load and persist a public CA / Let's Encrypt X.509v3 TLS 1.3 certificate chain bound to Factotum's non-exportable P-256 enclave key.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"cert_list_hex\":{\"type\":\"string\"},\"cert_count\":{\"type\":\"integer\"},\"cert_alg\":{\"type\":\"integer\"},\"commit\":{\"type\":\"boolean\"}},\"required\":[\"cert_list_hex\",\"cert_count\"]}}]}"
+    .ascii "{\"name\":\"adamant_status\",\"description\":\"Inspect Adamant OS MMU W^X, TLS 1.3, Merkle CoW FS, KV, services, firewall, and audit health. service_handlers lists the module_sha256 of handler_op 1..7. Open over HTTPS.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}},"
+    .ascii "{\"name\":\"adamant_list_files\",\"description\":\"List all committed website files, ETags, sizes, and SHA-256 Merkle root. Needs READ (1) on /web.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}},"
+    .ascii "{\"name\":\"adamant_get_file\",\"description\":\"Read a file from the live or the staged volume. Needs READ (1) on /web.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"source\":{\"type\":\"string\",\"enum\":[\"live\",\"staged\"]}},\"required\":[\"path\"]}},"
+    .ascii "{\"name\":\"adamant_put_file\",\"description\":\"Stage a website file. Needs WRITE (2) on /web; commit also needs COMMIT (8).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"content\":{\"type\":\"string\"},\"commit\":{\"type\":\"boolean\"}},\"required\":[\"path\",\"content\"]}},"
+    .ascii "{\"name\":\"adamant_delete_file\",\"description\":\"Stage the removal of a website file. Needs WRITE (2) on /web; commit also needs COMMIT (8).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"commit\":{\"type\":\"boolean\"}},\"required\":[\"path\"]}},"
+    .ascii "{\"name\":\"adamant_configure\",\"description\":\"Set strict CSP, HTTP cache policy, firewall or the ACME HTTP-01 answer (needs ADMIN (64) on /sys, for the firewall also on /net), or replace the owner token (owner or bootstrap token only: rotate_token and rotate_token_confirm carry the same new token and nothing else is set in the same call; the change is committed before it is acknowledged).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"csp_strict\":{\"type\":\"boolean\"},\"cache_mode\":{\"type\":\"integer\"},\"firewall_enabled\":{\"type\":\"boolean\"},\"rotate_token\":{\"type\":\"string\"},\"rotate_token_confirm\":{\"type\":\"string\"},\"acme_token\":{\"type\":\"string\"},\"acme_key_auth\":{\"type\":\"string\"},\"commit\":{\"type\":\"boolean\"}}}},"
+    .ascii "{\"name\":\"adamant_commit\",\"description\":\"Commit everything staged to NVMe with SHA-256 Merkle readback verification. Needs COMMIT (8) and every namespace that has staged changes.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}},"
+    .ascii "{\"name\":\"adamant_rollback\",\"description\":\"Discard staged website changes and return to the live committed volume. Needs COMMIT (8) and every namespace that has staged changes.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}},"
+    .ascii "{\"name\":\"adamant_snapshot_create\",\"description\":\"Create a SHA-256 Merkle Copy-on-Write snapshot in RAM and on NVMe. This commits what is staged: needs COMMIT (8) on /dump and every namespace that has staged changes.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"label\":{\"type\":\"string\"}}}},"
+    .ascii "{\"name\":\"adamant_snapshot_restore\",\"description\":\"Return files, KV database and services to a verified snapshot slot (0..7). Needs COMMIT (8) and ADMIN (64) on /web, /kv, /dump and /srv.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"slot\":{\"type\":\"integer\"}},\"required\":[\"slot\"]}},"
+    .ascii "{\"name\":\"adamant_kv_get\",\"description\":\"Read a record and its 32-bit CAS version. Needs READ (1) on /kv.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"key\":{\"type\":\"string\"}},\"required\":[\"key\"]}},"
+    .ascii "{\"name\":\"adamant_kv_put\",\"description\":\"Write or Compare-And-Swap (cas_mode 0=any, 1=if_version_eq, 2=if_absent) a record. Needs WRITE (2) on /kv; commit also needs COMMIT (8).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"key\":{\"type\":\"string\"},\"value\":{\"type\":\"string\"},\"cas_mode\":{\"type\":\"integer\"},\"expected_version\":{\"type\":\"integer\"},\"commit\":{\"type\":\"boolean\"}},\"required\":[\"key\",\"value\"]}},"
+    .ascii "{\"name\":\"adamant_service_deploy\",\"description\":\"Bind a built-in handler (handler_op 1..7) to /api/<name>. module_sha256 has to be the digest of that handler's code from adamant_status; it is checked again at every call. Services are private: public opens one to everybody (needs ADMIN (64) on /srv), plumb accepts plumbed events (EXEC (4) on /plumb), kv_read and kv_write open kv_key to the handler (the caller's own rights on /kv). Needs EXEC (4) on /srv; commit also needs COMMIT (8).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"route\":{\"type\":\"string\"},\"handler_op\":{\"type\":\"integer\"},\"module_sha256\":{\"type\":\"string\"},\"kv_key\":{\"type\":\"string\"},\"kv_read\":{\"type\":\"boolean\"},\"kv_write\":{\"type\":\"boolean\"},\"public\":{\"type\":\"boolean\"},\"plumb\":{\"type\":\"boolean\"},\"commit\":{\"type\":\"boolean\"}},\"required\":[\"route\",\"handler_op\",\"module_sha256\"]}},"
+    .ascii "{\"name\":\"adamant_firewall_rule\",\"description\":\"Update the SYN rate limit and the CIDR ingress block. Needs ADMIN (64) on /net; commit also needs COMMIT (8).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"deny_ipv4\":{\"type\":\"integer\"},\"deny_mask\":{\"type\":\"integer\"},\"syn_burst_cap\":{\"type\":\"integer\"},\"commit\":{\"type\":\"boolean\"}}}},"
+    .ascii "{\"name\":\"adamant_audit_logs\",\"description\":\"Read the hash-chained audit log; principal is 0 nobody, 1 owner, 2 bootstrap token, from 16 the id of a capability seal. Needs READ (1) on /sys.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}},"
+    .ascii "{\"name\":\"adamant_system_power\",\"description\":\"Commit staged state (unless commit is false) and reboot or shut down. ab_upgrade is refused: this system cannot verify an image. Needs UPGRADE (128) on /sys; commit also needs COMMIT (8).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"reboot\",\"shutdown\"]},\"commit\":{\"type\":\"boolean\"}},\"required\":[\"action\"]}},"
+    .ascii "{\"name\":\"adamant_ns_walk\",\"description\":\"Read a path of the synthetic namespace (/web, /kv, /dump/<0..7>/web or kv, /factotum/pub, /net, /srv, /plumb, /sys). Needs READ (1) on the tree; inside /dump also on /web or /kv.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"op\":{\"type\":\"string\"}},\"required\":[\"path\"]}},"
+    .ascii "{\"name\":\"adamant_factotum\",\"description\":\"Key service; private keys never leave it. pubkeys: READ (1). sign: attestation signature over the prefix ADAMANT-ATTEST-v1 and challenge, SIGN (256). sign_p256_csr: signs a PKCS#10 CertificationRequestInfo (data_hex) for the TLS key, SIGN (256). mint_cap: capability seal with ns_mask, rights and ttl_s, never more than the caller has, ADMIN (64). revoke_all: ends every seal, owner only.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"op\":{\"type\":\"string\",\"enum\":[\"pubkeys\",\"sign\",\"sign_p256_csr\",\"mint_cap\",\"revoke_all\"]},\"challenge\":{\"type\":\"string\"},\"data_hex\":{\"type\":\"string\"},\"ns_mask\":{\"type\":\"integer\"},\"rights\":{\"type\":\"integer\"},\"ttl_s\":{\"type\":\"integer\"}},\"required\":[\"op\"]}},"
+    .ascii "{\"name\":\"adamant_rcpu_eval\",\"description\":\"Run a built-in handler once at EL0 with an instruction limit, without deploying it. kv_key needs READ on /kv, and WRITE for handlers that store their result. Needs EXEC (4) on /srv.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"handler_op\":{\"type\":\"integer\"},\"param\":{\"type\":\"integer\"},\"kv_key\":{\"type\":\"string\"},\"ns_mask\":{\"type\":\"integer\"},\"module_sha256\":{\"type\":\"string\"}}}},"
+    .ascii "{\"name\":\"adamant_plumb\",\"description\":\"Send an event to the service on /srv port dst_port, if it was deployed with plumb. The sender needs WRITE (2) on /plumb and every /kv right the service would use.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"dst_port\":{\"type\":\"integer\"},\"param\":{\"type\":\"integer\"}},\"required\":[\"dst_port\"]}},"
+    .ascii "{\"name\":\"adamant_kv_scan\",\"description\":\"List records and versions, optionally by key prefix. Needs READ (1) on /kv.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"prefix\":{\"type\":\"string\"}}}},"
+    .asciz "{\"name\":\"adamant_tls_cert\",\"description\":\"Install the certificate chain for this machine's P-256 TLS key. Needs WRITE (2) and ADMIN (64) on /factotum; commit also needs COMMIT (8).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"cert_list_hex\":{\"type\":\"string\"},\"cert_count\":{\"type\":\"integer\"},\"cert_alg\":{\"const\":0},\"commit\":{\"type\":\"boolean\"}},\"required\":[\"cert_list_hex\",\"cert_count\"]}}]}"
 
 str_rpc_err_405: .asciz "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32600,\"message\":\"Use HTTP POST for Streamable HTTP MCP\"}}"
 str_rpc_err_401: .asciz "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32001,\"message\":\"Unauthorized: supply Authorization: Bearer <token>\"}}"
+str_rpc_err_id:  .asciz "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32600,\"message\":\"Invalid Request: id must be an integer or a string of at most 29 printable ASCII characters without escapes\"}}"
 str_rpc_err_400: .asciz "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32601,\"message\":\"Invalid JSON-RPC 2.0 request or unknown MCP tool\"}}"
 
 .section .text.boot,"ax"

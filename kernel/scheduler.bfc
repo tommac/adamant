@@ -18,9 +18,8 @@ fn sched_pick 2:
 fn sched_next_cursor 1:
   (band (w+ $0 1) 15)
 
-; Timer tick preemption check:
-; $0 = ticks_used_in_slice, $1 = quantum_limit, $2 = running_el0 (0/1)
-; Returns 1 if preemption required on this GICv3 timer tick, 0 otherwise.
+; End of a worker's slice. The kernel single-steps EL0 code, so $0 counts retired instructions exactly:
+; $0 = instructions already counted, $1 = limit, $2 = running_el0 (0/1). Returns 1 when the worker must stop now.
 fn sched_should_preempt 3:
   (let ((next_ticks (w+ $0 1)))
     (sel (== $2 1)

@@ -1,0 +1,61 @@
+; CPU entry, page descriptors, firmware runtime regions and exception routing.
+
+test mmu_descriptors_are_canonical:
+  (do
+    ; block (1) and reserved (2) encodings, and bits left in an invalid descriptor
+    (assert (== (@mmu_wx_valid 1) 0))
+    (assert (== (@mmu_wx_valid 2) 0))
+    (assert (== (@mmu_wx_valid 4096) 0))
+    (assert (== (@mmu_wx_valid 0) 1))
+    ; executable device memory: DEVICE_MMIO_NX made read-only without UXN and PXN
+    (assert (== (@mmu_wx_valid (bor 1027 (bor 128 (<< 1 54)))) 0))
+    ; a memory type this kernel does not define (AttrIndx 3), otherwise like KERNEL_DATA_RWNX
+    (assert (== (@mmu_wx_valid (bor 1807 (bor (<< 1 53) (<< 1 54)))) 0))
+    (assert (== (@mmu_pte_attr 8) 0))
+    (assert (== (@mmu_pte_attr -1) 0)))
+
+test cpu_entry_and_mmu_readback:
+  (do
+    (assert (== (@cpu_entry_class 1 816843789 0) 1))
+    (assert (== (@cpu_entry_class 1 816843788 0) 0))
+    (assert (== (@cpu_entry_class 2 1 0) 2))
+    (assert (== (@cpu_entry_class 2 0 0) 0))
+    (assert (== (@cpu_entry_class 2 1 1) 0))
+    (assert (== (@cpu_entry_class 0 1 0) 0))
+    (assert (== (@cpu_entry_class 3 1 0) 0))
+    (assert (== (@mmu_active_ok 528397 0 0 0) 1))
+    (assert (== (@mmu_active_ok (bor 528397 2) 0 0 0) 1))
+    ; without WXN, without M, or any register that reads back differently
+    (assert (== (@mmu_active_ok 4109 0 0 0) 0))
+    (assert (== (@mmu_active_ok 528396 0 0 0) 0))
+    (assert (== (@mmu_active_ok 528397 4096 0 0) 0))
+    (assert (== (@mmu_active_ok 528397 0 1 0) 0))
+    (assert (== (@mmu_active_ok 528397 0 0 (<< 1 63)) 0)))
+
+test firmware_runtime_regions:
+  (let ((rt (<< 1 63)) (ro 131072) (xp 16384))
+    (do
+      (assert (== (@fw_region_kind 5 (bor rt ro)) 1))
+      (assert (== (@fw_region_kind 6 (bor rt xp)) 3))
+      (assert (== (@fw_region_kind 5 (bor rt (bor ro xp))) 2))
+      ; writable and executable, or not a runtime region
+      (assert (== (@fw_region_kind 5 rt) 0))
+      (assert (== (@fw_region_kind 5 ro) 0))
+      (assert (== (@fw_region_kind 11 rt) 4))
+      (assert (== (@fw_region_kind 11 0) 0))
+      (assert (== (@fw_region_kind 7 (bor rt ro)) 0))))
+
+test exceptions_belong_to_what_is_running:
+  (do
+    (assert (== (@exc_classify 50 1 0 1) 3))
+    ; SVC with another immediate is a fault, and so is every trapped instruction
+    (assert (== (@exc_classify 21 1 1 1) 2))
+    (assert (== (@exc_classify 0 1 0 1) 2))
+    (assert (== (@exc_classify 24 1 0 1) 2))
+    ; a fault in EL1 is never charged to the worker, and nothing at EL0 is expected without one
+    (assert (== (@exc_classify 36 0 0 1) 7))
+    (assert (== (@exc_classify 36 1 0 0) 7))
+    (assert (== (@exc_classify 21 1 0 2) 7))
+    (assert (== (@exc_classify 33 0 0 2) 4))
+    (assert (== (@exc_classify 64 0 27 0) 7))
+    (assert (== (@exc_classify 64 1 27 1) 7)))

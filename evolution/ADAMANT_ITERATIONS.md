@@ -19,6 +19,41 @@ SHA-256 `4542965b0d9f24e64b836ee3ffa89f052a994f8381b8c882ae52fd8ca6906fe0`).
 | 9 | `BFC-RODATA-SLICE-INDEX-009` | Immutable `.rodata` table declarations, total bounded `for_range(0..N, init)` loops, and bounds-checked `&bytes` slice indexing in `Arm64.lean` so HTTP header/range parsers and 133-doc MCP posting search compile 100% from `.bfc` without manual HAL stack offsets | Unsigned proposal (`121/121` proven BAIFAI functions, `153` pure-kernel Lean 4 theorems = `136` `Arm64Verified` + `17` `OSInvariants`; `1` retained `clang` AArch64 immediate-offset retry + `1` retained Unicorn `W^X` stack-slot overlap in `target/attempts/attempt-9-tls-stack-slot/`; live Zero-Nginx `https://baifai.dev` & `https://www.baifai.dev` verified on Graviton `t4g.nano`) |
 | 10 | `BFC-ROUTE-AUTHZ-010` | Linear `Authorized<Action>` witnesses so a privileged route cannot compile without its capability decision | Unsigned proposal (retained defect: REST routes skipped `agent_tool_decide`, reproduced in Unicorn on the pre-fix image, denied after the fix; `121/121` functions, `153` Lean 4 theorems, `9/9` Unicorn stages. Later confirmed on Graviton `t4g.nano`: `41,005` PTEs, 2.71 s reboot, delegated-seal denials passed; token totals not measured) |
 | 11 | `BFC-UNUSED-PROOF-011` | Link error when a required policy function is unreachable, and a manifest list of proven functions the image never calls | Unsigned proposal (observed: `12` of `121` functions unreachable, including `cap_egress_allowed`. Retained failure: the first reboot script accepted replies sent before the reset, so its ten reboot results are invalid, see `cloud/aws/measurements_attempt1.json`; token totals not measured) |
+| 12 | `BFC-LAYOUT-012` | A `layout` declaration that gives BAIFAI, the assembler and the tools the same field offsets | Unsigned proposal. Observed: the volume layout existed three times and one wrong halfword wrote the magic `ADMNCTOW` (M-20). `tests/test_cow_format.py` compares two of the three |
+| 12 | `BFC-FLAGS-013` | Named bits for bitmap arguments, with the same names as assembler equates | Unsigned proposal. Observed: `tls13_hello_decide` takes 14 facts as one number, and nothing checks that the masks in the policy, its tests and `tls13.S` agree |
+| 12 | `BFC-CLOBBERS-014` | The registers each compiled function overwrites, checked at every `invoke` | Unsigned proposal. Observed: an index in `x1` was lost across `invoke imds_body_char_ok` and the metadata token was stored as zeros |
+| 12 | `BFC-CONST-TABLE-015` | Constant tables with literal keys | Unsigned proposal. Observed: the authorization table is 53 nested `sel`; a duplicate or missing operation is not an error |
+| 12 | `BFC-CHECK-CERT-016` | Certificates bound to source and code, and a checker that shares no code with the compiler | Unsigned proposal. Observed: checking the evidence needed a second front end (`proof/bfc.py`), because a stale or exchanged certificate looks well formed |
+
+## Iteration 12: the security review
+
+Fixes for the 54 open findings of the review of `7ac7ecf`. Status per finding: [`docs/REVIEW_STATUS.md`](../docs/REVIEW_STATUS.md).
+All evidence is from the build and from emulation. Nothing of this iteration has run on physical hardware.
+
+- **Visible source tokens (`o200k_base`):** 37,378 in the 19 `.bfc` modules (20,840 at `7ac7ecf`) and 323,435 in 17 assembly files
+  (234,238 in 9). BAIFAI is 10.4% of both, before 8.2%.
+- **Provider totals,** as reported when each part ended: storage 203,847; network 203,649; crypto 299,992; services 362,646;
+  tooling 257,890; browser port 144,279; second pass over the fixes 207,853. The total of the integration work is not known here. These are not comparable with the visible source tokens.
+
+Attempts that failed, kept because each looked like success for a while:
+
+- **A Unicorn run was thrown away.** The tree was rebuilt while the suite ran in it: 198 tests failed within half a second for lack of an
+  image. Long runs now use a frozen copy.
+- **Ten storage tests failed on Unicorn** because a merge had brought back the simulator's old limit of 50 million instructions per call.
+  The kernel was right. The same limit stopped the boot when the image began to hash itself.
+- **An image that assembled without a warning did not boot.** Two end labels had stayed behind when tables left the executable section
+  (see `BFC-RODATA-SLICE-INDEX-009`).
+- **A fake machine accepted any owner token.** 16 client tests passed while every claim against the real kernel would have failed. The fake
+  now applies the kernel's rule, and `tests/security/test_client.py` runs the real client against the real image.
+- **`adamantctl` ended with status 0 after a refusal,** and `site-sync` committed a site although a file had been refused. Found by that
+  end-to-end test.
+- **The simulator's client took repeated TCP segments twice.** On a busy host this looked like a defect in the kernel's encryption.
+- **260 tests passed on an image with five real defects.** A separate pass that did not start from the tests found them in 19 minutes (R-1 to R-5 in
+  the review status). Three broke the fix for H-09. The matrix had tested every operation alone, but not what one operation does to the
+  list that the next one is judged by.
+- **The first design for R-4 was dropped.** It skipped the generation of a failed commit, but only in memory, so a restart brought the
+  number back. The floor now names the volume.
+- **A restart of the computer deleted the working copies.** They were rebuilt from logs and are now backed up outside the temporary folder.
 
 ## Token Accounting & Hardware vs. Emulation Separation (Iterations 6–9)
 

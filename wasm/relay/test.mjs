@@ -1,17 +1,9 @@
 // Tests a running relay end to end: node test.mjs [http://127.0.0.1:8791]
 // Real pages run in headless Chrome (CHROME=path to override); failure cases use fake tabs.
-import { spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
+import { chrome, check, wait } from '../tests/chrome.mjs';
 
 const base = process.argv[2] ?? 'http://127.0.0.1:8791', wsBase = base.replace(/^http/, 'ws');
-const chrome = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const wait = ms => new Promise(r => setTimeout(r, ms));
-let failed = 0, passed = 0;
-const check = (name, ok, seen) => { ok ? passed++ : failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : '  saw: ' + JSON.stringify(seen)?.slice(0, 500)}`); };
-
 // One MCP request, as an agent sends it.
 async function post(url, token, method, params, extra = {}) {
   const r = await fetch(url, { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: extra.id ?? 1, method, params }),
@@ -36,41 +28,16 @@ function fakeTab({ key = randomBytes(32).toString('hex'), id, origin = base, pro
   return tab;
 }
 
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'adamant-relay-'));
-const proc = spawn(chrome, ['--headless=new', '--no-first-run', `--user-data-dir=${profile}`, '--window-size=1440,900', '--remote-debugging-port=0', 'about:blank'], { stdio: 'ignore' });
-const gone = new Promise(r => proc.on('exit', r));
-const limit = setTimeout(() => { console.log('FAIL the tests did not finish in 150 seconds'); proc.kill('SIGKILL'); process.exit(1); }, 150_000);
-try {
-  let port; for (let i = 0; i < 80 && !port; i++) { await wait(150); try { port = fs.readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0]; } catch {} }
-  const cdp = new WebSocket((await (await fetch(`http://127.0.0.1:${port}/json/version`)).json()).webSocketDebuggerUrl);
-  await new Promise(r => cdp.onopen = r);
-  let n = 0; const pending = {}, problems = [];
-  cdp.onmessage = m => {
-    const d = JSON.parse(m.data);
-    if (d.id) pending[d.id]?.(d.result ?? d.error);
-    else if (d.method === 'Runtime.exceptionThrown' || d.method === 'Log.entryAdded' && d.params.entry.level === 'error') problems.push(JSON.stringify(d.params).slice(0, 400));
-  };
-  const send = (method, params = {}, sessionId) => new Promise(r => { pending[++n] = r; cdp.send(JSON.stringify({ id: n, method, params, sessionId })); });
-
-  // A visitor is a separate browser context, so it has its own storage.
-  async function visitor(browserContextId) {
-    browserContextId ??= (await send('Target.createBrowserContext')).browserContextId;
-    const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId });
-    const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
-    const v = { browserContextId, run: async e => { const r = await send('Runtime.evaluate', { expression: `(async()=>{${e}})()`, awaitPromise: true, returnByValue: true }, sessionId); return r.result?.value ?? r.exceptionDetails; } };
-    v.until = async (e, ms = 10000) => { for (const t = Date.now(); Date.now() - t < ms; await wait(50)) if (await v.run(`return !!(${e})`) === true) return true; return false; };
-    v.load = async () => { await send('Page.navigate', { url: base }, sessionId); return v.until(`document.querySelector('#os header')`); };
-    v.reload = async () => { await v.run('window.old = 1'); await send('Page.reload', {}, sessionId); return v.until(`!window.old && document.querySelector('#os header')`); };
-    v.close = () => send('Target.closeTarget', { targetId });
+await chrome(base, 240, async ({ visitor: tab, problems }) => {
+  async function visitor(context) {
+    const v = await tab(context);
     v.status = () => v.run(`return document.querySelector('#agent-status').textContent`);
-    v.press = t => v.run(`const b = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === ${JSON.stringify(t)}); b?.click(); await new Promise(r => setTimeout(r, 150)); return !!b`);
     v.connect = async () => {
       await v.run(`document.querySelector('#agent-toggle').click()`);
       const ok = await v.until(`document.querySelector('#agent-status').className === 'on'`);
       Object.assign(v, await v.run(`return { url: document.querySelector('#agent-url').textContent, token: document.querySelector('#agent-token').textContent, cmd: document.querySelector('#agent-cmd').textContent }`));
       return ok;
     };
-    for (const d of ['Runtime', 'Log', 'Page']) await send(d + '.enable', {}, sessionId);
     return v;
   }
 
@@ -78,7 +45,7 @@ try {
   check('the page starts under its content security policy', await a.load() && await b.load() && !problems.length, problems);
   check('no connection is made before the visitor asks', (await a.run(`return performance.getEntriesByType('resource').length`)) === 0 && /only in this tab/.test(await a.status()), await a.status());
   check('Connect an agent connects', await a.connect() && await b.connect(), await a.status());
-  check('visitors get different addresses and tokens', a.url !== b.url && a.token !== b.token && /^i-[0-9a-f]{17}$/.test(a.token), [a.url, b.url]);
+  check('visitors get different addresses and tokens', a.url !== b.url && a.token !== b.token && /^[0-9a-f]{48}$/.test(a.token), [a.url, b.url]);
   check('the Claude Code command holds the address and token', a.cmd.includes(a.url) && a.cmd.includes(a.token), a.cmd);
 
   const init = await post(a.url, a.token, 'initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
@@ -107,20 +74,29 @@ try {
   const mine = await tool(b, 'adamant_get_file', { path: '/agent.html' });
   check('another visitor does not have the file', !mine.text.includes('Written by an agent'), mine);
   check("one visitor's token is refused by another visitor's OS", failedCall(await tool(b, 'adamant_put_file', { path: '/x.html', content: 'x' }, a.token)));
-  for (const [name, token] of [['no token', null], ['a made-up token', 'i-00000000000000000'], ['an empty seal', 'cap_']])
+  for (const [name, token] of [['no token', null], ['a made-up token', '0'.repeat(48)], ['an empty seal', 'cap_'], ['a made-up seal', `cap_${'1'.repeat(16)}_${'0'.repeat(16)}_${'2'.repeat(32)}`]])
     check(`a write with ${name} is refused`, failedCall(await tool(a, 'adamant_put_file', { path: '/x.html', content: 'x', commit: true }, token)));
   check('none of the refused writes happened', !(await tool(a, 'adamant_list_files', {})).text.includes('/x.html') && !(await tool(b, 'adamant_list_files', {})).text.includes('/x.html'));
-  const log = async () => JSON.parse((await tool(a, 'adamant_audit_logs', {})).json.result.content[0].text), refusals = await log();
-  check('the refused writes are in the audit log', refusals.entries.filter(e => e.event === 'mcp:adamant_put_file' && e.status === 401).length === 3, refusals);
+  const log = async () => JSON.parse((await tool(a, 'adamant_audit_logs', {})).json.result.content[0].text), logged = await log();
+  check('the refused writes are in the log of refusals, and none is among the changes', logged.refusals.entries.filter(e => /^denied op=/.test(e.event) && [401, 403].includes(e.status)).length === 4 && !logged.entries.some(e => /denied/.test(e.event)), logged);
   await tool(a, 'adamant_snapshot_create', {}); await tool(a, 'adamant_kv_put', { key: 'k2', value: 'v2' });
   const undone = !failedCall(await tool(a, 'adamant_snapshot_restore', { slot: 0 })), full = await log();
   check('restoring a snapshot keeps the audit log', undone && full.entries.length === full.total_entries && full.entries.slice(-3).map(e => e.event.slice(12)).join() === 'snapshot_create,kv_put,snapshot_restore', full);
   await a.press('Audit');
-  check('the visitor sees the same log in the console', await a.until(`document.querySelectorAll('#os tbody tr').length === ${full.entries.length} && document.querySelector('#os tbody tr').textContent.includes('snapshot_restore')`));
+  check('the visitor sees the same log in the console', await a.until(`document.querySelectorAll('#done tbody tr').length === ${full.entries.length} && document.querySelector('#done tbody tr').textContent.includes('snapshot_restore') && document.querySelectorAll('#denied tbody tr').length === 4`));
   const id = a.url.split('/')[4];
   check('knowing the address is not enough to take it over', !await fakeTab({ id }).open && !await fakeTab({ id, protocols: ['adamant'] }).open && !await fakeTab({ id, protocols: ['adamant', id] }).open);
   check('a page on another site cannot connect as a tab', !await fakeTab({ origin: 'https://example.com' }).open);
   check('the visitor is still connected after those attempts', !failedCall(await tool(a, 'adamant_status', {})));
+
+  // The browser does not store: the agent must not hear that anything was committed.
+  const stored = () => a.run(`return hex(await load('disk')).slice(0) + hex(await load('nvram'))`), was = await stored();
+  await a.run(`window.real = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = () => { throw new DOMException('quota', 'QuotaExceededError') }`);
+  const unsaved = await tool(a, 'adamant_kv_put', { key: 'unsaved', value: 'v', commit: true }), alone = await tool(a, 'adamant_commit', {});
+  check('a commit that the browser did not store is an error for the agent', failedCall(unsaved) && failedCall(alone) && /507/.test(alone.text) && !/\\"committed\\":true/.test(unsaved.text + alone.text), [unsaved.text, alone.text]);
+  check('the page says so too, and storage is unchanged', /did not store/.test(await a.run(`return document.querySelector('#fault').textContent`)) && await stored() === was);
+  await a.run(`IDBObjectStore.prototype.put = real`);
+  check('the next commit works', !failedCall(await tool(a, 'adamant_commit', {})) && await stored() !== was);
 
   // Answers go to the request that asked.
   const many = await Promise.all([...Array(8)].map((_, i) => post(a.url, a.token, 'tools/call', { name: 'adamant_kv_put', arguments: { key: `n${i}`, value: `value-${i}` } }, { id: 100 + i })));
@@ -203,11 +179,4 @@ try {
   for (let i = 0; i < 280; i += 8) for (const r of await Promise.all([...Array(8)].map(() => post(h.url, 't', 'ping')))) r.status === 200 ? served++ : r.status === 429 && limited++;
   check('one OS answers at most 240 requests a minute', served <= 240 && served > 100 && limited >= 40, [served, limited]);
   h.ws.close(1000);
-} finally {
-  clearTimeout(limit);
-  proc.kill();
-  await gone;
-  fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-}
-console.log(`${passed} passed, ${failed} failed`);
-process.exitCode = failed ? 1 : 0;
+});

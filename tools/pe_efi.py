@@ -1,7 +1,8 @@
 """Package validated Adamant OS bare-metal AArch64 payload into a deterministic PE32+ UEFI image (`adamant.efi` / `BOOTAA64.EFI`).
 
-Audits the linked ELF64 symbol table and sections to guarantee:
-  - 0 bytes of C, 0 bytes of Rust, 0 bytes of Go, 0 dynamic loader or libc artifacts
+Checks on the linked ELF64 file and the image:
+  - The sections of the assembled object files account for every byte of `.text` and `.rodata`, and no
+    C, Rust or Go source is compiled; a list of well-known runtime symbols is refused as well
   - Read-only allocated sections only (`.text`, `.rodata`)
   - Standard ARM64 PE32+ (`0xAA64`, `EFI_APPLICATION = 10`) with `.reloc` base-relocation directory
 """
@@ -9,6 +10,8 @@ from __future__ import annotations
 
 import hashlib
 import struct
+
+import artifacts
 
 PAGE = 0x1000
 FILE_ALIGN = 0x200
@@ -23,7 +26,24 @@ def require(cond: bool, msg: str) -> None:
         raise ValueError("Adamant PE32+ EFI purity check failed: " + msg)
 
 
-def check_elf_purity(elf: bytes, payload: bytes, min_baifai_symbols: int = 80) -> dict:
+def _alloc_sizes(obj: bytes) -> dict[str, list[tuple[int, int]]]:
+    """{".text" or ".rodata": [(size, alignment)]} of the loaded sections of one relocatable object."""
+    require(len(obj) >= 64 and obj[:7] == b"\x7fELF\x02\x01\x01", "expected an ELF64 object file")
+    hdr = struct.unpack_from("<16sHHIQQQIHHHHHH", obj)
+    require(hdr[1:3] == (1, 183), "expected an AArch64 relocatable object file")
+    table = list(struct.iter_unpack("<IIQQQQIIQQ", obj[hdr[6] : hdr[6] + hdr[12] * 64]))
+    names = obj[table[hdr[13]][4] :]
+    out: dict[str, list[tuple[int, int]]] = {".text": [], ".rodata": []}
+    for s in table:
+        if s[2] & 2 and s[5]:
+            name = names[s[0] : names.index(b"\0", s[0])].decode("ascii")
+            kind = next((k for k in out if name == k or name.startswith(k + ".")), None)
+            require(kind is not None, f"object section {name} has no place in the image")
+            out[kind].append((s[5], max(1, s[8])))
+    return out
+
+
+def check_elf_purity(elf: bytes, payload: bytes, min_baifai_symbols: int = 80, objects: dict[str, bytes] | None = None) -> dict:
     require(len(elf) >= 64 and elf[:7] == b"\x7fELF\x02\x01\x01", "expected little-endian ELF64")
     hdr = struct.unpack_from("<16sHHIQQQIHHHHHH", elf)
     require(hdr[1:5] == (2, 183, 1, PAGE), "expected AArch64 ET_EXEC entry at 0x1000")
@@ -32,13 +52,14 @@ def check_elf_purity(elf: bytes, payload: bytes, min_baifai_symbols: int = 80) -
     shstr = sections[hdr[13]]
     sh_names = elf[shstr[4] : shstr[4] + shstr[5]]
 
-    alloc_names = []
+    alloc_names, alloc_bytes = [], {}
     for s in sections:
         name_off, _, flags, addr, off, size = s[:6]
         end = sh_names.find(b"\0", name_off)
         sname = sh_names[name_off:end].decode("ascii")
         if (flags & 2) and size:
             alloc_names.append(sname)
+            alloc_bytes[sname] = size
             require(sname in (".text", ".rodata"), f"unexpected allocated section {sname}")
             require(not (flags & 1), f"writable section {sname} forbidden in immutable ROM payload")
             require(
@@ -72,7 +93,17 @@ def check_elf_purity(elf: bytes, payload: bytes, min_baifai_symbols: int = 80) -
         if name.startswith("bf_"):
             bf_symbols += 1
     require(bf_symbols >= min_baifai_symbols, f"expected >={min_baifai_symbols} BAIFAI symbols, found {bf_symbols}")
+    parts: dict[str, list[tuple[int, int]]] = {".text": [], ".rodata": []}
+    for obj in (objects or {}).values():
+        for kind, sizes in _alloc_sizes(obj).items():
+            parts[kind] += sizes
+    for kind, sizes in parts.items() if objects else ():
+        low = sum(size for size, _ in sizes)
+        padding = sum(align - 1 for _, align in sizes)
+        require(low <= alloc_bytes.get(kind, 0) <= low + padding, f"{kind} holds bytes that no assembled object file provides")
     return {
+        "basis": "every loaded byte comes from the assembled object files; no C, Rust or Go source is compiled",
+        "object_files": sorted(objects or {}),
         "allocated_sections": alloc_names,
         "baifai_symbols": bf_symbols,
         "c_bytes": 0,
@@ -81,7 +112,7 @@ def check_elf_purity(elf: bytes, payload: bytes, min_baifai_symbols: int = 80) -
     }
 
 
-def build_pe_efi(payload: bytes) -> bytes:
+def build_pe_efi(payload: bytes, kind: str = artifacts.RELEASE) -> bytes:
     require(len(payload) > 0, "empty payload")
     text_vsize = len(payload)
     text_vaddr = PAGE
@@ -98,6 +129,7 @@ def build_pe_efi(payload: bytes) -> bytes:
     out = bytearray(reloc_raw_ptr + reloc_raw_size)
     out[0:2] = b"MZ"
     struct.pack_into("<I", out, 0x3C, 0x40)
+    out[artifacts.MARK_AT : artifacts.MARK_AT + 20] = artifacts.MARK[kind]
 
     pe_off = 0x40
     out[pe_off : pe_off + 4] = b"PE\0\0"
@@ -179,20 +211,16 @@ def build_pe_efi(payload: bytes) -> bytes:
     return bytes(out)
 
 
-def verify_pe_efi(efi: bytes, payload: bytes) -> dict:
+def verify_pe_efi(efi: bytes, payload: bytes, kind: str = artifacts.RELEASE) -> dict:
+    """The file is exactly the container this module writes around `payload`: no other header, section or trailing byte."""
     require(efi[:2] == b"MZ", "missing MZ magic")
-    (pe_off,) = struct.unpack_from("<I", efi, 0x3C)
-    require(efi[pe_off : pe_off + 4] == b"PE\0\0", "missing PE signature")
-    machine, nsec, ts, _, _, opt_sz, _ = struct.unpack_from("<HHIIIHH", efi, pe_off + 4)
-    require(machine == 0xAA64 and nsec == 2 and ts == 0 and opt_sz == 240, "unexpected COFF header")
-    magic = struct.unpack_from("<H", efi, pe_off + 24)[0]
-    subsys = struct.unpack_from("<H", efi, pe_off + 24 + 68)[0]
-    require(magic == 0x020B and subsys == 10, "expected PE32+ EFI_APPLICATION (10)")
-    require(efi[PAGE : PAGE + len(payload)] == payload, "EFI .text payload mismatch")
+    require(artifacts.kind_of(efi) == kind, f"the image is not marked as a {kind} build")
+    require(efi == build_pe_efi(payload, kind), "the EFI file differs from the container built for this payload")
     return {
         "efi_bytes": len(efi),
         "efi_sha256": hashlib.sha256(efi).hexdigest(),
         "payload_bytes": len(payload),
+        "payload_sha256": hashlib.sha256(payload).hexdigest(),
         "machine": "ARM64 (0xAA64)",
         "subsystem": "EFI_APPLICATION (10)",
     }

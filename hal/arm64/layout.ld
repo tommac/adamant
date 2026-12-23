@@ -23,6 +23,7 @@ SECTIONS
     *(.rodata.site)
   } :rodata
 
+  image_data_end = .;           /* the last byte of the payload that tools/pe_efi.py packages */
   . = ALIGN(4096);
   image_end = .;
 

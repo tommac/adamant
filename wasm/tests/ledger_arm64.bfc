@@ -1,20 +1,62 @@
-; --- audit log as the ARM64 build keeps it ----------------------------------------------
-; For the byte-for-byte comparison only, in place of wasm/ledger.bfc. Known defects of this
-; version: a restored snapshot brings back its own log, refusals are not recorded, an entry
-; about a commit is written after that commit, and a full snapshot table is logged as 200.
-fn audit(Os S I)->Os:
-  (let ((msg (@s $1)) (now (@r $0 264)) (n (@r $0 128))
-        (ch (@audit_chain_step (@r $0 136) (bor (shl now 16) (band $2 65535)) (@fnv msg)))
-        (at (w+ 45312 (w* (band n 63) 128)))
-        (e (@j (list Bytes (@st64 (w+ n 1)) (@st64 now) (@st64 ch) (@st32 $2) (@st32 (bytes_len msg)) msg b"00")))
-        (o1 (@w (@w $0 136 ch) 128 (w+ n 1))))
-    (@wstage (@wlive o1 (@put (.1 o1) at e)) (@put (.2 o1) at e)))
-fn refuse(Os Bytes I)->Os:$0
-fn early(Os S I)->Os:$0
-fn late(Os S I)->Os:(@audit $0 $1 $2)
-fn carry(Os Bytes)->Bytes:$1
-fn snap_code(Os)->I:200
-fn log_scan(Bytes I)->I ~ (clamp (- 64 $1) 0 64):
-  (if (>= $1 64) -1
-    (if (== (@ld64 $0 (w+ 45312 (w* $1 128))) 0) (@log_scan $0 (+ $1 1)) (w+ 45312 (w* $1 128))))
-fn log_next(Bytes I)->I:(@log_scan $0 (if (< $1 0) 0 (+ (shr (w- $1 45312) 7) 1)))
+; --- audit log --------------------------------------------------------------------------
+; Record, 128 bytes: number64 ticks64 chain64 status msg_len msg(80) principal64 request64.
+; Head = HMAC-SHA-256(audit key, previous head || record), the chain field counted as zero.
+;
+; What the OS did goes into the ring of 64 inside the volume (offset 45312), as volume format 2
+; defines it. What it refused goes into a ring of its own, the newest 16, chained the same way:
+; a caller without rights can only push out older refusals, never the record of a change.
+; tests/ledger_arm64.bfc is the ARM64 behaviour, used only to compare the two builds.
+fn aud_rec(Os I Bytes I)->Bytes:
+  (@j (list Bytes (@st64 $1) (@st64 (@r $0 264)) (@st64 0) (@st32 $3) (@st32 (bytes_len (@sl79 $2))) (@fit (@sl79 $2) 80)
+                  (@rb $0 976 16)))
+fn sl79(Bytes)->Bytes:(if (> (bytes_len $0) 79) (@sl $0 0 79) $0)
+; Chain value after record $2, whose predecessor's value is $1. $0 = audit key.
+fn aud_link(Bytes Bytes Bytes)->Bytes:
+  (@hmac $0 (@j (list Bytes $1 (@sl $2 0 16) (@zeros 8) (@sl $2 24 128))))
+fn aud_at(I)->I:(w+ 45312 (w* (band $0 63) 128))
+; Every slot from $2 on holds the number that belongs there when $1 records were written.
+fn slots_ok(Bytes I I)->B ~ (clamp (- 64 $2) 0 64):
+  (if (>= $2 64) true
+    (let ((o (@aud_at $2)))
+      (if (| (!= (@ld64 $0 o) (@cow_audit_seq $1 $2)) (> (@ld32 $0 (w+ o 28)) 79)) false (@slots_ok $0 $1 (+ $2 1)))))
+; Records $3+1..$2 of ring $1 starting at chain value $4 end in $5.
+fn chain_ok(Bytes Bytes I I Bytes Bytes)->B ~ (clamp (- $2 $3) 0 64):
+  (if (>= $3 $2) (== $4 $5)
+    (let ((o (@aud_at $3)) (rec (@sl $1 o (w+ o 128))) (h (@aud_link $0 $4 rec)))
+      (if (!= (@sl rec 16 24) (@sl h 0 8)) false (@chain_ok $0 $1 $2 (+ $3 1) h $5))))
+; $0 = audit key, $1 = volume, $2 = records written, $3 = head. (audit_chain_ok)
+fn ring_ok(Bytes Bytes I Bytes)->B:
+  (if (@slots_ok $1 $2 0) (@chain_ok $0 $1 $2 (sel (> $2 64) (w- $2 64) 0) (@sl $1 59680 59712) $3) false)
+; Append to the ring of the running and the staged volume, so a rollback does not remove it.
+fn aud_ring(Os Bytes I)->Os:
+  (let ((n (@r $0 128)) (o (@aud_at n)) (k (@rb $0 1104 32)) (rec (@aud_rec $0 (w+ n 1) $1 $2))
+        (h (@aud_link k (@rb $0 1200 32) rec)) (e (@put rec 16 (@sl h 0 8)))
+        (base (if (< n 64) (@sl (.1 $0) 59680 59712) (@aud_link k (@sl (.1 $0) 59680 59712) (@sl (.1 $0) o (w+ o 128)))))
+        (o1 (@w (@wb (@wb $0 1200 h) 136 (@sl h 0 8)) 128 (w+ n 1))))
+    (@wstage (@wlive o1 (@put (@put (.1 o1) o e) 59680 base)) (@put (@put (.2 o1) o e) 59680 base)))
+fn audit(Os S I)->Os:(@aud_ring $0 (@s $1) $2)
+; Ring records as the audit log lists them, in slot order. $3 = first slot, $4 = JSON so far.
+fn aud_json(Bytes I I I Bytes)->Bytes ~ (clamp (- $2 $3) 0 64):
+  (if (>= $3 $2) $4
+    (let ((o (w+ $1 (w* $3 128))) (msg (@sl $0 (w+ o 32) (w+ (w+ o 32) (@ld32 $0 (w+ o 28))))))
+      (@aud_json $0 $1 $2 (+ $3 1)
+        (if (== (@ld64 $0 o) 0) $4
+          (@j (list Bytes $4 (if (== (bytes_len $4) 0) b"" b"2c") (@t_aud_e1) (@dec (@ld64 $0 o)) (@t_aud_e2) (@dec (@ld32 $0 (w+ o 24)))
+                (@t_aud_e5) (@dec (@ld64 $0 (w+ o 112))) (@t_aud_e6) (@dec (@ld64 $0 (w+ o 120)))
+                (@t_aud_e3) (@hex64 (@ld64 $0 (w+ o 16))) (@t_aud_e4) msg (@t_cat_item_p4)))))))
+
+; --- refusals as the ARM64 build keeps them ---------------------------------------------
+; For the byte-for-byte comparison only, in place of the second half of wasm/ledger.bfc:
+; one ring for everything. Refusals are recorded until 16 of the 64 records are refusals, then
+; one per 8 seconds while the budget lasts; the others are only counted (deny_budget in auth.S).
+fn denied(Bytes I I)->I ~ (clamp (- 64 $1) 0 64):
+  (if (>= $1 64) $2 (@denied $0 (+ $1 1) (if (@has $0 (w+ (@aud_at $1) 32) (@s "denied o")) (+ $2 1) $2)))
+fn refuse(Os Bytes I)->Os:
+  (let ((sec (/ (@r $0 264) (@r $0 1544))) (t0 (@r $0 1016)) (t (@bucket_refill t0 (w- sec (@r $0 1024)) 3 16)))
+    (if (>= (@denied (.1 $0) 0 0) 16) (@bump $0 1008)
+      (let ((o1 (if (== t t0) $0 (@w $0 1024 sec))))
+        (if (== t 0) (@bump o1 1008) (@aud_ring (@w o1 1016 (w- t 1)) $1 $2)))))
+fn refusals_new()->Bytes:b""
+fn refusals_save(Os I)->Os:$0
+fn refusals_load(Os)->Os:$0
+fn refusals_json(Os)->Bytes:b""

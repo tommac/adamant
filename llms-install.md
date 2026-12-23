@@ -41,8 +41,8 @@ claude mcp add --transport http adamant https://adamant.baifai.dev/mcp
 
 ## 2. Verify Setup
 
-Once connected, call `adamant_about` (for example with `{"topic": "overview"}` or `{"topic": "aws"}`) or `adamant_status` (live Graviton `W^X` MMU PTEs, SMP cores, TLS 1.3 handshakes, and SHA-256 NVMe Merkle root).
+Once connected, call `adamant_about` (for example with `{"topic": "overview"}` or `{"topic": "aws"}`) or `adamant_status` (live Graviton `W^X` MMU PTEs, SMP cores, TLS 1.3 handshakes, and the SHA-256 digest of the volume).
 
 ## 3. Optional: Operating Your Own AWS Graviton Instance
 
-If the user has launched their own Adamant OS instance (`python3 cloud/aws/deploy_ec2.py --region us-east-1 launch --instance-type t4g.nano`), add an `Authorization: Bearer <cap_token_or_instance_id>` header pointing to their instance's `/mcp` endpoint to unlock all 23 OS control tools.
+If the user has launched and claimed their own Adamant OS instance (`python3 cloud/aws/deploy_ec2.py launch`, see the README), connect to its `/mcp` endpoint with a capability seal made for you: `adamantctl.py factotum mint_cap --ns-mask <NAMESPACES> --rights <RIGHTS>`. The seal opens the tools its rights allow. Send it as `Authorization: Bearer ${ADAMANT_AGENT_SEAL}` with the value in the environment, not in the command line or in a file under version control. Do not ask for the owner token. The instance id is not a credential.

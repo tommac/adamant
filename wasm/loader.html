@@ -16,7 +16,8 @@
 // stores the disk, supplies time and entropy, and puts returned HTML on screen.
 'use strict';
 const $ = id => document.getElementById(id), LEN = 0xffffffffn, PTR = 0x7fffffffn;
-let ex, state = null, commits = 0n, started = 0, db = null;
+const TRUSTED = 1n, NO_WRITES = 2n;   // what os_ui and os_handle are told about a call
+let ex, image, state = null, started = 0, db = null, kept = {}, root, empty, iid, token = '', warning = '';
 
 const span = h => { h = BigInt.asUintN(64, h); return [Number(h >> 32n & PTR), Number(h & LEN)]; };
 const read = h => { const [p, n] = span(h); return new Uint8Array(ex.memory.buffer).slice(p, p + n); };
@@ -26,22 +27,39 @@ const put = v => {
   new Uint8Array(ex.memory.buffer).set(b, span(h)[0]);
   return h;
 };
+const random = n => crypto.getRandomValues(new Uint8Array(n));
+const hex = b => [...b ?? []].map(x => x.toString(16).padStart(2, '0')).join('');
 const ticks = () => BigInt(Math.floor((performance.now() - started) * 1000));
 const fault = m => { $('fault').textContent = m; $('fault').hidden = !m; };
 
-// Disk and instance id live in IndexedDB; without it the disk lasts until reload.
+// Everything runs in turn: a call must not start while the disk of the one before is being stored.
+let last = Promise.resolve();
+const turn = f => last = last.then(f).catch(e => fault('The page failed: ' + e.message));
+
+// IndexedDB, store "host": disk, nvram (root key; rollback floor: generation and MAC of the newest volume), token (of the owner), iid; relay (relay/src/agent.html).
 const open = () => new Promise((ok, no) => {
   const q = indexedDB.open('adamant-os', 1);
   q.onupgradeneeded = () => q.result.createObjectStore('host');
   q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error);
 });
-const mem = {};
-const store = (mode, run) => new Promise((ok, no) => {
-  const t = db.transaction('host', mode), q = run(t.objectStore('host'));
-  t.oncomplete = () => ok(q.result); t.onerror = t.onabort = () => no(t.error);
+const load = k => new Promise((ok, no) => {
+  if (!db) return ok(kept[k]);
+  const q = db.transaction('host').objectStore('host').get(k);
+  q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error);
 });
-const load = async k => db ? store('readonly', s => s.get(k)) : mem[k];
-const save = async (k, v) => db ? store('readwrite', s => s.put(v, k)) : void (mem[k] = v);
+// All values or none. With `check` only if no other tab has stored a commit since this one read the machine.
+const save = (values, check) => new Promise((ok, no) => {
+  if (!db) return ok(Object.assign(kept, values));
+  const t = db.transaction('host', 'readwrite'), s = t.objectStore('host'), q = s.get('nvram');
+  let why;
+  q.onsuccess = () => {
+    try {
+      if (check && hex(q.result) !== hex(kept.nvram)) throw Object.assign(new Error('another tab has changed this machine. Reload this page'), { other: true });
+      for (const [k, v] of Object.entries(values)) v === undefined ? s.delete(k) : s.put(v, k);
+    } catch (e) { why = e; t.abort(); }
+  };
+  t.oncomplete = () => ok(Object.assign(kept, values)); t.onerror = t.onabort = () => no(why ?? t.error ?? new Error('storage failed'));
+});
 
 function morph(a, b) {
   if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName) return a.replaceWith(b);
@@ -60,38 +78,84 @@ function show(html) {
   morph($('os'), next);
 }
 
-async function ui(fields) {
+// One call of the module: `call` gets the flags and returns u32 length, state, answer. What the call committed is stored
+// before anything of its answer is used. If the browser does not store it, the call is made again on the state from before,
+// with failing writes, so the module itself answers that nothing was committed.
+let failure = null;
+async function exchange(call) {
+  const cut = h => {
+    const [p, n] = span(h), size = new DataView(ex.memory.buffer).getUint32(p, true);
+    return [BigInt(p + 4) << 32n | BigInt(size), new Uint8Array(ex.memory.buffer).slice(p + 4 + size, p + n)];
+  };
+  failure = null;
+  try {
+    let [next, out] = cut(call(TRUSTED));
+    const nvram = new Uint8Array([...root, ...read(ex.os_floor(next))]);
+    if (db && hex(nvram) !== hex(kept.nvram ?? empty)) {   // the disk has a new volume
+      try { await save({ disk: read(ex.os_disk(next)), nvram, iid, token }, true); }
+      catch (e) { failure = e; [next, out] = cut(call(TRUSTED | NO_WRITES)); }
+    }
+    state = ex.rt_compact(next);
+    fault(failure ? 'This browser did not store the disk, so nothing was committed: ' + failure.message + '.' : warning);
+    return out;
+  } catch (e) {
+    state = ex.rt_compact(state);
+    throw new Error('The module trapped and the request was dropped: ' + e.message);
+  }
+}
+const request = raw => exchange(flags => ex.os_handle(state, put(raw), flags, ticks()));
+
+async function draw(fields) {
   if (state === null) return;
-  let out;
-  try { out = ex.os_ui(state, put(fields), ticks()); }
-  catch (e) { state = ex.rt_compact(state); return fault('The module trapped and the request was dropped: ' + e.message); }
-  const [p, n] = span(out), size = new DataView(ex.memory.buffer).getUint32(p, true);
-  const html = text(new Uint8Array(ex.memory.buffer).slice(p + 4 + size, p + n));
-  state = ex.rt_compact(BigInt(p + 4) << 32n | BigInt(size));
-  const now = ex.os_reg(state, 200n), power = ex.os_reg(state, 256n);
+  let html;
+  try { html = text(await exchange(flags => ex.os_ui(state, put(fields), flags, ticks()))); }
+  catch (e) { return fault(e.message); }
   show(html);
-  try { if (now !== commits) { commits = now; await save('disk', read(ex.os_disk(state))); state = ex.rt_compact(state); } fault(''); }
-  catch (e) { fault('This browser refused to store the disk, so the last commit will not survive a reload: ' + e.message); }
+  const power = ex.os_reg(state, 256n);
   if (power === 2n) state = null;
-  if (power === 3n) await boot();
+  if (power === 3n) await start();
 }
-async function boot() {
-  let iid = await load('iid');
-  if (!iid) await save('iid', iid = 'i-' + [...crypto.getRandomValues(new Uint8Array(9))].map(b => b.toString(16).padStart(2, '0')).join('').slice(1));
-  const disk = await load('disk') || new Uint8Array(0);
-  started = performance.now(); commits = 0n;
-  state = ex.rt_compact(ex.os_boot(put(disk), put(crypto.getRandomValues(new Uint8Array(48))), put(iid), 0n));
-  await ui('');
+// A new machine prints its bootstrap token on the console, which is this page. The page claims it with a random owner
+// token; that commit is the first thing stored, together with the root key.
+async function start() {
+  if (db) for (const k of ['disk', 'nvram', 'token', 'iid']) kept[k] = await load(k);
+  root = kept.nvram?.slice(0, 32) ?? random(32);
+  iid = kept.iid ?? 'i-' + hex(random(9)).slice(1);
+  token = kept.token ?? '';
+  empty = new Uint8Array(72); empty.set(root);
+  const nvram = db ? kept.nvram ?? empty : new Uint8Array(0);
+  started = performance.now();
+  state = ex.rt_compact(ex.os_boot(put(db && kept.disk || new Uint8Array(0)), put(random(48)), put(iid), 0n, put(nvram), put(image)));
+  if (ex.os_reg(state, 24n) === 1n) {
+    const boot = /token=(\S+)/.exec(text(read(ex.os_uart(state))))[1];
+    token = hex(random(24));
+    const body = JSON.stringify({ rotate_token: token, rotate_token_confirm: token });
+    const out = text(await request(`POST /_adamant/config HTTP/1.1\r\nHost: adamant.local\r\nAuthorization: Bearer ${boot}\r\nContent-Length: ${body.length}\r\n\r\n${body}`));
+    if (failure && !failure.other) {
+      warning = `This browser refuses to store the disk: ${failure.message}. The machine runs in memory and is gone when you reload or reboot.`;
+      db = null; kept = {};
+    }
+    if (failure) return start();
+    if (!out.startsWith('HTTP/1.1 200')) throw new Error('the new machine could not be claimed: ' + out.slice(9, 12));
+  }
+  await draw('do=auth&token=' + encodeURIComponent(token));
+  document.dispatchEvent(new Event('os-start'));
 }
+const ui = fields => turn(() => draw(fields)), boot = () => turn(start);
 
 document.addEventListener('submit', e => {
   e.preventDefault();
-  ui(new URLSearchParams(new FormData(e.target, e.submitter)).toString());
+  const form = new FormData(e.target, e.submitter), typed = form.get('token');
+  // The token that the console uses is the one it has after a reload.
+  if (typed && typed !== token) turn(() => save({ token: token = typed }, true));
+  ui(new URLSearchParams(form).toString());
 });
-document.addEventListener('click', async e => {
-  const host = e.target.closest?.('[data-host]')?.dataset.host;
+document.addEventListener('click', e => {
+  const host = e.target.closest?.('[data-host]')?.dataset.host, none = { disk: undefined, nvram: undefined, token: undefined };
   if (host === 'boot') boot();
-  if (host === 'erase' && confirm('Erase both rings and all snapshots stored in this browser?')) { await save('disk', new Uint8Array(0)); boot(); }
+  // The refused disk stays in this browser, with the key and token that belong to it.
+  if (host === 'fresh') turn(() => save({ ...none, ['old.' + Date.now()]: { disk: kept.disk, nvram: kept.nvram, token: kept.token } }, true).then(start));
+  if (host === 'erase' && confirm('Erase the disk, all snapshots, the root key and the owner token stored in this browser?')) turn(() => save(none).then(start));
 });
 // Links inside the served page go back to the OS; the page itself runs no scripts.
 document.addEventListener('load', e => {
@@ -107,13 +171,15 @@ document.addEventListener('load', e => {
   });
 }, true);
 
-(async () => {
+turn(async () => {
   const code = Uint8Array.from(atob($('wasm').textContent), c => c.charCodeAt(0));
   ex = (await WebAssembly.instantiate(code)).instance.exports;
+  image = new Uint8Array(crypto.subtle ? await crypto.subtle.digest('SHA-256', code) : 0);
   $('css').textContent = text(read(ex.os_css()));
-  try { db = await open(); } catch { fault('This browser blocks storage here. The disk will last until you reload.'); }
-  await boot();
-})();
+  try { db = await open(); }
+  catch { warning = 'This browser blocks storage here. The machine runs in memory and is gone when you reload or reboot.'; }
+  await start();
+});
 </script>
 </body>
 </html>

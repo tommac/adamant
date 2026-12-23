@@ -1,8 +1,13 @@
 """Run one scenario on the emulated ARM64 build and record every raw exchange as JSON.
 
 usage: record_arm64.py ARM64_TREE SCENARIO[:PART] OUT.json SECONDS
+
+Requests go to the HTTP handler of the kernel as its TLS layer hands them over (or as port 80 does, for scenarios.Clear);
+tests/security/harness.py does the same. The cycle counter stands still during a request and moves by a fixed step
+between two, so both builds can be given the same time.
 """
 import base64
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -12,58 +17,82 @@ import time
 
 TREE = Path(sys.argv[1])
 sys.dont_write_bytecode = True
-sys.path[:0] = [str(TREE / "tools"), str(Path(__file__).parent)]
-import check_emulation as E  # noqa: E402
+sys.path[:0] = [str(TREE / "tools"), str(TREE / "tests/security"), str(Path(__file__).parent)]
+import cow_format as cf  # noqa: E402
+import harness as H  # noqa: E402
 import scenarios  # noqa: E402
-from unicorn.arm64_const import UC_ARM64_REG_X21  # noqa: E402
+from fields import FIELDS  # noqa: E402
+from uc_cpu import UnicornCpu  # noqa: E402
+from unicorn.arm64_const import UC_ARM64_REG_X19, UC_ARM64_REG_X21  # noqa: E402
 
-STATE, LIVE, STAGED = (E.WS_ALLOC_BASE + o for o in (0xC0000, 0x1200000, 0x1800000))
+Q, HZ = H.EQU, 1_000_000
+b64 = lambda b: base64.b64encode(b).decode()
+# Loaded into the port: secrets and counters of this boot, which it cannot know. Compared after every request: everything
+# that the two builds have to agree on.
+LOADED = """ST_CAP_EPOCH64 SVP_SERIAL ST_FW_DROPS ST_HTTP_REQS ST_ATT_PUB ST_ATT_EXP ST_TLS_P256_PRIV ST_TLS_P256_PUB ST_REQ_ID SVP_DENY_TOKENS SVP_DENY_SEC
+ST_CAP_KEY ST_ROOT_VERIFIER ST_AB_SLOT_A_META ST_AB_SLOT_B_META ST_TLS_CERT_COUNT ST_FW_SYN_TOKENS""".split()
+COMPARED = """ST_CAP_EPOCH64 SVP_SERIAL ST_AUTH_MODE ST_STORAGE_MODE ST_STORAGE_REASON ST_SNAP_MASK ST_KV_COUNT ST_SVC_COUNT ST_AUDIT_COUNT ST_AUDIT_CHAIN
+ST_FW_DENY_IP ST_FW_DENY_MASK ST_FW_SYN_CAP ST_HTTP_REQS ST_AB_SLOT_A_META ST_AB_SLOT_B_META ST_TLS_CERT_CUSTOM ST_TLS_CERT_COUNT ST_PENDING_POWER_OP
+ST_COW_GEN64 ST_SEAL_FLOOR ST_KV_ISSUED ST_KV_FLOOR ST_ACME_TOK_LEN ST_ACME_VAL_LEN ST_KV_RESERVED ST_REQ_ID SVP_DIRTY SVP_SUPPRESSED SVP_DENY_TOKENS
+SVP_DENY_SEC ST_SEAL_KMAC ST_SEAL_KENC ST_SEAL_KAUD ST_ROOT_VERIFIER ST_AUDIT_HEAD ST_IMAGE_SHA256 ST_FAULT_ISOLATIONS ST_NVME_COMMITS""".split()
 
 
-class Sim(E.AdamantGravitonSimulator):
-    def raw(self, req: bytes, sport: int, seg: int = 1200) -> bytes:
-        """http_exchange() of the emulator, returning unparsed bytes."""
-        self.client_rx_frames.clear()
-        seq = 0x100000 + sport * 19
+class Recorder(H.Machine):
+    clock, reads = None, 0      # None: the counter of the emulator
 
-        def tcp(ack, flags, data=b""):
-            self.inject_rx_frame(E.build_tcp_pkt(E.GW_MAC, E.OUR_MAC, E.CLIENT_IP, E.OUR_IP, sport, 80, seq, ack, flags, data))
+    def boot(self, **kw):
+        Recorder.clock = None
+        out = super().boot(**kw)
+        n = self.state("ST_AUDIT_COUNT")
+        self.boot_tick = struct.unpack("<Q", self.workspace(Q["WS_LIVE_COW_OFF"] + Q["COW_AUDIT_OFF"] + (n - 1) * 128 + 8, 8))[0]
+        self.poke_state("ST_BOOT_TICKS", bytes(8))      # uptime counts from zero in the port
+        self.poke_state("ST_TIMER_HZ", struct.pack("<Q", HZ))
+        Recorder.clock = max(self.boot_tick, 10 * HZ)
+        return out
 
-        tcp(0, 0x02)
-        self.step_os(400_000)
-        syn = self.client_rx_frames.pop(0)
-        nxt = (struct.unpack_from(">I", syn, 14 + (syn[14] & 15) * 4 + 4)[0] + 1) & 0xFFFFFFFF
-        seq += 1
-        for off in range(0, len(req), seg):
-            tcp(nxt, 0x18, req[off:off + seg])
-            seq += len(req[off:off + seg])
-            self.step_os(300_000_000)
-        buf, fin = bytearray(), False
-        while True:
-            got = False
-            while self.client_rx_frames:
-                pkt = self.client_rx_frames.pop(0)
-                t = pkt[14 + (pkt[14] & 15) * 4:14 + struct.unpack_from(">H", pkt, 16)[0]]
-                data = t[(t[12] >> 4) * 4:]
-                buf += data
-                got |= bool(data)
-                fin |= bool(t[13] & 1)
-                nxt = (nxt + len(data) + (t[13] & 1)) & 0xFFFFFFFF
-            if fin or not got:
-                break
-            tcp(nxt, 0x10)
-            self.step_os(30_000_000)
-        if fin and buf:
-            tcp(nxt, 0x10)
-            self.step_os(400_000)
-        return bytes(buf)
+    def ask(self, req: bytes, tls: int) -> bytes:
+        """The bytes the handler returns, or nothing when the machine would wait for more of the request."""
+        cpu, Recorder.reads = self.sim.cpu, 0
+        rx, out = H.WS_ALLOC_BASE + Q["WS_TCP_RX_OFF"] + 15 * 0x20000, H.WS_ALLOC_BASE + Q["WS_HTTP_PLAIN_OFF"]
+        cpu.mem_write(cpu.reg_read(UC_ARM64_REG_X19) + Q["ST_TCP_TABLE"] + 15 * 64 + Q["TCS_PEER_IP"], struct.pack("<I", H.sim_module.CLIENT_IP))
+        cpu.mem_write(rx, req)
+        if not self.sim.call("http_check_complete", rx, len(req)) & 0xFFFFFFFF:
+            return b""
+        n = self.sim.call("beacon_handle_http", rx, len(req), out, tls, count=4_000_000_000) & 0xFFFFFFFF
+        assert 0 < n <= Q["HTTP_RESP_MAX"], n
+        return bytes(cpu.mem_read(out, n))
 
-    def mem(self, base: int, n: int) -> bytes:
-        return bytes(self.cpu.mem_read(base, n))
+    def fields(self, names: list) -> dict:
+        return {FIELDS[n][0]: b64(self.state_bytes(n, FIELDS[n][1])) for n in names}
 
-    def last_tick(self) -> int:
-        n = struct.unpack("<I", self.mem(STATE + 0x344, 4))[0]
-        return struct.unpack("<Q", self.mem(LIVE + 45312 + ((n - 1) & 63) * 128 + 8, 8))[0]
+    def x21(self) -> str:
+        return str(self.sim.cpu.reg_read(UC_ARM64_REG_X21))
+
+    def volumes(self, size: int = 0) -> list[bytes]:
+        out = []
+        for off in (Q["WS_LIVE_COW_OFF"], Q["WS_STAGE_COW_OFF"]):
+            n = size or Q["COW_DATA_OFF"] + struct.unpack("<Q", self.workspace(off + 0x10, 8))[0]
+            out.append(self.workspace(off, n))
+        return out
+
+
+def _mrs(cpu, uc, reg, cp, data, other=UnicornCpu._mrs) -> bool:
+    if Recorder.clock is None or (cp.op0, cp.op1, cp.crn, cp.crm) != (3, 3, 14, 0) or cp.op2 not in (1, 2):
+        return other(cpu, uc, reg, cp, data)
+    Recorder.reads += 1                                 # CNTPCT_EL0, CNTVCT_EL0. A wait for a deadline must end some day.
+    uc.reg_write(reg, Recorder.clock + max(0, Recorder.reads - 20_000) * 1000)
+    return True
+
+
+UnicornCpu._mrs = _mrs
+
+
+def plain(v: bytes) -> bytes:
+    """A volume without what follows from the random salt of its sealed block: digest, MAC and that block."""
+    v = bytearray(v)
+    for a, b in ((0x80, 0xA0), (0xE0, 0x100), (Q["COW_SEAL_OFF"], Q["COW_SEAL_OFF"] + 0xC0)):
+        v[a:b] = bytes(b - a)
+    return bytes(v)
 
 
 def extents(v: bytes) -> list:
@@ -79,32 +108,39 @@ def extents(v: bytes) -> list:
 def main() -> None:
     name, out, budget = sys.argv[2], sys.argv[3], float(sys.argv[4])
     os.nice(5)
-    t0, b64 = time.time(), lambda b: base64.b64encode(b).decode()
-    art = TREE / "target/adamant"
-    sim = Sim((art / "BOOTAA64.EFI").read_bytes(), E.parse_elf_symbols((art / "adamant.elf").read_bytes()),
-              bytearray((TREE / "target/adamant-os-arm64.raw").read_bytes()))
-    sim.boot()
-    assert sim.ready_reached
-    rec = {"iid": E.INSTANCE_ID, "x21": str(sim.cpu.reg_read(UC_ARM64_REG_X21)), "tick": str(sim.last_tick()),
-           "state": b64(sim.mem(STATE, 0x2000)), "live": b64(sim.mem(LIVE, 0x12000)), "ex": []}
+    m = Recorder(nvram={}, backend="unicorn")
+    root = next(v[1] for k, v in m.nvram.items() if k[1] == "AdamantSeal")
+    st = json.loads(json.loads(m.ask(scenarios.tool("status", {}, None), 1).split(b"\r\n\r\n", 1)[1])["result"]["content"][0]["text"])
+    rec = {"iid": m.state_bytes("ST_IID_STR", m.state("ST_IID_LEN")).decode(), "root": b64(root[-32:]), "tick": str(m.boot_tick), "image": b64(m.state_bytes("ST_IMAGE_SHA256", 32)),
+           "handlers": st["service_handlers"], "x21": m.x21(), "load": m.fields(LOADED), "same": m.fields(COMPARED), "live": b64(m.volumes()[0]),
+           "ex": []}
     kind, _, part = name.partition(":")
-    gen, port, resp = scenarios.S[kind](int(part or 0)), 41000, None
-    done = False
+    gen, resp, done = scenarios.play(kind, int(part or 0), m.bootstrap_token(), st["service_handlers"], m.state_bytes("ST_TLS_P256_PUB", 65)), None, False
+    t0 = time.time()
     while time.time() - t0 < budget:
         try:
             req = gen.send(resp)
         except StopIteration:
             done = True
             break
-        port += 1
-        resp = sim.raw(req, port)
-        rec["ex"].append({"req": b64(req), "resp": b64(resp), "tick": str(sim.last_tick()),
-                          "ext": [extents(sim.mem(v, 0xF100)) for v in (LIVE, STAGED)]})
-        if sim.psci_calls:
+        Recorder.clock += int(getattr(req, "after", 0.01) * HZ)
+        poke = [n for n in ("ST_KV_FLOOR",) if isinstance(req, scenarios.UsedUp)]
+        for n in poke:
+            m.poke_state(n, struct.pack("<Q", m.state("ST_KV_RESERVED", 8)))
+        poke = m.fields(poke)
+        resp = m.ask(bytes(req), 0 if isinstance(req, scenarios.Clear) else 1)
+        now = m.volumes()
+        rec["ex"].append({"root": b64(now[0][0x80:0xA0]), "vol": [hashlib.sha256(plain(v)).hexdigest() for v in now], "req": b64(req), "tls": 0 if isinstance(req, scenarios.Clear) else 1, "resp": b64(resp), "tick": str(Recorder.clock), "x21": m.x21(), "poke": poke,
+                          "same": m.fields(COMPARED), "ext": [extents(v) for v in now]})
+        if m.state("ST_PENDING_POWER_OP"):
             done = True
             break
-    rec |= {"done": done, "end": [b64(sim.mem(v, 0x40000)) for v in (LIVE, STAGED)]}
+    m.sim._nvme_flush(list(m.sim.nvme_cache))
+    banks = {b: cf.read_bank(m.disk, b) for b in cf.BANK_LBA}       # the factory volume in ring A carries the bank number 0
+    rec |= {"done": done, "end": [b64(v) for v in m.volumes()],
+            "banks": {b: b64(v) for b, v in banks.items() if v[:8] == cf.MAGIC and cf.parse_header(v)["bank"] == b}}
     Path(out).write_text(json.dumps(rec))
 
 
-main()
+if __name__ == "__main__":
+    main()

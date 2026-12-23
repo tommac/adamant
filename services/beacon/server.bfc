@@ -5,7 +5,8 @@
 fn beacon_method 1:
   (sel (< $0 1) 0 (sel (> $0 6) 0 $0))
 
-; Constant-time 128-bit Bearer / Capability Token Verification:
+; Outcome of a credential check: $0 = bit0 a verifier is installed, bit1 a token was presented
+; $1, $2 = differences between presented and expected value (0 = equal), $3 = token length
 fn beacon_auth 4:
   (let ((ready (band $0 1))
         (present (bits $0 1 1))
@@ -15,6 +16,78 @@ fn beacon_auth 4:
         (sel (== diff 0) (sel (> $3 0) 1 0) 0)
         0)
       0))
+
+; ----------------------------------------------------------------------------
+; HTTP/1.1 framing. One parser serves every route on :80 and :443. A message that two parsers could read differently is
+; refused, never repaired.
+
+; RFC 9110 token character
+fn http_name_char 1:
+  (let ((lo (band (>>> 288068722172624896 (band $0 63)) 1))
+        (hi (band (>>> 6341068274398134270 (band $0 63)) 1)))
+    (sel (< $0 0) 0 (sel (< $0 64) lo (sel (< $0 128) hi 0))))
+
+; Field value: horizontal tab, printable ASCII and 0x80-0xFF. No CR, LF, NUL or other control character.
+fn http_value_char 1:
+  (sel (== $0 9) 1 (sel (< $0 32) 0 (sel (== $0 127) 0 (sel (< $0 256) 1 0))))
+
+; Request target: printable ASCII without space and fragment
+fn http_target_char 1:
+  (sel (< $0 33) 0 (sel (> $0 126) 0 (sel (== $0 35) 0 1)))
+
+; Registered name or IPv4 address in Host
+fn http_host_char 1:
+  (let ((lo (band (>>> 288054454291267584 (band $0 63)) 1))
+        (hi (band (>>> 576460743847706622 (band $0 63)) 1)))
+    (sel (< $0 0) 0 (sel (< $0 64) lo (sel (< $0 128) hi 0))))
+
+; IPv6 literal between brackets: hexadecimal digits, colon, dot
+fn http_ip6_char 1:
+  (sel (== $0 46) 1
+    (sel (sel (>= $0 48) (<= $0 58) false) 1
+      (sel (sel (>= $0 65) (<= $0 70) false) 1
+        (sel (sel (>= $0 97) (<= $0 102) false) 1 0))))
+
+; One more digit of a decimal number: $0 = value so far (-1 = already invalid), $1 = character. Never wraps.
+fn http_dec_step 2:
+  (let ((d (w- $1 48))
+        (digit (sel (>= d 0) (<= d 9) false))
+        (room (sel (>= $0 0) (< $0 100000000000) false)))
+    (sel digit (sel room (w+ (w* $0 10) d) -1) -1))
+
+; A complete head: $0 = facts: bit0 request line, bit1 HTTP/1.1, bit2 origin-form target, bit3 field lines, bit4 Host
+;   value, bit5 Transfer-Encoding present
+; $1 = number of Host fields | Content-Length fields << 8 | Authorization fields << 16
+; $2 = Content-Length (0 when absent, -1 = not a number), $3 = bytes the receive buffer has left for a body
+; Returns 200, 400, 413 or 505.
+fn http_head_admit 4:
+  (let ((line_ok (sel (== (bits $0 0 1) 1) (sel (== (bits $0 2 1) 1) (== (bits $0 3 1) 1) false) false))
+        (host_ok (sel (== (band $1 255) 1) (== (bits $0 4 1) 1) false))
+        (once (sel (<= (bits $1 8 8) 1) (<= (bits $1 16 8) 1) false)))
+    (sel (== (bits $0 0 1) 0) 400
+      (sel (== (bits $0 1 1) 0) 505
+        (sel line_ok
+          (sel host_ok
+            (sel once
+              (sel (== (bits $0 5 1) 1) 400
+                (sel (< $2 0) 400
+                  (sel (> $2 $3) 413 200)))
+              400)
+            400)
+          400))))
+
+; $0 = Content-Length, $1 = bytes received after the head. 0 = wait, 1 = complete, 2 = more than was declared
+fn http_body_state 2:
+  (sel (< $1 $0) 0 (sel (== $1 $0) 1 2))
+
+; Cleartext carries only what anyone may read: $0 = path names the control plane or a service, $1 = the request has an
+; Authorization field, $2 = 1 over TLS. Returns 1 = refuse before looking at the credential or the body.
+fn http_cleartext_refused 3:
+  (sel (== $2 1) 0 (sel (!= $0 0) 1 (sel (!= $1 0) 1 0)))
+
+; Largest reply that still fits: $0 = body bytes, $1 = bytes reserved for the head, $2 = size of the reply buffer
+fn http_reply_fits 3:
+  (sel (< $0 0) 0 (sel (<= $0 (w- $2 $1)) 1 0))
 
 fn beacon_conditional 2:
   (sel (== $0 1) (sel (== $1 1) 1 0) 0)

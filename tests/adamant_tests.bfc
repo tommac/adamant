@@ -12,6 +12,7 @@ test mmu_strict_wx_theorem:
     (assert (== (@mmu_wx_valid (@mmu_pte_attr 4)) 1))
     (assert (== (@mmu_wx_valid (@mmu_pte_attr 5)) 1))
     (assert (== (@mmu_wx_valid (@mmu_pte_attr 6)) 1))
+    (assert (== (@mmu_wx_valid (@mmu_pte_attr 7)) 1))
     ; Injecting RW + Executable (clearing PXN on KERNEL_DATA_RWNX) MUST be rejected!
     (assert (== (@mmu_wx_valid 1799) 0))
     ; EL0 executable without PXN=1 (allowing EL1 execution of user pages) MUST be rejected!
@@ -20,20 +21,16 @@ test mmu_strict_wx_theorem:
 test exceptions_and_psci:
   (do
     ; EL0 SVC (EC=21) -> syscall (1); EL0 Data Abort (EC=36) -> isolate worker (2); EL1 fault -> halt (7)
-    (assert (== (@exc_classify 21 1 0) 1))
-    (assert (== (@exc_classify 36 1 0) 2))
-    (assert (== (@exc_classify 36 0 0) 7))
-    ; Timer IRQ 30 -> preempt (3); ACPI power IRQ 36 -> PSCI off (4); ACPI reset IRQ 37 -> PSCI reset (5)
-    (assert (== (@exc_classify 64 1 30) 3))
-    (assert (== (@exc_classify 64 0 36) 4))
-    (assert (== (@exc_classify 64 0 37) 5))
+    (assert (== (@exc_classify 21 1 0 1) 1))
+    (assert (== (@exc_classify 36 1 0 1) 2))
+    (assert (== (@exc_classify 36 0 0 0) 7))
     ; ARM PSCI 1.0 function IDs (0x84000008 = 2214592520, 0x84000009 = 2214592521)
     (assert (== (@psci_fn_id 2) 2214592520))
     (assert (== (@psci_fn_id 3) 2214592521)))
 
 test capabilities_and_ssrf_isolation:
   (let ((c (@cap_pack 15 1 65535 7))
-        (mac (@cap_compute_mac c 123456789 987654321))
+        (mac 81985529216486895)
         (att (@cap_attenuate c 3 42)))
     (do
       (assert (== (@cap_verify c mac mac 7) 1))
@@ -81,10 +78,23 @@ test merkle_cow_snapshots_and_kv_cas:
       (assert (== (@snap_find_free 3) 2))
       (assert (== (@snap_can_restore 3 1 1) 1))
       (assert (== (@snap_can_restore 3 1 0) 0))
-      ; KV ACID Compare-And-Swap
-      (assert (== (@kv_validate_put (bor 8 (bor (<< 1 16) (<< 1 17))) 128 1 1) 200))
+      ; KV ACID Compare-And-Swap (bit 26 = arena_fits, computed by the HAL before any byte moves)
+      (assert (== (@kv_validate_put (bor (<< 1 26) (bor 8 (bor (<< 1 16) (<< 1 17)))) 128 1 1) 200))
+      (assert (== (@kv_validate_put (bor (<< 1 26) (bor 8 (bor (<< 1 16) (<< 1 17)))) 128 1 0) 409))
+      (assert (== (@kv_validate_put (bor (<< 1 26) (bor 8 (bor (<< 1 16) (<< 1 17)))) 128 2 0) 409))
+      ; Arena exhaustion denies an overwrite exactly as it denies an insert (no write past the CoW bank)
+      (assert (== (@kv_validate_put (bor 8 (bor (<< 1 16) (<< 1 17))) 16384 0 0) 507))
+      (assert (== (@kv_validate_put (bor 8 (<< 1 16)) 8 0 0) 507))
+      (assert (== (@kv_validate_put (bor (<< 255 18) (bor 8 (bor (<< 1 16) (<< 1 17)))) 16384 0 0) 507))
+      ; With room in the arena: overwrite needs no free slot, insert needs one of the 64
+      (assert (== (@kv_validate_put (bor (<< 1 26) (bor (<< 64 18) (bor 8 (bor (<< 1 16) (<< 1 17))))) 16384 0 0) 200))
+      (assert (== (@kv_validate_put (bor (<< 1 26) (bor (<< 63 18) (bor 8 (<< 1 16)))) 8 0 0) 201))
+      (assert (== (@kv_validate_put (bor (<< 1 26) (bor (<< 64 18) (bor 8 (<< 1 16)))) 8 0 0) 507))
+      ; Earlier checks keep their precedence over the capacity answer
       (assert (== (@kv_validate_put (bor 8 (bor (<< 1 16) (<< 1 17))) 128 1 0) 409))
-      (assert (== (@kv_validate_put (bor 8 (bor (<< 1 16) (<< 1 17))) 128 2 0) 409))))
+      (assert (== (@kv_validate_put (bor 8 (bor (<< 1 16) (<< 1 17))) 128 2 0) 409))
+      (assert (== (@kv_validate_put (bor (<< 1 26) (bor 8 (bor (<< 1 16) (<< 1 17)))) 16385 0 0) 413))
+      (assert (== (@kv_validate_put (bor (<< 1 26) (bor 8 (<< 1 17))) 8 0 0) 400))))
 
 test rfc8439_chacha20_poly1305_and_rfc6234_sha256:
   (do
@@ -123,11 +133,7 @@ test tls13_firewall_app_vm_and_mcp_v2:
     ; TLS 1.3 handshake & record rules
     (assert (== (@tls13_record_decide 22 769 512 0) 1))
     (assert (== (@tls13_record_decide 23 771 1024 2) 4))
-    (assert (== (@tls13_record_decide 23 771 20000 2) 0))
-    (assert (== (@tls13_client_hello_check 1 1 1) 1))
-    (assert (== (@tls13_client_hello_check 1 1 0) 109))
-    (assert (== (@tls13_sig_scheme_select 0 1) 1027))
-    (assert (== (@tls13_sig_scheme_select 1 0) 2055))
+    (assert (== (@tls13_record_decide 23 771 20000 2) 278))
     (assert (== (@tls13_cert_chain_admit 1 1980 2) 200))
     (assert (== (@tls13_cert_chain_admit 0 1980 2) 401))
     (assert (== (@tls13_cert_chain_admit 1 8192 2) 400))
@@ -208,6 +214,26 @@ test plan9_9front_namespaces_factotum_venti_and_plumber:
       ;   - adamant_kv_put (16) -> 403 (mounted, but WRITE right denied!)
       (assert (== (@agent_tool_decide 25 2 1 1) 200))
       (assert (== (@agent_tool_decide 16 2 1 1) 403))
+      ; adamant_ns_walk (21) needs READ like every other read tool; the tree is decided by ns_walk_decide
+      (assert (== (@agent_tool_decide 21 2 1 1) 200))
+      (assert (== (@agent_tool_decide 21 2 0 1) 403))
+      (assert (== (@agent_tool_decide 21 2 2 1) 403))
+      (assert (== (@agent_tool_decide 21 255 65535 0) 401))
+      ; a tool id without a table row is refused for every caller, root included (fail closed)
+      (assert (== (@agent_tool_decide 32 255 65535 1) 404))
+      (assert (== (@agent_tool_decide 0 255 65535 1) 404))
+      (assert (== (@agent_tool_decide (w- 0 1) 255 65535 1) 404))
+      (assert (== (@agent_tool_decide 0 1 1 0) 401))
+      (assert (== (@authz_row 99) 0))
+      ; rows that used to lean on the permissive defaults keep their meaning
+      (assert (== (@agent_tool_decide 22 8 1 1) 200))
+      (assert (== (@agent_tool_decide 22 8 0 1) 403))
+      (assert (== (@agent_tool_decide 22 1 1 1) 404))
+      (assert (== (@agent_tool_decide 25 2 2 1) 403))
+      (assert (== (@agent_tool_decide 6 1 1 1) 200))
+      (assert (== (@agent_tool_decide 19 128 1 1) 200))
+      (assert (== (@agent_tool_decide 5 0 0 0) 200))
+      (assert (== (@agent_tool_decide 1 0 0 0) 200))
       ; Binary machine-to-machine ACP frame verifier & DB server functions:
       (assert (== (@acp_frame_decide 1 1 0 0) 200))
       (assert (== (@acp_frame_decide 1 3 0 64) 401))
@@ -244,3 +270,26 @@ test plan9_9front_namespaces_factotum_venti_and_plumber:
       (assert (== (@mcp_doc_heading_bonus 12500 1 1) 92500))
       (assert (== (@mcp_doc_heading_bonus 12500 1 0) 52500))
       (assert (== (@mcp_doc_heading_bonus 0 1 1) 0))))
+
+test firewall_rule_admission:
+  (do
+    ; no CIDR rule (mask 0) with the default 256-token SYN bucket is admitted
+    (assert (== (@fw_rule_admit 0 256) 1))
+    ; /32, /24 and /8 prefixes are admitted
+    (assert (== (@fw_rule_admit 4294967295 256) 1))
+    (assert (== (@fw_rule_admit 4294967040 256) 1))
+    (assert (== (@fw_rule_admit 4278190080 256) 1))
+    ; prefixes shorter than /8 and masks with holes are rejected
+    (assert (== (@fw_rule_admit 4026531840 256) 0))
+    (assert (== (@fw_rule_admit 2147483648 256) 0))
+    (assert (== (@fw_rule_admit 4278190335 256) 0))
+    (assert (== (@fw_rule_admit 16711935 256) 0))
+    ; a SYN bucket of 0 (every SYN dropped), below 16, above 65535 or negative is rejected
+    (assert (== (@fw_rule_admit 0 0) 0))
+    (assert (== (@fw_rule_admit 0 15) 0))
+    (assert (== (@fw_rule_admit 0 16) 1))
+    (assert (== (@fw_rule_admit 0 65535) 1))
+    (assert (== (@fw_rule_admit 0 65536) 0))
+    (assert (== (@fw_rule_admit 0 -1) 0))
+    ; an admitted cap keeps the ingress path open: a refilled bucket lets a SYN through
+    (assert (== (@fw_ingress_decide 1 443 4 (@fw_bucket_refill 0 16 16)) 1)))

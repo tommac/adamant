@@ -83,3 +83,144 @@ fn cow_inode_admit 4:
         (sel q_ok (sel (== exists 1) 200 201) 507)
         413)
       400))
+
+; ============================================================================
+; Volume format 2: what a volume must look like before any field of it is used
+; ============================================================================
+
+; Next 64-bit generation, 0 = exhausted (the commit is refused, a generation is never used twice):
+fn cow_gen_next 1:
+  (sel (>= $0 0) (sel (< $0 9223372036854775807) (w+ $0 1) 0) 0)
+
+; $0 = schema, $1 = bank id, $2 = bank it was read from, $3 = arena_bytes
+fn cow_header_ok 4:
+  (sel (== $0 2)
+    (sel (== $1 $2)
+      (sel (>= $3 0) (sel (<= $3 6160384) (sel (== (band $3 7) 0) 1 0) 0) 0)
+      0)
+    0)
+
+; One extent: $0 = offset, $1 = length, $2 = longest length allowed, $3 = arena_bytes (a multiple of 8, so an
+; aligned offset with $1 <= $3 - $0 also holds the length rounded up to 8):
+fn cow_extent_ok 4:
+  (let ((arena (sel (>= $3 0) (sel (<= $3 6160384) (== (band $3 7) 0) false) false))
+        (off (sel (>= $0 0) (sel (<= $0 $3) (== (band $0 7) 0) false) false))
+        (len (sel (>= $1 0) (<= $1 $2) false)))
+    (sel arena (sel off (sel len (sel (<= $1 (w- $3 $0)) 1 0) 0) 0) 0))
+
+; Two extents that both passed cow_extent_ok share no byte: $0 = off, $1 = len, $2 = off, $3 = len
+fn cow_extents_apart 4:
+  (sel (== $1 0) 1
+  (sel (== $3 0) 1
+  (sel (<= (w+ $0 $1) $2) 1
+  (sel (<= (w+ $2 $3) $0) 1 0))))
+
+; $0 = active, $1 = mime, $2 = path_len, $3 = path_clean (validate_site_path)
+fn cow_inode_ok 4:
+  (sel (== $0 1)
+    (sel (>= $1 0) (sel (<= $1 15)
+      (sel (>= $2 2) (sel (<= $2 124) (sel (== $3 1) 1 0) 0) 0) 0) 0)
+    0)
+
+; $0 = active, $1 = key_len | key_clean << 16, $2 = version, $3 = highest version the volume admits to
+fn cow_kv_ok 4:
+  (let ((klen (bits $1 0 16)))
+    (sel (== $0 1)
+      (sel (== (bits $1 16 1) 1)
+        (sel (>= klen 1) (sel (<= klen 64)
+          (sel (>= $2 1) (sel (<= $2 $3) 1 0) 0) 0) 0)
+        0)
+      0))
+
+; $0 = active, $1 = handler_op, $2 = route_len | route starts "/api/" << 16 | both strings end where they say << 17,
+; $3 = kv_key_len | flags << 32
+fn cow_svc_ok 4:
+  (let ((rlen (bits $2 0 16)))
+    (sel (== $0 1)
+      (sel (>= $1 1) (sel (<= $1 7)
+        (sel (== (bits $2 16 2) 3)
+          (sel (>= rlen 6) (sel (<= rlen 63)
+            (sel (<= (bits $3 0 32) 63) (sel (<= (bits $3 32 32) 255) 1 0) 0) 0) 0)
+          0)
+        0) 0)
+      0))
+
+; Sequence number of the audit record in ring slot $1 (0..63) once $0 records were written, 0 = unused:
+fn cow_audit_seq 2:
+  (sel (<= $0 $1) 0
+    (w- $0 (band (w- (w- $0 1) $1) 63)))
+
+; Reason to give when neither ring can be used. A ring that holds nothing, or an older volume, says less than a
+; damaged one. $0, $1 = STR_* of ring A and B, 7 = holds no volume
+fn cow_reason_rank 1:
+  (sel (== $0 4) 6 (sel (== $0 3) 5 (sel (== $0 1) 4 (sel (== $0 6) 3 (sel (== $0 2) 2 1)))))
+
+fn cow_reason_pick 2:
+  (let ((r (sel (>= (@cow_reason_rank $0) (@cow_reason_rank $1)) $0 $1)))
+    (sel (== r 7) 2 r))
+
+; Newer of two verified rings: $0 = generation of A, $1 = A usable, $2 = generation of B, $3 = B usable
+fn cow_pick_ring 4:
+  (sel (== $1 1)
+    (sel (== $3 1) (sel (> $2 $0) 2 1) 1)
+    (sel (== $3 1) 2 0))
+
+; What storage this boot has. $0 = ST_SEAL_MODE, $1 = ST_NVME_STATE, $2 = rollback floor
+; 0 = memory only, 1 = a new instance: the rings are not ours, 2 = the rings decide,
+; 0x602 = refuse, STR_IO_ERROR: this instance has committed before and its disk is missing or does not work
+fn cow_boot_plan 3:
+  (sel (== $0 0) 0
+  (sel (== $1 0) (sel (== $2 0) 0 1538)
+  (sel (== $1 2) (sel (== $0 1) 1 2) 1538)))
+
+; ============================================================================
+; NVMe controller and partition table
+; ============================================================================
+
+; $0 = CAP. Queue entries to use (2..16), 0 = the controller cannot work with 4 KiB pages:
+fn nvme_queue_depth 1:
+  (let ((entries (w+ (bits $0 0 16) 1)))
+    (sel (== (bits $0 48 4) 0)
+      (sel (< entries 2) 0 (sel (< entries 16) entries 16))
+      0))
+
+; The registers and four doorbells of 4 << $0 bytes stride lie inside the BAR: $1 = BAR length, $2 = bytes mapped
+fn nvme_bar_ok 3:
+  (let ((last (w+ 4096 (w+ (w* 3 (<< 4 (band $0 15))) 4))))
+    (sel (<= last $1) (sel (<= last $2) 1 0) 0))
+
+; A completion answers the one outstanding command: $0 = SQHD | SQID << 16 | CID << 32 | phase << 48 | status << 49,
+; $1 = queue id, $2 = CID, $3 = queue entries
+fn nvme_cqe_ok 4:
+  (sel (== (bits $0 16 16) $1)
+    (sel (== (bits $0 32 16) $2)
+      (sel (< (bits $0 0 16) $3) 1 0)
+      0)
+    0)
+
+; Where the driver may write: $0 = LBA (512 B), 8 blocks at a time
+fn nvme_write_ok 2:
+  (sel (== $1 1)
+    (sel (>= $0 131072) (sel (<= $0 393208) (sel (== (band $0 7) 0) 1 0) 0) 0)
+    0)
+
+; Primary GPT header: $0 = revision | header size << 32, $1 = my LBA, $2 = entry array LBA,
+; $3 = entry count | entry size << 32
+fn gpt_header_ok 4:
+  (let ((size (bits $0 32 32)))
+    (sel (== (bits $0 0 32) 65536)
+      (sel (>= size 92) (sel (<= size 512)
+        (sel (== $1 1) (sel (== $2 2) (sel (== $3 549755814016) 1 0) 0) 0) 0) 0)
+      0))
+
+; Our partition holds every block we use: $0 = first LBA, $1 = last LBA, $2 = blocks of the namespace
+fn gpt_part_ok 3:
+  (sel (>= $0 34)
+    (sel (<= $0 131072)
+      (sel (>= $1 393215) (sel (< $1 $2) 1 0) 0)
+      0)
+    0)
+
+; Another partition stays clear of them:
+fn gpt_part_apart 2:
+  (sel (<= $0 $1) (sel (< $1 131072) 1 (sel (>= $0 393216) 1 0)) 0)

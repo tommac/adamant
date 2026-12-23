@@ -26,3 +26,66 @@ fn fw_ingress_decide 4:
         (sel port_open
           (sel (== whitelisted 1) 1 rate_res)
           0))))
+
+; Admit a firewall rule update BEFORE it is stored (adamant_firewall_rule):
+; $0 = deny_mask (0 = no CIDR deny rule), $1 = syn_burst_cap
+; Returns 1 = admit, 0 = reject.
+; A non-zero mask must be a contiguous network prefix of at least /8 (anything shorter or with holes can cut off
+; the operator), and the SYN bucket must hold 16..65535 tokens: with a cap of 0 fw_ingress_decide drops every SYN.
+fn fw_rule_admit 2:
+  (let ((m (band $0 4294967295))
+        (inv (bxor m 4294967295))
+        (contig (== (band inv (w+ inv 1)) 0))
+        (wide (== (bits m 24 8) 255))
+        (mask_ok (sel (== m 0) true (sel contig wide false)))
+        (cap_ok (sel (< $1 16) false (sel (> $1 65535) false true))))
+    (sel mask_ok (sel cap_ok 1 0) 0))
+
+; ============================================================================
+; What the driver believes of the ENA device
+; ============================================================================
+
+; May the driver touch $1 bytes at offset $0 of a BAR of $2 bytes (0 = unknown), at or above offset $3?
+; 4-byte registers are 4-byte aligned, anything larger (the LLQ, written 8 bytes at a time) 8-byte aligned.
+fn ena_mmio_ok 4:
+  (let ((mask (sel (== $1 4) 3 7)))
+    (sel (<= $2 0) 0
+      (sel (<= $1 0) 0
+        (sel (> $1 $2) 0
+          (sel (< $0 $3) 0
+            (sel (> $0 (w- $2 $1)) 0
+              (sel (== (band $0 mask) 0) 1 0)))))))
+
+; Is request id $0 one of the $2 (at most 32) ids in use, and outstanding in bitmap $1?
+fn ena_id_ok 3:
+  (sel (< $0 0) 0
+    (sel (>= $0 $2) 0
+      (sel (>= $0 32) 0 (band (>>> $1 (band $0 31)) 1))))
+
+; Admin completion: $0 = its first word (command id [0:12] | status [16:24]), $1 = the one command id outstanding.
+; Returns 1 = done, 2 = the device refused our command, 0 = not a completion of our command
+fn ena_acq_decide 2:
+  (sel (== (band $0 4095) (band $1 4095))
+    (sel (== (bits $0 16 8) 0) 1 2)
+    0)
+
+; RX completion: $0 = first | last<<1, $1 = length, $2 = offset, $3 = bytes posted
+; Only one whole frame inside the posted buffer goes to the stack. The buffers of a multi-buffer packet all fail,
+; so a continuation is never parsed as a frame of its own.
+fn ena_rx_ok 4:
+  (sel (== $0 3)
+    (sel (>= $1 14)
+      (sel (>= $2 0) (sel (<= (w+ $1 $2) $3) 1 0) 0)
+      0)
+    0)
+
+; Which descriptor stride to select for the low-latency queue (0 = do not use it)?
+; $0 = queues offered | depth offered<<32, $1 = header locations | entry sizes<<16 | descriptors before header<<32 | strides<<48,
+; $2 = depth we need, $3 = bytes the device takes between two doorbells (0 = no limit). We need headers inline, 128-byte
+; entries, two descriptors before the header and room for one entry per doorbell.
+fn ena_llq_stride 4:
+  (let ((st (bits $1 48 16))
+        (need (sel (== (bits $1 0 1) 1) (sel (== (bits $1 16 1) 1) (== (bits $1 33 1) 1) false) false))
+        (burst (sel (== $3 0) true (>= $3 128)))
+        (room (sel (> (band $0 4294967295) 0) (sel burst (>= (>>> $0 32) $2) false) false)))
+    (sel need (sel room (band st (w- 0 st)) 0) 0))

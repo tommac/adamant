@@ -24,8 +24,7 @@ body{display:flex;flex-direction:column}
 'use strict';
 {
   $('os').before($('agent'));
-  let sock = null, key = null, tries = 0, timer = 0, alive = 0, served = 0, queue = Promise.resolve();
-  const hex = b => [...b].map(x => x.toString(16).padStart(2, '0')).join('');
+  let sock = null, key = null, tries = 0, timer = 0, alive = 0, served = 0;
   const say = (m, on) => { $('agent-status').textContent = m; $('agent-status').className = on ? 'on' : ''; };
   const plain = (status, message) => new TextEncoder().encode(
     `HTTP/1.1 ${status} Error\r\nContent-Type: application/json\r\n\r\n` + JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32000, message } }));
@@ -34,23 +33,17 @@ body{display:flex;flex-direction:column}
   async function redraw() {
     const typed = [...document.querySelectorAll('#os :is(input,textarea)[id]')]
       .filter(e => e.value !== e.defaultValue || e.checked !== e.defaultChecked).map(e => [e.id, e.value, e.checked]);
-    await ui('');
+    await draw('');
     for (const [id, value, checked] of typed) if ($(id)) { $(id).value = value; $(id).checked = checked; }
   }
   async function answer(raw) {
     if (state === null) return plain(503, 'Adamant OS is powered off in the browser tab.');
-    let out;
     try {
-      const [p, n] = span(ex.os_handle(state, put(raw), 0n, ticks()));
-      const size = new DataView(ex.memory.buffer).getUint32(p, true);
-      out = new Uint8Array(ex.memory.buffer).slice(p + 4 + size, p + n);
-      state = ex.rt_compact(BigInt(p + 4) << 32n | BigInt(size));
-    } catch (e) {
-      state = ex.rt_compact(state);
-      return plain(500, 'The module trapped and the request was dropped: ' + e.message);
-    }
-    await redraw();   // also stores the disk after a commit, before the agent gets its answer
-    return out;
+      const out = await request(raw), why = $('fault').textContent;   // stored, or answered as not committed
+      await redraw();
+      if (why && !$('fault').textContent) fault(why);
+      return out;
+    } catch (e) { return plain(500, e.message); }
   }
   function label(raw) {
     try { const m = JSON.parse(text(raw).split('\r\n\r\n').slice(1).join('\r\n\r\n')); return m.params?.name || m.method; } catch { return 'a request'; }
@@ -63,13 +56,19 @@ body{display:flex;flex-direction:column}
     say('Your agent is connected to another tab with this page.');
   }
 
+  // The token that the console uses, see loader.html.
+  function credentials() {
+    $('agent-token').textContent = token;
+    $('agent-cmd').textContent = `claude mcp add --transport http adamant ${$('agent-url').textContent} --header "Authorization: Bearer ${token}"`;
+  }
+  document.addEventListener('os-start', () => key && credentials());
+
   async function connect() {
     clearTimeout(timer);
     const id = hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key))).subarray(0, 16));
-    const url = `${location.origin}/os/${id}/mcp`, token = await load('iid');
+    const url = `${location.origin}/os/${id}/mcp`;
     $('agent-url').textContent = url;
-    $('agent-token').textContent = token;
-    $('agent-cmd').textContent = `claude mcp add --transport http adamant ${url} --header "Authorization: Bearer ${token}"`;
+    credentials();
     $('agent-info').hidden = false;
     $('agent-toggle').textContent = 'Disconnect';
     const s = sock = new WebSocket(`${location.origin.replace(/^http/, 'ws')}/os/${id}/tab`, ['adamant', key]);
@@ -80,7 +79,7 @@ body{display:flex;flex-direction:column}
       if (e.data === 'replaced') return replaced(s);
       if (typeof e.data === 'string') return;
       const tag = new Uint8Array(e.data, 0, 8), raw = new Uint8Array(e.data, 8);
-      queue = queue.then(async () => {
+      turn(async () => {
         const out = await answer(raw), frame = new Uint8Array(8 + out.length);
         frame.set(tag); frame.set(out, 8);
         if (s.readyState === 1) s.send(frame);
@@ -104,12 +103,12 @@ body{display:flex;flex-direction:column}
     if ($('agent-toggle').textContent === 'Disconnect') {
       const s = sock;
       clearTimeout(timer); sock = null; key = null; s?.close(1000);
-      await save('relay', '');
+      await save({ relay: '' });
       $('agent-info').hidden = true;
       $('agent-toggle').textContent = 'Connect an agent';
       return say('Disconnected. The old address no longer works.');
     }
-    if (!key) await save('relay', key = hex(crypto.getRandomValues(new Uint8Array(32))));
+    if (!key) await save({ relay: key = hex(random(32)) });
     say('Connecting…');
     connect();
   };

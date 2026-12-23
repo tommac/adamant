@@ -5,21 +5,38 @@ Designed for autonomous AI agents operating bare-metal Adamant OS instances over
   - Binary Machine-to-Machine ACP Frames (`POST /_acp`, 64-byte `ADMNTACP` state-vector & Merkle protocol)
   - 21-Tool Synthetic Namespace MCP Portal (`POST /mcp`)
   - Factotum zero-key-exposure Ed25519 attestation & attenuated per-agent `rfork` capability minting
+
+Transport policy (the bearer token is the root credential):
+  - A credential is sent over HTTPS only, to a server whose certificate was verified first: by the system
+    CA store, by `--ca-file`, or by an exact public-key pin (`--pin sha256:<hex>`, or the pin `claim` stored).
+    `--insecure` turns verification off and is therefore refused together with a credential.
+  - Only a same-origin HTTPS redirect of a GET is followed. System proxies are ignored; `--proxy` names one.
+  - The token is read from `--token-file` (mode 0600, or `-` for stdin) or `ADAMANT_TOKEN`, never from argv.
+
+First use: `adamantctl --endpoint <host> claim --console <file>` reads the one-time bootstrap line of the serial
+console, pins the server key it names, and rotates to an owner token that is written to a 0600 file.
 """
 from __future__ import annotations
 
 import argparse
 import base64
+import contextlib
+from datetime import datetime, timezone
+import fcntl
 import hashlib
+import hmac
+import http.client
 import ipaddress
 import json
 import os
 from pathlib import Path
 import re
+import secrets
 import shutil
+import socket
 import ssl
+import stat
 import struct
-import subprocess
 import sys
 import tempfile
 import time
@@ -27,9 +44,16 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import safe_run  # noqa: E402
+import site_files  # noqa: E402
+
 ACP_MAGIC = 0x504341544E4D4441  # b"ADMNTACP"
 LE_PROD_DIRECTORY = "https://acme-v02.api.letsencrypt.org/directory"
 LE_STAGING_DIRECTORY = "https://acme-staging-v02.api.letsencrypt.org/directory"
+MAX_RESPONSE = 64 << 20
+OPENSSL_TIMEOUT = 30.0
 
 
 def _is_ip_host(endpoint: str) -> bool:
@@ -41,23 +65,236 @@ def _is_ip_host(endpoint: str) -> bool:
         return False
 
 
-class AdamantAgentClient:
-    """Zero-dependency TLS 1.3 Agent SDK for Adamant OS (`/mcp` + binary `/_acp`)."""
+class AdamantSecurityError(RuntimeError, ValueError):
+    """The transport cannot be trusted with a credential. Raised before the credential is written anywhere."""
 
-    def __init__(self, endpoint: str, token: str | None = None, timeout: float = 20.0, insecure: bool = False):
+
+class AdamantRedirectError(AdamantSecurityError, urllib.error.URLError):
+    """The server pointed somewhere the request must not follow."""
+
+    def __init__(self, reason: str):
+        super().__init__(reason)
+        self.reason = reason
+
+    def __str__(self) -> str:
+        return self.reason
+
+
+def parse_spki_pin(pin: str) -> str:
+    """`sha256:<64 hex>`, the SHA-256 of the server's DER SubjectPublicKeyInfo."""
+    m = re.fullmatch(r"sha256:([0-9a-fA-F]{64})", pin.strip())
+    if not m:
+        raise AdamantSecurityError("--pin expects sha256:<64 hex digits>, the SHA-256 of the server's SubjectPublicKeyInfo")
+    return m[1].lower()
+
+
+def _normalize_pin(pin: str) -> str:
+    hexpin = pin.strip().replace(":", "").lower()
+    if len(hexpin) != 64 or any(c not in "0123456789abcdef" for c in hexpin):
+        raise AdamantSecurityError(
+            "--pin-sha256 expects the 64-hex-digit SHA-256 of the server's leaf certificate (DER) "
+            "or of its SubjectPublicKeyInfo"
+        )
+    return hexpin
+
+
+def _der_item(buf: bytes, pos: int, end: int) -> tuple[int, int, int]:
+    """Return (tag, value_start, value_end) of the definite-length DER TLV at `pos`, bounded by `end`."""
+    if pos + 2 > end:
+        raise ValueError("truncated DER")
+    tag, first = buf[pos], buf[pos + 1]
+    if first < 0x80:
+        start, length = pos + 2, first
+    else:
+        n = first & 0x7F
+        if not 1 <= n <= 4 or pos + 2 + n > end:
+            raise ValueError("unsupported DER length")
+        start, length = pos + 2 + n, int.from_bytes(buf[pos + 2 : pos + 2 + n], "big")
+    if start + length > end:
+        raise ValueError("truncated DER")
+    return tag, start, start + length
+
+
+def _tbs_fields(cert_der: bytes) -> list[tuple[int, int, int, int]]:
+    """Top-level fields of an X.509 TBSCertificate as (tag, tlv_start, value_start, value_end), version skipped."""
+    tag, c_start, c_end = _der_item(cert_der, 0, len(cert_der))
+    if tag != 0x30 or c_end != len(cert_der):
+        raise ValueError("not a DER certificate")
+    tag, pos, t_end = _der_item(cert_der, c_start, c_end)
+    if tag != 0x30:
+        raise ValueError("not a DER TBSCertificate")
+    fields = []
+    while pos < t_end:
+        tag, start, end = _der_item(cert_der, pos, t_end)
+        fields.append((tag, pos, start, end))
+        pos = end
+    if fields and fields[0][0] == 0xA0:  # [0] EXPLICIT version
+        fields = fields[1:]
+    if len(fields) < 6:  # serial, signature, issuer, validity, subject, subjectPublicKeyInfo
+        raise ValueError("short TBSCertificate")
+    return fields
+
+
+def cert_spki_sha256(cert_der: bytes) -> str:
+    """SHA-256 (hex) of the certificate's DER SubjectPublicKeyInfo: stable while the server key is."""
+    tag, tlv_start, _, end = _tbs_fields(cert_der)[5]
+    if tag != 0x30:
+        raise ValueError("unexpected SubjectPublicKeyInfo tag")
+    return hashlib.sha256(cert_der[tlv_start:end]).hexdigest()
+
+
+def cert_not_after(cert_der: bytes) -> datetime:
+    """notAfter of the certificate (UTC), read from the DER without trusting the peer."""
+    tag, _, v_start, v_end = _tbs_fields(cert_der)[3]
+    if tag != 0x30:
+        raise ValueError("unexpected Validity tag")
+    _, _, nb_end = _der_item(cert_der, v_start, v_end)
+    tag, start, end = _der_item(cert_der, nb_end, v_end)
+    text = cert_der[start:end].decode("ascii")
+    fmt = {0x17: "%y%m%d%H%M%SZ", 0x18: "%Y%m%d%H%M%SZ"}.get(tag)
+    if fmt is None:
+        raise ValueError("unexpected Time tag")
+    return datetime.strptime(text, fmt).replace(tzinfo=timezone.utc)
+
+
+def _pin_matches(cert_der: bytes, pin_hex: str, spki_only: bool = False) -> bool:
+    candidates = [] if spki_only else [hashlib.sha256(cert_der).hexdigest()]
+    try:
+        candidates.append(cert_spki_sha256(cert_der))
+    except ValueError:
+        pass
+    # Evaluate every candidate so the comparison time does not depend on which form matched.
+    return sum(hmac.compare_digest(c, pin_hex) for c in candidates) > 0
+
+
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    """Compares the server's leaf certificate with the pin before any request byte is written."""
+
+    def __init__(self, host: str, pin_sha256: str, spki_only: bool, **kwargs):
+        super().__init__(host, **kwargs)
+        self._pin_sha256 = pin_sha256
+        self._spki_only = spki_only
+
+    def connect(self) -> None:
+        super().connect()
+        der = self.sock.getpeercert(binary_form=True) or b""
+        if not der or not _pin_matches(der, self._pin_sha256, self._spki_only):
+            seen = hashlib.sha256(der).hexdigest() if der else "none"
+            self.close()
+            raise AdamantSecurityError(
+                f"TLS certificate pin mismatch for {self.host}: the server presented leaf sha256={seen}. "
+                "Nothing was sent."
+            )
+
+
+class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
+    def __init__(self, context: ssl.SSLContext, pin_sha256: str, spki_only: bool):
+        super().__init__(context=context)
+        self._adamant_context = context
+        self._adamant_pin = pin_sha256
+        self._adamant_spki_only = spki_only
+
+    def https_open(self, req):
+        def connection(host, **kwargs):
+            return _PinnedHTTPSConnection(host, self._adamant_pin, self._adamant_spki_only, **kwargs)
+
+        return self.do_open(connection, req, context=self._adamant_context)
+
+
+def _origin(url: str) -> tuple[str, str, int]:
+    u = urllib.parse.urlsplit(url)
+    scheme = u.scheme.lower()
+    return scheme, (u.hostname or "").lower(), u.port or {"https": 443, "http": 80}.get(scheme, 0)
+
+
+class _SameOriginRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect may move a GET within the same HTTPS origin. Anything else would hand the server the choice of who
+    receives the request and its Authorization header."""
+
+    max_redirections = 5
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        old, new = _origin(req.full_url), _origin(newurl)
+        if old[0] == "https" and new[0] != "https":
+            raise AdamantRedirectError(f"refusing the HTTPS-to-HTTP downgrade redirect of {old[1]} to {newurl!r}")
+        if old != new:
+            raise AdamantRedirectError(f"refusing the cross-origin HTTPS redirect of {old[1]} to {newurl!r}; use that endpoint explicitly if you trust it")
+        if old[0] != "https" or req.get_method() not in ("GET", "HEAD") or req.data is not None:
+            raise AdamantRedirectError(f"{old[1]} answered {req.get_method()} with a redirect to {newurl!r}; only an HTTPS GET is followed")
+        return urllib.request.Request(newurl, headers=dict(req.header_items()), method=req.get_method())
+
+
+class AdamantAgentClient:
+    """Zero-dependency TLS 1.3 Agent SDK for Adamant OS (`/mcp` + binary `/_acp`).
+
+    `token=None` reads ADAMANT_TOKEN; `token=""` means no credential. `pin` is `sha256:<hex>` of the public key;
+    `pin_sha256` is the older form, which also accepts the digest of the leaf certificate.
+    """
+
+    def __init__(
+        self,
+        endpoint: str,
+        token: str | None = None,
+        timeout: float = 20.0,
+        insecure: bool = False,
+        pin_sha256: str | None = None,
+        ca_file: str | None = None,
+        pin: str | None = None,
+        proxy: str | None = None,
+    ):
         if "://" not in endpoint:
             endpoint = f"https://{endpoint}"
         self.base = endpoint.rstrip("/")
-        self.token = token or os.environ.get("ADAMANT_TOKEN")
+        parsed = urllib.parse.urlsplit(self.base)
+        self.scheme = (parsed.scheme or "").lower()
+        self.host = parsed.hostname or ""
+        if self.scheme not in ("http", "https") or not self.host or parsed.username is not None or parsed.query or parsed.fragment:
+            raise AdamantSecurityError("unsupported endpoint: use https://<host>[:port], without credentials in the URL")
+        self.port = parsed.port or (443 if self.scheme == "https" else 80)
+        self.token = os.environ.get("ADAMANT_TOKEN") if token is None else token
         self.timeout = timeout
         self._rpc_id = 0
-        self.ssl_ctx = ssl.create_default_context()
-        # Use strict system CA verification on DNS domain names unless --insecure or bare IP bootstrap
-        if insecure or _is_ip_host(self.base):
+        if pin and pin_sha256:
+            raise AdamantSecurityError("use only one of --pin and --pin-sha256")
+        self.pin_sha256 = parse_spki_pin(pin) if pin else _normalize_pin(pin_sha256) if pin_sha256 else None
+        self.insecure = bool(insecure)
+        if self.insecure and (self.pin_sha256 or ca_file):
+            raise AdamantSecurityError("--insecure cannot be combined with a pin or --ca-file")
+        self._authorization()  # refuse an unsuitable transport before anything is set up for it
+        # The server is trusted through the system CA store, a CA bundle, or an exact public-key pin.
+        self.ssl_ctx = ssl.create_default_context(cafile=ca_file) if ca_file else ssl.create_default_context()
+        if self.insecure or (self.pin_sha256 and not ca_file):
+            # With a pin and no CA bundle the pinned key is the trust anchor; _PinnedHTTPSConnection checks it.
             self.ssl_ctx.check_hostname = False
             self.ssl_ctx.verify_mode = ssl.CERT_NONE
-        if hasattr(ssl, "TLSVersion"):
-            self.ssl_ctx.minimum_version = ssl.TLSVersion.TLSv1_3
+        self.ssl_ctx.minimum_version = ssl.TLSVersion.TLSv1_3
+        if proxy and (urllib.parse.urlsplit(proxy).scheme not in ("http", "https") or not urllib.parse.urlsplit(proxy).hostname):
+            raise AdamantSecurityError("--proxy expects http://<host>:<port>")
+        self._opener = urllib.request.build_opener(
+            _SameOriginRedirect(),
+            urllib.request.ProxyHandler({"https": proxy} if proxy else {}),  # {} also switches the environment's proxies off
+            _PinnedHTTPSHandler(self.ssl_ctx, self.pin_sha256, spki_only=bool(pin))
+            if self.pin_sha256
+            else urllib.request.HTTPSHandler(context=self.ssl_ctx),
+        )
+
+    @property
+    def authority(self) -> str:
+        return f"{self.host.lower()}:{self.port}"
+
+    def _authorization(self) -> str | None:
+        """The bearer header value, or None. Refuses a transport that would expose the credential."""
+        if not self.token:
+            return None
+        if any(not 33 <= ord(c) <= 126 for c in self.token):
+            raise AdamantSecurityError("the token contains a character that no Adamant token has")
+        if self.scheme != "https":
+            raise AdamantSecurityError(f"credentials require an HTTPS endpoint: {self.host} would receive the token in the clear")
+        if self.insecure:
+            raise AdamantSecurityError(
+                "--insecure does not authenticate the server, so no credential is sent with it; use --pin or --ca-file"
+            )
+        return f"Bearer {self.token}"
 
     def _request(
         self,
@@ -69,15 +306,52 @@ class AdamantAgentClient:
         headers = {"User-Agent": "AdamantAgentSDK/1.0"}
         if body is not None:
             headers["Content-Type"] = content_type
-        if self.token:
-            headers["Authorization"] = f"Bearer {self.token}"
+        authorization = self._authorization()
+        if authorization:
+            headers["Authorization"] = authorization
         req = urllib.request.Request(f"{self.base}{path}", data=body, headers=headers, method=method)
-        ctx = self.ssl_ctx if self.base.startswith("https://") else None
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout, context=ctx) as resp:
-                return resp.status, {k.lower(): v for k, v in resp.headers.items()}, resp.read()
+            with self._opener.open(req, timeout=self.timeout) as resp:
+                return resp.status, {k.lower(): v for k, v in resp.headers.items()}, _bounded_read(resp)
+        except AdamantSecurityError:
+            raise
         except urllib.error.HTTPError as e:
-            return e.code, {k.lower(): v for k, v in e.headers.items()}, e.read()
+            with e:
+                return e.code, {k.lower(): v for k, v in e.headers.items()}, _bounded_read(e)
+        except urllib.error.URLError as e:
+            if isinstance(e.reason, ssl.SSLCertVerificationError):
+                raise AdamantSecurityError(
+                    f"TLS certificate verification failed for {self.host}: {e.reason.verify_message}. Nothing was sent. "
+                    "Before a public certificate is installed, use `claim`, or read the server's pin with `tls-info`, "
+                    "confirm it out of band and pass --pin (or --ca-file)."
+                ) from None
+            raise
+
+    def tls_info(self) -> dict:
+        """Observe the server's leaf certificate. Sends no request and no token; the result is NOT authenticated."""
+        if self.scheme != "https":
+            raise AdamantSecurityError("tls-info needs an https:// endpoint")
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_3
+        with socket.create_connection((self.host, self.port), timeout=self.timeout) as raw:
+            with ctx.wrap_socket(raw, server_hostname=self.host) as tls:
+                der = tls.getpeercert(binary_form=True) or b""
+                version = tls.version()
+        if not der:
+            raise AdamantSecurityError(f"{self.host} presented no certificate")
+        not_after = cert_not_after(der)
+        return {
+            "endpoint": self.base,
+            "tls_version": version,
+            "cert_sha256": hashlib.sha256(der).hexdigest(),
+            "spki_sha256": cert_spki_sha256(der),
+            "not_after_utc": not_after.isoformat(),
+            "days_remaining": (not_after - datetime.now(timezone.utc)).days,
+            "authenticated": False,
+            "note": "Compare spki_sha256 with a value obtained out of band, then pass it as --pin sha256:<spki_sha256>.",
+        }
 
     def discover(self) -> dict:
         _, _, raw = self._request("GET", "/.well-known/adamant.json")
@@ -118,30 +392,16 @@ class AdamantAgentClient:
         arg0: int = 0,
         arg1: int = 0,
         payload: bytes = b"",
-        cap_meta: int = 0,
-        cap_mac: int = 0,
     ) -> dict:
-        """Send a raw 64-byte binary machine-to-machine `ADMNTACP` frame to `POST /_acp`."""
-        hdr = struct.pack(
-            "<QIIQQQQQ",
-            ACP_MAGIC,
-            opcode,
-            flags,
-            cap_meta,
-            cap_mac,
-            arg0,
-            arg1,
-            len(payload),
-        )
-        # Note: offset +0x30 is reserved0, +0x38 is payload_len -> 8 fields: Q(8) I(4) I(4) Q(8) Q(8) Q(8) Q(8) Q(8) = 56B!
-        # Let's pack exact 64B header: <QIIQQQQQQ (8 + 4 + 4 + 8*6 = 64 bytes)!
+        """Send a raw 64-byte binary machine-to-machine `ADMNTACP` frame to `POST /_acp`. The credential is in the
+        Authorization header; the two words for a seal inside the frame stay 0."""
         hdr = struct.pack(
             "<QIIQQQQQQ",
             ACP_MAGIC,
             opcode,
             flags,
-            cap_meta,
-            cap_mac,
+            0,
+            0,
             arg0,
             arg1,
             0,
@@ -165,6 +425,24 @@ class AdamantAgentClient:
         }
 
 
+def was_refused(reply) -> bool:
+    """Did the machine refuse or fail? The command line then ends with status 1, so that a script does not go on."""
+    if not isinstance(reply, dict):
+        return False
+    status = reply.get("status")
+    return bool(reply.get("_is_error")) or reply.get("ok") is False or (type(status) is int and status >= 400)
+
+
+def deploy_service(cli: AdamantAgentClient, route: str, handler_op: int, *, module_sha256: str | None = None, **options) -> dict:
+    """Bind a built-in handler to a route, naming its code by digest. The machine compares the digest at every call."""
+    if module_sha256 is None:
+        listed = cli.call_tool("adamant_status").get("service_handlers") or []
+        if not 1 <= handler_op <= len(listed):
+            raise AdamantSecurityError(f"the machine lists no code digest for handler {handler_op}; give --module-sha256")
+        module_sha256 = listed[handler_op - 1]
+    return cli.call_tool("adamant_service_deploy", {"route": route, "handler_op": handler_op, "module_sha256": module_sha256, **options})
+
+
 def _b64u(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
 
@@ -181,11 +459,234 @@ def _der_tlv(tag: int, body: bytes) -> bytes:
     return bytes([tag]) + _der_len(len(body)) + body
 
 
+def _bounded_read(resp) -> bytes:
+    data = resp.read(MAX_RESPONSE + 1)
+    if len(data) > MAX_RESPONSE:
+        raise AdamantSecurityError(f"the response is larger than {MAX_RESPONSE} bytes")
+    return data
+
+
+def site_sync_files(directory: Path) -> tuple[list[tuple[str, bytes]], list[str]]:
+    """What `site-sync` publishes, and the hidden entries (.env, .git, .DS_Store ...) it leaves out.
+
+    The bytes come with the names, read without following links: nothing is opened again at upload time."""
+    site = site_files.read_site(directory)
+    return list(site.files.items()), site.hidden
+
+
+# --- credentials at rest -------------------------------------------------------------------------------
+
+
+def config_dir() -> Path:
+    base = os.environ.get("XDG_CONFIG_HOME")
+    return (Path(base) if base else Path.home() / ".config") / "adamant"
+
+
+def _private_dir(path: Path) -> None:
+    path.mkdir(mode=0o700, parents=True, exist_ok=True)
+
+
+def _write_private(path: Path, data: str, *, replace: bool = False) -> None:
+    """Create `path` with mode 0600. An existing file is left alone unless `replace`, which swaps it atomically."""
+    _private_dir(path.parent)
+    target = path.with_name(f".{path.name}.{secrets.token_hex(6)}.tmp") if replace else path
+    fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            os.fchmod(f.fileno(), 0o600)  # whatever the umask says
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        if replace:
+            os.replace(target, path)
+    except BaseException:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(target)
+        raise
+
+
+def _read_private(path: Path, what: str, limit: int = 1 << 20) -> str:
+    """Read a file that holds, or decides, a credential. It must belong to this user and to nobody else."""
+    fd = os.open(path, os.O_RDONLY | os.O_CLOEXEC | os.O_NONBLOCK)
+    try:
+        info = os.fstat(fd)
+        # A pipe (process substitution) has no mode worth checking.
+        if stat.S_ISREG(info.st_mode) and (info.st_mode & 0o077 or info.st_uid not in (os.getuid(), 0)):
+            raise AdamantSecurityError(f"{what} {path} is accessible to other users; run: chmod 600 {path}")
+        if not (stat.S_ISREG(info.st_mode) or stat.S_ISFIFO(info.st_mode)):
+            raise AdamantSecurityError(f"{what} {path} is not a regular file")
+        os.set_blocking(fd, True)
+        data = bytearray()
+        while block := os.read(fd, 65536):
+            data += block
+            if len(data) > limit:
+                raise AdamantSecurityError(f"{what} {path} is larger than {limit} bytes")
+        return data.decode("utf-8")
+    finally:
+        os.close(fd)
+
+
+class PinStore:
+    """The public-key pin of each host, in one 0600 file that decides which servers receive credentials."""
+
+    def __init__(self, path: Path | None = None):
+        self.path = path or config_dir() / "pins.json"
+
+    def load(self) -> dict[str, str]:
+        try:
+            raw = json.loads(_read_private(self.path, "the pin store"))
+        except FileNotFoundError:
+            return {}
+        except json.JSONDecodeError:
+            raise AdamantSecurityError(f"the pin store {self.path} is not valid JSON") from None
+        pins = raw.get("pins") if isinstance(raw, dict) and raw.get("schema") == 1 else None
+        if not isinstance(pins, dict) or any(not isinstance(k, str) or not isinstance(v, str) for k, v in pins.items()):
+            raise AdamantSecurityError(f"the pin store {self.path} has an unexpected format")
+        return {host: parse_spki_pin(pin) for host, pin in pins.items()}
+
+    def get(self, authority: str) -> str | None:
+        return self.load().get(authority)
+
+    def set(self, authority: str, pin_hex: str | None) -> None:
+        """Store or (None) forget a pin. A different pin is never replaced silently."""
+        _private_dir(self.path.parent)
+        lock = os.open(self.path.with_name(self.path.name + ".lock"), os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            pins = self.load()
+            if pin_hex is None:
+                pins.pop(authority, None)
+            elif pins.get(authority, pin_hex) != pin_hex:
+                raise AdamantSecurityError(
+                    f"{authority} is already pinned to a different key. If that machine was replaced, run "
+                    f"`pins --forget` for it first; otherwise someone may be answering in its place."
+                )
+            else:
+                pins[authority] = pin_hex
+            body = {"schema": 1, "pins": {h: f"sha256:{p}" for h, p in sorted(pins.items())}}
+            _write_private(self.path, json.dumps(body, indent=2) + "\n", replace=True)
+        finally:
+            os.close(lock)
+
+
+# --- first use -------------------------------------------------------------------------------------------
+
+_BANNER = "ADAMANT-OS/"
+_BOOTSTRAP_SHAPE = re.compile(r"[A-Za-z0-9_-]{43}")
+_BOOTSTRAP = re.compile(r"^\[BOOTSTRAP\] token=([A-Za-z0-9_-]{43}) spki-sha256=([0-9a-f]{64})\r?$", re.M)
+
+
+def parse_bootstrap(console: str) -> tuple[str, str]:
+    """(one-time token, SPKI SHA-256) from the serial console of the latest boot.
+
+    Accepts the console text itself or what `aws ec2 get-console-output` prints. An unclaimed machine makes a new token
+    at every boot, so only the part after the last banner counts, and it must hold exactly one such line."""
+    text = console
+    if console.lstrip().startswith("{"):
+        with contextlib.suppress(json.JSONDecodeError):
+            parsed = json.loads(console)
+            if isinstance(parsed.get("Output"), str):
+                text = parsed["Output"]
+    boot = text[text.rfind(_BANNER) :] if _BANNER in text else text
+    found = set(_BOOTSTRAP.findall(boot))
+    if not found:
+        raise AdamantSecurityError(
+            "the console output has no [BOOTSTRAP] line for the latest boot. It is printed only while the machine has "
+            "no owner, and EC2 can take some minutes to show it."
+        )
+    if len(found) != 1:
+        raise AdamantSecurityError("the console output has more than one [BOOTSTRAP] line for one boot; nothing was used")
+    return found.pop()
+
+
+def check_owner_token(token: str) -> str:
+    """The kernel's rule for rotate_token, with a floor on length that makes guessing pointless."""
+    if not 32 <= len(token) <= 95 or any(not 33 <= ord(c) <= 126 or c in '"\\' for c in token) or token.startswith("cap_"):
+        raise AdamantSecurityError(
+            "an owner token has 32 to 95 printable ASCII characters without spaces, quotes or backslashes, "
+            "and does not start with cap_"
+        )
+    if _BOOTSTRAP_SHAPE.fullmatch(token):
+        raise AdamantSecurityError("43 letters, digits, - and _ are the shape of a bootstrap token, which the machine refuses as owner token; use another length")
+    return token
+
+
+def new_owner_token() -> str:
+    """256 random bits. The prefix keeps the token apart from capability seals and from bootstrap tokens."""
+    return "own_" + secrets.token_urlsafe(32)
+
+
+def claim(
+    endpoint: str,
+    console: str,
+    *,
+    store: PinStore,
+    token_out: Path | None = None,
+    owner_token: str | None = None,
+    timeout: float = 20.0,
+    proxy: str | None = None,
+) -> tuple[dict, str]:
+    """Turn the one-time bootstrap credential into an owner token. Returns (report without secrets, owner token)."""
+    bootstrap, spki = parse_bootstrap(console)
+    pin = f"sha256:{spki}"
+    cli = AdamantAgentClient(endpoint, token=bootstrap, timeout=timeout, pin=pin, proxy=proxy)
+    owner = check_owner_token(owner_token) if owner_token is not None else new_owner_token()
+    if owner == bootstrap:
+        raise AdamantSecurityError("the owner token must differ from the bootstrap token, which has been on the console")
+    path = token_out or config_dir() / "tokens" / re.sub(r"[^A-Za-z0-9.-]", "_", cli.authority)
+    if path.exists() or path.is_symlink():
+        raise AdamantSecurityError(f"{path} already exists; a stored owner token is never overwritten")
+    store.set(cli.authority, spki)
+    # The token is on disk before the machine learns it, so a lost reply cannot lock the owner out.
+    _write_private(path, owner + "\n")
+    try:
+        status, _, body = cli._request("POST", "/_adamant/config", json.dumps({"rotate_token": owner, "rotate_token_confirm": owner}).encode())
+    except AdamantSecurityError:
+        path.unlink()  # the server was not the pinned one: nothing was sent
+        raise
+    except OSError as exc:
+        raise AdamantSecurityError(
+            f"no answer to the rotation ({exc}). It may or may not have happened. The owner token is in {path}: try "
+            f"`status --token-file {path}`; if that is refused, delete the file and claim again."
+        ) from None
+    if status >= 500:
+        raise AdamantSecurityError(
+            f"{cli.authority} could not complete the rotation (HTTP {status}). The owner token is in {path}: try it, "
+            "and if it is refused, delete the file and claim again."
+        )
+    if status not in (200, 401, 403):
+        path.unlink()
+        raise AdamantSecurityError(f"{cli.authority} did not accept the rotation (HTTP {status}): {body[:400].decode('utf-8', 'replace')!r}. No owner token was stored.")
+    if status != 200:
+        path.unlink()
+        raise AdamantSecurityError(
+            f"{cli.authority} refused the bootstrap token (HTTP {status}). It works once: if nobody you know has "
+            "claimed this machine, treat it as taken over."
+        )
+    check = AdamantAgentClient(endpoint, token=owner, timeout=timeout, pin=pin, proxy=proxy)
+    status, _, _ = check._request("GET", "/_adamant/status")
+    if status != 200:
+        raise AdamantSecurityError(f"the rotation was acknowledged but the owner token in {path} was answered with HTTP {status}")
+    report = {
+        "ok": True,
+        "endpoint": cli.base,
+        "pin": pin,
+        "pin_store": str(store.path),
+        "owner_token_file": str(path),
+        "bootstrap_token": "used; it is valid once",
+    }
+    return report, owner
+
+
 def _find_openssl() -> str:
     for cand in ("/opt/homebrew/bin/openssl", shutil.which("openssl") or "", "/usr/bin/openssl"):
         if cand and Path(cand).exists():
             return cand
     raise FileNotFoundError("openssl CLI required for local ACME account JWS signing")
+
+
+def _openssl(*args: str, stdin: bytes | None = None) -> bytes:
+    return safe_run.run([_find_openssl(), *args], input=stdin, timeout=OPENSSL_TIMEOUT, max_output=1 << 20, check=True).stdout
 
 
 def _der_ecdsa_to_p1363(der: bytes) -> bytes:
@@ -244,14 +745,10 @@ def build_factotum_csr_der(
     sig_alg = bytes.fromhex("300a06082a8648ce3d040302")
     csr_der = _der_tlv(0x30, csr_info + sig_alg + _der_tlv(0x03, b"\x00" + sig_der))
 
-    openssl_bin = _find_openssl()
-    chk = subprocess.run(
-        [openssl_bin, "req", "-inform", "DER", "-noout", "-verify"],
-        input=csr_der,
-        capture_output=True,
-    )
-    if chk.returncode != 0:
-        raise RuntimeError(f"Local OpenSSL PKCS#10 CSR signature verification failed: {chk.stderr.decode()}")
+    try:
+        _openssl("req", "-inform", "DER", "-noout", "-verify", stdin=csr_der)
+    except safe_run.ChildError as exc:
+        raise RuntimeError(f"Local OpenSSL PKCS#10 CSR signature verification failed: {exc}") from None
     return csr_der, fac["p256_pub"]
 
 
@@ -281,22 +778,17 @@ def acme_issue_certificate(
     commit: bool = True,
 ) -> dict:
     """Provision and hot-load a public Let's Encrypt X.509v3 certificate chain with zero private-key export."""
-    openssl_bin = _find_openssl()
+    if urllib.parse.urlsplit(directory_url).scheme != "https":
+        raise AdamantSecurityError("the ACME directory must be an https:// URL")
     all_dns = [domain] + [s for s in (sans or []) if s and s != domain]
     csr_der, factotum_p256_pub = build_factotum_csr_der(cli, domain, sans=all_dns[1:])
 
     with tempfile.TemporaryDirectory() as td:
         acct_key = Path(td) / "acme_account.pem"
-        subprocess.run(
-            [openssl_bin, "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(acct_key)],
-            check=True,
-            capture_output=True,
-        )
-        pub_der = subprocess.check_output(
-            [openssl_bin, "pkey", "-in", str(acct_key), "-pubout", "-outform", "DER"]
-        )
-        acct_pub65 = pub_der[-65:]
-        assert acct_pub65[0] == 0x04
+        _openssl("ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(acct_key))
+        acct_pub65 = _openssl("pkey", "-in", str(acct_key), "-pubout", "-outform", "DER")[-65:]
+        if len(acct_pub65) != 65 or acct_pub65[0] != 0x04:
+            raise RuntimeError("openssl returned an unexpected ACME account key")
         jwk = {
             "crv": "P-256",
             "kty": "EC",
@@ -312,9 +804,9 @@ def acme_issue_certificate(
             req = urllib.request.Request(url, data=data, headers=headers or {}, method=method)
             try:
                 with urllib.request.urlopen(req, timeout=30, context=acme_ssl) as r:
-                    return r.status, dict(r.headers), r.read()
+                    return r.status, dict(r.headers), _bounded_read(r)
             except urllib.error.HTTPError as e:
-                return e.code, dict(e.headers), e.read()
+                return e.code, dict(e.headers), _bounded_read(e)
 
         _, _, dir_raw = http_raw(directory_url)
         directory = json.loads(dir_raw.decode("utf-8"))
@@ -330,11 +822,7 @@ def acme_issue_certificate(
             raise RuntimeError("ACME server did not return Replay-Nonce")
 
         def sign_es256(signing_input: bytes) -> bytes:
-            der_sig = subprocess.check_output(
-                [openssl_bin, "dgst", "-sha256", "-sign", str(acct_key)],
-                input=signing_input,
-            )
-            return _der_ecdsa_to_p1363(der_sig)
+            return _der_ecdsa_to_p1363(_openssl("dgst", "-sha256", "-sign", str(acct_key), stdin=signing_input))
 
         def acme_post(url: str, payload: dict | str | None, kid: str | None = None, accept: str = "application/json"):
             for attempt in range(3):
@@ -411,7 +899,7 @@ def acme_issue_certificate(
                 try:
                     pre_req = urllib.request.Request(probe_url, headers={"Host": authz_domain})
                     with urllib.request.urlopen(pre_req, timeout=8) as r:
-                        body = r.read().decode("utf-8", errors="replace")
+                        body = r.read(4096).decode("utf-8", errors="replace")
                         if r.status == 200 and body == key_auth:
                             break
                 except Exception:
@@ -488,14 +976,43 @@ def acme_issue_certificate(
         }
 
 
+class _RefuseArgvToken(argparse.Action):
+    def __call__(self, parser, namespace, values, option_string=None):
+        raise AdamantSecurityError(
+            "--token was removed: an argument is visible to every user of this machine and stays in the shell history. "
+            "Consider that token exposed; pass tokens with --token-file or ADAMANT_TOKEN"
+        )
+
+
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(description="Adamant OS 1.0 Zero-Shell AI Agent SDK & Control Client")
+    # Abbreviations are off so that a misremembered option cannot take a token as its value.
+    p = argparse.ArgumentParser(description="Adamant OS 1.0 Zero-Shell AI Agent SDK & Control Client", allow_abbrev=False)
     p.add_argument("--endpoint", required=True, help="Target Adamant host or URL (defaults to https://<host>)")
-    p.add_argument("--token", default=None, help="Factotum capability seal cap_<meta>_<mac> or bootstrap token")
-    p.add_argument("--insecure", action="store_true", help="Allow self-signed boot certificate before ACME issuance")
+    p.add_argument(
+        "--token-file",
+        default=None,
+        help="Read the bearer token (owner token or capability seal) from this file, which must be private to you; "
+        "'-' reads one line of stdin. Without it the ADAMANT_TOKEN environment variable is used",
+    )
+    p.add_argument("--token", action=_RefuseArgvToken, nargs="?", help=argparse.SUPPRESS)
+    p.add_argument("--pin", default=None, metavar="sha256:HEX", help="Trust only the server whose SubjectPublicKeyInfo has this SHA-256")
+    p.add_argument("--pin-sha256", default=None, metavar="HEX", help="Like --pin, and also accepts the SHA-256 of the leaf certificate")
+    p.add_argument("--pin-store", type=Path, default=None, help="Per-host pins (default: ~/.config/adamant/pins.json)")
+    p.add_argument("--ca-file", default=None, help="Verify the server against this PEM CA bundle instead of the system store")
+    p.add_argument("--insecure", action="store_true", help="Do not authenticate the server; public calls only, no credential is sent")
+    p.add_argument("--proxy", default=None, metavar="URL", help="Connect through this HTTP proxy (the environment's proxies are ignored)")
     sub = p.add_subparsers(dest="cmd", required=True)
 
+    cl = sub.add_parser("claim", help="First use: exchange the console's one-time bootstrap line for an owner token")
+    cl.add_argument("--console", required=True, metavar="FILE", help="Serial console text, or the output of `aws ec2 get-console-output`; '-' reads stdin")
+    cl.add_argument("--owner-token-file", default=None, metavar="FILE", help="Use the token in this private file instead of a generated one; '-' reads one line of stdin")
+    cl.add_argument("--token-out", type=Path, default=None, metavar="FILE", help="Where to store the owner token, mode 0600 (default: ~/.config/adamant/tokens/<host>_<port>)")
+    cl.add_argument("--show-token", action="store_true", help="Also print the owner token")
+    pn = sub.add_parser("pins", help="Show, set or forget the stored pin of --endpoint")
+    pn.add_argument("--set", default=None, metavar="sha256:HEX")
+    pn.add_argument("--forget", action="store_true")
     sub.add_parser("discover")
+    sub.add_parser("tls-info", help="Print the server certificate SHA-256 pins and expiry (sends no token; not authenticated)")
     sub.add_parser("status")
     sub.add_parser("metrics")
     sub.add_parser("tools")
@@ -528,7 +1045,6 @@ def main(argv: list[str] | None = None) -> int:
     rc.add_argument("--param", type=int, default=1)
     rc.add_argument("--kv-key", default="")
     rc.add_argument("--ns-mask", type=int, default=255)
-    rc.add_argument("--unproven", action="store_true")
 
     pl = sub.add_parser("plumb")
     pl.add_argument("port", type=int)
@@ -553,8 +1069,11 @@ def main(argv: list[str] | None = None) -> int:
     sv = sub.add_parser("service-deploy")
     sv.add_argument("route")
     sv.add_argument("--op", type=int, default=2)
+    sv.add_argument("--module-sha256", default=None, metavar="HEX", help="Digest of the handler's code (default: the one the machine lists for --op)")
     sv.add_argument("--kv-key", default="")
-    sv.add_argument("--unproven", action="store_true")
+    sv.add_argument("--kv-read", action="store_true", help="Let the handler read --kv-key")
+    sv.add_argument("--kv-write", action="store_true", help="Let the handler write --kv-key")
+    sv.add_argument("--public", action="store_true", help="Answer callers without a credential")
     sv.add_argument("--commit", action="store_true")
 
     sc = sub.add_parser("snapshot-create")
@@ -562,17 +1081,87 @@ def main(argv: list[str] | None = None) -> int:
     sr.add_argument("slot", type=int)
 
     pw = sub.add_parser("power")
-    pw.add_argument("action", choices=["reboot", "shutdown", "ab_upgrade"])
-    pw.add_argument("--version", type=int, default=2)
-    pw.add_argument("--sig-valid", action="store_true")
+    pw.add_argument("action", choices=["reboot", "shutdown"])
 
     ac = sub.add_parser("acp-state")
 
-    args = p.parse_args(argv)
-    cli = AdamantAgentClient(args.endpoint, args.token, insecure=args.insecure)
+    try:
+        args = p.parse_args(argv)
+        return _dispatch(args)
+    except (AdamantSecurityError, site_files.SiteError, safe_run.ChildError) as exc:
+        print(f"adamantctl: {exc}", file=sys.stderr)
+        return 2
 
+
+def _dispatch(args: argparse.Namespace) -> int:
+    store = PinStore(args.pin_store)
+    if args.cmd == "claim":
+        return _claim_command(args, store)
+    if args.cmd == "pins":
+        host = AdamantAgentClient(args.endpoint, token="").authority
+        if args.set and args.forget:
+            raise AdamantSecurityError("use only one of --set and --forget")
+        if args.set or args.forget:
+            store.set(host, parse_spki_pin(args.set) if args.set else None)
+        pin = store.get(host)
+        print(json.dumps({"host": host, "pin": f"sha256:{pin}" if pin else None, "pin_store": str(store.path)}, indent=2))
+        return 0
+    pin = args.pin
+    if not (pin or args.pin_sha256 or args.ca_file or args.insecure):
+        stored = store.get(AdamantAgentClient(args.endpoint, token="").authority)
+        pin = f"sha256:{stored}" if stored else None
+    cli = AdamantAgentClient(
+        args.endpoint,
+        "" if args.cmd == "tls-info" else _token_from_args(args),
+        insecure=args.insecure,
+        pin=pin,
+        pin_sha256=args.pin_sha256,
+        ca_file=args.ca_file,
+        proxy=args.proxy,
+    )
+    return _run_command(cli, args)
+
+
+def _claim_command(args: argparse.Namespace, store: PinStore) -> int:
+    if args.pin or args.pin_sha256 or args.ca_file or args.insecure or args.token_file:
+        raise AdamantSecurityError("claim takes the credential and the pin from the console line; give no other")
+    if args.console == "-" and args.owner_token_file == "-":
+        raise AdamantSecurityError("only one of --console and --owner-token-file can read stdin")
+    limit = 4 << 20
+    if args.console == "-":
+        console = sys.stdin.read(limit + 1)
+    else:
+        with open(args.console, encoding="utf-8", errors="replace") as f:
+            console = f.read(limit + 1)
+    if len(console) > limit:
+        raise AdamantSecurityError("the console output is too large")
+    owner = _token_from_file(args.owner_token_file, "--owner-token-file") if args.owner_token_file else None
+    report, token = claim(args.endpoint, console, store=store, token_out=args.token_out, owner_token=owner, proxy=args.proxy)
+    if args.show_token:
+        report["owner_token"] = token
+    print(json.dumps(report, indent=2))
+    return 0
+
+
+def _token_from_file(name: str, option: str) -> str:
+    raw = sys.stdin.readline() if name == "-" else _read_private(Path(name), "the token file", 4096)
+    token = raw.strip()
+    if not token:
+        raise AdamantSecurityError(f"{option} holds no token")
+    return token
+
+
+def _token_from_args(args: argparse.Namespace) -> str:
+    # Taken out of the environment, so that no child process inherits it.
+    inherited = os.environ.pop("ADAMANT_TOKEN", "")
+    return _token_from_file(args.token_file, "--token-file") if args.token_file else inherited
+
+
+def _run_command(cli: AdamantAgentClient, args: argparse.Namespace) -> int:
     if args.cmd == "discover":
         out = cli.discover()
+    elif args.cmd == "tls-info":
+        out = cli.tls_info()
     elif args.cmd == "metrics":
         print(cli.metrics())
         return 0
@@ -612,7 +1201,6 @@ def main(argv: list[str] | None = None) -> int:
                 "param": args.param,
                 "kv_key": args.kv_key,
                 "ns_mask": args.ns_mask,
-                "proven_total": not args.unproven,
             },
         )
     elif args.cmd == "plumb":
@@ -634,41 +1222,42 @@ def main(argv: list[str] | None = None) -> int:
         out = cli.call_tool("adamant_kv_scan", {"prefix": args.prefix})
     elif args.cmd == "site-sync":
         uploaded = []
-        root_dir = args.directory.resolve()
-        for fp in sorted(root_dir.rglob("*")):
-            if fp.is_file():
-                rel = "/" + fp.relative_to(root_dir).as_posix()
-                r = cli.call_tool("adamant_put_file", {"path": rel, "content": fp.read_text(), "commit": False})
-                uploaded.append({"path": rel, "result": r})
-        cmt = cli.call_tool("adamant_commit")
-        out = {"uploaded": uploaded, "commit": cmt}
+        files, hidden = site_sync_files(args.directory)
+        texts = []
+        for rel, data in files:
+            try:
+                texts.append((rel, data.decode("utf-8")))
+            except UnicodeDecodeError:
+                raise site_files.SiteError(f"{rel} is not UTF-8 text; site-sync can only send text. Nothing was uploaded") from None
+        for rel, text in texts:
+            r = cli.call_tool("adamant_put_file", {"path": rel, "content": text, "commit": False})
+            uploaded.append({"path": rel, "result": r})
+            if was_refused(r):
+                break
+        out = {"uploaded": uploaded, "skipped_hidden": hidden}
+        if uploaded and was_refused(uploaded[-1]["result"]):
+            # A site with a file missing is not committed. What was staged before stays staged, for a retry or a rollback.
+            out |= {"ok": False, "error": f"{uploaded[-1]['path']} was refused; {len(uploaded) - 1} of {len(texts)} files are staged and nothing was committed"}
+        else:
+            out["commit"] = cli.call_tool("adamant_commit")
     elif args.cmd == "service-deploy":
-        out = cli.call_tool(
-            "adamant_service_deploy",
-            {
-                "route": args.route,
-                "handler_op": args.op,
-                "kv_key": args.kv_key,
-                "proven_total": not args.unproven,
-                "commit": args.commit,
-            },
+        out = deploy_service(
+            cli, args.route, args.op, module_sha256=args.module_sha256, kv_key=args.kv_key, kv_read=args.kv_read, kv_write=args.kv_write,
+            public=args.public, commit=args.commit,
         )
     elif args.cmd == "snapshot-create":
         out = cli.call_tool("adamant_snapshot_create")
     elif args.cmd == "snapshot-restore":
         out = cli.call_tool("adamant_snapshot_restore", {"slot": args.slot})
     elif args.cmd == "power":
-        out = cli.call_tool(
-            "adamant_system_power",
-            {"action": args.action, "version": args.version, "sig_valid": args.sig_valid},
-        )
+        out = cli.call_tool("adamant_system_power", {"action": args.action})
     elif args.cmd == "acp-state":
         out = cli.acp_frame(opcode=1)
     else:
         raise ValueError(args.cmd)
 
     print(json.dumps(out, indent=2))
-    return 0
+    return 1 if was_refused(out) or was_refused(out.get("commit") if isinstance(out, dict) else None) else 0
 
 
 if __name__ == "__main__":

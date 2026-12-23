@@ -16,7 +16,7 @@
 ;   [58:60] cache_mode   0=max-age=300 1=max-age=3600 2=no-cache 3=immutable
 ;   [60:61] fw_enabled   stateful DDoS/ingress firewall active
 ;   [61:62] tls_enabled  native TLS 1.3 (:443) active
-;   [62:63] disk_enc     AEAD at-rest block encryption active
+;   [62:63] reserved
 
 fn os_initial 0:
   (let ((s0 (putbits 0 8 8 1))
@@ -36,6 +36,7 @@ fn os_initial 0:
 ;   4 = DEVICE_MMIO_NX   (Valid|Page=3 | AttrDevice=0 | AF=0x400 | AP_EL1_RW=0x00 | PXN | UXN)
 ;   5 = EL0_CODE_ROX     (Valid|Page=3 | AttrNormal=4 | SH_ISH=0x300 | AF=0x400 | AP_ALL_RO=0xC0 | PXN=(1<<53))
 ;   6 = EL0_DATA_RWNX    (Valid|Page=3 | AttrNormal=4 | SH_ISH=0x300 | AF=0x400 | AP_ALL_RW=0x40 | PXN | UXN)
+;   7 = DMA_NC_RWNX      (Valid|Page=3 | AttrNonCacheable=8 | SH_ISH=0x300 | AF=0x400 | PXN | UXN)
 fn mmu_pte_attr 1:
   (let ((pxn (<< 1 53))
         (uxn (<< 1 54))
@@ -47,47 +48,81 @@ fn mmu_pte_attr 1:
         (k_rw  (bor norm_base xn_both))
         (dev   (bor dev_base xn_both))
         (u_rox (bor (bor norm_base 192) pxn))
-        (u_rw  (bor (bor norm_base 64) xn_both)))
+        (u_rw  (bor (bor norm_base 64) xn_both))
+        (dma   (bor 1803 xn_both)))
     (sel (== $0 1) k_rox
     (sel (== $0 2) k_ro
     (sel (== $0 3) k_rw
     (sel (== $0 4) dev
     (sel (== $0 5) u_rox
-    (sel (== $0 6) u_rw 0)))))))
+    (sel (== $0 6) u_rw
+    (sel (== $0 7) dma 0))))))))
 
-; Hardware W^X Invariant Checker:
-; Returns 1 iff descriptor $0 is unmapped OR never simultaneously writable and executable
-; (at neither EL1 nor EL0: if AP[2]==0 [bit 7 == 0 => writable], BOTH PXN [bit 53] and UXN [bit 54] MUST be 1;
-;  furthermore EL0 executable [UXN==0] must also set PXN==1 so EL1 never executes EL0 pages!).
+; Level-3 descriptor check. Returns 1 iff $0 is exactly 0 (nothing mapped), or a page descriptor (bits [1:0] = 3)
+; that uses one of our three memory types, is never writable and executable, is never executable by EL1 and EL0
+; both, and executes only from cacheable memory. Block and reserved encodings (bits [1:0] = 1 or 2) are refused.
 fn mmu_wx_valid 1:
   (let ((mapped (== (band $0 3) 3))
+        (memtype (bits $0 2 3))
         (writable (== (bits $0 7 1) 0))
         (pxn (bits $0 53 1))
         (uxn (bits $0 54 1))
         (no_exec (band pxn uxn))
         (wx_ok (sel writable (sel (== no_exec 1) 1 0) 1))
-        (priv_ok (sel (== uxn 0) (sel (== pxn 1) 1 0) 1)))
-    (sel mapped (sel (== wx_ok 1) priv_ok 0) 1))
+        (priv_ok (sel (== uxn 0) (sel (== pxn 1) 1 0) 1))
+        (type_ok (sel (== memtype 1) 1
+                 (sel (== memtype 0) no_exec
+                 (sel (== memtype 2) no_exec 0)))))
+    (sel mapped
+      (sel (== wx_ok 1) (sel (== priv_ok 1) type_ok 0) 0)
+      (sel (== $0 0) 1 0)))
 
-; Classify ARMv8 ESR_EL1 Exception Class & GICv3 Interrupt IDs:
-; $0 = esr_ec (0..63, or 64 when entry is asynchronous IRQ), $1 = from_el0 (0/1), $2 = irq_id
-; Returns action:
-;   1 = SVC_CAP_SYSCALL
-;   2 = EL0_FAULT_ISOLATE (kill/restart faulting EL0 worker without kernel panic)
-;   3 = TIMER_PREEMPT     (ARM physical/virtual generic timer tick 27 or 30)
-;   4 = ACPI_POWER_OFF    (graceful NVMe CoW flush + PSCI SYSTEM_OFF)
-;   5 = ACPI_SYSTEM_RESET (graceful NVMe CoW flush + PSCI SYSTEM_RESET)
-;   6 = IO_DEVICE_IRQ     (ENA/NVMe/UART interrupt)
-;   7 = KERNEL_PANIC_HALT
-fn exc_classify 3:
-  (let ((is_irq (== $0 64))
-        (is_svc (sel (== $0 21) (== $1 1) false))
-        (is_tmr (sel (== $2 30) true (== $2 27)))
-        (irq_act (sel is_tmr 3
-                 (sel (== $2 36) 4
-                 (sel (== $2 37) 5 6))))
-        (sync_act (sel is_svc 1 (sel (== $1 1) 2 7))))
-    (sel is_irq irq_act sync_act))
+; Where the firmware handed over: $0 = CurrentEL, $1 = SCTLR of that level, $2 = HCR_EL2 (0 at EL1).
+; Returns 1 = EL1 with its MMU on, 2 = EL2 with its MMU on (continue at EL1), 0 = unsupported: do not start.
+; UEFI requires the MMU on with an identity map, so an MMU that is off is not a UEFI hand-over.
+fn cpu_entry_class 3:
+  (let ((mmu_on (== (band $1 1) 1))
+        (vm_off (== (band $2 1) 0)))
+    (sel mmu_on
+      (sel (== $0 1) 1
+        (sel (== $0 2) (sel vm_off 2 0) 0))
+      0))
+
+; What the CPU holds after the switch: $0 = SCTLR_EL1, $1..$3 = read-back XOR intended value of TTBR0, TCR and MAIR.
+; Returns 1 iff M, C, SA, I and WXN are set and the three registers hold exactly what was written.
+fn mmu_active_ok 4:
+  (let ((want 528397)
+        (diff (bor $1 (bor $2 $3))))
+    (sel (== (band $0 want) want)
+      (sel (== diff 0) 1 0)
+      0))
+
+; Firmware runtime memory: $0 = EFI memory type, $1 = attributes. Returns the region kind to map it with, or 0 when it
+; must not be mapped. Code and data (types 5, 6) come from the memory attributes table, which has to separate
+; them: EFI_MEMORY_RO is bit 17, EFI_MEMORY_XP bit 14. Memory-mapped I/O (types 11, 12) is device memory.
+fn fw_region_kind 2:
+  (let ((ro (bits $1 17 1))
+        (xp (bits $1 14 1))
+        (image (sel (== $0 5) true (== $0 6)))
+        (mmio (sel (== $0 11) true (== $0 12))))
+    (sel (== (bits $1 63 1) 1)
+      (sel image
+        (sel (== ro 1) (sel (== xp 1) 2 1) (sel (== xp 1) 3 0))
+        (sel mmio 4 0))
+      0))
+
+; Synchronous exceptions and interrupts: $0 = ESR_EL1.EC (64 = interrupt), $1 = from_el0, $2 = SVC immediate,
+; $3 = what this CPU is running: 0 = kernel, 1 = EL0 worker, 2 = a firmware runtime call.
+; Returns 1 = WORKER_RETURN, 2 = WORKER_FAULT, 3 = WORKER_STEP (one instruction retired), 4 = FIRMWARE_FAULT, 7 = PANIC.
+; Only an exception from EL0 while a worker runs ends the worker, and only SVC #0 is its return.
+fn exc_classify 4:
+  (let ((worker (sel (== $1 1) (== $3 1) false))
+        (firmware (sel (== $1 0) (== $3 2) false)))
+    (sel (== $0 64) 7
+      (sel worker
+        (sel (== $0 21) (sel (== $2 0) 1 2)
+          (sel (== $0 50) 3 2))
+        (sel firmware 4 7))))
 
 ; ARM DEN0022D PSCI 1.0 SMC64/HVC64 Function Identifiers:
 ; $0: 1=PSCI_VERSION, 2=SYSTEM_OFF, 3=SYSTEM_RESET, 4=CPU_ON_64

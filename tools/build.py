@@ -1,32 +1,50 @@
-"""End-to-end formally verified build pipeline for Adamant OS 1.0 (`BOOTAA64.EFI` / `adamant.efi`).
+"""Build pipeline of Adamant OS: BAIFAI source -> proven AArch64 code -> `BOOTAA64.EFI`.
 
-Enforces:
-  1. 100% pure BAIFAI self-hosted compilation via `toolchain/rebuilt.bf` (`--cross-check`)
-  2. Strict Totality Gate (`build-total`: every function proven total, `validate.guest_digest` checked)
-  3. 8/8 BAIFAI kernel, RFC crypto, namespace, & Factotum capability test suites
-  4. Independent AArch64 translation validation (`proof/validate.py`)
-  5. Lean 4 (`leanprover/lean4:v4.37.1`) machine-code equivalence proofs + `#print axioms` audit (`proof/prove.py`)
-  6. Zero-C / Zero-Rust / Zero-Go ELF64 symbol & section purity (`tools/pe_efi.py`)
+  tools/build.py                     release build: everything below, or no image
+  tools/build.py --skip-lean         development build: no Lean check, proof cache allowed
+  tools/build.py --unpinned-tools    development build with tools toolchain/lock.json does not list
+  tools/build.py --update-proof      release build that also refreshes the committed proof files, the build record and the
+                                     numbers in the documents (tools/claims.py)
+
+  1. The host tools are chosen by digest (tools/toolchain.py).
+  2. The guest compiler `toolchain/rebuilt.bf` compiles all modules (`build-total`, in an empty directory, so that no
+     cached proof is used); proof/evidence.py checks the module, its certificates and the host's report from their bytes.
+  3. Every BAIFAI test runs twice: compiled on the host, and in the evaluator of proof/bfc.py. tests/required_tests.json
+     lists tests that may not disappear.
+  4. proof/validate.py decodes the linked machine code; Lean checks the theorems about it and the axioms they use.
+  5. proof/coverage.py records which bytes are proven and which are only tested.
+
+A development build writes BOOTAA64.DEV.EFI, marked in its header. No release step accepts it.
 """
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import os
 from pathlib import Path
-import shutil
-import subprocess
+import re
 import sys
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "proof"))
 
+import artifacts  # noqa: E402
 import backend  # noqa: E402
+import bfc  # noqa: E402
+import bridge  # noqa: E402
+import claims  # noqa: E402
+import committed  # noqa: E402
+import coverage  # noqa: E402
 import default_fs  # noqa: E402
+import evidence  # noqa: E402
 import mcp_catalog  # noqa: E402
 import pe_efi  # noqa: E402
 import prove  # noqa: E402
+import safe_run  # noqa: E402
+import toolchain  # noqa: E402
 import validate  # noqa: E402
 
 MODULES = [
@@ -51,260 +69,270 @@ MODULES = [
     "kernel/emitter.bfc",
 ]
 
-
-def find_baifai_host() -> str:
-    env_bin = os.environ.get("BAIFAI_BIN")
-    if env_bin and Path(env_bin).exists():
-        return env_bin
-    candidates = [
-        ROOT / "toolchain/baifai",
-        ROOT.parent / "baifai/target/os-aws/toolchain/baifai",
-        ROOT.parent / "baifai/target/release/baifai",
-    ]
-    for c in candidates:
-        if c.exists():
-            return str(c)
-    found = shutil.which("baifai")
-    if found:
-        return found
-    raise FileNotFoundError("Could not locate BAIFAI host VM runner (set BAIFAI_BIN)")
+REQUIRED_TESTS = "tests/required_tests.json"
+# Everything besides the site content that decides what the image is.
+GENERATORS = (
+    "tools/build.py", "tools/backend.py", "tools/default_fs.py", "tools/mcp_catalog.py", "tools/pe_efi.py", "tools/site_files.py",
+    "tools/artifacts.py", "tools/toolchain.py", "tools/safe_run.py", "toolchain/lock.json", "toolchain/rebuilt.bf",
+)
+# What a build and the checks after it write. Removed first, so that no old result stands beside a new image.
+RESULTS = (
+    *artifacts.EFI_NAME.values(), "adamant.efi", "build_manifest.json", "disk_manifest.json", "esp_fat32.img", "proof.json",
+    *(f"{suite}_report.{cpu}.json" for suite in ("emulation", "site_emulation", "security") for cpu in ("hvf", "unicorn")), "adamant.total.bf", "adamant.elf", "adamant.bin",
+)
+TOOL_TIMEOUT = 300.0
 
 
-def find_llvm_tool(name: str) -> str:
-    found = shutil.which(name)
-    if found:
-        return found
-    rustup = Path.home() / ".rustup/toolchains"
-    if rustup.exists():
-        matches = sorted(rustup.rglob(name))
-        if matches:
-            return str(matches[0])
-    raise FileNotFoundError(f"Required tool {name!r} not found")
+def sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
 
 
-def run_checked(cmd: list[str], env: dict[str, str] | None = None) -> str:
-    res = subprocess.run(cmd, text=True, capture_output=True, env=env)
-    if res.returncode != 0:
-        raise RuntimeError(f"Command failed ({' '.join(cmd)}):\n{res.stderr or res.stdout}")
-    return res.stdout
+def input_digests(root: Path = ROOT) -> dict[str, str]:
+    """Digest of every file that decides the image, by its path in the checkout."""
+    names = {*MODULES, *GENERATORS}
+    for pattern in ("hal/arm64/*", "tests/*_tests.bfc", "proof/*.py", "proof/*.lean", "AdamantProof/OSInvariants.lean"):
+        names |= {p.relative_to(root).as_posix() for p in root.glob(pattern) if p.is_file() and not p.name.startswith(".")}
+    return {name: sha256((root / name).read_bytes()) for name in sorted(names)}
 
 
-def build_all(skip_lean: bool = False) -> dict:
-    out = ROOT / "target/adamant"
-    out.mkdir(parents=True, exist_ok=True)
+def combined_source(root: Path = ROOT) -> str:
+    return "\n\n".join(f"; --- {m} ---\n" + (root / m).read_text().strip() for m in MODULES) + "\n"
 
-    lock = json.loads((ROOT / "toolchain/lock.json").read_text())
-    guest_bf = ROOT / "toolchain/rebuilt.bf"
-    guest_sha = hashlib.sha256(guest_bf.read_bytes()).hexdigest()
-    if guest_sha != lock["baifai_guest_compiler"]["sha256"]:
-        raise ValueError(f"Pinned guest compiler digest mismatch: {guest_sha}")
-    lean_sha = hashlib.sha256((ROOT / "proof/Arm64.lean").read_bytes()).hexdigest()
-    if lean_sha != lock["lean_proof_model"]["sha256"]:
-        raise ValueError(f"Pinned Arm64.lean digest mismatch: {lean_sha}")
-    emit_sha = hashlib.sha256((ROOT / "kernel/emitter.bfc").read_bytes()).hexdigest()
-    if emit_sha != lock["boot_self_reassembler"]["sha256"]:
-        raise ValueError(f"Pinned emitter.bfc digest mismatch: {emit_sha}")
 
-    baifai = find_baifai_host()
-    clang = shutil.which("clang") or "/usr/bin/clang"
-    lld = find_llvm_tool("rust-lld")
-    objcopy = find_llvm_tool("rust-objcopy")
+def test_source(root: Path = ROOT) -> str:
+    return combined_source(root) + "\n" + "\n".join(p.read_text() for p in sorted((root / "tests").glob("*_tests.bfc")))
 
-    # 1. Concatenate all 19 pure BAIFAI OS modules
-    combined = "\n\n".join(f"; --- {m} ---\n" + (ROOT / m).read_text().strip() for m in MODULES) + "\n"
-    bfc_path = out / "adamant.bfc"
-    bfc_path.write_text(combined)
 
-    # 2. Run Self-Hosted BAIFAI Guest Compiler + Zero-Crash Totality Proof Gate (build-total)
-    env = os.environ.copy()
-    env["BAIFAI_COMPILER"] = str(guest_bf)
-    if shutil.which("lean") is None and (Path.home() / ".elan/bin").exists():
-        env["PATH"] = f"{Path.home() / '.elan/bin'}:{env.get('PATH', '')}"
+def run_checked(cmd: list[str], env: dict[str, str] | None = None, timeout: float = TOOL_TIMEOUT) -> str:
+    """Output of one build step. The environment is empty but for `env`: CPATH and its like must not reach a compiler."""
+    clean = {"PATH": "/usr/bin:/bin", "LC_ALL": "C", "HOME": os.environ.get("HOME", "/"), "TMPDIR": tempfile.gettempdir(), **(env or {})}
+    r = safe_run.run(cmd, env=clean, timeout=timeout, max_output=64 << 20, text=True)
+    if r.returncode != 0:
+        raise RuntimeError(f"{Path(cmd[0]).name} failed with status {r.returncode}:\n{(r.stderr or r.stdout)[-4000:]}")
+    return r.stdout
 
-    total_bf = out / "adamant.total.bf"
-    proof_raw = run_checked([baifai, "--json", "build-total", str(bfc_path), str(total_bf)], env=env)
-    proof_report = json.loads(proof_raw)
-    recovered_guest_sha = validate.guest_digest(total_bf.read_bytes(), proof_report)
 
-    # 3. Compile & Execute all 8 BAIFAI OS Test Suites via Self-Hosted Guest Compiler
-    tests_bfc = out / "adamant_tests_full.bfc"
-    tests_bfc.write_text(combined + "\n" + (ROOT / "tests/adamant_tests.bfc").read_text())
-    tests_bf = out / "adamant_tests.bf"
-    test_build = json.loads(
-        run_checked(
-            [baifai, "--json", "self-build", "--compiler", str(guest_bf), "--cross-check", str(tests_bfc), str(tests_bf)],
-            env=env,
-        )
-    )
-    if not (test_build.get("success") and test_build.get("cross_checked") and not test_build.get("partial")):
-        raise RuntimeError("Guest test compilation failed cross-check")
-    test_run = json.loads(run_checked([baifai, "--json", "run", str(tests_bf)], env=env))
-    if not test_run.get("success") or any(t["status"] != "passed" for t in test_run.get("tests", [])):
+def require_all_tests_ran(source: str, test_run: dict, required: list[str] | None = None) -> list[str]:
+    """Every `test` declared in the source must have run and passed, and no test on record may be gone."""
+    declared = sorted(re.findall(r"^[ \t]*test[ \t]+([^\s:]+)[ \t]*:", source, re.M))
+    ran = test_run.get("tests") or []
+    if test_run.get("success") is not True or any(t.get("status") != "passed" for t in ran):
         raise RuntimeError(f"BAIFAI test suite failed: {test_run}")
+    if not declared:
+        raise RuntimeError("BAIFAI test suite declares no tests")
+    if sorted(t.get("name") for t in ran) != declared:
+        missing = sorted(set(declared) - {t.get("name") for t in ran})
+        raise RuntimeError(f"BAIFAI test suite ran {len(ran)} of {len(declared)} declared tests; not run: {missing}")
+    if required is not None:
+        gone = sorted(set(required) - set(declared))
+        if gone or not required:
+            raise RuntimeError(f"{REQUIRED_TESTS} lists BAIFAI tests that no longer exist: {gone or 'the list is empty'}")
+    return declared
 
-    # 4. Inspect Verified Flat-SSA JSON & Lower to AArch64 PIC Assembly + Self-Reassembly Records
-    ir_raw = run_checked([baifai, "inspect", str(total_bf)], env=env)
-    ir_module = json.loads(ir_raw)
-    id_to_sym = {"#" + d["node_id"]: "@" + d["bind"] for d in ir_module["declarations"]}
-    binds = {d["bind"] for d in ir_module["declarations"]}
-    clean_decls = []
-    for d in ir_module["declarations"]:
-        (blk,) = d["body"]["b"]
-        norm_insts = []
-        for row in blk["i"]:
-            if row[1] == "call" and isinstance(row[2], str) and row[2] in id_to_sym:
-                row = [row[0], "call", id_to_sym[row[2]], *row[3:]]
-            norm_insts.append(row)
-        clean_decls.append(
-            {
-                "bind": d["bind"],
-                "k": d["k"],
-                "eff": d["eff"],
-                "in": d["in"],
-                "out": d["out"],
-                "body": {"b": [{"p": blk["p"], "i": norm_insts, "t": blk["t"]}]},
-            }
-        )
-    clean_aliases = {
-        a: id_to_sym.get(t, t)
-        for a, t in ir_module.get("aliases", {}).items()
-        if a not in binds
-    }
-    clean_module = {
-        "ir_version": ir_module["ir_version"],
-        "name": ir_module.get("name", "adamant"),
-        "declarations": clean_decls,
-        "aliases": clean_aliases,
-    }
-    (out / "adamant.bf2.json").write_text(json.dumps(clean_module, indent=2) + "\n")
 
-    kernel_asm, offsets = backend.lower(clean_module)
-    kernel_s = out / "kernel.S"
-    kernel_s.write_text(kernel_asm)
-    (out / "offsets.json").write_text(json.dumps(offsets, indent=2) + "\n")
+def pinned_inputs(root: Path = ROOT) -> tuple[dict, str]:
+    """(lock file, guest compiler digest) once the three pinned files match the lock file."""
+    lock = toolchain.load_lock(root / "toolchain/lock.json")
+    for path, key in (("toolchain/rebuilt.bf", "baifai_guest_compiler"), ("proof/Arm64.lean", "lean_proof_model"), ("kernel/emitter.bfc", "boot_self_reassembler")):
+        got = toolchain.file_sha256(root / path)
+        if got != lock[key]["sha256"]:
+            raise ValueError(f"{path} is not the file toolchain/lock.json lists ({got})")
+    return lock, lock["baifai_guest_compiler"]["sha256"]
 
-    # 5. Synthesize Factory 256-Bit SHA-256 Merkle CoW Volume (.rodata.site) & Public Docs MCP (.rodata.mcpdocs)
-    site_dir = Path(os.environ["ADAMANT_SITE_DIR"]).resolve() if os.environ.get("ADAMANT_SITE_DIR") else None
-    site_s = out / "default_site.S"
-    fs_meta = default_fs.emit_rodata_site_asm(site_s, site_dir=site_dir)
-    mcp_docs_s = out / "mcp_docs.S"
-    mcp_meta = mcp_catalog.emit_mcp_docs_asm(mcp_docs_s, site_dir=site_dir)
 
-    # 6. Assemble & Link Bare-Metal AArch64 ELF64 (0B C, 0B Rust, 0B Go)
-    boot_o = out / "boot.o"
-    kernel_o = out / "kernel.o"
-    site_o = out / "default_site.o"
-    mcp_docs_o = out / "mcp_docs.o"
-    asm_flags = [
-        clang,
-        "--target=aarch64-unknown-none-elf",
-        "-march=armv8-a",
-        "-ffreestanding",
-        "-nostdlib",
-        "-fno-builtin",
-        f"-I{ROOT / 'hal/arm64'}",
-        "-c",
-    ]
-    run_checked([*asm_flags, str(ROOT / "hal/arm64/boot.S"), "-o", str(boot_o)])
-    run_checked([*asm_flags, str(kernel_s), "-o", str(kernel_o)])
-    run_checked([*asm_flags, str(site_s), "-o", str(site_o)])
-    run_checked([*asm_flags, str(mcp_docs_s), "-o", str(mcp_docs_o)])
+def compile_total(baifai: str, source: Path, out: Path, *, fresh: bool) -> tuple[bytes, str]:
+    """(module, the host's report). A fresh proof runs in an empty directory: the host keeps its cache beside the output."""
+    env = {"BAIFAI_COMPILER": str(ROOT / "toolchain/rebuilt.bf")}
+    with tempfile.TemporaryDirectory(prefix="total-", dir=out) as tmp:
+        target = (Path(tmp) if fresh else out) / "adamant.total.bf"
+        report = run_checked([baifai, "--json", "build-total", str(source), str(target)], env=env)
+        module = target.read_bytes()
+    (out / "adamant.total.bf").write_bytes(module)
+    (out / "proof.json").write_text(report)
+    return module, report
 
-    elf_path = out / "adamant.elf"
-    run_checked(
-        [
-            lld,
-            "-flavor",
-            "gnu",
-            "--nostdlib",
-            "--no-rosegment",
-            "-T",
-            str(ROOT / "hal/arm64/layout.ld"),
-            str(boot_o),
-            str(kernel_o),
-            str(mcp_docs_o),
-            str(site_o),
-            "-o",
-            str(elf_path),
-        ]
+
+def run_baifai_tests(baifai: str, out: Path, required: list[str]) -> list[str]:
+    """Both runs of the BAIFAI tests; they must agree on the list."""
+    env = {"BAIFAI_COMPILER": str(ROOT / "toolchain/rebuilt.bf")}
+    text = test_source()
+    path, module = out / "adamant_tests_full.bfc", out / "adamant_tests.bf"
+    path.write_text(text)
+    built = json.loads(
+        run_checked([baifai, "--json", "self-build", "--compiler", str(ROOT / "toolchain/rebuilt.bf"), "--cross-check", str(path), str(module)], env=env)
     )
-    bin_path = out / "adamant.bin"
-    run_checked([objcopy, "-O", "binary", str(elf_path), str(bin_path)])
+    if not (built.get("success") is True and built.get("cross_checked") is True and built.get("partial") is False):
+        raise RuntimeError("Guest test compilation failed cross-check")
+    names = require_all_tests_ran(text, json.loads(run_checked([baifai, "--json", "run", str(module)], env=env)), required)
+    second = sorted(bfc.run_tests(*bfc.lower(text)))
+    if second != names:
+        raise RuntimeError("the second evaluator did not run the same BAIFAI tests")
+    return names
 
-    elf_bytes = elf_path.read_bytes()
-    bin_bytes = bin_path.read_bytes()
 
-    # 7. Independent AArch64 Machine-Code Translation Validation & Lean 4 Proof Gate
-    k_code, k_offsets, k_vma = validate.linked_text(elf_bytes, bin_bytes)
-    tv_report = validate.validate(clean_module, k_code, k_offsets)
+def assemble(tools: dict[str, toolchain.Tool], kernel_asm: str, out: Path, site_dir: Path | None) -> tuple[bytes, bytes, dict[str, bytes], dict, dict]:
+    """(ELF, payload, object files, site facts, document facts)."""
+    (out / "kernel.S").write_text(kernel_asm)
+    fs_meta = default_fs.emit_rodata_site_asm(out / "default_site.S", site_dir=site_dir)
+    mcp_meta = mcp_catalog.emit_mcp_docs_asm(out / "mcp_docs.S", site_dir=site_dir)
+    objects: dict[str, bytes] = {}
+    for source in (ROOT / "hal/arm64/boot.S", out / "kernel.S", out / "mcp_docs.S", out / "default_site.S"):
+        obj = out / f"{source.stem}.o"
+        run_checked(
+            [tools["clang"].path, "--target=aarch64-unknown-none-elf", "-march=armv8-a", "-ffreestanding", "-nostdlib", "-nostdinc",
+             f"-I{ROOT / 'hal/arm64'}", "-c", str(source), "-o", str(obj)]
+        )
+        objects[source.name] = obj.read_bytes()
+    elf, image = out / "adamant.elf", out / "adamant.bin"
+    run_checked(
+        [tools["rust-lld"].path, "-flavor", "gnu", "--nostdlib", "--no-rosegment", "-T", str(ROOT / "hal/arm64/layout.ld"),
+         *(str(out / f"{Path(n).stem}.o") for n in objects), "-o", str(elf)]
+    )
+    run_checked([tools["rust-objcopy"].path, "-O", "binary", str(elf), str(image)])
+    return elf.read_bytes(), image.read_bytes(), objects, fs_meta, mcp_meta
 
-    lean_report = {"skipped": True}
+
+def build_all(skip_lean: bool = False, update_proof: bool = False, unpinned_tools: bool = False) -> dict:
+    if update_proof and (skip_lean or unpinned_tools):
+        raise ValueError("--update-proof needs a release build: do not combine it with --skip-lean or --unpinned-tools")
+    out = artifacts.OUT
+    out.mkdir(parents=True, exist_ok=True)
+    for stale in (*(out / name for name in RESULTS), *(out.parent / name for name in artifacts.DISK_NAME.values())):
+        stale.unlink(missing_ok=True)
+
+    lock, guest_sha = pinned_inputs()
+    inputs = input_digests()
+    required = json.loads((ROOT / REQUIRED_TESTS).read_text())["baifai"]
+    wanted = ("baifai", "clang", "rust-lld", "rust-objcopy") + (() if skip_lean else ("lean",))
+    tools = {name: toolchain.find(name, unpinned=unpinned_tools, lock=lock) for name in wanted}
+    reasons = ["the Lean check was skipped"] if skip_lean else []
+    reasons += [f"{t.name} is not listed in toolchain/lock.json" for t in tools.values() if not t.pinned]
+    if unpinned_tools and not any(not t.pinned for t in tools.values()):
+        reasons.append("--unpinned-tools was given")
+    kind = artifacts.DEVELOPMENT if reasons else artifacts.RELEASE
+
+    # The program: compiled by the guest compiler, proven total, and compared with our own reading of the source.
+    source = combined_source()
+    (out / "adamant.bfc").write_text(source)
+    fresh = kind == artifacts.RELEASE
+    module_bytes, report = compile_total(tools["baifai"].path, out / "adamant.bfc", out, fresh=fresh)
+    module, evidence_record = evidence.check(source, module_bytes, report, guest_compiler_sha256=guest_sha, fresh=fresh)
+    (out / "adamant.bf2.json").write_text(json.dumps(module, indent=2) + "\n")
+    tests = run_baifai_tests(tools["baifai"].path, out, required)
+
+    # The machine code.
+    kernel_asm, offsets = backend.lower(module)
+    (out / "offsets.json").write_text(json.dumps(offsets, indent=2) + "\n")
+    site_dir = Path(os.environ["ADAMANT_SITE_DIR"]).absolute() if os.environ.get("ADAMANT_SITE_DIR") else None
+    elf, image, objects, fs_meta, mcp_meta = assemble(tools, kernel_asm, out, site_dir)
+    code, linked, vma = validate.linked_text(elf, image)
+    validation = validate.validate(module, code, linked)
+
+    # The theorems. The committed AdamantProof/ copies are what readers check, so they must be this build's.
+    lean_text = prove.generated_text(module, code, linked)
+    refreshed = committed.check(ROOT, lean_text.encode(), offsets, linked, update_proof)
+    lean_report: dict = {"skipped": True, **refreshed}
+    os_report: dict = {"skipped": True}
+    lean_path = out / "AdamantVerified.lean"
+    lean_path.unlink(missing_ok=True)
     if not skip_lean:
-        lean_path = out / "AdamantVerified.lean"
-        os.environ["PATH"] = env["PATH"]
-        lean_report = prove.prove(clean_module, k_code, k_offsets, lean_path)
+        lean_report = {**prove.prove(module, code, linked, lean_path, tools["lean"].path), **refreshed}
+        os_report = bridge.gate(ROOT, lean_path, linked, out, tools["lean"].path, update_proof)
 
-    # 8. Package PE32+ ARM64 UEFI Executable & Verify Zero-C/Rust/Go Purity
-    purity = pe_efi.check_elf_purity(elf_bytes, bin_bytes, min_baifai_symbols=len(clean_decls))
-    efi_bytes = pe_efi.build_pe_efi(bin_bytes)
-    efi_meta = pe_efi.verify_pe_efi(efi_bytes, bin_bytes)
+    cover = coverage.compute(elf, image, module, lean_checked=not skip_lean)
+    purity = pe_efi.check_elf_purity(elf, image, min_baifai_symbols=len(module["declarations"]), objects=objects)
+    efi = pe_efi.build_pe_efi(image, kind)
+    efi_meta = pe_efi.verify_pe_efi(efi, image, kind)
 
-    (out / "BOOTAA64.EFI").write_bytes(efi_bytes)
-    (out / "adamant.efi").write_bytes(efi_bytes)
+    record = {"compared": False}
+    if kind == artifacts.RELEASE and site_dir is None:
+        facts = committed.build_record(
+            ROOT, modules=MODULES, cover=cover, offsets=linked, lean=lean_report, bridge=os_report, efi=efi_meta, site=fs_meta, tests=tests,
+            max_stack=validation["max_stack_bytes"],
+        )
+        record = {"compared": True, **committed.check_record(ROOT, facts, update_proof)}
+        if update_proof:
+            record["documents_updated"] = claims.write(ROOT)
+
+    # Nothing may have changed while the build ran.
+    toolchain.recheck(list(tools.values()))
+    if input_digests() != inputs:
+        raise RuntimeError("a source file changed during the build; run it again")
 
     manifest = {
         "os": "Adamant OS",
         "version": "1.0.0",
-        "paradigm": "by-ai-for-ai-zero-shell",
+        "build": kind,
+        "development_reasons": reasons,
         "guest_compiler_sha256": guest_sha,
-        "guest_module_sha256": recovered_guest_sha,
-        "program_id": proof_report["program_id"],
-        "total_proven": proof_report["total_proven"],
-        "baifai_functions": len(clean_decls),
-        "test_suites_passed": len(test_run["tests"]),
-        "translation_validation": {**tv_report, "kernel_vma": hex(k_vma)},
+        "guest_module_sha256": evidence_record["guest_module_sha256"],
+        "host_toolchain": toolchain.identity(list(tools.values())),
+        "inputs": inputs,
+        "default_content": site_dir is None,
+        "program_id": evidence_record["program_id"],
+        "total_proven": True,
+        "evidence": evidence_record,
+        "baifai_functions": len(module["declarations"]),
+        "baifai_tests": tests,
+        "test_suites_passed": len(tests),
+        "translation_validation": {**validation, "kernel_vma": hex(vma)},
         "lean4_proof": lean_report,
+        "os_invariants": os_report,
+        "coverage": cover,
+        "build_record": record,
         "purity": purity,
         "pe_efi": efi_meta,
         "factory_merkle_cow": fs_meta,
         "mcp_docs": mcp_meta,
     }
-    (out / "build_manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
-
-    # Emit unsigned BAIFAI language evolution draft separate from signed population
-    draft = {
-        "status": "unsigned_proposal",
-        "signed_population_modified": False,
-        "project": "Adamant OS 1.0",
-        "proposals": [
-            {
-                "id": "BFC-HEX-001",
-                "title": "Native hexadecimal (0x...) and binary (0b...) integer literals in .bfc compact wire",
-                "observation": "Hardware MMU PTE attributes, PSCI SMC64/HVC64 IDs, and RFC 8439/6234 crypto constants required decimal conversion in .bfc source and tests, causing avoidable literal transcription retries.",
-                "proposal": "Extend the .bfc compact lexer to parse signed/unsigned 0x[0-9a-fA-F_]+ and 0b[01_]+ literals directly into canonical 64-bit i64 AST integers prior to canonical wire hashing.",
-                "acceptance_test": "Assemble `(assert (== 0x84000009 2214592521))` via `rebuilt.bf --cross-check` and verify identical Flat-SSA node digest.",
-            },
-            {
-                "id": "BFC-LETDO-002",
-                "title": "Implicit sequential `(do ...)` block in multi-expression `let` bodies",
-                "observation": "Test suites with multiple `(assert ...)` statements inside `(let ((...)) ...)` failed with `E_COMPACT_SYNTAX: 'let' expects 2 argument(s)` until wrapped in explicit `(do ...)`.",
-                "proposal": "Desugar `(let (<bindings>) e1 e2 ... en)` with n >= 2 into `(let (<bindings>) (do e1 e2 ... en))` in compact macro lowering.",
-                "acceptance_test": "Compile a `test` node with `(let ((x 1)) (assert (== x 1)) (assert (!= x 0)))` through `self-build --cross-check`.",
-            },
-            {
-                "id": "BFC-DBM-003",
-                "title": "Join-point path merging in `build-total` DBM zone prover for wide pure `sel` routers",
-                "observation": "Pure finite-domain HTTP/MCP dispatchers with >9 sequential `sel` arms exceeded `MAX_DBM_PATHS = 512` unless factored into sub-routers (`beacon_route_public`, `admin_route_v2`).",
-                "proposal": "Coalesce identical post-branch abstract DBM zones at pure `sel` join SSA rows when neither arm feeds arithmetic divisors or array indices.",
-                "acceptance_test": "Prove a 25-arm pure `sel` integer dispatcher total in `build-total` with <= 52 explored abstract zones.",
-            },
-        ],
-    }
-    (out / "draft.json").write_text(json.dumps(draft, indent=2) + "\n")
+    # The image last but one, the manifest last: a build that was interrupted leaves no manifest.
+    (out / "draft.json").write_text(json.dumps(DRAFT, indent=2) + "\n")
+    artifacts.write_atomic(out / artifacts.EFI_NAME[kind], efi)
+    if kind == artifacts.RELEASE:
+        artifacts.write_atomic(out / "adamant.efi", efi)
+    artifacts.write_atomic(out / "build_manifest.json", (json.dumps(manifest, indent=2) + "\n").encode())
     return manifest
 
 
+# Unsigned BAIFAI language proposals, kept apart from the signed population.
+DRAFT = {
+    "status": "unsigned_proposal",
+    "signed_population_modified": False,
+    "project": "Adamant OS 1.0",
+    "proposals": [
+        {
+            "id": "BFC-HEX-001",
+            "title": "Native hexadecimal (0x...) and binary (0b...) integer literals in .bfc compact wire",
+            "observation": "Hardware MMU PTE attributes, PSCI SMC64/HVC64 IDs, and RFC 8439/6234 crypto constants required decimal conversion in .bfc source and tests, causing avoidable literal transcription retries.",
+            "proposal": "Extend the .bfc compact lexer to parse signed/unsigned 0x[0-9a-fA-F_]+ and 0b[01_]+ literals directly into canonical 64-bit i64 AST integers prior to canonical wire hashing.",
+            "acceptance_test": "Assemble `(assert (== 0x84000009 2214592521))` via `rebuilt.bf --cross-check` and verify identical Flat-SSA node digest.",
+        },
+        {
+            "id": "BFC-LETDO-002",
+            "title": "Implicit sequential `(do ...)` block in multi-expression `let` bodies",
+            "observation": "Test suites with multiple `(assert ...)` statements inside `(let ((...)) ...)` failed with `E_COMPACT_SYNTAX: 'let' expects 2 argument(s)` until wrapped in explicit `(do ...)`.",
+            "proposal": "Desugar `(let (<bindings>) e1 e2 ... en)` with n >= 2 into `(let (<bindings>) (do e1 e2 ... en))` in compact macro lowering.",
+            "acceptance_test": "Compile a `test` node with `(let ((x 1)) (assert (== x 1)) (assert (!= x 0)))` through `self-build --cross-check`.",
+        },
+        {
+            "id": "BFC-DBM-003",
+            "title": "Join-point path merging in `build-total` DBM zone prover for wide pure `sel` routers",
+            "observation": "Pure finite-domain HTTP/MCP dispatchers with >9 sequential `sel` arms exceeded `MAX_DBM_PATHS = 512` unless factored into sub-routers (`beacon_route_public`, `admin_route_v2`).",
+            "proposal": "Coalesce identical post-branch abstract DBM zones at pure `sel` join SSA rows when neither arm feeds arithmetic divisors or array indices.",
+            "acceptance_test": "Prove a 25-arm pure `sel` integer dispatcher total in `build-total` with <= 52 explored abstract zones.",
+        },
+    ],
+}
+
+
 if __name__ == "__main__":
-    skip = "--skip-lean" in sys.argv
-    m = build_all(skip_lean=skip)
-    print(json.dumps(m, indent=2))
+    ap = argparse.ArgumentParser(description="Build Adamant OS. Without options: a release build with every check.")
+    ap.add_argument("--skip-lean", action="store_true", help="development build without the Lean check")
+    ap.add_argument("--unpinned-tools", action="store_true", help="development build with tools toolchain/lock.json does not list")
+    ap.add_argument("--update-proof", action="store_true", help="refresh the committed AdamantProof files, proof/build_record.json and the numbers in the documents")
+    args = ap.parse_args()
+    m = build_all(args.skip_lean, args.update_proof, args.unpinned_tools)
+    shown = {**m, "inputs": f"{len(m['inputs'])} files", "coverage": {k: v for k, v in m["coverage"].items() if k not in ("functions", "data")}}
+    print(json.dumps(shown, indent=2))
+    if m["build"] != artifacts.RELEASE:
+        print(f"DEVELOPMENT BUILD ({'; '.join(m['development_reasons'])}): {artifacts.EFI_NAME[m['build']]} cannot be released", file=sys.stderr)

@@ -3,12 +3,13 @@
 
 Runs offline on Python 3.10+ with zero external PyPI packages (< 3 seconds):
   1. Audits the Lean 4 Proof Artifact (`AdamantProof/Arm64Verified.lean` and
-     `AdamantProof/OSInvariants.lean`) for zero `sorry`, zero `axiom `, zero
-     `native_decide`, and zero `bv_decide`, and counts all 153 `#print axioms`
-     audited theorems (136 AArch64 translation-equivalence + 17 OS security).
-  2. Verifies all 19 pure BAIFAI `.bfc` OS modules (`121` functions), the pinned
-     self-hosted BAIFAI guest compiler (`toolchain/rebuilt.bf`, `171,823` B),
-     and the deterministic factory 256-bit SHA-256 Merkle CoW volume (`ADMNTCOW`).
+     `AdamantProof/OSInvariants.lean`) for zero `sorry`, zero `admit`, zero `axiom `,
+     zero `native_decide`, and zero `bv_decide`, and compares the numbers of
+     `#print axioms` audits with `proof/build_record.json`, the record of the build.
+     This audit reads the text only; `proof/check_committed.py` runs the Lean kernel.
+  2. Verifies that the BAIFAI modules, their functions, the pinned self-hosted
+     BAIFAI guest compiler (`toolchain/rebuilt.bf`) and the deterministic factory 256-bit SHA-256 Merkle CoW volume (`ADMNTCOW`)
+     are the ones of that record.
   3. Parses the decoded AArch64 machine-code procedures (`native<offset>`) in
      `AdamantProof/Arm64Verified.lean` and executes the AArch64 stack/ALU/BL
      machine model across exhaustive & boundary 64-bit test vectors, verifying
@@ -20,6 +21,7 @@ Runs offline on Python 3.10+ with zero external PyPI packages (< 3 seconds):
        - `app_admit_module` (proof-carrying `.bf` server capsule admission)
   4. Audits the 64-byte `ADMNTACP` binary protocol invariants and physical AWS
      EC2 Graviton (`t4g.nano`) qualification evidence (`0` B C/Rust/Go, `0` SSH).
+  5. Requires the paper's text to take every number of the build from the record.
 """
 from __future__ import annotations
 
@@ -34,32 +36,27 @@ import sys
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "tools"))
 import audit_reachability  # noqa: E402
+import build  # noqa: E402
+import claims  # noqa: E402
 import default_fs  # noqa: E402
 
 MASK64 = (1 << 64) - 1
 SIGN64 = 1 << 63
 
-EXPECTED_MODULES = [
-    "kernel/core.bfc",
-    "kernel/capabilities.bfc",
-    "kernel/scheduler.bfc",
-    "kernel/supervisor.bfc",
-    "kernel/plan9_ns.bfc",
-    "fs/merkle_cow.bfc",
-    "fs/snapshots.bfc",
-    "db/kv_store.bfc",
-    "crypto/sha2.bfc",
-    "crypto/chacha20_poly1305.bfc",
-    "crypto/x25519_ed25519.bfc",
-    "crypto/tls13.bfc",
-    "net/tcp_ip.bfc",
-    "net/firewall.bfc",
-    "net/dns.bfc",
-    "services/beacon/server.bfc",
-    "services/runtime/app_vm.bfc",
-    "services/mcp/control_plane.bfc",
-    "kernel/emitter.bfc",
-]
+# Every number the build decides comes from this record. tools/build.py writes it with --update-proof and compares it in
+# each release build; the paper takes the same numbers from paper/build_numbers.tex (tools/claims.py).
+RECORD = json.loads((ROOT / "proof/build_record.json").read_text())
+EXPECTED_MODULES = build.MODULES
+
+
+class CheckFailed(Exception):
+    """A verification check did not hold."""
+
+
+def check(condition: object, detail: object = "") -> None:
+    """Explicit check. Unlike `assert`, it is not compiled away by `python -O`."""
+    if not condition:
+        raise CheckFailed(repr(detail) if not isinstance(detail, str) else detail)
 
 
 def to_s64(x: int) -> int:
@@ -96,6 +93,7 @@ def spec_mmu_pte_attr(r: int) -> int:
         4: dev_base | xn_both,
         5: norm_base | 192 | pxn,
         6: norm_base | 64 | xn_both,
+        7: 1803 | xn_both,
     }
     return table.get(r, 0)
 
@@ -109,7 +107,11 @@ def spec_mmu_wx_valid(d: int) -> int:
     no_exec = pxn & uxn
     wx_ok = (1 if no_exec == 1 else 0) if writable else 1
     priv_ok = (1 if pxn == 1 else 0) if uxn == 0 else 1
-    return (priv_ok if wx_ok == 1 else 0) if mapped else 1
+    memtype = bits64(d, 2, 3)
+    type_ok = 1 if memtype == 1 else no_exec if memtype in (0, 2) else 0
+    if not mapped:
+        return 1 if d == 0 else 0
+    return type_ok if wx_ok == 1 and priv_ok == 1 else 0
 
 
 def spec_rfork_namespace(parent_ns: int, req_ns: int, sandbox: int) -> int:
@@ -256,14 +258,48 @@ def spec_beacon_range_decide(file_len: int, mode: int, r_a: int, r_b: int) -> in
 
 
 def spec_tcp_tx_window_step(total_len: int, sent_off: int, in_flight: int, peer_wnd: int) -> int:
-    pw_s = to_s64(peer_wnd)
-    eff_wnd = 1360 if pw_s < 1360 else (32640 if pw_s > 32640 else (peer_wnd & MASK64))
+    eff_wnd = 16320 if to_s64(peer_wnd) > 16320 else (peer_wnd & MASK64)
     avail = ((eff_wnd - in_flight) & MASK64) if to_s64(eff_wnd) > to_s64(in_flight) else 0
     rem = ((total_len - sent_off) & MASK64) if to_s64(total_len) > to_s64(sent_off) else 0
     c0 = rem if to_s64(rem) < 1360 else 1360
-    chunk = c0 if to_s64(c0) < to_s64(avail) else avail
-    is_fin = (1 if ((sent_off + chunk) & MASK64) == (total_len & MASK64) else 0) if to_s64(chunk) > 0 else 0
+    part = avail if in_flight & MASK64 == 0 else 0
+    chunk = c0 if to_s64(c0) <= to_s64(avail) else part
+    last = ((sent_off + chunk) & MASK64) == (total_len & MASK64)
+    is_fin = 1 if to_s64(chunk) > 0 and last and to_s64(chunk) < to_s64(avail) else 0
     return (chunk & 65535) | ((is_fin & MASK64) << 16)
+
+
+# Numbers of the record that the paper does not quote.
+PAPER_OMITS = {"BridgeTheorems", "ExecutableBytes", "TrustedBytes", "ProvenPercent"}
+
+SPECS = {
+    "mmu_pte_attr": spec_mmu_pte_attr,
+    "mmu_wx_valid": spec_mmu_wx_valid,
+    "rfork_namespace": spec_rfork_namespace,
+    "ns_walk_decide": spec_ns_walk_decide,
+    "factotum_decide": spec_factotum_decide,
+    "cap_verify": spec_cap_verify,
+    "cap_attenuate": spec_cap_attenuate,
+    "cap_egress_allowed": spec_cap_egress_allowed,
+    "cow_recover_root": spec_cow_recover_root,
+    "app_admit_module": spec_app_admit_module,
+    "beacon_host_redirect": spec_beacon_host_redirect,
+    "beacon_range_decide": spec_beacon_range_decide,
+    "tcp_tx_window_step": spec_tcp_tx_window_step,
+}
+
+# Result codes every decider must be driven to. A decider whose accepting (or rejecting) arm is never
+# reached by the vectors below has not been cross-checked on that arm, so the run fails.
+REQUIRED_OUTCOMES = {
+    "mmu_wx_valid": {0, 1},
+    "ns_walk_decide": {200, 401, 403, 404, 405},
+    "factotum_decide": {200, 400, 401, 403},
+    "cap_verify": {0, 1},
+    "cap_egress_allowed": {0, 1},
+    "cow_recover_root": {0, 1, 2},
+    "app_admit_module": {200, 400, 401, 422},
+    "beacon_host_redirect": {0, 1},
+}
 
 
 # Parse decoded AArch64 `machineProc<offset>` procedures from `Arm64Verified.lean`
@@ -323,7 +359,7 @@ def eval_load(token: str, slots: dict[int, int]) -> int:
 
 def eval_arm64_proc(procs: dict[int, tuple[int, list[str], str]], target: int, args: list[int]) -> int:
     argc, rows, ret_load = procs[target]
-    assert len(args) == argc, (target, len(args), argc)
+    check(len(args) == argc, (target, len(args), argc))
     slots: dict[int, int] = {i: args[i] & MASK64 for i in range(argc)}
     cur = argc
     for r in rows:
@@ -370,7 +406,7 @@ def eval_arm64_proc(procs: dict[int, tuple[int, list[str], str]], target: int, a
             v = eval_load(n_tok, slots) if eval_load(c_tok, slots) == 0 else eval_load(y_tok, slots)
         elif r.startswith(".call "):
             m = re.fullmatch(r"\.call (\d+) \[(.*)\]", r)
-            assert m is not None, r
+            check(m is not None, r)
             callee = int(m.group(1))
             arg_toks = split_top_commas(m.group(2)) if m.group(2).strip() else []
             v = eval_arm64_proc(procs, callee, [eval_load(t, slots) for t in arg_toks])
@@ -397,7 +433,7 @@ def split_n_loads(s: str, n: int) -> list[str]:
             bdepth += 1
         elif ch == "]":
             bdepth -= 1
-    assert len(out) == n, (s, out)
+    check(len(out) == n, (s, out))
     return out
 
 
@@ -413,12 +449,15 @@ def load_verified_offsets(procs: dict[int, tuple[int, list[str], str]]) -> dict[
         for m in re.finditer(r"^fn\s+([A-Za-z0-9_]+)\s+", text, re.M):
             fn_names.append(m.group(1))
     offsets: dict[str, int] = json.loads((ROOT / "AdamantProof/offsets.json").read_text())
-    assert len(fn_names) == 121 and set(fn_names) == set(offsets.keys()), len(fn_names)
-    assert set(offsets.values()) == set(procs.keys()), "offsets.json / Arm64Verified.lean mismatch"
+    check(len(fn_names) == RECORD["functions"] and set(fn_names) == set(offsets.keys()), len(fn_names))
+    check(set(offsets.values()) == set(procs.keys()), "offsets.json / Arm64Verified.lean mismatch")
     return offsets
 
 
 def main() -> None:
+    if sys.flags.optimize:
+        raise SystemExit("verify_adamant_paper.py: refusing to run under `python -O`: imported build tooling uses assert")
+
     # 1. Audit Lean 4 proof modules
     arm64_lean = (ROOT / "AdamantProof/Arm64Verified.lean").read_text()
     os_lean = (ROOT / "AdamantProof/OSInvariants.lean").read_text()
@@ -427,121 +466,154 @@ def main() -> None:
         ("OSInvariants.lean", os_lean),
     ]:
         for forbidden in ("sorry", "native_decide", "bv_decide", "\naxiom "):
-            assert forbidden not in content, f"Forbidden token {forbidden!r} in {path_name}"
+            check(forbidden not in content, f"Forbidden token {forbidden!r} in {path_name}")
+        # `admit` is `sorry` under another name; identifiers such as `app_admit_module` are not the tactic.
+        check(not re.search(r"(?<![\w.'])admit(?![\w'])", content), f"Forbidden tactic 'admit' in {path_name}")
     arm64_audits = arm64_lean.count("#print axioms ")
     os_audits = os_lean.count("#print axioms ")
-    assert arm64_audits == 136, arm64_audits
-    assert os_audits == 17, os_audits
+    check(arm64_audits == RECORD["theorems_machine_code"], f"{arm64_audits} machine-code theorems, the record says {RECORD['theorems_machine_code']}")
+    check(os_audits == RECORD["theorems_os_invariants"], f"{os_audits} policy theorems, the record says {RECORD['theorems_os_invariants']}")
+    bridge_audits = (ROOT / "AdamantProof/Bridge.lean").read_text().count("\n#print axioms ")
+    check(bridge_audits == RECORD["theorems_bridge"], f"{bridge_audits} bridge theorems, the record says {RECORD['theorems_bridge']}")
 
     # 2. Verify pinned self-hosted BAIFAI compiler & factory SHA-256 Merkle CoW synthesis
     lock = json.loads((ROOT / "toolchain/lock.json").read_text())
     guest_bytes = (ROOT / "toolchain/rebuilt.bf").read_bytes()
-    assert len(guest_bytes) == 171823, len(guest_bytes)
-    assert hashlib.sha256(guest_bytes).hexdigest() == lock["baifai_guest_compiler"]["sha256"]
+    check(len(guest_bytes) == RECORD["guest_compiler_bytes"], len(guest_bytes))
+    check(hashlib.sha256(guest_bytes).hexdigest() == lock["baifai_guest_compiler"]["sha256"] == RECORD["guest_compiler_sha256"])
 
     cow_blob = default_fs.build_factory_cow_bytes()
-    assert cow_blob[:8] == b"ADMNTCOW"
-    assert len(cow_blob) == 69632
-    assert cow_blob[0x80:0xA0].hex() == "9ca2c11ff6d5ee925b6db3b038eb2b98db9296293c77358d5090318bd889381a"
+    check(cow_blob[:8] == b"ADMNTCOW")
+    check(len(cow_blob) == RECORD["factory_volume_bytes"], len(cow_blob))
+    check(cow_blob[0x80:0xA0].hex() == RECORD["factory_volume_root"], cow_blob[0x80:0xA0].hex())
 
-    # 3. Cross-check decoded AArch64 machine code against OSInvariants.lean across 2,500+ vectors
+    # 3. Cross-check decoded AArch64 machine code against OSInvariants.lean (the vector count is reported below)
     procs = parse_arm64_verified(arm64_lean)
     fn_offsets = load_verified_offsets(procs)
     max_end = max(procs)
-    assert len(procs) == 121 and max_end == 39020
+    check(len(procs) == RECORD["functions"] and max_end == RECORD["last_function_offset"], (len(procs), max_end))
+
+    vectors: dict[str, int] = {}
+    outcomes: dict[str, set[int]] = {}
+
+    def machine(name: str, args: list[int]) -> int:
+        """Run one decoded procedure; when it has a specification mirror, require bit-exact agreement."""
+        got = eval_arm64_proc(procs, fn_offsets[name], args)
+        vectors[name] = vectors.get(name, 0) + 1
+        outcomes.setdefault(name, set()).add(got)
+        spec = SPECS.get(name)
+        if spec is not None:
+            want = spec(*args)
+            check(got == want, f"{name}({', '.join(hex(a) for a in args)}): machine code {got} != specification {want}")
+        return got
 
     rng = random.Random(20261223)
 
     # 3a. MMU W^X policy (`mmu_pte_attr` & `mmu_wx_valid`)
     for r in [*range(0, 12), 0xFFFFFFFFFFFFFFFF, *(rng.getrandbits(64) for _ in range(128))]:
-        got_pte = eval_arm64_proc(procs, fn_offsets["mmu_pte_attr"], [r])
+        got_pte = machine("mmu_pte_attr", [r])
         exp_pte = spec_mmu_pte_attr(r)
-        assert got_pte == exp_pte, (r, got_pte, exp_pte)
-        got_wx = eval_arm64_proc(procs, fn_offsets["mmu_wx_valid"], [got_pte])
-        assert got_wx == 1
+        check(got_pte == exp_pte, (r, got_pte, exp_pte))
+        got_wx = machine("mmu_wx_valid", [got_pte])
+        check(got_wx == 1)
     for valid_b in (0, 3):
         for ap2 in (0, 1 << 7):
             for pxn in (0, 1 << 53):
                 for uxn in (0, 1 << 54):
                     d = valid_b | ap2 | pxn | uxn | (rng.getrandbits(48) & ~0x83)
-                    got = eval_arm64_proc(procs, fn_offsets["mmu_wx_valid"], [d])
+                    got = machine("mmu_wx_valid", [d])
                     exp = spec_mmu_wx_valid(d)
-                    assert got == exp, (hex(d), got, exp)
+                    check(got == exp, (hex(d), got, exp))
 
     # 3b. `rfork_namespace`, `ns_walk_decide`, and `factotum_decide`
     for _ in range(300):
         p_ns, r_ns, sb = rng.getrandbits(10), rng.getrandbits(10), rng.choice([0, 1, 2])
-        got = eval_arm64_proc(procs, fn_offsets["rfork_namespace"], [p_ns, r_ns, sb])
+        got = machine("rfork_namespace", [p_ns, r_ns, sb])
         exp = spec_rfork_namespace(p_ns, r_ns, sb)
-        assert got == exp and (got & ~(p_ns & 255)) == 0
+        check(got == exp and (got & ~(p_ns & 255)) == 0)
         if sb == 1:
-            assert (got & 0x90) == 0
+            check((got & 0x90) == 0)
 
     for ns in range(0, 10):
         for op in (1, 2, 3, 4):
             for authed in (0, 1):
                 for mask in (0, 1, 4, 0x6F, 0xFF, rng.getrandbits(8)):
-                    got = eval_arm64_proc(procs, fn_offsets["ns_walk_decide"], [ns, op, mask, authed])
+                    got = machine("ns_walk_decide", [ns, op, mask, authed])
                     exp = spec_ns_walk_decide(ns, op, mask, authed)
-                    assert got == exp, (ns, op, mask, authed, got, exp)
+                    check(got == exp, (ns, op, mask, authed, got, exp))
                     if op == 3:
-                        assert got == 403
+                        check(got == 403)
 
     for fop in range(0, 7):
         for cap in (0, 1):
             for plen in (0, 1, 64, 512, 513, 1024, 1025, -1 & MASK64):
-                got = eval_arm64_proc(procs, fn_offsets["factotum_decide"], [fop, cap, plen])
-                assert got == spec_factotum_decide(fop, cap, plen)
+                got = machine("factotum_decide", [fop, cap, plen])
+                check(got == spec_factotum_decide(fop, cap, plen))
                 if fop == 4:
-                    assert got == 403
+                    check(got == 403)
 
     # 3c. Object capabilities (`cap_verify`, `cap_attenuate`, `cap_egress_allowed`)
     for _ in range(300):
         meta = rng.getrandbits(64)
         req_r = rng.getrandbits(20)
         n_sc = rng.getrandbits(20)
-        got = eval_arm64_proc(procs, fn_offsets["cap_attenuate"], [meta, req_r, n_sc])
-        assert got == spec_cap_attenuate(meta, req_r, n_sc)
+        got = machine("cap_attenuate", [meta, req_r, n_sc])
+        check(got == spec_cap_attenuate(meta, req_r, n_sc))
         ep = rng.getrandbits(16)
         mac = rng.getrandbits(64)
-        assert eval_arm64_proc(procs, fn_offsets["cap_verify"], [meta, mac, mac, ep ^ 1]) == (
+        check(machine("cap_verify", [meta, mac, mac, ep ^ 1]) == (
             spec_cap_verify(meta, mac, mac, ep ^ 1)
-        )
+        ))
+
+    # The random vectors above always present the expected MAC and almost never match the epoch, so they
+    # only reach the reject arm. Drive `cap_verify` through accept and through each single reason to reject.
+    cap_rng = random.Random(0xCA9_2026_1223)  # separate stream: the vectors above and below are unchanged
+    for _ in range(64):
+        ep = cap_rng.getrandbits(16)
+        mac = cap_rng.getrandbits(64)
+        meta = putbits64(putbits64(cap_rng.getrandbits(64), 56, 1, 1), 40, 16, ep)
+        for label, vec, want in (
+            ("valid seal, matching epoch and MAC", [meta, mac, mac, ep], 1),
+            ("one MAC bit differs", [meta, mac ^ (1 << cap_rng.randrange(64)), mac, ep], 0),
+            ("revoked epoch", [meta, mac, mac, ep ^ (1 << cap_rng.randrange(16))], 0),
+            ("valid bit clear", [putbits64(meta, 56, 1, 0), mac, mac, ep], 0),
+        ):
+            check(machine("cap_verify", vec) == want, f"cap_verify: {label}: expected {want}")
 
     for dst in (0xA9FEA9FE, 0x7F000001, 0x00000000, 0x08080808, 0x01010101):
         for el0 in (0, 1):
             for cok in (0, 1):
-                got = eval_arm64_proc(procs, fn_offsets["cap_egress_allowed"], [dst, el0, cok])
-                assert got == spec_cap_egress_allowed(dst, el0, cok)
+                got = machine("cap_egress_allowed", [dst, el0, cok])
+                check(got == spec_cap_egress_allowed(dst, el0, cok))
 
     # 3d. Dual-ring Merkle CoW recovery & Proof-Carrying `.bf` capsule admission
     for gen_a, gen_b in [(1, 2), (5, 4), (32767, 1), (10, 10)]:
-        ma = eval_arm64_proc(procs, fn_offsets["cow_root_pack"], [gen_a, 4, 1, 3])
-        mb = eval_arm64_proc(procs, fn_offsets["cow_root_pack"], [gen_b, 5, 1, 3])
+        ma = machine("cow_root_pack", [gen_a, 4, 1, 3])
+        mb = machine("cow_root_pack", [gen_b, 5, 1, 3])
         for oka in (0, 1):
             for okb in (0, 1):
-                got = eval_arm64_proc(procs, fn_offsets["cow_recover_root"], [ma, oka, mb, okb])
-                assert got == spec_cow_recover_root(ma, oka, mb, okb)
+                got = machine("cow_recover_root", [ma, oka, mb, okb])
+                check(got == spec_cow_recover_root(ma, oka, mb, okb))
 
     for hdr in (0, 1):
         for sig in (0, 1):
             for prv in (0, 1):
                 for eff in (0, 1):
-                    got = eval_arm64_proc(procs, fn_offsets["app_admit_module"], [hdr, sig, prv, eff])
-                    assert got == spec_app_admit_module(hdr, sig, prv, eff)
+                    got = machine("app_admit_module", [hdr, sig, prv, eff])
+                    check(got == spec_app_admit_module(hdr, sig, prv, eff))
 
     # 3e. Beacon 2.1 Zero-Nginx host redirect, RFC 9110 byte ranges, & TCP/TLS window pacing
     for hk in (0, 1, 2, 3):
         for tls in (0, 1):
             for acme in (0, 1):
-                got = eval_arm64_proc(procs, fn_offsets["beacon_host_redirect"], [hk, tls, acme])
-                assert got == spec_beacon_host_redirect(hk, tls, acme)
+                got = machine("beacon_host_redirect", [hk, tls, acme])
+                check(got == spec_beacon_host_redirect(hk, tls, acme))
 
     for flen in (0, 1, 64, 1669715):
         for mode in (0, 1, 2, 3, 4):
             for ra, rb in [(0, 0), (0, 63), (10, 5), (64, 128), (500, 2000000)]:
-                got = eval_arm64_proc(procs, fn_offsets["beacon_range_decide"], [flen, mode, ra, rb])
-                assert got == spec_beacon_range_decide(flen, mode, ra, rb)
+                got = machine("beacon_range_decide", [flen, mode, ra, rb])
+                check(got == spec_beacon_range_decide(flen, mode, ra, rb))
 
     for tot, sent, inf, pw in [
         (1669715, 0, 0, 65535),
@@ -549,41 +621,63 @@ def main() -> None:
         (1669715, 1669000, 0, 16320),
         (1669715, 1669715, 0, 65535),
         (512, 0, 0, 0),
+        (512, 0, 0, 100),
+        (512, 0, 0, 512),
+        (512, 0, 0, 513),
+        (50000, 1360, 1360, 2000),
+        (50000, 1360, 1360, 2720),
+        (50000, 16320, 16320, 65535),
     ]:
-        got = eval_arm64_proc(procs, fn_offsets["tcp_tx_window_step"], [tot, sent, inf, pw])
-        assert got == spec_tcp_tx_window_step(tot, sent, inf, pw)
+        got = machine("tcp_tx_window_step", [tot, sent, inf, pw])
+        check(got == spec_tcp_tx_window_step(tot, sent, inf, pw))
+
+    for name, needed in REQUIRED_OUTCOMES.items():
+        missing = needed - outcomes.get(name, set())
+        check(not missing, f"{name}: result(s) {sorted(missing)} were never produced by any vector")
+    cross_checked = sorted(set(vectors) & set(SPECS))
+    check(cross_checked == sorted(SPECS), f"specified procedures never evaluated: {sorted(set(SPECS) - set(vectors))}")
 
     # 4. Audit 64-byte ADMNTACP binary frame layout & AWS Graviton physical evidence
     acp_hdr = struct.pack("<QIIQQQQQQ", 0x504341544E4D4441, 1, 0, 0, 0, 0, 0, 0, 0)
-    assert len(acp_hdr) == 64 and acp_hdr[:8] == b"ADMNTACP"
+    check(len(acp_hdr) == 64 and acp_hdr[:8] == b"ADMNTACP")
 
     qual = json.loads((ROOT / "cloud/aws/live_qualification.json").read_text())
-    assert qual["qualified"] is True
-    assert qual["c_bytes"] == 0 and qual["rust_bytes"] == 0 and qual["go_bytes"] == 0
-    assert qual["ssh_port_22_open"] is False
-    assert qual["arm_psci_hardware_reboot"]["round_trip_recovery_seconds"] == 2.71
-    assert qual["hardware_mmu_and_smp"]["mmu_ptes_verified"] == 41005
+    check(qual["qualified"] is True)
+    check(qual["arm_psci_hardware_reboot"]["round_trip_recovery_seconds"] == 2.71)
+    check(qual["hardware_mmu_and_smp"]["mmu_ptes_verified"] == 41005)
 
     # 5. Recompute the measurement table and the list of functions the image never calls
     meas = json.loads((ROOT / "cloud/aws/measurements.json").read_text())
     boots = meas["reboot_recovery_seconds"]
-    assert boots["n"] == len(boots["trials"]) == 9 and len(boots["failures"]) == 1
-    assert sorted(boots["trials"])[4] == 3.237 and (min(boots["trials"]), max(boots["trials"])) == (1.711, 5.304)
+    check(boots["n"] == len(boots["trials"]) == 9 and len(boots["failures"]) == 1)
+    check(sorted(boots["trials"])[4] == 3.237 and (min(boots["trials"]), max(boots["trials"])) == (1.711, 5.304))
     lat = meas["latency_ms"]
-    assert [round(lat[k]["median"], 1) for k in ("tcp_connect_only", "acp_state_vec", "mcp_adamant_status")] == [13.0, 46.8, 47.1]
-    assert [len(lat[k]["failures"]) for k in ("tcp_connect_only", "acp_state_vec", "mcp_adamant_status")] == [3, 2, 1]
+    check([round(lat[k]["median"], 1) for k in ("tcp_connect_only", "acp_state_vec", "mcp_adamant_status")] == [13.0, 46.8, 47.1])
+    check([len(lat[k]["failures"]) for k in ("tcp_connect_only", "acp_state_vec", "mcp_adamant_status")] == [3, 2, 1])
     reach = audit_reachability.audit()
-    assert (reach["functions"], reach["reachable"], len(reach["never_called"])) == (121, 109, 12)
-    assert {"cap_attenuate", "cap_egress_allowed"} <= set(reach["never_called"])
+    check((reach["functions"], reach["called_directly"], reach["reachable"]) == tuple(RECORD[k] for k in ("functions", "functions_called_from_assembly", "functions_reachable")), reach)
+    check(reach["never_called"] == RECORD["functions_never_called"], reach["never_called"])
+    check({"cap_attenuate", "cap_egress_allowed"} <= set(reach["never_called"]))
+
+    # 6. The text of the paper. Its numbers are macros of paper/build_numbers.tex; none may be typed in by hand.
+    paper = (ROOT / claims.PAPER).read_text()
+    wrong = [p for p in claims.problems(ROOT) if p.startswith("paper/")]
+    check(not wrong, "; ".join(wrong))
+    unused = [name for name in claims.TEX if f"\\num{name}{{}}" not in paper and name not in PAPER_OMITS]
+    check(not unused, f"the paper no longer states: {', '.join(unused)}")
+    check("\\numNeverCalledList" in paper, "the paper no longer lists the functions that are never called")
+    compared = re.findall(r"A script compares \$(\d+)\$ of the compiled functions", paper)
+    check(compared == [str(len(cross_checked))], f"the paper says {compared} functions are compared with a Python copy, this script compared {len(cross_checked)}")
 
     summary = {
         "status": "verified",
-        "lean4_theorems_total": arm64_audits + os_audits,
+        "lean4_theorems_total": arm64_audits + os_audits + bridge_audits,
         "lean4_arm64_equivalence_theorems": arm64_audits,
         "lean4_os_security_theorems": os_audits,
         "baifai_modules": len(EXPECTED_MODULES),
         "baifai_functions": len(procs),
-        "aarch64_decoded_procedures_cross_checked": 13,
+        "aarch64_decoded_procedures_cross_checked": len(cross_checked),
+        "aarch64_cross_check_vectors": sum(vectors[name] for name in cross_checked),
         "factory_merkle_root_sha256": cow_blob[0x80:0xA0].hex(),
         "functions_never_called_by_image": reach["never_called"],
         "graviton_reboot_median_seconds": boots["median"],

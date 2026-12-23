@@ -8,6 +8,7 @@
 \usepackage{hyperref}
 \usepackage{enumitem}
 \usepackage{array}
+\input{build_numbers} % every number the build decides
 
 \setlength{\emergencystretch}{3em}
 
@@ -49,9 +50,9 @@
 
 
 \begin{abstract}
-Adamant OS is an experimental ARM64 server that boots directly from UEFI on AWS Graviton and has no shell, no SSH service and no separate web server. Software agents operate it over TLS~1.3 through typed tool calls or a 64-byte binary protocol. Its decision logic is $121$ small functions written in BAIFAI, a language whose compiler rejects functions it cannot prove total. Everything else, including drivers, TCP, TLS and the cryptographic loops, is assembly code that has been tested but not verified. By source tokens, BAIFAI is about $8\%$ of the system. On each build, a Python tool decodes the compiled functions, and Lean~4 checks that each decoded function computes the same result as its source. This gives $136$ theorems. A further $17$ theorems state properties of selected policy functions, such as page permissions and namespace narrowing.
+Adamant OS is an experimental ARM64 server that boots directly from UEFI on AWS Graviton and has no shell, no SSH service and no separate web server. Software agents operate it over TLS~1.3 through typed tool calls or a 64-byte binary protocol. Its decision logic is \numFunctions{} small functions written in BAIFAI, a language whose compiler rejects functions it cannot prove total. Everything else, including drivers, TCP, TLS and the cryptographic loops, is assembly code that has been tested but not verified. By source tokens, BAIFAI is about $10\%$ of the system. On each build, a Python tool decodes the compiled functions, and Lean~4 checks that each decoded function computes the same result as its source. This gives \numMachineTheorems{} theorems. A further \numPolicyTheorems{} theorems state properties of selected policy functions, such as page permissions and namespace narrowing.
 
-This version corrects the first. A review found that the REST routes never called the function that authorizes operations, so a delegated credential with no rights could replace the root credential. All the theorems held while this defect was present, because they describe functions and not the code that calls them. We fixed the defect, tested the fix in emulation and on Graviton, and audited which verified functions the system calls. Twelve of the $121$ are never called, including the guard against cloud-metadata access that version~1 presented as a protection. On a \texttt{t4g.nano} instance, nine measured reboots took a median of $3.24$\,s (range $1.71$ to $5.30$\,s). The binary protocol and the JSON tool call had nearly equal latency. Adamant OS is not suitable for production use.
+This version corrects the first. A review found that the REST routes never called the function that authorizes operations, so a delegated credential with no rights could replace the root credential. All the theorems held while this defect was present, because they describe functions and not the code that calls them. We fixed the defect, tested the fix in emulation and on Graviton, and audited which verified functions the system calls. \numNeverCalledWord{} of the \numFunctions{} are never called, including the guard against cloud-metadata access that version~1 presented as a protection. On a \texttt{t4g.nano} instance, nine measured reboots took a median of $3.24$\,s (range $1.71$ to $5.30$\,s). The binary protocol and the JSON tool call had nearly equal latency. A later security review of the source found $54$ further problems, among them a disk whose owner could replace the root credential. Most of the changes it led to are described here (\S\ref{sec:review}). They have been tested in emulation, and the hardware measurements are of the image before them. Adamant OS is not suitable for production use.
 \end{abstract}
 
 \section{Introduction}
@@ -64,8 +65,9 @@ Adamant OS explores a different starting point: a server with no shell, whose on
 Version~1 of this paper \cite{certxiv_2612_00177v1} answered the first half of that question and overstated the second. This version contributes:
 \begin{enumerate}[leftmargin=1.6em]
   \item a description of the system that separates verified functions from unverified assembly (\S\ref{sec:arch}--\ref{sec:storage});
-  \item per-build validation of all $121$ compiled BAIFAI functions, with the trusted parts listed (\S\ref{sec:verify});
-  \item an account of an authorization defect that the proofs did not detect, its fix, and an audit of which verified functions are in use (\S\ref{sec:defect}); and
+  \item per-build validation of all \numFunctions{} compiled BAIFAI functions, with the trusted parts listed (\S\ref{sec:verify});
+  \item an account of an authorization defect that the proofs did not detect, its fix, and an audit of which verified functions are in use (\S\ref{sec:defect});
+  \item what a security review of the whole source found, and what was changed (\S\ref{sec:review}); and
   \item new measurements on Graviton hardware, with failed trials included (\S\ref{sec:eval}).
 \end{enumerate}
 
@@ -85,9 +87,9 @@ Table~\ref{tab:corrections} lists statements in version~1 that were wrong or mis
 \midrule
 All control planes enforce the same capability checks. & The REST routes did not. A delegated credential with no rights could replace the root credential (\S\ref{sec:defect}). \\
 \addlinespace[3pt]
-Private keys cannot be exported. & The interface refuses to return them. The P-256 key is stored \emph{unencrypted} in the disk volume, so anyone who can read the disk or a snapshot can recover it. \\
+Private keys cannot be exported. & The interface refuses to return them. The P-256 key was stored \emph{unencrypted} in the disk volume, so anyone who could read the disk or a snapshot could recover it. It is now encrypted under a key from a firmware variable (\S\ref{sec:storage}). \\
 \addlinespace[3pt]
-Uploaded handlers carry proofs. & No code is uploaded. A route selects one of seven built-in integer operations, and the ``proven'' flag is supplied by the caller. \\
+Uploaded handlers carry proofs. & No code is uploaded. A route selects one of seven built-in integer operations, and the ``proven'' flag was supplied by the caller. The caller now names the operation's code by its digest, which the kernel compares with the running code. \\
 \addlinespace[3pt]
 Workers are blocked from the cloud metadata service. & The guard function is proved correct but the system never calls it. \\
 \addlinespace[3pt]
@@ -95,9 +97,9 @@ State is sealed by a Merkle root. & The root is one SHA-256 digest over a contig
 \addlinespace[3pt]
 The assembly is an audited hardware abstraction layer. & It is most of the system, including TCP, TLS, HTTP and storage. It has been tested, and has had no independent audit. \\
 \addlinespace[3pt]
-Handlers run in an unprivileged sandbox. & They run at the kernel's privilege level (EL1). No code runs at EL0. \\
+Handlers run in an unprivileged sandbox. & They ran at the kernel's privilege level (EL1), and no code ran at EL0. Handlers now run at EL0 (\S\ref{sec:storage}). \\
 \addlinespace[3pt]
-Key exchange is ephemeral. & The X25519 key is generated once per boot and reused for every connection until the next boot. \\
+Key exchange is ephemeral. & The X25519 key was generated once per boot and reused for every connection until the next boot. There is now one for each handshake. \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -113,26 +115,26 @@ Key exchange is ephemeral. & The X25519 key is generated once per boot and reuse
 
 \paragraph{Plan~9.} The namespace design is adapted from Plan~9 \cite{pike1995plan9,pike1993namespaces}, in which each process has its own view of the system's resources. The key-holding agent \texttt{factotum} \cite{cox2002security}, the archival snapshots of Venti \cite{quinlan2002venti} and the plumber \cite{pike2000plumbing} supplied further ideas and names. 9front \cite{9front} continues Plan~9's development.\footnote{Plan~9 is a registered trademark of the Plan~9 Foundation. Adamant is an independent work that is not affiliated with or endorsed by the Plan~9 Foundation or the 9front project. It contains none of their code, does not implement 9P and is not a compatible implementation.}
 
-\paragraph{Proof-carrying code.} In proof-carrying code \cite{necula1997pcc}, the host checks a proof supplied with untrusted code. Adamant does not do this. Its admission function was named after the idea, but it receives a flag and not a proof (\S\ref{sec:storage}).
+\paragraph{Proof-carrying code.} In proof-carrying code \cite{necula1997pcc}, the host checks a proof supplied with untrusted code. Adamant does not do this. Its admission function was named after the idea, but it receives the results of checks and not a proof (\S\ref{sec:storage}).
 
 \section{System Overview}
 \label{sec:arch}
 
 \subsection{What is in the image}
 
-The image is a single UEFI executable of $259{,}072$ bytes. Table~\ref{tab:parts} gives its two source components. The BAIFAI functions take up to four 64-bit integers and return one. They have no loops, side effects or memory access. The assembly calls them whenever a decision is needed, for example to classify a packet, choose a page's permissions or authorize a tool call, and then acts on the returned value.
+The image is a single UEFI executable of \numEfiBytes{} bytes. Table~\ref{tab:parts} gives its two source components. The BAIFAI functions take up to four 64-bit integers and return one. They have no loops, side effects or memory access. The assembly calls them whenever a decision is needed, for example to classify a packet, choose a page's permissions or authorize a tool call, and then acts on the returned value.
 
 \begin{table}[t]
 \centering
-\caption{Source components. Tokens are visible source tokens under the \texttt{o200k\_base} encoding. They measure the size of the files and not the cost of producing them.}
+\caption{Source components. Tokens are visible source tokens under the \texttt{o200k\_base} encoding. They measure the size of the files and not the cost of producing them. The assembly includes one file of shared definitions that is not counted as a file.}
 \label{tab:parts}
 \footnotesize
 \begin{tabular}{@{}lrrl@{}}
 \toprule
 \textbf{Component} & \textbf{Files} & \textbf{Tokens} & \textbf{Assurance} \\
 \midrule
-BAIFAI functions ($121$, in $39{,}516$ bytes of code) & $19$ & $20{,}840$ & Totality check, Lean validation, tests \\
-AArch64 assembly runtime & $10$ & $234{,}148$ & Tests, emulation, hardware runs \\
+BAIFAI functions (\numFunctions{}, in \numCodeBytes{} bytes of code) & \numModules{} & $37{,}378$ & Totality check, Lean validation, tests \\
+AArch64 assembly runtime & \numAssemblyFiles{} & $323{,}435$ & Tests, emulation \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -141,26 +143,26 @@ The image contains no C, Rust or Go code. This describes how it was built and is
 
 \subsection{Boot and memory}
 
-At boot, the firmware loads the image. The assembly finds the network and NVMe controllers, reserves a $160$\,MiB workspace and leaves the UEFI boot services. A BAIFAI routine then regenerates the machine code of the BAIFAI functions, runs the regenerated copy to produce a second one, and requires both to equal the reference. This detects a corrupted copy. It is not evidence of correctness, since a consistent error would be reproduced.
+At boot, the firmware loads the image. The image first checks that it runs with the firmware's page tables switched on, and stops otherwise. The assembly finds the network and NVMe controllers, reserves a $160$\,MiB workspace and leaves the UEFI boot services. A BAIFAI routine then regenerates the machine code of the BAIFAI functions, runs the regenerated copy to produce a second one, and requires both to equal the reference. This detects a corrupted copy. It is not evidence of correctness, since a consistent error would be reproduced.
 
-The system then installs four-level page tables. On hardware, the generic image maps $41{,}005$ pages of $4$\,KiB. A BAIFAI function chooses each descriptor and another checks it. Unmapped guard pages bracket the stack and the region reserved for handlers.
+The system then installs four-level page tables. On hardware, an earlier image mapped $41{,}005$ pages of $4$\,KiB. A BAIFAI function chooses each descriptor and another checks it. Unmapped guard pages bracket the stack and the region reserved for handlers. If a page cannot be mapped, the boot stops.
 
 A single core runs a polling loop that serves all connections. A second core is detected but not used.
 
 \subsection{Network service}
 
-Port $443$ serves TLS~1.3 \cite{rescorla2018rfc8446} with one cipher suite, ChaCha20-Poly1305 \cite{nir2018rfc8439} with SHA-256, and one key exchange, X25519 \cite{langley2016rfc7748}. Port $80$ answers certificate challenges and otherwise redirects to HTTPS. Certificates come from Let's Encrypt through ACME \cite{barnes2019rfc8555}. An external client drives the ACME exchange, and the server signs the certificate request with a P-256 key that the interface does not return.
+Port $443$ serves TLS~1.3 \cite{rescorla2018rfc8446} with one cipher suite, ChaCha20-Poly1305 \cite{nir2018rfc8439} with SHA-256, and one key exchange, X25519 \cite{langley2016rfc7748}. Port $80$ answers certificate challenges, redirects or serves public requests, and refuses every control request and every request that carries a credential. Certificates come from Let's Encrypt through ACME \cite{barnes2019rfc8555}. An external client drives the ACME exchange, and the server signs the certificate request with a P-256 key that the interface does not return.
 
-Two properties of this implementation fall short of common practice. The X25519 key pair lasts from one boot to the next, so a key taken from memory exposes any recorded session since that boot. The P-256 private key is written in plaintext to the volume header so that a certificate survives a restart.
+Each handshake has its own X25519 key pair. All keys come from a generator that is seeded by the firmware's random number service, the processor's random number instruction, or both. Without either, the system refuses to boot. The P-256 private key is written to the disk so that a certificate survives a restart, encrypted under a key that exists only in a firmware variable.
 
 \section{Control Interface}
 \label{sec:control}
 
 Agents can reach the system in three ways: a Model Context Protocol endpoint with $23$ tools, a binary protocol with 64-byte headers, and REST routes under \texttt{/\_adamant/}. Two tools and a set of documentation resources are public. The rest need a credential.
 
-The root credential is by default the EC2 instance identifier, a value that other users of the same AWS account may be able to see. Operators should replace it on first use. The root holder can issue \emph{seals}, which are credentials limited to some of eight namespaces (\texttt{/web}, \texttt{/kv}, \texttt{/dump}, \texttt{/factotum}, \texttt{/net}, \texttt{/srv}, \texttt{/plumb} and \texttt{/sys}) and to some operations. The intended rule is that an operation on a namespace outside the seal returns $404$ and one without the needed right returns $403$. The implementation does not yet apply this rule to every operation. Advancing a counter revokes all outstanding seals. The comparison uses the counter's low $16$ bits, so an old seal would become valid again after $65{,}536$ revocations within one boot.
+A machine without an owner makes a random token at boot and prints it on the serial console, together with the digest of its TLS key. The token can do one thing, once: replace itself by a credential that the owner chooses. Until this change, the default root credential was the EC2 instance identifier, which other users of the same AWS account may be able to see. The root holder can issue \emph{seals}, which are credentials limited to some of eight namespaces (\texttt{/web}, \texttt{/kv}, \texttt{/dump}, \texttt{/factotum}, \texttt{/net}, \texttt{/srv}, \texttt{/plumb} and \texttt{/sys}), to some operations and to a lifetime. An operation on a namespace outside the seal returns $404$ and one without the needed right returns $403$. One BAIFAI function holds the table of namespaces and rights for every operation of all three interfaces, and a second applies it. A test calls each operation with each needed right or namespace missing. Advancing a 64-bit counter revokes all outstanding seals.
 
-A seal carries a 64-bit tag computed from a 128-bit secret by two rounds of xor, shift and multiplication. This tag is \emph{not} a cryptographic message authentication code. Anyone who holds a valid seal should be assumed able to forge others, and the tag must be replaced by a standard construction. Until then, seals protect only against mistakes by cooperating agents and give no protection against an adversary.
+A seal carries a tag of $128$ bits, which is HMAC-SHA-256, truncated, over its contents and the counter, under a key made at each boot. Until this change, the tag was a 64-bit value from two rounds of xor, shift and multiplication, which is not a message authentication code, and the counter was compared modulo $2^{16}$.
 
 Listing~\ref{lst:plan9} shows two of the policy functions.
 
@@ -186,25 +188,27 @@ fn ns_walk_decide 4:
 \section{Storage and Handlers}
 \label{sec:storage}
 
-Files, key-value records, handler settings, an audit log and the certificate chain share one volume of at most $6$\,MiB. A commit writes the volume to the inactive one of two disk areas with its valid bit clear, then writes the first page again with the bit set, then reads the whole volume back and compares its SHA-256 digest. At boot, the system selects the newest area whose digest matches. Eight snapshot slots hold earlier states.
+Files, key-value records, handler settings, an audit log and the certificate chain share one volume of at most $6$\,MiB. A commit writes the volume to the older of two disk areas with its valid bit clear, flushes the disk's cache, writes the first page again with the bit set, flushes again, and then reads the whole volume back. Only then does it report success. Eight snapshot slots hold earlier states. If the machine has no disk or no store for firmware variables, commits stay in memory, and every answer to a commit says so.
 
-The digest covers one contiguous region. Version~1 called it a Merkle root \cite{merkle1988digital}, but there is no tree and no way to prove that a single file belongs to a volume. The digest is not signed, so it detects corruption and not deliberate replacement by someone with access to the disk. The audit log is chained with FNV-1a, a non-cryptographic hash, and can be rewritten by such a person without detection.
+The first page holds a SHA-256 digest of the volume, a generation number and an HMAC-SHA-256 of the page. Version~1 called the digest a Merkle root \cite{merkle1988digital}, but there is no tree and no way to prove that a single file belongs to a volume. The MAC key is random, made at the first boot, and kept only in a firmware variable. A second variable holds the generation and the MAC of the newest commit. At boot the system refuses a volume whose MAC, digest, structure or generation is wrong. It then runs on the content of its image, accepts no credential and stores nothing. The verifier of the root credential and the P-256 key are encrypted in addition. Files and records are not encrypted. The audit log is chained with HMAC-SHA-256, and its length and ends are part of the authenticated page.
 
-A \emph{handler} binds a route under \texttt{/api/} to one of seven built-in integer operations, such as adding to a counter or subtracting with a floor. No code is uploaded. The admission function requires a ``proven'' flag, but the caller supplies that flag, so it provides no evidence. Handlers run at EL1 between two guard pages. The execution budget is checked with fixed arguments and therefore always passes. This is harmless for the present operations, which contain no loops, but the design does not yet support untrusted code.
+All this is as strong as the firmware's variable store. Someone who can write both the disk and the variables can restore an old state of both. We have not yet tested on EC2 whether variables survive a stop and start, or whether the disk honours the flush.
+
+A \emph{handler} binds a route under \texttt{/api/} to one of seven built-in integer operations, such as adding to a counter or subtracting with a floor. No code is uploaded. Whoever deploys a handler names its code by SHA-256, and the kernel compares this with the running code at deployment and before each run. This shows which code runs and nothing about its behaviour. Handlers run at EL0 with two pages of code and one page of stack, and the processor's single-step mechanism ends them after $1024$ instructions. At boot, a self-test tries nine ways out of this sandbox, and no handler runs unless all of them fail.
 
 \section{What Is Proved}
 \label{sec:verify}
 
 \subsection{Compiled code matches source}
 
-The BAIFAI compiler lowers each function to a straight line of instructions: load operands, compute, store the result in a new stack slot. Conditionals become conditional selects. On every build, a Python program (\texttt{proof/validate.py}) decodes the $9{,}879$ instruction words of the linked image. A second (\texttt{proof/prove.py}) writes the decoded rows and the source rows as Lean definitions. For each function, Lean checks a theorem of the following form.
+The BAIFAI compiler lowers each function to a straight line of instructions: load operands, compute, store the result in a new stack slot. Conditionals become conditional selects. On every build, a Python program (\texttt{proof/validate.py}) decodes the \numWords{} instruction words of the linked image. A second (\texttt{proof/prove.py}) writes the decoded rows and the source rows as Lean definitions. For each function, Lean checks a theorem of the following form.
 
 \begin{theorem}[Function equivalence]
 \label{thm:function}
 Let $n$ be the decoded rows of a function and $s$ its source rows. For all call behaviours, arguments, stack pointers and return addresses, running $n$ in the machine model gives the value that evaluating $s$ gives, and restores the stack pointer and return address.
 \end{theorem}
 
-The $121$ instances are combined by induction on call depth.
+The \numFunctions{} instances are combined by induction on call depth.
 
 \begin{theorem}[Linked program equivalence]
 \label{thm:arm64}
@@ -215,20 +219,20 @@ Let \emph{compiled} be the table of all decoded functions, keyed by code offset,
 \]
 \end{theorem}
 
-These results, with their supporting lemmas, make up $136$ theorems in the file \path{Arm64Verified.lean}. They depend only on three standard Lean axioms: \texttt{propext}, \texttt{Quot.sound} and \texttt{Classical.choice}.
+These results, with their supporting lemmas, make up \numMachineTheorems{} theorems in the file \path{Arm64Verified.lean}. They depend only on three standard Lean axioms: \texttt{propext}, \texttt{Quot.sound} and \texttt{Classical.choice}.
 
 \subsection{Properties of policy functions}
 
-A second file states $17$ theorems about $15$ policy functions, whose definitions are written separately in Lean and not generated from the BAIFAI source. We summarize the main ones.
+A second file states \numPolicyTheorems{} theorems about \numPolicyFunctions{} policy functions, whose definitions are written separately in Lean and not generated from the BAIFAI source. We summarize the main ones.
 
 \begin{definition}[Page permission predicate]
 \label{def:wx}
-A page descriptor $d$ is \emph{acceptable} if it is unmapped ($d \mathbin{\&} 3 \neq 3$), or if both of these hold: when bit $7$ is clear (writable), bits $53$ and $54$ are set (never executable), and when bit $54$ is clear (executable at EL0), bit $53$ is set (not executable at EL1).
+A page descriptor $d$ is \emph{acceptable} if it is zero, or if it is a page descriptor ($d \mathbin{\&} 3 = 3$) and all of these hold: when bit $7$ is clear (writable), bits $53$ and $54$ are set (never executable); when bit $54$ is clear (executable at EL0), bit $53$ is set (not executable at EL1); and its memory type is one of the three that the system defines, of which only normal cacheable memory may be executable.
 \end{definition}
 
 \begin{theorem}[Page permissions]
 \label{thm:mmu}
-The function \texttt{mmu\_wx\_valid} returns $1$ exactly on acceptable descriptors. For every 64-bit input $r$, \texttt{mmu\_pte\_attr}$(r)$ is acceptable, and it is mapped if and only if $r \in \{1,\dots,6\}$.
+The function \texttt{mmu\_wx\_valid} returns $1$ exactly on acceptable descriptors. For every 64-bit input $r$, \texttt{mmu\_pte\_attr}$(r)$ is acceptable, and it is mapped if and only if $r \in \{1,\dots,7\}$.
 \end{theorem}
 
 The predicate concerns one descriptor at a time and ignores bit $6$, which controls access from EL0. It does not exclude two mappings of the same physical page with different permissions, and it says nothing about whether the assembly installs the descriptors correctly.
@@ -240,7 +244,7 @@ For all 64-bit inputs:
   \item \texttt{rfork\_namespace} never returns a namespace bit that its parent lacks, and for a worker it always clears \texttt{/net} and \texttt{/sys};
   \item \texttt{ns\_walk\_decide} and \texttt{factotum\_decide} return $403$ for a request to read a raw key;
   \item for any other operation, \texttt{ns\_walk\_decide} returns $404$ if the namespace is not mounted, and it never permits a write to \texttt{/dump};
-  \item \texttt{cap\_verify} rejects a seal whose epoch differs from the required one modulo $2^{16}$.
+  \item \texttt{cap\_verify} rejects a seal whose epoch differs from the required one modulo $2^{16}$. The other bits of the epoch are covered by the seal's tag, which no theorem describes.
 \end{enumerate}
 \end{theorem}
 
@@ -248,10 +252,10 @@ Two more theorems of this kind concern \texttt{cap\_attenuate} and \texttt{cap\_
 
 \begin{theorem}[Recovery and admission]
 \label{thm:storage}
-If one disk area has a valid header and a matching digest and the other's digest does not match, \texttt{cow\_recover\_root} selects the first. The function \texttt{app\_admit\_module} returns $200$ exactly when its header, authorization and ``proven'' arguments are nonzero and its forbidden-effect argument is not $1$.
+The function \texttt{cow\_pick\_ring}, given the generations of two disk areas and whether each has passed its checks, never selects an area that failed, selects the higher generation if both passed, and selects none only if both failed. An extent that \texttt{cow\_extent\_ok} accepts lies inside the data area, for all inputs. The function \texttt{app\_admit\_module} returns $200$ exactly when its first three arguments are nonzero and its fourth is not $1$.
 \end{theorem}
 
-The recovery result assumes that the digest comparison was made correctly and that a failed commit damages only one area. It is a statement about selection and not a proof of crash consistency. The admission result says nothing about how its arguments were obtained. The remaining three theorems cover HTTPS redirection, byte ranges of empty files, and the send window. The last is weaker than its name, \path{tcp_tx_window_backpressure_zero}, suggests: it assumes that all data has already been sent, so it does not show that sending stops when the window is full.
+The first result assumes that the checks were made correctly. It is a statement about selection and not a proof of crash consistency, which we test by cutting the power at every write of a commit, a snapshot and a restore. An earlier theorem about \texttt{cow\_recover\_root} still holds, but the system no longer calls that function. The admission result says nothing about how its arguments were obtained. The remaining theorems cover HTTPS redirection, byte ranges of empty files, and the send window. For the window, \path{tcp_tx_window_never_exceeded} states that a segment is sent only if it fits both the window that the peer announced and a limit of $16{,}320$ bytes in flight. The version of this theorem in earlier editions assumed that all data had already been sent, and so did not show this.
 
 \subsection{What must be trusted}
 
@@ -259,7 +263,7 @@ The theorems leave the following in the trusted base:
 \begin{itemize}[leftmargin=1.6em]
   \item the Python decoder and generator, which produce the Lean definitions from the image and the source;
   \item the machine model, including its assumption that each function's stack slots are private and sufficient;
-  \item the agreement between those $15$ separate Lean definitions and the BAIFAI originals. A script compares $13$ of the compiled functions with a Python copy of their specifications on boundary and random inputs. This is testing, and is not proved in Lean;
+  \item the translation of the BAIFAI source into Lean definitions. Lean checks that the \numPolicyFunctions{} separate definitions behind the policy theorems agree with these. A script compares $13$ of the compiled functions with a Python copy of their specifications on boundary and random inputs. In earlier editions that was the only such check;
   \item all of the assembly, including every place where it calls a verified function, ignores one or acts on the result; and
   \item Lean's kernel, the hardware and the firmware.
 \end{itemize}
@@ -271,7 +275,7 @@ The theorems leave the following in the trusted base:
 
 Tool calls pass through \texttt{agent\_tool\_decide}, a function whose compiled code is validated and which compares a caller's namespaces and rights with the requested operation. While preparing this version, we found that the REST routes checked only that a credential was valid. They skipped this function.
 
-We reproduced the consequence in emulation on the earlier image. A seal with no namespaces and no rights sent a REST configuration request that replaced the root credential. The same seal could read the instance identifier, which is the default root credential, from a status reply. Release 1.0.1 and earlier are affected.
+We reproduced the consequence in emulation on the earlier image. A seal with no namespaces and no rights sent a REST configuration request that replaced the root credential. The same seal could read the instance identifier, which was then the default root credential, from a status reply. Release 1.0.1 and earlier are affected.
 
 In the corrected image, every privileged REST route calls \texttt{agent\_tool\_decide}, and the instance identifier is shown only to the root credential. Twelve denial cases are now part of the emulation tests. On Graviton, a live test confirmed that a seal without rights is refused configuration, status, power, commit and key-value requests, that the root credential still works, and that a revoked seal is rejected.
 
@@ -281,36 +285,34 @@ Every theorem was true before the fix and remains true after it. Theorem~\ref{th
 
 \subsection{Which verified functions are used}
 
-The same reasoning suggests a simple audit. We searched the assembly for calls to BAIFAI functions and followed calls between them. Of the $121$ functions, $84$ are called directly and $109$ are reachable. The other $12$ are never called:
+The same reasoning suggests a simple audit. We searched the assembly for calls to BAIFAI functions and followed calls between them. Of the \numFunctions{} functions, \numCalled{} are called directly and \numReachable{} are reachable. The other \numNeverCalled{} are never called:
 \begin{flushleft}\small
-\path{cap_attenuate},
-\path{cap_egress_allowed},
-\path{cap_has_right},
-\path{cron_should_fire},
-\path{dns_validate_reply},
-\path{fe16_carry_out},
-\path{fe16_carry_val},
-\path{poly1305_limb_lo26},
-\path{sched_quota_admit},
-\path{sched_should_preempt},
-\path{snap_mark_free},
-\path{sup_backoff_ms}.
+\numNeverCalledList
 \end{flushleft}
 
-Two of these have security theorems. The function \texttt{cap\_egress\_allowed} was presented in version~1 as protection against access to the cloud metadata service. It has no effect on the running system. The handlers have no network access at present, so we know of no way to exploit this, but the claim was unfounded.
+Three of these have theorems: \texttt{cap\_attenuate}, \texttt{cow\_recover\_root} and \texttt{cap\_egress\_allowed}. The function \texttt{cap\_egress\_allowed} was presented in version~1 as protection against access to the cloud metadata service. It has no effect on the running system. The handlers have no network access at present, so we know of no way to exploit this, but the claim was unfounded.
 
 The audit works on source text and shows only that a call exists. It would not have found the REST defect, since \texttt{agent\_tool\_decide} was called from elsewhere. A stronger remedy is to make the omission impossible to compile, by requiring a privileged operation to receive a value that only the authorization function can produce. We have proposed this as a change to BAIFAI. It is not implemented.
+
+\section{A Review of the Whole Source}
+\label{sec:review}
+
+After the measurements in \S\ref{sec:eval}, a security review read the source of the whole system and listed $54$ open problems. One was critical. The disk volume was protected by a digest that its own first page contained, so anyone who could write the disk could replace the verifier of the root credential and compute a new digest. Others were of the kinds that this paper had already named as weaknesses: the instance identifier as credential, control requests over plain HTTP, the plaintext key, the weak tag, handlers at EL1, and an execution limit that was never applied. The rest were in the assembly: parsers that disagreed with each other, connections established without a valid acknowledgement, answers of devices that were believed without a check, and errors of the disk that were ignored.
+
+None of the \numMachineTheorems{} theorems about compiled functions excluded any of these, and none had to be withdrawn. Two policy theorems were true but too weak to be useful, and were replaced (\S\ref{sec:verify}).
+
+The changes are described in the sections above. Each problem of the running system has a test that attacks the running image, and each problem of the build and deployment tools has a test of the tool. Where the old image could run a test, we also ran it there. Most of these failed as they should, and the others only guard against regressions. A second pass, which attacked the changed image without starting from these tests, found seven more problems. Three of them were again in the assembly around a decision that is proven: creating a snapshot, running out of reserved record versions, and storing the result of a service each changed what counts as committed. They are corrected and have tests of their own. The tests run on two processors, an emulator and a virtual CPU on Apple hardware, against simulated devices. The parts that depend on real firmware, disks and network cards remain to be tested.
 
 \section{Evaluation}
 \label{sec:eval}
 
 \subsection{Build, proof and emulation}
 
-The build passed its $8$ BAIFAI test suites and Lean accepted all $153$ theorems. The image then ran in a CPU emulator that enforces the page permissions. All nine test stages passed. They cover boot, page permissions, a TLS handshake with OpenSSL, the control interfaces, delegation and revocation, snapshots, the firewall, redirection after a handler fault, and persistence across a simulated restart. Emulation used simulated devices. In the fault test, the emulator's own code detects the fault, updates the counter and supplies the recovery address, so the system's exception handler does not run.
+The build passed its \numTests{} BAIFAI tests and Lean accepted all \numAllTheorems{} theorems. The image then ran in a CPU emulator that enforces the page permissions, and on a virtual CPU of an Apple processor, where the hardware enforces them. The end-to-end test covers boot, page permissions, TLS handshakes with OpenSSL, the control interfaces, delegation and revocation, snapshots, the firewall, recovery after a handler fault, and persistence across a simulated restart. A second suite attacks the image: it forges disk volumes and device answers, cuts the power during commits, sends malformed TCP, TLS and HTTP, and calls every operation without each of the rights it needs. All devices were simulated.
 
 \subsection{Hardware}
 
-We ran the same image on AWS \texttt{t4g.nano} instances in \texttt{us-east-1}. A qualification script checked TLS, delegation, revocation, snapshots, a key-value update before and after a restart, and refusal to return the private key. All checks passed. The hardware run recorded no handler faults, so the system's own fault handler has not been tested in either setting.
+All results in this and the next subsection are of an earlier image, built before the changes of \S\ref{sec:review}. The present image has not run on AWS. We ran the earlier image on AWS \texttt{t4g.nano} instances in \texttt{us-east-1}. A qualification script checked TLS, delegation, revocation, snapshots, a key-value update before and after a restart, and refusal to return the private key. All checks passed. The hardware run recorded no handler faults, so the fault handler has not been tested on Graviton.
 
 A second image containing a $74$-file documentation site now serves \url{https://baifai.dev}. After deployment, all $74$ files matched their expected SHA-256 digests over connections validated against public certificate authorities.
 
@@ -350,15 +352,16 @@ We did not compare Adamant with Linux or another system, and we make no claim ab
 
 Adamant OS should not hold valuable data or face determined attackers. In addition to the trusted base in \S\ref{sec:verify}, its main limitations are:
 \begin{itemize}[leftmargin=1.6em]
-  \item \textbf{Unverified assembly.} The TCP, TLS, HTTP parsing and cryptographic code is new and has had no independent audit. We have not tested the cryptographic code for timing leaks.
-  \item \textbf{Key handling.} The certificate key is stored in plaintext, the key-exchange key lasts until reboot, and the seal tag is not a cryptographic MAC.
-  \item \textbf{Isolation.} All code runs at EL1. There is no process isolation.
+  \item \textbf{Unverified assembly.} The TCP, TLS, HTTP parsing and cryptographic code is new and has had no independent audit. Instruction and address traces of the cryptographic code do not depend on the secrets in our tests. We have not examined other side channels.
+  \item \textbf{Hardware.} The present image has not run on AWS. It refuses to boot where neither the firmware nor the processor offers random numbers, which we have not checked for each instance type.
+  \item \textbf{Trust in the platform.} The disk is authenticated with a key in the firmware's variable store. There is no protection against that store, the hypervisor, or a device that writes to memory it was not given. Files and records are not encrypted.
+  \item \textbf{Isolation.} Handlers run at EL0. Everything else, including all parsers and drivers, shares one address space at EL1.
   \item \textbf{Capacity.} One core serves all requests. A volume holds $128$ files, $64$ key-value records and $16$ handlers within $6$\,MiB.
   \item \textbf{Availability.} Some connections time out for reasons we have not determined.
   \item \textbf{Evaluation.} Measurements come from one instance type, one region and one client.
 \end{itemize}
 
-The next steps follow from these. The seal tag should become a standard MAC, the disk key should be encrypted or held outside the volume, each connection should have its own key-exchange key, and calls to the authorization function should be enforced by the type system. More broadly, moving code from assembly into BAIFAI would extend what the proofs cover. That requires loops over byte buffers and wide multiplication, which the language's validated subset lacks.
+The next steps follow from these. The present image should be tested on each instance type, and calls to the authorization function should be enforced by the type system. More broadly, moving code from assembly into BAIFAI would extend what the proofs cover. That requires loops over byte buffers and wide multiplication, which the language's validated subset lacks.
 
 \section{Availability}
 

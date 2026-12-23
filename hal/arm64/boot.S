@@ -1,6 +1,6 @@
 // ============================================================================
 // Adamant OS 1.0 — ARM64 UEFI-to-Bare-Metal AI-Native Executive (AWS Graviton)
-// 100% Pure BAIFAI + Audited AArch64 Hardware HAL.
+// Policy in BAIFAI; the hardware layer is handwritten AArch64 assembly, which is tested and not proven.
 // 0 bytes C, 0 bytes Rust, 0 bytes Go, 0 bytes Linux, 0 shells, 0 SSH daemons.
 //
 // Boot Pipeline:
@@ -34,6 +34,11 @@ _start:
     mov  x22, x0                // ImageHandle
     mov  x23, x1                // SystemTable
     ldr  x24, [x23, #0x60]      // BootServices
+
+    // UEFI requires the MMU on. Without it memory behaves like a device and nothing could be protected.
+    mov  x20, #0
+    bl   boot_entry_class
+    cbz  x0, uefi_abort
 
     // 1. Disable 5-minute UEFI watchdog timer: BootServices->SetWatchdogTimer(0, 0, 0, 0)
     ldr  x9, [x24, #0x100]
@@ -112,6 +117,13 @@ _start:
     // 5. Discover Amazon ENA (0x1d0f:0xec20/0xec21) & EBS NVMe (class 0x010802)
     bl   uefi_find_pci_devices
 
+    // Entropy, then the sealing key: both need firmware services.
+    mov  x20, #0
+    bl   uefi_collect_entropy
+    cbz  x0, uefi_abort
+    bl   uefi_seal_load
+    cbz  x0, uefi_abort
+
     addr x0, u16_uefi_exit
     bl   uefi_puts
 
@@ -132,6 +144,13 @@ _start:
     add  x4, sp, #120
     blr  x10
     cbnz x0, 5f
+
+    mov  x11, #WS_SCRATCH_COW_OFF
+    add  x0, x25, x11
+    ldr  x1, [sp, #96]
+    ldr  x2, [sp, #112]
+    mov  x3, x23
+    bl   uefi_capture_runtime
 
     ldr  x10, [x24, #0xE8]      // BootServices->ExitBootServices
     mov  x0, x22
@@ -509,9 +528,11 @@ uefi_find_pci_devices:
     bl   pci_get_bar_phys
     cbz  x0, 22f
     str  x0, [x19, #ST_ENA_REGS]
+    str  x1, [x19, #ST_ENA_BAR_LEN]
 22: mov  w0, #2
     bl   pci_get_bar_phys
     str  x0, [x19, #ST_ENA_MEM]
+    str  x1, [x19, #ST_ENA_MEM_LEN]
     b    8f
 
 3:  movz w13, #0x0802
@@ -524,6 +545,7 @@ uefi_find_pci_devices:
     mov  w0, #0
     bl   pci_get_bar_phys
     str  x0, [x19, #ST_NVME_REGS]
+    str  x1, [x19, #ST_NVME_BAR_LEN]
 
 8:  add  x27, x27, #1
     b    1b
@@ -563,6 +585,7 @@ pci_enable_device:
     ldp  x29, x30, [sp], #32
     ret
 
+// w0 = BAR index, x28 = EFI_PCI_IO. Returns x0 = physical base (0 = none), x1 = length (0 = firmware did not say).
 pci_get_bar_phys:
     stp  x29, x30, [sp, #-32]!
     str  w0, [sp, #16]
@@ -583,7 +606,8 @@ pci_get_bar_phys:
     ldur x12, [x10, #38]
     cbz  x12, 3f
     ldur x0, [x10, #14]
-    b    9f
+    mov  x1, x12
+    b    91f
 2:  ldr  w9, [sp, #16]
     add  x10, sp, #120
     ldr  w11, [x10, x9, lsl #2]
@@ -599,29 +623,54 @@ pci_get_bar_phys:
     orr  x0, x0, x14, lsl #32
     b    9f
 3:  mov  x0, #0
-9:  ldp  x29, x30, [sp], #32
+9:  mov  x1, #0
+91: ldp  x29, x30, [sp], #32
     ret
 
 // ============================================================================
 // Pure Bare-Metal Entry (UEFI Firmware Terminated via ExitBootServices)
 // ============================================================================
-bare_metal_entry:
-    mrs  x9, CurrentEL
-    ubfx x9, x9, #2, #2
-    cbz  x9, 2f                 // user-mode Unicorn harness runs at EL0
-    msr  daifset, #15
-    cmp  x9, #2
-    b.eq 1f
-    mrs  x10, sctlr_el1
-    bic  x10, x10, #(1 << 19)   // temporarily allow bootstrap Gen1->Gen2 before strict RO+X MMU!
-    msr  sctlr_el1, x10
-    isb
+// Which hand-over is this? UEFI leaves an identity map with the MMU on, at EL1 or EL2. Anything else is refused: without
+// the MMU there is no W^X, no guard page and no EL0 to isolate a service in. x0 = 1 (EL1), 2 (EL2) or 0.
+boot_entry_class:
+    str  x30, [sp, #-16]!
+    mrs  x0, CurrentEL
+    ubfx x0, x0, #2, #2
+    mov  x1, #0
+    mov  x2, #0
+    cmp  x0, #1
+    b.ne 1f
+    mrs  x1, sctlr_el1
     b    2f
-1:  mrs  x10, sctlr_el2
+1:  cmp  x0, #2
+    b.ne 2f
+    mrs  x1, sctlr_el2
+    mrs  x2, hcr_el2
+2:  invoke cpu_entry_class
+    ldr  x30, [sp], #16
+    ret
+
+bare_metal_entry:
+    msr  daifset, #15
+
+    bl   boot_entry_class
+    str  w0, [x19, #CPU_ENTRY_CLASS]
+    addr x9, str_fail_entry
+    cbz  x0, boot_fail
+
+    // The generated code is written and then executed under the firmware's map: WXN has to be off until our own is in place.
+    cmp  x0, #2
+    b.eq 3f
+    mrs  x10, sctlr_el1
+    bic  x10, x10, #(1 << 19)
+    msr  sctlr_el1, x10
+    b    4f
+3:  mrs  x10, sctlr_el2
     bic  x10, x10, #(1 << 19)
     msr  sctlr_el2, x10
-    isb
-2:
+    str  wzr, [x19, #ST_PSCI_USE_HVC]   // HVC would come back to our own EL2
+4:  isb
+
     // Switch SP to guarded 252 KiB Adamant OS kernel stack (WS + 0x0000 sits unmapped below WS_STACK_BASE!)
     ldr  x25, [x19, #ST_WS_BASE]
     mov  x9, #WS_STACK_TOP
@@ -630,7 +679,7 @@ bare_metal_entry:
 
     mrs  x9, cntfrq_el0
     str  x9, [x19, #ST_TIMER_HZ]
-    mrs  x9, cntpct_el0
+    mrs  x9, cntvct_el0
     str  x9, [x19, #ST_BOOT_TICKS]
 
     // 1. Two-Generation Native BAIFAI Self-Reassembly (Gen1 -> Gen2, both byte-checked == Reference!)
@@ -651,19 +700,30 @@ bare_metal_entry:
     csel w9, w9, w10, ls
     bfi  x21, x9, #28, #4       // smp_online
 
-    // 3. Build & Enforce 4-Level ARMv8 W^X Page Tables (Gen2 RO+X, Gen1 & guard pages unmapped, WXN=1)
-    bl   mmu_init_strict_wx
-    cbz  x0, rebuild_fail
-    mov  x3, x0
+    // 3. Page tables, W^X and EL1. The vectors go in first where they can, so a mistake here is reported.
+    bl   el0_prepare_code
+    addr x9, str_fail_el0
+    cbz  x0, boot_fail
+    ldr  w9, [x19, #CPU_ENTRY_CLASS]
+    cmp  w9, #1
+    b.ne 5f
+    bl   cpu_init_el1
+5:  bl   mmu_init_strict_wx
+    addr x9, str_fail_mmu
+    cbz  x0, boot_fail
+    mov  x3, #1
     mov  x0, x21
     mov  x1, #1                 // stage 1 = MMU_WX
     mov  x2, #2                 // bit 1 = mmu_wx
     invoke os_boot_advance
     mov  x21, x0
 
-    // 4. Install VBAR_EL1 Fault-Isolating Exception Vectors
+    // 4. Exception vectors, then the EL0 boundary they enforce
     bl   exceptions_init
-    mov  x3, x0
+    addr x9, str_fail_mmu
+    cbz  x0, boot_fail
+    bl   el0_self_test
+    mov  x3, #1
     mov  x0, x21
     mov  x1, #2                 // stage 2 = IRQ_GIC
     mov  x2, #4                 // bit 2 = irq
@@ -682,6 +742,29 @@ bare_metal_entry:
 
     addr x0, str_boot_banner
     bl   uart_puts
+    addr x0, str_boot_wx_on
+    bl   uart_puts
+    addr x0, str_boot_banner2
+    bl   uart_puts
+
+    // Which image this is: SHA-256 of all its loaded bytes, `payload_sha256` in proof/build_record.json. The image has no
+    // relocations, so what is in memory is what was built. Every volume it writes carries this value under the MAC.
+    addr x0, _start
+    addr x1, image_data_end
+    sub  x1, x1, x0
+    staddr x2, ST_IMAGE_SHA256
+    bl   crypto_sha256
+    addr x0, str_boot_image
+    bl   uart_puts
+    staddr x0, ST_IMAGE_SHA256
+    bl   uart_put_hash
+    addr x0, str_crlf
+    bl   uart_puts
+    ldr  w9, [x19, #CPU_EL0_READY]
+    cbnz w9, 6f
+    addr x0, str_warn_el0
+    bl   uart_puts
+6:
 
     // 6. Bare-Metal NVMe + 256-Bit SHA-256 Merkle CoW Volume Recovery & Signed A/B Boot Slot Check
     bl   nvme_init
@@ -707,6 +790,8 @@ bare_metal_entry:
     bl   uart_put_dec
     addr x0, str_crlf
     bl   uart_puts
+
+    bl   auth_boot_init
 
     // 7. Bare-Metal AWS Nitro ENA NIC + Dual-Stack IPv4/IPv6 + IMDSv2 Hardware Identity
     bl   ena_init
@@ -750,7 +835,7 @@ bare_metal_entry:
     addr x0, str_boot_ready
     bl   uart_puts
 
-    mov  w24, #0                // periodic firewall refill tick counter
+    mov  w24, #0                // idle poll counter
 
 // ============================================================================
 // Adamant OS Zero-Shell AI Service Loop (Quota Scheduler + Post-TX PSCI Power)
@@ -788,19 +873,12 @@ os_main_loop:
     bl   ena_refill_rx
     b    os_main_loop
 
-1:  // Pump pending ACK-paced TCP TX windows & 250 ms RTO recovery, and replenish SYN bucket every 256 polls
+1:  // Pump pending ACK-paced TCP TX windows and run the network timers (net_rx_packet runs them under load)
     add  w24, w24, #1
     tst  w24, #0x3f
     b.ne 11f
     bl   tcp_periodic_tick
-11: tst  w24, #0xff
-    b.ne 12f
-    ldr  w0, [x19, #ST_FW_SYN_TOKENS]
-    mov  w1, #16
-    ldr  w2, [x19, #ST_FW_SYN_CAP]
-    invoke fw_bucket_refill
-    str  w0, [x19, #ST_FW_SYN_TOKENS]
-12: mov  w0, #20
+11: mov  w0, #20
     bl   delay_us
     b    os_main_loop
 
@@ -861,9 +939,13 @@ rebuild_kernel:
 rebuild_fail:
     mov  w0, #'F'
     bl   uart_putc
-park:
-    wfe
-    b    park
+    b    cpu_halt
+
+// x9 = why the kernel refuses to start.
+boot_fail:
+    mov  x0, x9
+    bl   uart_puts
+    b    cpu_halt
 
 // ============================================================================
 // Bare-Metal PL011 / SBSA / NS16550 UART Telemetry Output
@@ -986,13 +1068,23 @@ uart_put_mac:
 #include "exceptions_psci.S"
 .section .text.boot,"ax"
 #include "crypto_runtime.S"
+
+#include "uefi_entropy.S"
+
+#include "uefi_seal.S"
 .section .text.boot,"ax"
 #include "nvme_cow.S"
+
+#include "el0.S"
+
+#include "svc_runtime.S"
 .section .text.boot,"ax"
 #include "ena.S"
 .section .text.boot,"ax"
 #include "net_dual.S"
 .section .text.boot,"ax"
+#include "auth.S"
+
 #include "services_http_mcp.S"
 
 .section .rodata.boot,"a"
@@ -1010,7 +1102,21 @@ u16_uefi_exit:
     .short 'S','e','r','v','i','c','e','s',' ','-','>',' ','Z','e','r','o','-','S','h','e','l','l',' ','B','a','r','e','-','M','e','t','a','l',13,10,0
 
 str_boot_banner:
-    .asciz "ADAMANT-OS/1.0 ARM64 ZERO-SHELL\r\nS[BOOT] GEN1=OK GEN2=RO+X MMU_WX=1 CRYPTO_POST=OK FACTOTUM=ED25519 (0B C, 0B Rust)\r\n"
+    .asciz "ADAMANT-OS/1.0 ARM64 ZERO-SHELL\r\nS[BOOT] GEN1=OK GEN2="
+str_boot_wx_on:
+    .asciz "RO+X MMU_WX=1"
+str_warn_el0:
+    .asciz "[WARN] EL0 isolation failed its self-test: deployed services will not run\r\n"
+str_fail_entry:
+    .asciz "[FAIL] firmware did not hand over at EL1 or EL2 with the MMU on; not starting\r\n"
+str_fail_mmu:
+    .asciz "[FAIL] the W^X page tables are not in force; not starting\r\n"
+str_fail_el0:
+    .asciz "[FAIL] the service handler code cannot be moved to EL0; not starting\r\n"
+str_boot_banner2:
+    .asciz " CRYPTO_POST=OK FACTOTUM=ED25519 (0B C, 0B Rust)\r\n"
+str_boot_image:
+    .asciz "[IMAGE] sha256="
 str_boot_nvme:
     .asciz "[MERKLE-COW] ring="
 str_boot_gen:

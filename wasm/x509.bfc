@@ -1,0 +1,123 @@
+; ============================================================================
+; Adamant OS for WebAssembly: what the two signing keys may sign, and which
+; certificates are accepted. BAIFAI counterpart of hal/arm64/x509.S.
+; ============================================================================
+
+; One DER element: start and end of its content and its tag; start -1 = refused.
+; The next element starts where the content of this one ends.
+type De = (* I I I)
+fn no_de()->De:(tup -1 -1 -1)
+fn der_fit(I I I I)->De:(if (> (w+ $0 $1) $2) (@no_de) (tup $0 (w+ $0 $1) $3))
+; $0 text, $1 position, $2 limit, $3 expected tag (0 = any). Only the shortest definite length is read.
+fn der(Bytes I I I)->De:
+  (let ((t (@at $0 $1)) (l (@at $0 (w+ $1 1))) (n1 (@at $0 (w+ $1 2))) (n2 (@be16 $0 (w+ $1 2))))
+    (if (| (< $1 0) (> (w+ $1 2) $2)) (@no_de)
+      (if (| (== (band t 31) 31) (& (!= $3 0) (!= $3 t))) (@no_de)
+        (if (< l 128) (@der_fit (w+ $1 2) l $2 t)
+          (if (& (== l 129) (>= n1 128)) (@der_fit (w+ $1 3) n1 $2 t)
+            (if (& (== l 130) (>= n2 256)) (@der_fit (w+ $1 4) n2 $2 t) (@no_de)))))))
+fn part(Bytes De)->Bytes:(@sl $0 (.0 $1) (.1 $1))
+; Every arc of an object identifier is complete and none is padded. $3 = continuation bit of the byte before.
+fn arcs_ok(Bytes I I I)->B ~ (clamp (- $2 $1) 0 65535):
+  (if (>= $1 $2) (== $3 0)
+    (if (& (== $3 0) (== (@at $0 $1) 128)) false
+      (@arcs_ok $0 (+ $1 1) $2 (band (@at $0 $1) 128))))
+fn der_oid(Bytes I I)->De:
+  (let ((d (@der $0 $1 $2 6)))
+    (if (>= (.0 d) (.1 d)) (@no_de) (if (@arcs_ok $0 (.0 d) (.1 d) 0) d (@no_de))))
+; AlgorithmIdentifier: an identifier and at most one parameter.
+fn der_alg(Bytes I I)->De:
+  (let ((d (@der $0 $1 $2 48)) (o (@der_oid $0 (.0 d) (.1 d))))
+    (if (< (.0 o) 0) (@no_de)
+      (if (| (== (.1 o) (.1 d)) (== (.1 (@der $0 (.1 o) (.1 d) 0)) (.1 d))) d (@no_de))))
+; Name: non-empty sets of (identifier, one string).
+fn is_str_tag(I)->B:(case $0 ((12 19 20 22 28 30) true) (_ false))
+fn attrs_ok(Bytes I I)->B ~ (clamp (- $2 $1) 0 65535):
+  (let ((a (@der $0 $1 $2 48)) (o (@der_oid $0 (.0 a) (.1 a))) (v (@der $0 (.1 o) (.1 a) 0)))
+    (if (| (< (.0 v) 0) (| (!= (.1 v) (.1 a)) (! (@is_str_tag (.2 v))))) false
+      (if (== (.1 a) $2) true (@attrs_ok $0 (.1 a) $2))))
+fn sets_ok(Bytes I I)->B ~ (clamp (- $2 $1) 0 65535):
+  (if (== $1 $2) true
+    (let ((d (@der $0 $1 $2 49)))
+      (if (>= (.0 d) (.1 d)) false
+        (if (@attrs_ok $0 (.0 d) (.1 d)) (@sets_ok $0 (.1 d) $2) false))))
+fn der_name(Bytes I I)->De:
+  (let ((d (@der $0 $1 $2 48))) (if (< (.0 d) 0) d (if (@sets_ok $0 (.0 d) (.1 d)) d (@no_de))))
+; Extended key usage allows a TLS server ($3 = 1 once it was seen).
+fn eku_ok(Bytes I I I)->B ~ (clamp (- $2 $1) 0 65535):
+  (if (== $1 $2) (== $3 1)
+    (let ((o (@der_oid $0 $1 $2)) (x (@part $0 o)))
+      (if (< (.0 o) 0) false
+        (@eku_ok $0 (.1 o) $2 (if (| (== x b"2b06010505070301") (== x b"551d2500")) 1 $3)))))
+; $1 = identifier of an extension, $2 = its value: a usage that is given must allow a TLS server.
+fn usage_ok(Bytes Bytes De)->B:
+  (if (== $1 b"551d0f")
+    (if (| (!= (.2 $2) 3) (< (w- (.1 $2) (.0 $2)) 2)) false
+      (& (<= (@at $0 (.0 $2)) 7) (>= (@at $0 (w+ (.0 $2) 1)) 128)))
+    (if (== $1 b"551d25") (if (== (.2 $2) 48) (@eku_ok $0 (.0 $2) (.1 $2) 0) false) true))
+; Does an extension between $1 and $2 already have the identifier $3?
+fn ext_seen(Bytes I I Bytes)->B ~ (clamp (- $2 $1) 0 65535):
+  (if (>= $1 $2) false
+    (let ((x (@der $0 $1 $2 48)))
+      (if (< (.0 x) 0) true
+        (if (== (@part $0 (@der_oid $0 (.0 x) (.1 x))) $3) true (@ext_seen $0 (.1 x) $2 $3)))))
+; $1 = first extension, $2 = this one, $3 = end of the list.
+fn exts_ok(Bytes I I I)->B ~ (clamp (- $3 $2) 0 65535):
+  (let ((x (@der $0 $2 $3 48)) (o (@der_oid $0 (.0 x) (.1 x))) (id (@part $0 o)) (c (@der $0 (.1 o) (.1 x) 0))
+        (crit (& (== (.2 c) 1) (& (== (w- (.1 c) (.0 c)) 1) (== (@at $0 (.0 c)) 255))))
+        (v (if crit (@der $0 (.1 c) (.1 x) 0) c)) (in (@der $0 (.0 v) (.1 v) 0)))
+    (if (| (!= (.2 v) 4) (| (!= (.1 v) (.1 x)) (!= (.1 in) (.1 x)))) false
+      (if (@ext_seen $0 $1 $2 id) false
+        (if (! (@usage_ok $0 id in)) false
+          (if (== (.1 x) $3) true (@exts_ok $0 $1 (.1 x) $3))))))
+fn der_exts(Bytes I I)->De:
+  (let ((d (@der $0 $1 $2 48)))
+    (if (>= (.0 d) (.1 d)) (@no_de) (if (@exts_ok $0 (.0 d) (.0 d) (.1 d)) d (@no_de))))
+; SubjectPublicKeyInfo of a P-256 public key.
+fn spki(Bytes)->Bytes:(bytes_concat b"3059301306072a8648ce3d020106082a8648ce3d030107034200" $0)
+; End of the element at $1 when it is exactly the key $2, or -1.
+fn own_key(Bytes I Bytes)->I:(if (< $1 0) -1 (if (@has $0 $1 (@spki $2)) (w+ $1 91) -1))
+fn ends(De I)->B:(& (>= (.0 $0) 0) (== (.1 $0) $1))
+; CertificationRequestInfo, to the last byte, for the public key $1.
+fn csr_ok(Bytes Bytes)->B:
+  (let ((n (bytes_len $0)) (d (@der $0 0 n 48)) (v (@der $0 (.0 d) n 2)) (sj (@der_name $0 (.1 v) n))
+        (k (@own_key $0 (.1 sj) $1)) (a (@der $0 k n 160)))
+    (if (| (> n 4096) (| (! (@ends d n)) (!= (@part $0 v) b"00"))) false
+      (if (! (@ends a n)) false
+        (if (== (.0 a) n) true
+          (let ((q (@der $0 (.0 a) n 48)) (o (@der_oid $0 (.0 q) n)) (st (@der $0 (.1 o) n 49)))
+            (& (& (@ends q n) (== (@part $0 o) b"2a864886f70d01090e")) (& (@ends st n) (@ends (@der_exts $0 (.0 st) n) n))))))))
+fn digits(Bytes I I)->B ~ (clamp (- $2 $1) 0 65535):
+  (if (>= $1 $2) true (let ((c (@at $0 $1))) (if (| (< c 48) (> c 57)) false (@digits $0 (+ $1 1) $2))))
+fn der_time(Bytes I I)->De:
+  (let ((d (@der $0 $1 $2 0)) (n (w- (.1 d) (.0 d))) (z (w- (.1 d) 1)))
+    (if (| (< (.0 d) 0) (!= n (case (.2 d) (23 13) (24 15) (_ -1)))) (@no_de)
+      (if (& (== (@at $0 z) 90) (@digits $0 (.0 d) z)) d (@no_de))))
+; One whole X.509 v3 certificate for the public key $1. The signature of the issuer is the client's to check.
+fn cert_ok(Bytes Bytes)->B:
+  (let ((n (bytes_len $0)) (c (@der $0 0 n 48)) (t (@der $0 (.0 c) n 48)) (e (.1 t)) (al (@der_alg $0 e n))
+        (sg (@der $0 (.1 al) n 3))
+        (v (@der $0 (.0 t) e 160)) (vi (@der $0 (.0 v) (.1 v) 2)) (sn (@der $0 (.1 v) e 2)) (sb (@part $0 sn))
+        (ai (@der_alg $0 (.1 sn) e)) (is (@der_name $0 (.1 ai) e)) (va (@der $0 (.1 is) e 48))
+        (nb (@der_time $0 (.0 va) (.1 va))) (na (@der_time $0 (.1 nb) (.1 va)))
+        (sj (@der_name $0 (.1 va) e)) (k (@own_key $0 (.1 sj) $1)) (x (@der $0 k e 163)))
+    (if (! (@ends c n)) false
+      (if (| (! (@ends sg n)) (| (< (w- (.1 sg) (.0 sg)) 2) (!= (@at $0 (.0 sg)) 0))) false
+        (if (| (!= (@part $0 vi) b"02") (!= (.1 vi) (.1 v))) false
+          (if (| (< (bytes_len sb) 1) (| (> (bytes_len sb) 20) (>= (@at sb 0) 128))) false
+            (if (& (== (@at sb 0) 0) (& (> (bytes_len sb) 1) (< (@at sb 1) 128))) false
+              (if (| (< (.0 ai) 0) (!= (@sl $0 (.1 sn) (.1 ai)) (@sl $0 e (.1 al)))) false
+                (if (| (< (.0 na) 0) (!= (.1 na) (.1 va))) false
+                  (if (| (< k 0) (> k e)) false
+                    (if (== k e) true (& (@ends x e) (@ends (@der_exts $0 (.0 x) e) e))))))))))))
+; certificate_list of RFC 8446: exactly $1 entries without extensions, the first one for the key $2.
+fn certs_l(Bytes I Bytes I I)->B ~ (clamp (- (bytes_len $0) $3) 0 6144):
+  (let ((n (bytes_len $0)) (a (w+ $3 3)) (e (w+ a (@be16 $0 (w+ $3 1)))))
+    (if (> (w+ $3 5) n) false
+      (if (| (!= (@at $0 $3) 0) (| (> (w+ e 2) n) (!= (@be16 $0 e) 0))) false
+        (if (! (if (== $4 0) (@cert_ok (@sl $0 a e) $2) (@ends (@der $0 a e 48) e))) false
+          (if (== (w+ e 2) n) (== (w+ $4 1) $1)
+            (@certs_l $0 $1 $2 (w+ e 2) (+ $4 1)))))))
+fn certs_ok(Bytes I Bytes)->B:(if (| (> (bytes_len $0) 6144) (< $1 1)) false (@certs_l $0 $1 $2 0 0))
+; What the attestation key signs: a domain prefix, the length, the message.
+fn attest_msg(Bytes)->Bytes:(@j (list Bytes (@s "ADAMANT-ATTEST-v1") b"00" (@st32 (bytes_len $0)) $0))

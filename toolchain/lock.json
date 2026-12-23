@@ -14,6 +14,53 @@
     "path": "proof/Arm64.lean",
     "sha256": "18380f840a47e2172317d2ec380657c3295f43af0e05a87ef6c1672dc26b83ac"
   },
+  "host_tools": {
+    "note": "Programs that built and proved the reviewed image. tools/build.py uses a tool only if its digest is listed. Add an entry by hand after `python3 tools/toolchain.py`; no other platform has been reviewed. llvm-mc is not used: clang assembles.",
+    "darwin-arm64": {
+      "baifai": {
+        "version": "baifai 2.0.0",
+        "sha256": [
+          "70835e75bdc2341c1d3ea8943ea7ae330fe5258f35a3e40d7e47655be1548b0f"
+        ]
+      },
+      "clang": {
+        "version": "Apple clang version 21.0.0 (clang-2100.5.3.3)",
+        "sha256": [
+          "47329d4bda4a5d8b231eafd906eb54d319e430157cd435bd89b7809cdbba70af"
+        ]
+      },
+      "rust-lld": {
+        "version": "LLD 19.1.5 (https://github.com/rust-lang/llvm-project.git 1268e87bdbaed0693a9d782ccd5a21e2cab2de33) (compatible with GNU linkers)",
+        "sha256": [
+          "cbdde437d84c32e25dfe095811e2cf3a2cdcc0bc67c09faf682e1bfdbd39d20c"
+        ]
+      },
+      "rust-objcopy": {
+        "version": "llvm-objcopy, compatible with GNU objcopy",
+        "sha256": [
+          "4360c7125f10d78da0a59d24d8d246e01ec3e44ca6f7e681f6b4ff5b0b430529"
+        ]
+      },
+      "lean": {
+        "version": "Lean (version 4.37.1, arm64-apple-darwin24.6.0, commit 6be762c4573d467cf3159beda61a8e74cc269a36, Release)",
+        "sha256": [
+          "c7da4c1b7adf0834e19aff92bf06da80172405a93f54964b4abbe820366a96de"
+        ],
+        "libraries_sha256": "54dfc6cdafa2d3a06697e6bea1e70c3c242de4b68ea73b79a5f72b08645dbe7a"
+      }
+    }
+  },
+  "ci_downloads": {
+    "note": "What .github/workflows/verify.yml would fetch. A null digest was not established: the job that needs it fails. The URLs have not been opened either.",
+    "lean": {
+      "url": "https://github.com/leanprover/lean4/releases/download/v4.37.1/lean-4.37.1-linux.tar.zst",
+      "sha256": null
+    },
+    "unicorn": {
+      "url": null,
+      "sha256": null
+    }
+  },
   "boot_self_reassembler": {
     "path": "kernel/emitter.bfc",
     "sha256": "d466667e9d3f1400d86d79bd5e89014ddf016deaf9304af18abf02dc792217d3"

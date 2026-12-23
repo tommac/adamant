@@ -14,6 +14,8 @@ from pathlib import Path
 import re
 import struct
 
+import site_files
+
 STOP = set("a an and are can do does for how i in is of on the to what where with".split())
 
 
@@ -70,6 +72,9 @@ def _tools_spec() -> list[dict]:
     ]
 
 
+MAX_DOCS = 1024     # u32 scores[1024] of the search in services_http_mcp.S
+
+
 def _emit_bytes(lines: list[str], label: str, data: bytes, align: int = 8) -> None:
     lines.append(f".balign {align}")
     lines.append(f".global {label}")
@@ -84,8 +89,8 @@ def _emit_bytes(lines: list[str], label: str, data: bytes, align: int = 8) -> No
 
 def emit_mcp_docs_asm(out_asm: Path, site_dir: Path | None = None) -> dict[str, object]:
     lines = ['.section .rodata.mcpdocs,"a"']
-    cat_path = (site_dir / "agents/catalog.json") if site_dir else None
-    if not cat_path or not cat_path.exists():
+    catalog = site_files.read_one(site_dir, "agents/catalog.json") if site_dir else None
+    if catalog is None:
         lines.extend(
             [
                 ".balign 8",
@@ -108,7 +113,9 @@ def emit_mcp_docs_asm(out_asm: Path, site_dir: Path | None = None) -> dict[str, 
         out_asm.write_text("\n".join(lines) + "\n")
         return {"mcp_docs_count": 0, "mcp_docs_bytes": 64}
 
-    docs = sorted(json.loads(cat_path.read_text(encoding="utf-8")), key=lambda d: d["id"])
+    docs = sorted(json.loads(catalog.decode("utf-8")), key=lambda d: d["id"])
+    if len(docs) > MAX_DOCS:
+        raise ValueError(f"{len(docs)} documentation sections, but the search has scores for {MAX_DOCS}")
     blob = bytearray()
 
     def add_span(s: str) -> tuple[int, int]:

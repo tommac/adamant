@@ -1,14 +1,18 @@
 {
+  "schema": 1,
+  "about": "Record of an earlier image, cited by the paper. It does not name the image digest. New records are written by cloud/aws/deploy_ec2.py verify-live to target/adamant/.",
+  "written_by_the_script_not_measured": {
+    "ssh_port_22_open": false,
+    "c_bytes": 0,
+    "rust_bytes": 0,
+    "go_bytes": 0
+  },
   "qualified": true,
   "verified_at_utc": "2026-12-23T16:46:37.629610+00:00",
   "platform": "AWS EC2 Graviton (ARM64 Nitro Bare-Metal UEFI)",
   "region": "us-east-1",
   "instance_type": "t4g.nano",
   "boot_mode": "uefi",
-  "ssh_port_22_open": false,
-  "c_bytes": 0,
-  "rust_bytes": 0,
-  "go_bytes": 0,
   "tls13_verification": {
     "tls_version": "TLSv1.3",
     "cipher": "TLS_CHACHA20_POLY1305_SHA256",

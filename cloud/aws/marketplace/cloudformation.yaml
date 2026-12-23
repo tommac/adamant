@@ -1,12 +1,13 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
   EXPERIMENTAL, not for production. Adamant OS 1.0 — Zero-Shell AI-Native Bare-Metal ARM64 Operating System & Beacon TLS 1.3 Server
-  (100% Pure BAIFAI, 0B C, 0B Rust, No SSH/Shell; operated over TLS 1.3 /mcp & binary /_acp).
+  (BAIFAI policy, AArch64 assembly, 0B C, 0B Rust, No SSH/Shell; operated over TLS 1.3 /mcp & binary /_acp).
 
 Parameters:
   AdamantAmiId:
     Type: AWS::EC2::Image::Id
-    Description: Registered Adamant OS 1.0 (experimental) ARM64 UEFI AMI ID.
+    Description: >-
+      Adamant OS 1.0 (experimental) ARM64 UEFI AMI of your account. Its tag EfiSha256 names the image it was made from.
   InstanceType:
     Type: String
     Default: t4g.nano
@@ -28,8 +29,20 @@ Parameters:
     Description: Public Subnet ID for the Adamant OS instance.
   AgentControlCidr:
     Type: String
-    Default: 0.0.0.0/0
-    Description: Allowed CIDR block for TLS 1.3 HTTPS (:443) and HTTP (:80). Note port 22 SSH does not exist.
+    AllowedPattern: "((25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])[.]){3}(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])/([89]|[12][0-9]|3[0-2])"
+    ConstraintDescription: an IPv4 network from /8 to /32, for example 203.0.113.7/32. The world is refused.
+    Description: >-
+      Required. The network you operate the machine from; only it can connect (443 and 80). There is no default.
+      Port 22 does not exist.
+  PublicWeb:
+    Type: String
+    Default: "no"
+    AllowedValues: ["no", "yes"]
+    Description: >-
+      Also open ports 80 and 443 to everybody. Create the stack with "no", claim the machine, then update the stack to "yes".
+
+Conditions:
+  OpenToEverybody: !Equals [!Ref PublicWeb, "yes"]
 
 Resources:
   AdamantSecurityGroup:
@@ -47,7 +60,28 @@ Resources:
           FromPort: 80
           ToPort: 80
           CidrIp: !Ref AgentControlCidr
-          Description: Beacon Public HTTP and ACME HTTP-01
+          Description: HTTP redirect to HTTPS
+      Tags:
+        - Key: Project
+          Value: Adamant-OS
+        - Key: Stability
+          Value: experimental
+
+  AdamantPublicWeb:
+    Type: AWS::EC2::SecurityGroup
+    Condition: OpenToEverybody
+    Properties:
+      GroupDescription: Adamant OS public pages for everybody (443) and ACME HTTP-01 (80)
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
       Tags:
         - Key: Project
           Value: Adamant-OS
@@ -65,6 +99,7 @@ Resources:
           SubnetId: !Ref SubnetId
           GroupSet:
             - !Ref AdamantSecurityGroup
+            - !If [OpenToEverybody, !Ref AdamantPublicWeb, !Ref "AWS::NoValue"]
       MetadataOptions:
         HttpEndpoint: enabled
         HttpTokens: required
@@ -82,8 +117,15 @@ Outputs:
     Description: Release status of Adamant OS. Do not use it for production workloads or sensitive data.
     Value: experimental
   InstanceId:
-    Description: EC2 Instance ID (initial bootstrap capability token before Factotum rotation/minting)
+    Description: EC2 Instance ID. It is not a credential.
     Value: !Ref AdamantInstance
+  ClaimCommand:
+    Description: >-
+      Run this first, in a checkout of the repository. It reads the machine's key and one-time token from the serial
+      console, connects to that key only, and replaces the token by an owner token kept in a private file.
+    Value: !Sub >-
+      aws ec2 get-console-output --region ${AWS::Region} --instance-id ${AdamantInstance} --latest --output json |
+      python3 tools/adamantctl.py --endpoint https://${AdamantInstance.PublicIp} claim --console -
   PublicHttpsUrl:
     Description: Native TLS 1.3 Public Web & API Endpoint
     Value: !Sub "https://${AdamantInstance.PublicIp}/"

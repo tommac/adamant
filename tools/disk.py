@@ -1,6 +1,6 @@
-"""Build deterministic 128 MiB ARM64 UEFI GPT + FAT32 + SHA-256 Merkle CoW disk image (`adamant-os-arm64.raw`).
+"""Build deterministic 256 MiB ARM64 UEFI GPT + FAT32 + SHA-256 Merkle CoW disk image (`adamant-os-arm64.raw`).
 
-Disk Layout (512-byte LBAs, 262,144 LBAs = 128 MiB):
+Disk Layout (512-byte LBAs, 524,288 LBAs = 256 MiB):
   - LBA 0               : Protective MBR (0xEE)
   - LBA 1 .. 33         : Primary GPT Header & Partition Array
   - LBA 2048 .. 131071  : Partition 1 — 63 MiB FAT32 EFI System Partition:
@@ -9,11 +9,12 @@ Disk Layout (512-byte LBAs, 262,144 LBAs = 128 MiB):
                             \\EFI\\ADAMANT\\SLOT_B.EFI
                             \\LICENSE.TXT
                           (Validated via `fsck_msdos -n`)
-  - LBA 131072 .. 262110: Partition 2 — ~64 MiB Adamant SHA-256 Merkle CoW Partition:
-                            LBA 0x20000 (131072): Ring A (seeded with verified factory Merkle CoW volume)
-                            LBA 0x22000 (139264): Ring B
-                            LBA 0x24000..0x33FFF: 8 x 2 MiB Venti /dump CoW Snapshot Banks
-  - LBA 262111 .. 262143: Backup GPT Partition Array & Header
+  - LBA 131072 .. 524254: Partition 2 — Adamant volumes, format in tools/cow_format.py:
+                            LBA 0x20000         : Ring A (seeded with the factory volume)
+                            LBA 0x30000         : Ring B
+                            LBA 0x40000..0x5FFFF: 8 x 8 MiB snapshot banks
+  - LBA 524255 .. 524287: Backup GPT Partition Array & Header
+The kernel writes only inside partition 2, and only after it has found exactly this partition (type and GUID).
 """
 from __future__ import annotations
 
@@ -23,20 +24,23 @@ import json
 from pathlib import Path
 import shutil
 import struct
-import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
+import cow_format  # noqa: E402
+import artifacts  # noqa: E402
 import default_fs  # noqa: E402
+import safe_run  # noqa: E402
 
 SECTOR = 512
 TOTAL_LBAS = 524288  # 256 MiB (fits Ring A @ 0x20000, Ring B @ 0x30000, 8 x 8 MiB Venti /dump @ 0x40000..0x60000)
 ESP_START_LBA = 2048
 ESP_END_LBA = 131071
-COW_START_LBA = 131072  # 0x20000 == NVME_RING_A_LBA!
+COW_START_LBA = cow_format.RING_A_LBA
 COW_END_LBA = TOTAL_LBAS - 34
+assert COW_START_LBA == ESP_END_LBA + 1 and COW_END_LBA >= cow_format.END_LBA - 1
 
 
 def guid_le(u: str) -> bytes:
@@ -183,16 +187,10 @@ def build_fat32_esp(num_sectors: int, files: dict[tuple[str, ...], bytes]) -> by
     return bytes(img)
 
 
-def build_disk() -> dict:
-    efi_path = ROOT / "target/adamant/BOOTAA64.EFI"
-    if not efi_path.exists():
-        raise FileNotFoundError("Run tools/build.py first to produce target/adamant/BOOTAA64.EFI")
-
-    efi_bytes = efi_path.read_bytes()
+def esp_bytes(efi_bytes: bytes) -> bytes:
     lic_bytes = (ROOT / "LICENSE").read_bytes()
-
     esp_sectors = ESP_END_LBA - ESP_START_LBA + 1
-    esp_img = build_fat32_esp(
+    return build_fat32_esp(
         esp_sectors,
         {
             ("EFI", "BOOT", "BOOTAA64.EFI"): efi_bytes,
@@ -202,16 +200,9 @@ def build_disk() -> dict:
         },
     )
 
-    esp_check_path = ROOT / "target/adamant/esp_fat32.img"
-    esp_check_path.write_bytes(esp_img)
-    fsck = shutil.which("fsck_msdos") or "/sbin/fsck_msdos"
-    fsck_ok = False
-    if Path(fsck).exists():
-        r = subprocess.run([fsck, "-n", str(esp_check_path)], text=True, capture_output=True)
-        if r.returncode != 0:
-            raise RuntimeError(f"fsck_msdos failed on FAT32 ESP:\n{r.stdout}\n{r.stderr}")
-        fsck_ok = True
 
+def disk_bytes(esp_img: bytes, factory_cow: bytes) -> bytes:
+    """The whole disk image. tools/release_gate.py compares the file with this."""
     disk = bytearray(TOTAL_LBAS * SECTOR)
 
     # Protective MBR at LBA 0
@@ -238,8 +229,8 @@ def build_disk() -> dict:
     entries = bytearray(128 * 128)
     esp_type = guid_le("C12A7328-F81F-11D2-BA4B-00A0C93EC93B")
     esp_guid = guid_le("AD4A0001-2027-4A49-8001-000000000001")
-    cow_type = guid_le("0FC63DAF-8483-4772-8E79-3D69D8477DE4")
-    cow_guid = guid_le("AD4A0002-2027-4A49-8002-000000000002")
+    cow_type = guid_le(cow_format.PART_TYPE)
+    cow_guid = guid_le(cow_format.PART_GUID)
 
     struct.pack_into(
         "<16s16sQQQ72s",
@@ -302,15 +293,38 @@ def build_disk() -> dict:
     disk[ESP_START_LBA * SECTOR : (ESP_END_LBA + 1) * SECTOR] = esp_img
 
     # Partition 2: Factory 256-Bit SHA-256 Merkle CoW Volume at NVME_RING_A_LBA (0x20000)
-    factory_cow = default_fs.build_factory_cow_bytes()
     cow_off = COW_START_LBA * SECTOR
     disk[cow_off : cow_off + len(factory_cow)] = factory_cow
+    return bytes(disk)
 
-    raw_path = ROOT / "target/adamant-os-arm64.raw"
+
+def build_disk() -> dict:
+    efi_path, kind = artifacts.efi_path()  # a development image goes to a disk with a development name
+    efi_bytes = efi_path.read_bytes()
+    esp_img = esp_bytes(efi_bytes)
+
+    esp_check_path = ROOT / "target/adamant/esp_fat32.img"
+    esp_check_path.write_bytes(esp_img)
+    fsck = shutil.which("fsck_msdos") or "/sbin/fsck_msdos"
+    fsck_ok = False
+    if Path(fsck).exists():
+        r = safe_run.run([fsck, "-n", str(esp_check_path)], text=True, timeout=120)
+        if r.returncode != 0:
+            raise RuntimeError(f"fsck_msdos failed on FAT32 ESP:\n{r.stdout}\n{r.stderr}")
+        fsck_ok = True
+
+    factory_cow = default_fs.build_factory_cow_bytes()
+    disk = disk_bytes(esp_img, factory_cow)
+
+    for other in artifacts.DISK_NAME.values():
+        (ROOT / "target" / other).unlink(missing_ok=True)
+    raw_path = ROOT / "target" / artifacts.DISK_NAME[kind]
     raw_path.write_bytes(disk)
 
     report = {
-        "disk_path": str(raw_path),
+        "disk_path": raw_path.relative_to(ROOT).as_posix(),
+        "build": kind,
+        "efi_sha256": hashlib.sha256(efi_bytes).hexdigest(),
         "disk_bytes": len(disk),
         "disk_sha256": hashlib.sha256(disk).hexdigest(),
         "fsck_msdos_verified": fsck_ok,
@@ -366,8 +380,8 @@ def build_ebs_1gib_blocks(efi_bytes: bytes, lic_bytes: bytes) -> dict[int, bytes
     entries = bytearray(128 * 128)
     esp_type = guid_le("C12A7328-F81F-11D2-BA4B-00A0C93EC93B")
     esp_guid = guid_le("AD4A0001-2027-4A49-8001-000000000001")
-    cow_type = guid_le("0FC63DAF-8483-4772-8E79-3D69D8477DE4")
-    cow_guid = guid_le("AD4A0002-2027-4A49-8002-000000000002")
+    cow_type = guid_le(cow_format.PART_TYPE)
+    cow_guid = guid_le(cow_format.PART_GUID)
     struct.pack_into(
         "<16s16sQQQ72s",
         entries,

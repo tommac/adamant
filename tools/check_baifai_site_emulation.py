@@ -8,9 +8,11 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import ssl
 import struct
 
+import artifacts
 import check_emulation as ce
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -52,9 +54,9 @@ def main() -> None:
     ce.require(manifest["factory_merkle_cow"]["default_files"] == 74, f"expected 74 files, got {manifest['factory_merkle_cow']}")
     ce.require(manifest["mcp_docs"]["mcp_docs_count"] == 133, f"expected 133 MCP docs, got {manifest['mcp_docs']}")
 
-    efi_bytes = (OUT / "BOOTAA64.EFI").read_bytes()
+    efi_bytes = artifacts.efi_path()[0].read_bytes()
     elf_syms = ce.parse_elf_symbols((OUT / "adamant.elf").read_bytes())
-    disk_bytes = bytearray((ROOT / "target/adamant-os-arm64.raw").read_bytes())
+    disk_bytes = bytearray(artifacts.disk_path()[0].read_bytes())
 
     print("[SITE-EMU 1/6] Booting production baifai.dev ARM64 UEFI image (74 files, 133 MCP docs) under Unicorn...", flush=True)
     sim = ce.AdamantGravitonSimulator(efi_bytes, elf_syms, disk_bytes)
@@ -67,7 +69,7 @@ def main() -> None:
 
     # Complete DHCP + IMDSv2 bootstrap using same sequence as check_emulation.py
     ce.require(sim.client_rx_frames or True, "ok")
-    # Drive one ARP/IMDS/Ready check via localhost status over TLS 1.3 with instance token
+    # Drive one ARP/IMDS/Ready check via localhost status over TLS 1.3
     # First inspect UART to see if DHCP/IMDS already completed during boot()
     ce.require("[PORTAL] LIVE TLS13=:443" in uart1, f"Portal not live:\n{uart1}")
 
@@ -306,18 +308,28 @@ def main() -> None:
     ce.require(mcp_post(sim, 41035, {"jsonrpc": "2.0", "id": 1, "method": "ping"}, [("MCP-Protocol-Version", "1999-01-01")])[0] == 400, "bad MCP-Protocol-Version 400 failed")
 
     print("[SITE-EMU 6/6] Verifying authenticated Bearer Factotum & ACME HTTP-01 admin MCP coexistence on baifai.dev...", flush=True)
-    st, _, bm = mcp_post(
-        sim,
-        41036,
-        {"jsonrpc": "2.0", "id": 99, "method": "tools/call", "params": {"name": "adamant_factotum", "arguments": {"op": "pubkeys"}}},
-        [("Authorization", f"Bearer {ce.INSTANCE_ID}")],
+    # The machine is claimed with the one-time token of its console; the instance-id is no credential.
+    first = re.search(r"\[BOOTSTRAP\] token=(\S+)", uart1)
+    ce.require(first, "no bootstrap token on the console")
+    claim = json.dumps({"rotate_token": ce.OWNER, "rotate_token_confirm": ce.OWNER})
+    st, _, bm, _, _ = sim.tls13_exchange(
+        f"POST /_adamant/config HTTP/1.1\r\nHost: baifai.dev\r\nAuthorization: Bearer {first[1]}\r\nContent-Length: {len(claim)}\r\n\r\n{claim}".encode(),
+        sport=41038,
+        server_hostname="baifai.dev",
     )
+    ce.require(st == 200, f"claiming the machine failed: {st} {bm[:200]!r}")
+    pubkeys = {"jsonrpc": "2.0", "id": 99, "method": "tools/call", "params": {"name": "adamant_factotum", "arguments": {"op": "pubkeys"}}}
+    st, _, bm = mcp_post(sim, 41039, pubkeys, [("Authorization", f"Bearer {ce.INSTANCE_ID}")])
+    # Without a valid credential this image answers as the public documents server, which knows no such tool.
+    ce.require("result" not in json.loads(bm) and json.loads(bm)["error"]["code"] == -32602, f"the instance-id was taken for a credential: {st} {bm[:200]!r}")
+    st, _, bm = mcp_post(sim, 41036, pubkeys, [("Authorization", f"Bearer {ce.OWNER}")])
     f_res = json.loads(json.loads(bm.decode("utf-8"))["result"]["content"][0]["text"])
     ce.require(st == 200 and len(f_res.get("p256_pub", "")) == 130, f"Authenticated Factotum failed: {f_res}")
 
     summary = {
         "verified": True,
-        "efi_sha256": manifest["pe_efi"]["efi_sha256"],
+        "efi_sha256": hashlib.sha256(efi_bytes).hexdigest(),
+        "backend": sim.backend,
         "site_files_embedded": 74,
         "mcp_docs_sections": 133,
         "prover_reader_1_67mib_tls13_sha256": exp_reader_sha,
@@ -329,6 +341,8 @@ def main() -> None:
         "c_bytes": 0,
         "rust_bytes": 0,
     }
+    # Evidence for tools/release_gate.py: an image with these pages cannot pass tools/check_emulation.py.
+    (OUT / f"site_emulation_report.{sim.backend}.json").write_text(json.dumps(summary, indent=2) + "\n")
     print(json.dumps(summary, indent=2), flush=True)
 
 

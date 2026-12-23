@@ -1,37 +1,76 @@
-name: Verify Adamant OS Purity & Proofs
+name: Verify Adamant OS
+
+# What a hosted runner checks, and what it does not.
+#
+#   sources   pinned files, source languages, links and the workflows themselves. For a pull request the rules and digests
+#             are those of the base branch.
+#   python    the unit tests, the paper script and the public numbers. Tests that need a built image are skipped by name.
+#   lean      the committed proofs, with an audit of their axioms.
+#   image     build, both suites on Unicorn, release gate.
+#
+# `lean` and `image` FAIL until toolchain/lock.json holds reviewed digests for linux-x86_64: `ci_check.py pins` names each
+# one. They must not be made to pass by taking an unlisted program. Until then these checks run only where the listed tools
+# are, on an Apple silicon Mac, with `make verify`.
+#
+# Never here: the suites on a real EL1 virtual CPU (they need Apple's hypervisor), and anything under cloud/ against AWS.
 
 on:
   push:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
-  static-purity-and-pinned-digests:
-    runs-on: ubuntu-latest
+  sources:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
-          python-version: "3.12"
-      - name: Verify Zero-C / Zero-Rust / Zero-Go Target Source & Pinned Toolchain Digests
-        run: |
-          python3 - <<'PY'
-          import hashlib, json
-          from pathlib import Path
+          path: change
+          persist-credentials: false
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          path: reviewed
+          persist-credentials: false
+      - run: python3 -I -B reviewed/tools/ci_check.py sources change --reviewed reviewed
 
-          root = Path(".")
-          lock = json.loads((root / "toolchain/lock.json").read_text())
+  python:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - run: python3 -B -c "import ast, pathlib; [ast.parse(p.read_text(), str(p)) for p in pathlib.Path('.').rglob('*.py')]"
+      - run: python3 -B -c "import shutil, ssl; assert ssl.HAS_TLSv1_3 and shutil.which('openssl')"
+      - run: python3 -B tools/claims.py --check
+      - run: python3 -B verify_adamant_paper.py
+      - run: python3 -B tests/run_units.py
 
-          for key, sub in [
-              ("baifai_guest_compiler", lock["baifai_guest_compiler"]),
-              ("lean_proof_model", lock["lean_proof_model"]),
-              ("boot_self_reassembler", lock["boot_self_reassembler"]),
-          ]:
-              p = root / sub["path"]
-              got = hashlib.sha256(p.read_bytes()).hexdigest()
-              assert got == sub["sha256"], f"{key} SHA-256 mismatch: {got} != {sub['sha256']}"
+  lean:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - run: python3 -B tools/ci_check.py pins lean
+      - run: python3 -B tools/ci_check.py fetch lean lean.tar.zst && mkdir -p ~/.elan/toolchains/leanprover--lean4---v4.37.1
+      - run: tar -xf lean.tar.zst --strip-components=1 -C ~/.elan/toolchains/leanprover--lean4---v4.37.1
+      - run: python3 -B proof/check_committed.py
 
-          forbidden = list(root.rglob("*.c")) + list(root.rglob("*.rs")) + list(root.rglob("*.go"))
-          assert not forbidden, f"Forbidden target source files detected: {forbidden}"
-          print("Verified pinned BAIFAI/Lean4 digests and 0 C / 0 Rust / 0 Go source tree.")
-          PY
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - run: python3 -B tools/ci_check.py pins image
+      - run: python3 -m venv target/venv && python3 -B tools/ci_check.py fetch unicorn target/unicorn-2.1.4-py3-none-any.whl
+      - run: target/venv/bin/python -m pip install --no-index --no-deps target/unicorn-2.1.4-py3-none-any.whl
+      - run: make verify

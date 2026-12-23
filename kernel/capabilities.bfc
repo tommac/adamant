@@ -1,11 +1,11 @@
 ; ============================================================================
-; Adamant OS 1.0 — 128-Bit Object-Capability Security Engine (Zero Ambient Root)
+; Adamant OS 1.0 — Capability Words, Seals & Credentials (Zero Ambient Root)
 ; ============================================================================
 ; Capability Metadata Word ($0):
-;   [0:16]  rights_mask   bitmask of permitted operations (READ=1, WRITE=2, EXEC=4, COMMIT=8, BIND=16, CONNECT=32, ADMIN=64, UPGRADE=128)
-;   [16:24] kind          1=FS_SUBTREE 2=NET_BIND 3=NET_EGRESS 4=KV_TABLE 5=SERVICE_SLOT 6=SNAPSHOT 7=TLS_CERT 8=OS_UPGRADE
-;   [24:40] scope_id      resource scope (port, table id, slot id; 65535 = wildcard)
-;   [40:56] epoch_gen     revocation epoch generation
+;   [0:16]  rights_mask   bitmask of permitted operations (READ=1, WRITE=2, EXEC=4, COMMIT=8, BIND=16, CONNECT=32, ADMIN=64, UPGRADE=128, SIGN=256)
+;   [16:24] kind          1=FS_SUBTREE 2=NET_BIND 3=NET_EGRESS 4=KV_TABLE 5=SERVICE_SLOT 6=SNAPSHOT 7=TLS_CERT 8=OS_UPGRADE 9=AGENT_SESSION
+;   [24:40] scope_id      resource scope (port, table id, slot id; 65535 = wildcard). Kind 9: namespace mask, upper byte 0
+;   [40:56] epoch_gen     low 16 bits of the revocation epoch
 ;   [56:57] valid         1 = active capability
 
 fn cap_pack 4:
@@ -15,18 +15,10 @@ fn cap_pack 4:
         (w3 (putbits w2 40 16 (band $3 65535))))
     (putbits w3 56 1 1))
 
-; 64-bit keyed capability seal tag (two xor-shift-multiply rounds with the SplitMix64 constants).
-; A fast structural/session guard, not a cryptographic MAC:
-; $0 = cap_meta, $1 = secret_k0, $2 = secret_k1
-fn cap_compute_mac 3:
-  (let ((v0 (bxor $0 $1))
-        (v1 (w* (bxor v0 (>>> v0 30)) -4658895280553007687))
-        (v2 (bxor (w+ v1 $2) (>>> v1 27)))
-        (v3 (w* v2 -7723592293110705685)))
-    (bxor v3 (>>> v3 31)))
-
-; Constant-time verification of capability seal, validity bit, and revocation epoch:
+; Validity bit, tag comparison and revocation epoch of a presented word:
 ; $0 = cap_meta, $1 = presented_mac, $2 = expected_mac, $3 = required_epoch
+; A seal's tag is HMAC-SHA-256 (128 bits) over the word, its extension and the whole 64-bit epoch. The caller compares
+; the two tags in constant time and passes $1 = 1, $2 = the result; the epoch field here only rejects early.
 fn cap_verify 4:
   (let ((valid (bits $0 56 1))
         (ep (bits $0 40 16))
@@ -69,3 +61,40 @@ fn cap_egress_allowed 3:
         (is_loop_zero (sel (== hi8 127) true (== hi8 0)))
         (el0_safe (sel is_imds_link 0 (sel is_loop_zero 0 $2))))
     (sel (== $1 0) 1 el0_safe))
+
+; The word a seal is minted with. Rights and namespaces are cut down to the parent's: a child is never stronger.
+; $0 = parent's word (owner: all ones), $1 = requested rights, $2 = requested namespaces, $3 = current epoch
+; Rights without a meaning today are dropped, so they cannot gain one later.
+fn cap_child 4:
+  (@cap_pack (band (band $0 $1) 511) 9 (@rfork_namespace (bits $0 24 8) $2 0) (band $3 65535))
+
+; Expiry of a child in seconds of uptime, 0 = none: $0 = parent's, $1 = requested. Never later than the parent's.
+fn cap_child_expiry 2:
+  (sel (== $0 0) $1
+    (sel (== $1 0) $0
+      (sel (< $1 $0) $1 $0)))
+
+; $0 = expiry (0 = none), $1 = seconds of uptime
+fn cap_alive 2:
+  (sel (== $0 0) 1 (sel (< $1 $0) 1 0))
+
+; The epoch after a revocation, or 0 when there is none left (the epoch never wraps to one that old seals carry).
+fn cap_epoch_next 1:
+  (sel (>= $0 1) (sel (< $0 9223372036854775807) (w+ $0 1) 0) 0)
+
+; Owner tokens. $0 = length, $1 = facts about the characters:
+;   bit0 all printable ASCII without space  bit1 starts with cap_  bit2 all base64url
+; Seals and the 43-character bootstrap token have shapes of their own, so one credential is never read as another.
+fn root_token_admit 2:
+  (let ((len_ok (sel (>= $0 20) (<= $0 95) false))
+        (seal_like (== (bits $1 1 1) 1))
+        (boot_like (sel (== $0 43) (== (bits $1 2 1) 1) false)))
+    (sel (== (bits $1 0 1) 1)
+      (sel len_ok (sel seal_like 0 (sel boot_like 0 1)) 0)
+      0))
+
+; Budget of a token bucket: $0 = tokens left, $1 = seconds since then, $2 = log2 of the seconds per token, $3 = capacity
+fn bucket_refill 4:
+  (let ((dt (sel (< $1 0) 0 (sel (> $1 1000000) 1000000 $1)))
+        (n (w+ $0 (>>> dt (band $2 31)))))
+    (sel (< $3 n) $3 n))

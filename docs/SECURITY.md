@@ -4,89 +4,157 @@
 
 ## 1. Zero-C / Zero-Rust Memory & Control-Flow Integrity
 
-- **0 Bytes of Legacy Runtime**: `tools/pe_efi.py` audits the linked ELF64
-  symbol table and allocated program headers on every build, rejecting any
-  writable executable segment or C/Rust/Go runtime symbol.
-- **Totality Proof Gate (`FLAG_TOTAL_PROVEN`)**: All 121 BAIFAI OS functions are
+- **No C, Rust or Go**: every loaded byte comes from the assembled object files
+  of the build (`tools/pe_efi.py` compares the sizes and refuses writable
+  sections). This says how the image was built. It is not a security property.
+- **Totality Proof Gate (`FLAG_TOTAL_PROVEN`)**: All <!--n functions-->210<!--/n--> BAIFAI functions are
   compiled by the pinned self-hosted BAIFAI compiler (`toolchain/rebuilt.bf`,
   SHA-256 `4542965b...`) with `--cross-check`. Every function carries a checked
   termination and bounds certificate (`total_proven: true`, acyclic call graph,
-  bounded `max_stack_bytes = 976` inside a guarded `252 KiB` kernel stack).
-- **136 Kernel-Checked Lean 4 Equivalence Theorems**: `proof/prove.py` decodes
+  at most <!--n max_stack_bytes-->1,504<!--/n--> bytes of stack inside a guarded `252 KiB` kernel stack).
+- **<!--n theorems_machine_code-->225<!--/n--> Lean 4 theorems about the machine code**: `proof/prove.py` decodes
   the linked AArch64 machine words directly from `adamant.elf` / `adamant.bin`
   and proves in `leanprover/lean4:v4.37.1` (against `proof/Arm64.lean`) that
   every emitted AArch64 function—and the linked whole-program entry theorem
   `checked_program`—is semantically equivalent to its BAIFAI SSA specification.
 - **Dual-Generation Boot Self-Reassembly**: Before serving a single packet,
-  Adamant's verified `bf_emit` function re-encodes all `9,879` kernel machine
+  Adamant's `bf_emit` function re-encodes all <!--n words-->18,080<!--/n--> kernel machine
   words twice (`Gen1 -> Gen2`) and verifies 100% byte equality against the
   immutable reference text, halting with `'F'` on any single-bit discrepancy.
+
+<!--coverage-->
+Of the 170,504 executable bytes in the image, 72,320 (42.4%) are BAIFAI functions whose machine code Lean has checked against their source. The other 98,184 bytes are handwritten assembly. They are tested, not proven. The assembly can reach 194 of the 210 functions. A theorem about a function says nothing about the code that calls it. The build writes these numbers to `proof/build_record.json`; `tools/release_gate.py` recomputes them.
+<!--/coverage-->
 
 ---
 
 ## 2. Native RFC 8446 TLS 1.3 Without OpenSSL
 
 Adamant implements its entire TLS 1.3 server stack (`TCP :443`) natively in
-verified BAIFAI primitives (`crypto/*.bfc`) and audited AArch64 assembly
-(`hal/arm64/crypto_runtime.S`):
+BAIFAI functions (`crypto/*.bfc`) and handwritten AArch64 assembly
+(`hal/arm64/{tls13,crypto_runtime,p256,x509}.S`), which has been tested, not
+proven, and has had no independent audit:
 
 - **Cipher Suite & ALPN**: `TLS_CHACHA20_POLY1305_SHA256` (`0x1303`) with RFC 7301 ALPN `"http/1.1"`
-- **Key Exchange**: Ephemeral `X25519` (`0x001d`, RFC 7748 constant-time
+- **Key Exchange**: `X25519` with a new key for every handshake (`0x001d`, RFC 7748 constant-time
   Montgomery ladder using `bf_fe_ct_select` and `bf_x25519_clamp_*`)
-- **Authentication & Zero-Key-Export Let's Encrypt**: Native 4-limb CIOS Montgomery
-  **NIST P-256 (`ecdsa_secp256r1_sha256`, `0x0403`)** (and `Ed25519` `0x0807`) with
-  boot X.509v3 certificate synthesis, in-enclave Factotum PKCS#10 CSR signing
-  (`sign_p256`), and SHA-256 Merkle-protected multi-certificate chain persistence
-  (`adamant_tls_cert`) trusted by Apple iOS/macOS `SecTrust`, Chrome, Firefox, and OpenSSL
-- **Boot Power-On Self-Test (POST)**: Every boot verifies RFC 6234
-  `SHA-256("abc")`, RFC 8439 ChaCha20-Poly1305 seal/open + 1-bit ciphertext
-  tamper rejection, and RFC 6979 Section A.2.5 NIST P-256 `[d_tv]G == (Qx_tv, Qy_tv)`
-  before enabling network ingress.
+- **Authentication**: **NIST P-256 (`ecdsa_secp256r1_sha256`, `0x0403`)** with
+  complete formulas, constant-time table access and random projective coordinates, a
+  certificate made at boot, PKCS#10 requests signed on the machine
+  (`sign_p256`), and CA chains that are accepted only if the leaf is for this key
+- **What is not offered**: other suites, groups or signatures, session
+  resumption, 0-RTT. The machine does not check dates, names or the issuer's
+  signatures of a chain the owner installs
+- **Random numbers**: from `EFI_RNG_PROTOCOL` and `RNDR`, through a ChaCha20
+  generator with fast key erasure. With neither, the machine refuses to boot
+- **Timing**: instruction and address traces of the secret-dependent operations
+  do not depend on the secret (`tests/security/test_crypto.py`), and
+  `PSTATE.DIT` is set where the CPU has it. Power, electromagnetic and
+  microarchitectural channels were not examined
+- **Boot Power-On Self-Test (POST)**: every boot checks known answers for SHA-256,
+  ChaCha20-Poly1305 with rejection of a changed ciphertext, X25519, Ed25519 and a
+  whole P-256 signature (RFC 6979) before it enables the network.
 
 ---
 
-## 3. Factotum Capability Seals, `rfork` Isolation, & SSRF Guard
+## 3. Who May Do What
 
-1. **Bootstrap Hardware Identity**: On AWS EC2 Graviton, Adamant acquires its
-   instance identity over link-local **IMDSv2** (`PUT /latest/api/token` +
-   `GET /latest/meta-data/instance-id`, or `ADAMANT_TOKEN=` from `user-data`)
-   and stores only a 128-bit double-hashed verifier (`ST_TOK_LO`, `ST_TOK_HI`).
-2. **Attenuated Multi-Agent Capability Seals**: Rather than sharing a root
-   credential across agents, an admin agent calls `adamant_factotum(op="mint_cap")`
-   to mint scoped seals (`cap_<meta16hex>_<mac16hex>`):
-   - Monotonically narrows `ns_mask` (`parent_ns & req_ns`) and `rights_mask`
-     (`parent_rights & req_rights`).
-   - Verified in constant time by `bf_cap_compute_mac` + `bf_cap_verify` using a
-     128-bit hardware-seeded RAM master key (`ST_CAP_K0`, `ST_CAP_K1`). The tag
-     is a 64-bit keyed mix (two xor-shift-multiply rounds): a fast structural
-     guard, not a cryptographic MAC.
-   - Unmounted trees return **`404` (`unnameable_in_agent_rfork_namespace`)**;
-     missing operation rights return **`403`**.
-   - **Instant `O(1)` Revocation**: `adamant_factotum(op="revoke_all")`
-     increments `ST_CAP_EPOCH`, immediately invalidating all previously minted
-     delegated capability seals (`401`).
-   - **One gate for every control plane**: MCP tools and the `/_adamant/*` and
-     `/_baifai/*` REST routes call `bf_agent_tool_decide`; `/_acp` checks the
-     same namespace and rights bits. `instance_id`, the default root token, is
-     shown only to the root token. Release `v1.0.1` and earlier lacked the REST
-     check and the redaction, so a delegated seal with no rights could replace
-     the root token. `tools/check_emulation.py` now tests these denials.
-   - **Only the root token replaces the root token**: a delegated seal that sends
-     `rotate_token` gets **`403`**, even with `ADMIN` on `/sys`, and no field of
-     that request is applied.
-3. **Private Key Handling**: `bf_ns_walk_decide` (`op_mode = 3`) and
-   `bf_factotum_decide` (`factotum_op = 4`) unconditionally return **`403`** for
-   API requests to export raw private key material. This covers the API only.
-   The P-256 private key is written **unencrypted** to the volume header
-   (`+0xA0..0xBF`) so that a CA certificate survives reboot. Anyone who can read
-   the NVMe volume, an EBS snapshot, or an image of it can recover the key.
-4. **Metadata Egress Policy (not yet wired in)**: `bf_cap_egress_allowed`
-   denies `169.254.0.0/16`, `127.0.0.0/8`, and `0.0.0.0/8` to workers, and Lean
-   proves that property, but the image never calls the function. Do not count it
-   as a protection. Workers today are seven built-in integer handlers with no
-   network access. `bf_rfork_namespace(..., sandbox_worker=1)` is called and
-   strips `/net` and `/sys`. `tools/audit_reachability.py` lists every policy
-   function that the image does not call.
-5. **Stateful DDoS & CIDR Ingress Firewall**: `bf_fw_ingress_decide` and
-   `bf_fw_bucket_refill` enforce SYN burst token-bucket rate limiting and live
-   IPv4 CIDR blocklists at the ENA packet ingress boundary.
+1. **First owner**: a machine without an owner makes a random one-time token at
+   boot and prints it on the serial console together with the SHA-256 of its TLS
+   public key. The token can do one thing, once, over TLS: install an owner
+   token. `adamantctl.py claim` reads the line, connects only to that key and
+   replaces the token. Whoever can read the console before that
+   (`ec2:GetConsoleOutput`) can claim the machine; a refused claim therefore
+   means that somebody else did. The instance id is not a credential, and nothing
+   from the metadata service or user data becomes one.
+2. **TLS only**: on port 80 every control request, and every request with an
+   `Authorization` header, gets `403` before the credential or the body is read.
+   After 10 wrong credentials an address gets one try every 4 seconds.
+3. **Capability seals**: `adamant_factotum(op="mint_cap")` makes seals
+   (`cap_<16 hex>_<16 hex>_<32 hex>`) with namespaces, rights and a lifetime,
+   never more than the caller has.
+   - The tag is HMAC-SHA-256 cut to 128 bits, over the capability word, serial,
+     expiry and a 64-bit epoch, under a key that is made at every boot. Seals
+     therefore end with a reboot. Kind and scope are checked at every use.
+   - A tree outside the seal answers **`404`**, a missing right **`403`**.
+   - `revoke_all`, for the owner only, ends every seal at once (`401`). Replacing
+     the owner token does not end seals.
+4. **One table for every interface**: `authz_row` in `kernel/plan9_ns.bfc` names
+   the namespaces and rights of every operation, and `authz_decide` applies it to
+   MCP tools, the `/_adamant/*` REST routes, `/_acp`, namespace walks, RCPU, the
+   Plumber, services and the `commit` flag. A commit needs every namespace that has
+   staged changes. `tests/security/test_authz_matrix.py` calls every operation
+   of every interface with every single right or namespace missing. The table and
+   the decision are proven to compute what their source says. That the assembly
+   asks them is tested, not proven.
+5. **Only the owner replaces the owner token**: the new token is sent twice, has
+   20 to 95 printable characters, and is committed before it is acknowledged.
+6. **Services** are private unless deployed with `public` (`ADMIN`). They can read
+   or write one key, and only if the deployer had that right. An event sent
+   through the Plumber runs with the sender's rights. What a service stores is
+   uncommitted until the next commit, whoever makes it.
+
+## 4. What the Disk Can and Cannot Do
+
+- The superblock is authenticated with HMAC-SHA-256 under a key that exists only in
+  the firmware variable `AdamantSeal`. No field is used before the MAC, the
+  digest, the structure and the generation have been checked. A changed,
+  replayed, exchanged or foreign volume is refused as a whole. The machine then
+  serves its factory content, has no credential, refuses commits (`503`) and says
+  `"storage":"rejected"` in its public status.
+- Each volume names the image that wrote it by its SHA-256. The console prints the same
+  value at boot (`[IMAGE] sha256=`); it equals `payload_sha256` in
+  `proof/build_record.json`. It tells you which image runs only as far as you trust
+  the image and the console: there is no measured boot.
+- `AdamantFloor` holds the generation and the MAC of the newest committed volume, so
+  that no older volume counts, and none that failed under the same number. If the
+  firmware cannot store it at run time, the next boot does, and until then the status shows
+  `"rollback_floor_pending":true`.
+- The verifier of the owner token and the P-256 key are encrypted
+  (ChaCha20-Poly1305) and bound to the area and generation. **Files, key-value
+  data and snapshots are not encrypted.** Use EBS encryption for them.
+- `"durable":true` in an answer means: written, flushed, read back. Without a
+  variable store or a disk, commits stay in memory, and the answer says `false`.
+- NVMe and ENA completions are checked against what was asked for. A device that
+  answers wrongly or not at all is stopped. There is no IOMMU: a malicious device
+  can still write to any memory.
+
+**Limits.** The key is as safe as the firmware's variable store. Whoever can write
+the disk *and* the variables can roll back both. An AMI must not be registered
+with `UefiData` that contains `AdamantSeal`, or all its instances share one key.
+Volumes of `v1.0.1` and earlier are not read; their TLS key was stored in clear,
+so replace the certificate.
+
+## 5. Network
+
+- `bf_fw_ingress_decide` and `bf_fw_bucket_refill` limit the SYN rate and apply an
+  IPv4 CIDR block at the packet ingress.
+- A connection exists only after the ACK of the exact sequence number. Sequence
+  numbers follow RFC 6528, resets and unexpected SYNs RFC 5961. Fragments, IPv6
+  extension headers and wrong checksums are dropped. ARP and DHCP answers count
+  only if they were asked for.
+- There are 16 connections and no SYN cookies: a flood can delay new
+  connections. The DHCP lease is not renewed. An attacker on the same link who
+  answers first, or who can read the metadata traffic, can still give the machine
+  a wrong address or a wrong displayed instance id, but no credential.
+- `bf_cap_egress_allowed` (denial of metadata and loopback addresses to workers)
+  is proven, but the image never calls it. Do not count it as a protection.
+  Workers have no network access at all. `tools/audit_reachability.py` lists every
+  policy function that the image does not call.
+
+## 6. What Has Not Been Shown
+
+[`REVIEW_STATUS.md`](REVIEW_STATUS.md) lists every finding of the security review with its tests and what remains open.
+
+All of this has been tested in emulation, on Unicorn and on a real EL1 virtual
+CPU. **It has not run on AWS hardware yet.** Only hardware can show:
+
+- that EC2 keeps the firmware variables over stop and start and can write them at
+  run time, and that EBS honours Flush as assumed;
+- that the firmware of each instance type offers random numbers (Graviton2 has no
+  `RNDR`);
+- how ENA and NVMe resets, DMA without coherency and the EL0 instruction limit
+  behave on Graviton.
+
+There has been no independent audit, and nothing here protects against a
+hypervisor, firmware or cloud account that works against you.

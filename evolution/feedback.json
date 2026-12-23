@@ -75,7 +75,8 @@
       "implemented_in_signed_population": false,
       "observation": "During Iteration 9 (eliminating Nginx, Linux, and C completely on live `https://baifai.dev` via Beacon 2.1 on bare-metal ARM64 UEFI AWS Graviton `t4g.nano`; `121/121` total-proven BAIFAI functions, `153` Lean 4 theorems = `136` `Arm64Verified` + `17` `OSInvariants`, `74` `baifai.dev` files up to `1,669,715` B, `133` `baifai-docs` `/mcp` sections), pure `.bfc` cleanly proved `tcp_tx_window_step`, `beacon_host_redirect`, `beacon_range_decide`, and `mcp_doc_heading_bonus` (`25,773` visible `o200k_base` `.bfc` tokens), whereas lacking bounded `.rodata` slice/table indexing in `Arm64.lean` kept HTTP `Host:`/`Range:` parsing and 133-doc posting loops in `.S` HAL (`233,315` HAL tokens), where Unicorn's 4-level `W^X` MMU caught a callee-saved `[sp, #48]` stack-slot collision in `tls13_on_tcp_data` (retained in `target/attempts/attempt-9-tls-stack-slot/`).",
       "proposal": "Add immutable compile-time `rodata` table declarations, total bounded `for_range(0..N, init)` loops, and bounds-checked `(slice_u8 s i)` / `(slice_eq a b)` primitives to `.bfc` and `Arm64.lean` so HTTP header scanners, JSON-RPC dispatch, and inverted-index search compile 100% from totality-proven `.bfc` with automatic collision-free stack frames and zero `.S` loops.",
-      "acceptance_test": "Compile `classify_http_host`, `parse_http_range`, and the 133-section `baifai-docs` posting accumulator directly from `.bfc` via `toolchain/rebuilt.bf --cross-check` + `Arm64.lean`, verify zero manual `[sp, #literal]` offsets remain in those paths, and pass all 6 `check_baifai_site_emulation.py` Unicorn `W^X` stages plus `verify_live_baifai_dev.py --strict-ca` across all 74 `baifai.dev` assets."
+      "acceptance_test": "Compile `classify_http_host`, `parse_http_range`, and the 133-section `baifai-docs` posting accumulator directly from `.bfc` via `toolchain/rebuilt.bf --cross-check` + `Arm64.lean`, verify zero manual `[sp, #literal]` offsets remain in those paths, and pass all 6 `check_baifai_site_emulation.py` Unicorn `W^X` stages plus `verify_live_baifai_dev.py --strict-ca` across all 74 `baifai.dev` assets.",
+      "confirmed_again": "Iteration 12: when tables were moved out of the executable section, two end labels stayed behind, and the loop that maps pages ran past its table. The image assembled without a warning and did not boot. A table declared in BAIFAI carries its own length."
     },
     {
       "iteration": 10,
@@ -94,6 +95,69 @@
       "observation": "Twelve of 121 proven functions are never called by the image. One of them, `cap_egress_allowed`, has a Lean theorem and was documented as an active protection against cloud metadata access.",
       "proposal": "Let a module mark a function as a required policy, and have the linker fail when no call from an image entry point reaches it. Report every other proven but unreachable function in the build manifest.",
       "acceptance_test": "Mark `cap_egress_allowed` as required and require a link error that names it. Add a reachable call and require success. The manifest's unreachable list must match `tools/audit_reachability.py`."
+    },
+    {
+      "iteration": 12,
+      "id": "BFC-LAYOUT-012",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "The layout of the volume existed three times: as equates in hal/arm64/state.inc, in the Python that builds images, and as numbers in fs/merkle_cow.bfc. One wrong halfword in one of them gave volumes the magic ADMNCTOW instead of ADMNTCOW (review finding M-20). A test now compares the first two. The numbers in the .bfc are still compared with nothing.",
+      "proposal": "A declaration `layout Name { field: u64 @ 0x18 ... }` with generated accessors, and an export of its offsets as assembler equates and JSON. Overlapping or out-of-range fields are compile errors.",
+      "acceptance_test": "Declare the superblock once. The exported equates equal today's COWH_* values, the accessors compile to the same loads as the hand-written offsets, and moving one field by a byte makes the build fail."
+    },
+    {
+      "iteration": 12,
+      "id": "BFC-FLAGS-013",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "`tls13_hello_decide` takes 14 facts as one bitmap, because a function has at most four i64 arguments. The masks are bare numbers in the .bfc, in its tests, and again as CH_* equates in tls13.S. Nothing checks that the three agree.",
+      "proposal": "A declaration `flags Name: a b c`, `(has $0 Name.a)` in expressions, and a generated assembler include with the same equates.",
+      "acceptance_test": "`tls13_hello_decide` rewritten with `flags` compiles to identical machine code. An unknown flag name is a compile error. Reordering the declaration changes the policy and the include together, and the TLS suite still passes."
+    },
+    {
+      "iteration": 12,
+      "id": "BFC-CLOBBERS-014",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "The metadata token was stored as zeros because assembly kept an index in x1 across `invoke imds_body_char_ok`. A compiled function that calls others also overwrites x1 to x3, and nothing tells the caller.",
+      "proposal": "The compiler emits the set of registers each function overwrites beside its offset, and the build checks every `invoke` site in the assembly against it.",
+      "acceptance_test": "A caller that reads x1 after `invoke imds_body_char_ok` fails the build, and the message names the function, the line and the register."
+    },
+    {
+      "iteration": 12,
+      "id": "BFC-CONST-TABLE-015",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "The authorization table `authz_row` is a chain of 53 nested `sel`, closed by 53 parentheses. A duplicate or missing operation number is not an error.",
+      "proposal": "A constant table `(table $0 default (key value) ...)` with literal keys, compiled to straight-line code or a bounds-checked lookup.",
+      "acceptance_test": "`authz_row` written as a table gives today's result for every input from -1 to 256. A duplicate key and a non-literal key are compile errors. The totality check and the Lean bridge accept the function."
+    },
+    {
+      "iteration": 12,
+      "id": "BFC-CHECK-CERT-016",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "To check a totality certificate without trusting the program that made it, the build now needs a second front end (proof/bfc.py) that lowers the sources again. The certificate names bounds and termination, but it is tied to its source and code only through the host's own JSON, so a stale or exchanged certificate looks well formed.",
+      "proposal": "`build-total` puts into each certificate the SHA-256 of the function's canonical source, of its code and of the certificates it calls. A separate command `baifai check-cert FILE.bf SOURCE.bfc` checks them without the compiler, its cache or a flag of the producer.",
+      "acceptance_test": "For a module of 100 functions the check passes on the original and fails, naming the function, after each of these edits: one source literal, one code word, two certificates exchanged, one removed, one from an earlier build. The checker shares no code with `build-total` and takes under one second."
+    },
+    {
+      "iteration": 12,
+      "id": "BFC-STATE-MODEL-017",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "A second pass over the fixes broke the authorization of commits three times, although `authz_decide` was proven and was asked every time. The defects were in what the proof does not see: a snapshot cleared the list of uncommitted changes without committing them, a put committed the changes of others when its versions ran out, and a service changed records without entering them in the list. Each was one missing or surplus step in assembly, and every single function was correct.",
+      "proposal": "A form `(model name (state (field bits) ...) (event (name args) step) ... (invariant expr))`, whose steps are ordinary BAIFAI functions over a small finite state. The compiler checks the invariant for every state that events can reach, and emits for each event a function that the handwritten code has to call to change those fields.",
+      "acceptance_test": "A model of the volumes with the fields running, staged, disk and uncommitted, and the events put, service put, commit, failed commit, snapshot, rollback, reserve and power cut. The invariant: a namespace that is not in `uncommitted` is equal in running, staged and disk, except for records of services. The check passes on the fixed kernel's steps and names a shortest sequence of events for each of the three defects when its step is put back. It takes under ten seconds."
+    },
+    {
+      "iteration": 12,
+      "id": "BFC-RESERVED-NAME-018",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "`let` accepts `true`, `false`, `null` and `unit` as names, but every later use means the constant. In the browser port a binding called `null` gave a type error at a distant place. When the types agree there is no error: `(let ((true (== $0 1))) true)` returns true for every argument, and an authorization check written that way would admit everybody. No module of this tree has such a binding now.",
+      "proposal": "Report `E_RESERVED_NAME` with line, column and name at the binding, for every form that introduces a name, in the guest compiler and in the native host.",
+      "acceptance_test": "The function above and its variants with `false`, `null` and `unit` fail in both compilers with that code and the position of the name. A binding called `none` still compiles, and all existing modules keep their program ids."
     }
   ],
   "baifai_evolution_receipt_id": "8c5474942e0c8eaf73aba38ead1445227b0b9bd18dc1212affa79a3071519fab",

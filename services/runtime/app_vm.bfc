@@ -2,12 +2,13 @@
 ; Adamant OS 1.0 — Proof-Carrying .bf Microservice Admission & EL0 Fuel Sandbox
 ; ============================================================================
 
-; Mandatory Proof-Carrying Code Admission Gate:
-; $0 = bf2_header_valid (0/1)
-; $1 = signature_or_owner_cap_ok (0/1)
-; $2 = all_functions_proven_total (0/1)
-; $3 = has_forbidden_host_effect (0/1)
-; Returns: 200 = ADMIT_SERVICE, 400 = BAD_CONTAINER, 401 = BAD_SIGNATURE, 422 = UNPROVEN_OR_EFFECT_DENIED
+; Admission of a service or RCPU handler. Every argument is measured by the server; a request cannot assert one:
+; $0 = the request is well-formed: route, operation, key and flags (svc_entry_admit) (0/1)
+; $1 = authz_row permits the caller to deploy or run it (0/1)
+; $2 = the module digest in the request is the SHA-256 of the handler code in the running image (0/1)
+;      That image is the one whose generated code the Lean bridge covers and whose termination proof build-total checked.
+; $3 = the request still carries an assertion of its own (bf2_valid, proven_total, forbidden_effect, sig_valid) (0/1)
+; Returns: 200 = ADMIT_SERVICE, 400 = BAD_REQUEST, 401 = NOT_PERMITTED, 422 = NOT_THIS_CODE
 fn app_admit_module 4:
   (sel (== $0 0) 400
     (sel (== $1 0) 401
@@ -42,3 +43,25 @@ fn app_exec_node 3:
     (sel (== $0 5) (sel (< $1 0) 0 (sel (> $1 $2) $2 $1))
     (sel (== $0 6) (sel (> $1 $2) $1 $2)
     (sel (== $0 7) (sel debit_ok (w- $2 $1) $2) $2))))))))
+
+; Does this handler write its result back to the bound key?
+fn app_op_persists 1:
+  (sel (sel (== $0 1) true (== $0 2)) 1
+    (sel (sel (== $0 6) true (== $0 7)) 1 0))
+
+; Structure of a service entry, checked at deployment and again before every run:
+; $0 = handler_op, $1 = route length, $2 = key length, $3 = SVC_FLAGS (1 public, 2 plumb, 4 kv read, 8 kv write)
+; A key without a KV flag, or a KV flag without a key, is a mistake and is refused.
+fn svc_entry_admit 4:
+  (let ((op_ok (sel (>= $0 1) (<= $0 7) false))
+        (route_ok (sel (>= $1 6) (<= $1 63) false))
+        (key_ok (sel (>= $2 0) (<= $2 63) false))
+        (flags_ok (sel (>= $3 0) (<= $3 15) false))
+        (bound (!= $2 0))
+        (kv (!= (band $3 12) 0))
+        (bind_ok (sel bound kv (sel kv false true))))
+    (sel op_ok (sel route_ok (sel key_ok (sel flags_ok (sel bind_ok 1 0) 0) 0) 0) 0))
+
+; Operation in the authorization matrix for a call of a service with these SVC_FLAGS.
+fn svc_call_op 1:
+  (sel (== (bits $0 0 1) 1) 52 51)

@@ -1,8 +1,9 @@
 ; ============================================================================
 ; Adamant OS for WebAssembly: multi-round crypto loops in BAIFAI.
-; Replaces hal/arm64/crypto_runtime.S (hashing, X25519, Ed25519, P-256).
-; Each SHA-256 round and each GF(2^255-19) carry step calls the same kernel
-; functions the ARM64 image calls (crypto/sha2.bfc, crypto/x25519_ed25519.bfc).
+; Replaces hal/arm64/crypto_runtime.S (hashing, Ed25519, P-256, ChaCha20-Poly1305).
+; Each SHA-256 round, each GF(2^255-19) carry step and each ChaCha20 quarter round calls
+; the same kernel function the ARM64 image calls (crypto/*.bfc). There is no X25519
+; here: the kernel uses it only for TLS handshakes, which a browser tab does not make.
 ; Scalar multiplication here is not constant time: a browser tab offers no
 ; timing isolation to begin with.
 ; ============================================================================
@@ -280,22 +281,9 @@ fn fred([I])->[I]:
   (let ((d (@fpsub $0 0 0 (list_new I)))) (@fc $0 (.0 d) (w- 1 (.1 d))))
 fn fpack([I])->Bytes:(@unlimbs (@fred (@fred (@car (@car (@car $0))))) 0 b"")
 
-; --- X25519 ladder over base point 9 -------------------------------------------
+; The clamped scalar of RFC 7748 and RFC 8032.
 fn clamp25519(Bytes)->Bytes:
   (@j (list Bytes (@st64 (@x25519_clamp_lo (@ld64 $0 0))) (@sl $0 8 24) (@st64 (@x25519_clamp_hi (@ld64 $0 24)))))
-fn x_l(Bytes I [I] [I] [I] [I] [I])->[I] ~ (clamp (+ $1 1) 0 255):
-  (if (< $1 0) (@fm $3 (@finv $5))
-    (let ((r (@bit $0 $1))
-          (a (@fc $3 $4 r)) (b (@fc $4 $3 r)) (c (@fc $5 $6 r)) (d (@fc $6 $5 r))
-          (e (@fa a c)) (a1 (@fs a c)) (c1 (@fa b d)) (b1 (@fs b d))
-          (d1 (@fm e e)) (f (@fm a1 a1)) (a2 (@fm c1 a1)) (c2 (@fm b1 e))
-          (e2 (@fa a2 c2)) (a3 (@fs a2 c2)) (b2 (@fm a3 a3)) (c3 (@fs d1 f))
-          (a4 (@fa (@fm c3 (@limbs b"41db01" 0 (list_new I))) d1))
-          (c4 (@fm c3 a4)) (a5 (@fm d1 f)) (d2 (@fm b2 $2)) (b3 (@fm e2 e2)))
-      (@x_l $0 (- $1 1) $2 (@fc a5 b3 r) (@fc b3 a5 r) (@fc c4 d2 r) (@fc d2 c4 r))))
-fn x25519_base(Bytes)->Bytes:
-  (let ((x (@limbs b"09" 0 (list_new I))) (o (@one16)) (z (@limbs b"" 0 (list_new I))))
-    (@fpack (@x_l (@clamp25519 $0) 254 x o x z o)))
 
 ; --- Ed25519 -------------------------------------------------------------------
 fn pe_add(Pe Pe [I])->Pe:
@@ -343,3 +331,55 @@ fn ed_sign(Bytes Bytes Bytes)->Bytes:
         (am (@mm (@limbs $0 0 (list_new I)) r2 m 32283))
         (sm (@madd rm (@mm km am m 32283) m)))
     (bytes_concat rp (@unlimbs (@mm sm (@one16) m 32283) 0 b"")))
+
+; --- ChaCha20-Poly1305 (RFC 8439) with the nonce 0 -------------------------------
+; Used only for the sealed credentials of a volume, under a key that is used once.
+; State: four words (s[i] << 32 | s[4+i]) and four words (s[8+i] << 32 | s[12+i]).
+fn mix(I I)->I:(bor (band $0 -4294967296) (band $1 4294967295))
+fn cc_qr(H8)->H8:
+  (tup (@chacha_qr_ab (.0 $0) (.4 $0)) (@chacha_qr_ab (.1 $0) (.5 $0)) (@chacha_qr_ab (.2 $0) (.6 $0)) (@chacha_qr_ab (.3 $0) (.7 $0))
+       (@chacha_qr_cd (.0 $0) (.4 $0)) (@chacha_qr_cd (.1 $0) (.5 $0)) (@chacha_qr_cd (.2 $0) (.6 $0)) (@chacha_qr_cd (.3 $0) (.7 $0)))
+fn cc_diag(H8)->H8:
+  (tup (@mix (.0 $0) (.1 $0)) (@mix (.1 $0) (.2 $0)) (@mix (.2 $0) (.3 $0)) (@mix (.3 $0) (.0 $0))
+       (@mix (.6 $0) (.7 $0)) (@mix (.7 $0) (.4 $0)) (@mix (.4 $0) (.5 $0)) (@mix (.5 $0) (.6 $0)))
+fn cc_undiag(H8)->H8:
+  (tup (@mix (.0 $0) (.3 $0)) (@mix (.1 $0) (.0 $0)) (@mix (.2 $0) (.1 $0)) (@mix (.3 $0) (.2 $0))
+       (@mix (.6 $0) (.5 $0)) (@mix (.7 $0) (.6 $0)) (@mix (.4 $0) (.7 $0)) (@mix (.5 $0) (.4 $0)))
+fn cc_rounds(H8 I)->H8 ~ (clamp (- 10 $1) 0 10):
+  (if (>= $1 10) $0 (@cc_rounds (@cc_undiag (@cc_qr (@cc_diag (@cc_qr $0)))) (+ $1 1)))
+fn hi4(I I I I)->Bytes:(@j (list Bytes (@st32 (@hi $0)) (@st32 (@hi $1)) (@st32 (@hi $2)) (@st32 (@hi $3))))
+fn lo4(I I I I)->Bytes:(@j (list Bytes (@st32 $0) (@st32 $1) (@st32 $2) (@st32 $3)))
+; 64 key stream bytes: $0 = key, $1 = block counter.
+fn cc_block(Bytes I)->Bytes:
+  (let ((s (tup (@pk 1634760805 (@ld32 $0 0)) (@pk 857760878 (@ld32 $0 4)) (@pk 2036477234 (@ld32 $0 8)) (@pk 1797285236 (@ld32 $0 12))
+                (@pk (@ld32 $0 16) $1) (@pk (@ld32 $0 20) 0) (@pk (@ld32 $0 24) 0) (@pk (@ld32 $0 28) 0)))
+        (e (@cc_rounds s 0))
+        (a (@add2 (.0 s) (.0 e))) (b (@add2 (.1 s) (.1 e))) (c (@add2 (.2 s) (.2 e))) (d (@add2 (.3 s) (.3 e)))
+        (f (@add2 (.4 s) (.4 e))) (g (@add2 (.5 s) (.5 e))) (h (@add2 (.6 s) (.6 e))) (i (@add2 (.7 s) (.7 e))))
+    (@j (list Bytes (@hi4 a b c d) (@lo4 a b c d) (@hi4 f g h i) (@lo4 f g h i))))
+fn xor8(Bytes Bytes I)->Bytes ~ (clamp (- 8 $2) 0 8):
+  (if (>= $2 8) b""
+    (bytes_concat (@st64 (bxor (@ld64 $0 (w* $2 8)) (@ld64 $1 (w* $2 8)))) (@xor8 $0 $1 (+ $2 1))))
+; Encrypt or decrypt: $0 = key, $1 = first block counter, $2 = data.
+fn chacha(Bytes I Bytes)->Bytes ~ (clamp (bytes_len $2) 0 4611686018427387904):
+  (if (== (bytes_len $2) 0) b""
+    (bytes_concat (@sl (@xor8 (@fit $2 64) (@cc_block $0 $1) 0) 0 (sel (< (bytes_len $2) 64) (bytes_len $2) 64))
+      (@chacha $0 (+ $1 1) (@from $2 (sel (< (bytes_len $2) 64) (bytes_len $2) 64)))))
+; Poly1305 with the 256-bit Montgomery code above, modulo 2^130 - 5. $1 = r * 2^256 mod p.
+fn py_m()->[I]:(@limbs b"fbffffffffffffffffffffffffffffff03" 0 (list_new I))
+fn py_r2()->[I]:(@limbs b"000000000000000000000000000000f401" 0 (list_new I))
+fn py_l(Bytes [I] [I] I [I])->[I] ~ (clamp (- (bytes_len $0) $3) 0 4611686018427387904):
+  (if (>= $3 (bytes_len $0)) $4
+    (@py_l $0 $1 $2 (+ $3 16)
+      (@mm (@add_l $4 (@limbs (bytes_concat (@sl $0 $3 (w+ $3 16)) b"01") 0 (list_new I)) 0 0 (list_new I)) $1 $2 52429)))
+; Tag of $1, whose length is a multiple of 16, under the one-time key $0.
+fn poly1305(Bytes Bytes)->Bytes:
+  (let ((m (@py_m))
+        (r (bytes_concat (@st64 (@poly1305_clamp_lo (@ld64 $0 0))) (@st64 (@poly1305_clamp_hi (@ld64 $0 8)))))
+        (h (@py_l $1 (@mm (@limbs r 0 (list_new I)) (@py_r2) m 52429) m 0 (@limbs b"" 0 (list_new I)))))
+    (@sl (@unlimbs (@add_l h (@limbs (@sl $0 16 32) 0 (list_new I)) 0 0 (list_new I)) 0 b"") 0 16))
+fn pad16(Bytes)->Bytes:(@fit $0 (band (w+ (bytes_len $0) 15) -16))
+; Tag over additional data $1 and ciphertext $2 under key $0.
+fn aead_tag(Bytes Bytes Bytes)->Bytes:
+  (@poly1305 (@sl (@cc_block $0 0) 0 32)
+    (@j (list Bytes (@pad16 $1) (@pad16 $2) (@st64 (bytes_len $1)) (@st64 (bytes_len $2)))))

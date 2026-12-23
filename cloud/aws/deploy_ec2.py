@@ -1,50 +1,64 @@
 #!/usr/bin/env python3
-"""Register an experimental ARM64 UEFI Adamant OS 1.0 AMI via AWS EBS Direct APIs and qualify live on EC2 Graviton.
+"""Register an experimental ARM64 UEFI Adamant OS AMI via AWS EBS Direct APIs, launch it, and qualify it on EC2 Graviton.
 
-Security & Cloud Isolation Policy:
-  - Zero SSH Port 22: Security Group `adamant-os-sg` exposes ONLY TCP :443 (TLS 1.3), TCP :80 (HTTP), and ICMP
-  - Enforces AWS Nitro IMDSv2 (`HttpTokens=required`) and UEFI bare-metal boot (`0B C, 0B Rust`)
-  - Never creates or modifies existing VPCs or non-Adamant resources
-  - Terminates temporary verification instances automatically in `finally`
+  deploy_ec2.py register-ami [--allow-local-build] [--reuse-snapshot-id snap-...]
+  deploy_ec2.py launch       --admin-cidr 203.0.113.7/32 --vpc-id vpc-... --subnet-id subnet-... [--public-web]
+  deploy_ec2.py verify-live  --admin-cidr ... --vpc-id ... --subnet-id ...
+
+What it holds to:
+  - The image is the pinned release (the digest is in this file, never fetched), or with --allow-local-build an image that
+    passes tools/release_gate.py. A development build is refused.
+  - A snapshot or AMI is used only if its tags and its blocks are those of that image.
+  - Only the networks given with --admin-cidr can connect. --public-web opens ports 80 and 443 to the world, after the
+    machine has an owner. Port 22 does not exist.
+  - The root credential is the one-time token on the serial console. The machine is claimed over TLS with the key the
+    console names; the owner token goes to a file with mode 0600 and is never printed.
+  - VPC and subnet are named by the operator. Nothing outside this project is changed.
 """
 from __future__ import annotations
 
 import argparse
-import base64
 from datetime import datetime, timezone
 import hashlib
+import http.client
 import json
 from pathlib import Path
+import re
+import secrets
+import shlex
 import socket
-import ssl
-import subprocess
 import sys
 import tempfile
 import time
+from typing import Callable
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "target/adamant"
+# The release this checkout deploys. Both lines change together, in a reviewed commit.
 RELEASE_TAG = "v1.0.1"
-RELEASE_BASE = f"https://github.com/tommac/adamant/releases/download/{RELEASE_TAG}"
 PINNED_EFI_SHA256 = "4b30e17ef59300721c57155b0d4bd27366e9f59dde98673c62c9ac050c1cbe71"
-sys.path.insert(0, str(ROOT / "tools"))
+RELEASE_BASE = f"https://github.com/tommac/adamant/releases/download/{RELEASE_TAG}"
+MAX_DOWNLOAD = 16 << 20
+sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "cloud/aws")]
 
 import adamantctl  # noqa: E402
+import artifacts  # noqa: E402
 import disk  # noqa: E402
+import policy  # noqa: E402
+import release_gate  # noqa: E402
+import safe_run  # noqa: E402
 
-PROJECT_TAG = "Adamant-OS"
-MANAGED_BY = "adamant-os-aws"
-STABILITY = "experimental"
-SG_NAME = "adamant-os-sg"
+AWS_TIMEOUT = 120.0
+BOOTSTRAP_LINE = b"[BOOTSTRAP] token="
 
 
 def aws_json(args: list[str], region: str) -> dict | list:
-    cmd = ["aws", "--region", region, "--output", "json", *args]
-    res = subprocess.run(cmd, capture_output=True, text=True)
-    if res.returncode != 0:
-        raise RuntimeError(f"AWS CLI failed ({' '.join(cmd)}):\n{res.stderr.strip()}")
-    out = res.stdout.strip()
+    """One AWS CLI call. An error names the operation, not the arguments."""
+    r = safe_run.run(["aws", "--region", region, "--output", "json", *args], timeout=AWS_TIMEOUT, max_output=32 << 20, text=True)
+    if r.returncode != 0:
+        raise RuntimeError(f"aws {' '.join(args[:2])} failed: {policy.redact(r.stderr.strip())[:2000]}")
+    out = r.stdout.strip()
     return json.loads(out) if out else {}
 
 
@@ -60,7 +74,7 @@ def verify_ed25519_openssl(pub32: bytes, msg: bytes, sig64: bytes) -> bool:
         (tp / "pub.der").write_bytes(spki_der)
         (tp / "msg.bin").write_bytes(msg)
         (tp / "sig.bin").write_bytes(sig64)
-        r = subprocess.run(
+        r = safe_run.run(
             [
                 openssl_bin,
                 "pkeyutl",
@@ -76,268 +90,246 @@ def verify_ed25519_openssl(pub32: bytes, msg: bytes, sig64: bytes) -> bool:
                 "-sigfile",
                 str(tp / "sig.bin"),
             ],
-            capture_output=True,
-            text=True,
+            timeout=60,
         )
         return r.returncode == 0
 
 
-def find_public_subnet(region: str) -> tuple[str, str]:
-    default_vpcs = aws_json(["ec2", "describe-vpcs", "--filters", "Name=is-default,Values=true"], region).get("Vpcs", [])
-    candidate_vpcs = [v["VpcId"] for v in default_vpcs]
-    if not candidate_vpcs:
-        all_vpcs = aws_json(["ec2", "describe-vpcs"], region).get("Vpcs", [])
-        for v in all_vpcs:
-            tags = {t["Key"]: t["Value"] for t in (v.get("Tags") or [])}
-            if not tags or tags.get("Project") == PROJECT_TAG:
-                candidate_vpcs.append(v["VpcId"])
+def check_network(region: str, vpc_id: str, subnet_id: str) -> None:
+    policy.check_ids(vpc_id, subnet_id)
+    subnets = aws_json(["ec2", "describe-subnets", "--subnet-ids", subnet_id], region).get("Subnets", [])
+    tables = aws_json(["ec2", "describe-route-tables", "--filters", f"Name=vpc-id,Values={vpc_id}"], region).get("RouteTables", [])
+    policy.check_subnet(subnets, tables, vpc_id=vpc_id, subnet_id=subnet_id)
 
-    for vpc_id in candidate_vpcs:
-        rts = aws_json(["ec2", "describe-route-tables", "--filters", f"Name=vpc-id,Values={vpc_id}"], region).get("RouteTables", [])
-        has_igw = any(
-            str(r.get("GatewayId", "")).startswith("igw-") and r.get("State") == "active"
-            for rt in rts
-            for r in rt.get("Routes", [])
+
+def _tag_spec(kind: str, tags: dict[str, str]) -> str:
+    return json.dumps([{"ResourceType": kind, "Tags": [{"Key": k, "Value": v} for k, v in tags.items()]}])
+
+
+def ensure_group(region: str, vpc_id: str, name: str, rules: set[policy.Rule], description: str) -> str:
+    """A security group with exactly these rules: an existing one after a check of every rule, or a new one."""
+
+    def look() -> list[dict]:
+        filters = [f"Name=vpc-id,Values={vpc_id}", f"Name=group-name,Values={name}"]
+        return aws_json(["ec2", "describe-security-groups", "--filters", *filters], region).get("SecurityGroups", [])
+
+    found = look()
+    if not found:
+        tags = {"Name": name, "Project": policy.PROJECT_TAG, "ManagedBy": policy.MANAGED_BY, "Stability": policy.STABILITY}
+        group = aws_json(
+            ["ec2", "create-security-group", "--group-name", name, "--description", description, "--vpc-id", vpc_id,
+             "--tag-specifications", _tag_spec("security-group", tags)], region
+        )["GroupId"]
+        aws_json(["ec2", "authorize-security-group-ingress", "--group-id", group, "--ip-permissions", json.dumps(policy.ip_permissions(rules))], region)
+        found = look()  # what AWS now holds, not what was sent
+    policy.need(len(found) == 1, f"{len(found)} security groups are called {name} in {vpc_id}")
+    return policy.check_group(found[0], name=name, vpc_id=vpc_id, rules=rules)
+
+
+def ensure_admin_group(region: str, vpc_id: str, networks: list[str]) -> str:
+    return ensure_group(region, vpc_id, policy.admin_group_name(networks), policy.admin_rules(networks), "EXPERIMENTAL Adamant OS: operator networks only (443, 80, ICMP echo)")
+
+
+def _atomic_write_bytes(path: Path, data: bytes) -> None:
+    artifacts.write_atomic(path, data)
+
+
+def _parse_manifest(raw: bytes) -> dict:
+    """The fields this tool reads, with their exact types. `false` is not the number 0."""
+    try:
+        manifest = json.loads(raw)
+        ok = (
+            isinstance(manifest, dict)
+            and isinstance(manifest.get("program_id"), str)
+            and re.fullmatch(r"[0-9a-f]{64}", manifest["pe_efi"]["efi_sha256"])
+            and all(type(manifest["purity"][k]) is int for k in ("c_bytes", "rust_bytes"))
         )
-        if not has_igw:
-            continue
-        subnets = aws_json(["ec2", "describe-subnets", "--filters", f"Name=vpc-id,Values={vpc_id}"], region).get("Subnets", [])
-        pub = [s for s in subnets if s.get("MapPublicIpOnLaunch") and s.get("State") == "available"]
-        pub.sort(key=lambda s: s.get("AvailabilityZone", ""))
-        if pub:
-            return vpc_id, pub[0]["SubnetId"]
-    raise RuntimeError(f"No public subnet with active IGW found in {region}")
+    except (ValueError, KeyError, TypeError):
+        ok = False
+    if not ok:
+        raise RuntimeError("Invalid build_manifest.json: a field is missing or of the wrong type")
+    return manifest
 
 
-def ensure_isolated_security_group(region: str, vpc_id: str) -> str:
-    sgs = aws_json(
-        [
-            "ec2",
-            "describe-security-groups",
-            "--filters",
-            f"Name=vpc-id,Values={vpc_id}",
-            f"Name=group-name,Values={SG_NAME}",
-        ],
-        region,
-    ).get("SecurityGroups", [])
-    if sgs:
-        sg = sgs[0]
-        tags = {t["Key"]: t["Value"] for t in (sg.get("Tags") or [])}
-        if tags.get("Project") != PROJECT_TAG:
-            raise RuntimeError(f"Refusing to reuse non-Adamant security group {sg['GroupId']}")
-        return sg["GroupId"]
-
-    created = aws_json(
-        [
-            "ec2",
-            "create-security-group",
-            "--group-name",
-            SG_NAME,
-            "--description",
-            "EXPERIMENTAL Adamant OS Zero-Shell TLS 1.3 + HTTP Portal (TCP 443, TCP 80, ICMP; NO SSH 22)",
-            "--vpc-id",
-            vpc_id,
-            "--tag-specifications",
-            f"ResourceType=security-group,Tags=[{{Key=Name,Value={SG_NAME}}},{{Key=Project,Value={PROJECT_TAG}}},{{Key=ManagedBy,Value={MANAGED_BY}}},{{Key=Stability,Value={STABILITY}}}]",
-        ],
-        region,
-    )
-    sg_id = created["GroupId"]
-    aws_json(
-        [
-            "ec2",
-            "authorize-security-group-ingress",
-            "--group-id",
-            sg_id,
-            "--ip-permissions",
-            json.dumps(
-                [
-                    {
-                        "IpProtocol": "tcp",
-                        "FromPort": 443,
-                        "ToPort": 443,
-                        "IpRanges": [{"CidrIp": "0.0.0.0/0", "Description": "Adamant Native TLS 1.3 HTTPS, ACP, and MCP"}],
-                    },
-                    {
-                        "IpProtocol": "tcp",
-                        "FromPort": 80,
-                        "ToPort": 80,
-                        "IpRanges": [{"CidrIp": "0.0.0.0/0", "Description": "Beacon HTTP and ACME HTTP-01"}],
-                    },
-                    {
-                        "IpProtocol": "icmp",
-                        "FromPort": 8,
-                        "ToPort": -1,
-                        "IpRanges": [{"CidrIp": "0.0.0.0/0", "Description": "ICMP Echo"}],
-                    },
-                ]
-            ),
-        ],
-        region,
-    )
-    return sg_id
-
-
-def ensure_verified_boot_artifacts() -> tuple[dict, bytes, str]:
-    OUT.mkdir(parents=True, exist_ok=True)
-    manifest_path = OUT / "build_manifest.json"
-    efi_path = OUT / "BOOTAA64.EFI"
-    if not (manifest_path.is_file() and efi_path.is_file()):
-        print(f"[AMI 0/4] Fetching verified {RELEASE_TAG} release artifacts from GitHub...", file=sys.stderr)
-        for name in ("build_manifest.json", "BOOTAA64.EFI"):
-            url = f"{RELEASE_BASE}/{name}"
-            with urllib.request.urlopen(url, timeout=30) as resp:
-                (OUT / name).write_bytes(resp.read())
-    manifest = json.loads(manifest_path.read_text())
-    efi_bytes = efi_path.read_bytes()
-    efi_sha = hashlib.sha256(efi_bytes).hexdigest()
+def _check_artifacts(manifest_raw: bytes, efi: bytes, allow_local_build: bool) -> tuple[dict, str]:
+    efi_sha = hashlib.sha256(efi).hexdigest()
+    if efi_sha != PINNED_EFI_SHA256 and not allow_local_build:
+        raise RuntimeError(
+            f"BOOTAA64.EFI ({efi_sha}) is not the image pinned for {RELEASE_TAG} ({PINNED_EFI_SHA256}). For an image you built "
+            "and verified here, pass --allow-local-build"
+        )
+    if efi[artifacts.MARK_AT : artifacts.MARK_AT + 20] == artifacts.MARK[artifacts.DEVELOPMENT]:
+        raise RuntimeError("BOOTAA64.EFI is a development build (--skip-lean or --unpinned-tools) and is never deployed")
+    manifest = _parse_manifest(manifest_raw)
     if efi_sha != manifest["pe_efi"]["efi_sha256"]:
         raise RuntimeError("BOOTAA64.EFI digest mismatch against build_manifest.json")
-    if not (OUT / "kernel.o").exists() and efi_sha != PINNED_EFI_SHA256:
-        raise RuntimeError(f"Downloaded BOOTAA64.EFI digest {efi_sha} does not match pinned {RELEASE_TAG} digest")
     if manifest["purity"]["c_bytes"] != 0 or manifest["purity"]["rust_bytes"] != 0:
         raise RuntimeError("Impure image rejected")
-    return manifest, efi_bytes, efi_sha
+    return manifest, efi_sha
 
 
-def register_ami(region: str, name_prefix: str = "adamant-os-experimental-1.0-arm64", reuse_snapshot_id: str | None = None) -> dict:
-    manifest, efi_bytes, efi_sha = ensure_verified_boot_artifacts()
+def _download(name: str) -> bytes:
+    with urllib.request.urlopen(f"{RELEASE_BASE}/{name}", timeout=30) as resp:
+        headers = getattr(resp, "headers", None)
+        if headers is not None and not 0 < int(headers.get("Content-Length") or 0) <= MAX_DOWNLOAD:
+            raise RuntimeError(f"{name}: the server gives no size or more than {MAX_DOWNLOAD} bytes")
+        return resp.read()
 
-    lic_bytes = (ROOT / "LICENSE").read_bytes()
-    sparse_blocks = disk.build_ebs_1gib_blocks(efi_bytes, lic_bytes)
 
-    ts = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
-    short_sha = efi_sha[:12]
-    ami_name = f"{name_prefix}-{short_sha}-{ts}"
-    desc = f"EXPERIMENTAL, not for production. Adamant OS 1.0 Zero-Shell AI Cloud OS + Beacon TLS 1.3 (100% BAIFAI ARM64 UEFI, 0B C, 0B Rust, {short_sha})"
+def ensure_verified_boot_artifacts(*, allow_local_build: bool = False) -> tuple[dict, bytes, str]:
+    """(manifest, EFI, digest) of the pinned release, found or downloaded, or of a local build if that is allowed.
 
-    if reuse_snapshot_id:
-        snap_id = reuse_snapshot_id
-    else:
-        print(f"[AMI 1/4] Starting 1 GiB EBS snapshot ({len(sparse_blocks)} sparse 512 KiB blocks)...", file=sys.stderr)
-        snap_start = aws_json(
-            [
-                "ebs",
-                "start-snapshot",
-                "--volume-size",
-                "1",
-                "--description",
-                desc,
-                "--tags",
-                f"Key=Name,Value={ami_name}",
-                f"Key=Project,Value={PROJECT_TAG}",
-                f"Key=ManagedBy,Value={MANAGED_BY}",
-                f"Key=Stability,Value={STABILITY}",
-                f"Key=EfiSha256,Value={efi_sha}",
-            ],
-            region,
+    The pinned digest applies to files already in target/ as well, whatever else lies beside them. Nothing is written
+    before everything downloaded has been checked, and each file is replaced as a whole.
+    """
+    OUT.mkdir(parents=True, exist_ok=True)
+    manifest_path, efi_path = OUT / "build_manifest.json", OUT / "BOOTAA64.EFI"
+    if (OUT / artifacts.EFI_NAME[artifacts.DEVELOPMENT]).exists():
+        raise RuntimeError("target/adamant holds a development build, which is never deployed: run tools/build.py without --skip-lean and --unpinned-tools")
+    if manifest_path.is_file() and efi_path.is_file():
+        manifest_raw, efi = manifest_path.read_bytes(), efi_path.read_bytes()
+        manifest, efi_sha = _check_artifacts(manifest_raw, efi, allow_local_build)
+        return manifest, efi, efi_sha
+    if allow_local_build:
+        raise RuntimeError("--allow-local-build needs a finished build in target/adamant; refusing to download a release in its place")
+    print(f"[AMI] Fetching {RELEASE_TAG} from GitHub; its digest is pinned here...", file=sys.stderr)
+    manifest_raw, efi = _download("build_manifest.json"), _download("BOOTAA64.EFI")
+    manifest, efi_sha = _check_artifacts(manifest_raw, efi, False)
+    _atomic_write_bytes(manifest_path, manifest_raw)
+    _atomic_write_bytes(efi_path, efi)
+    return manifest, efi, efi_sha
+
+
+def verify_snapshot(region: str, snapshot_id: str, blocks: dict[int, bytes]) -> None:
+    """Read the snapshot back. It must hold exactly these blocks: tags can be set by anyone who may tag."""
+    listed: dict[int, str] = {}
+    token = None
+    for _ in range(64):
+        page = aws_json(["ebs", "list-snapshot-blocks", "--snapshot-id", snapshot_id, "--no-paginate", *(["--next-token", token] if token else [])], region)
+        policy.need(page.get("BlockSize", disk.EBS_BLOCK_BYTES) == disk.EBS_BLOCK_BYTES, f"{snapshot_id} has another block size")
+        for b in page.get("Blocks", []):
+            listed[b["BlockIndex"]] = b["BlockToken"]
+        token = page.get("NextToken")
+        if not token:
+            break
+    policy.need(not token and set(listed) == set(blocks), f"{snapshot_id} holds other blocks than this image: {sorted(set(listed) ^ set(blocks))[:8]}")
+    with tempfile.TemporaryDirectory() as tmp:
+        for index, want in sorted(blocks.items()):
+            path = Path(tmp) / "block"
+            path.unlink(missing_ok=True)
+            aws_json(["ebs", "get-snapshot-block", "--snapshot-id", snapshot_id, "--block-index", str(index), "--block-token", listed[index], str(path)], region)
+            policy.need(path.is_file() and path.read_bytes() == want, f"block {index} of {snapshot_id} is not the one of this image")
+
+
+def _snapshot(region: str, snapshot_id: str) -> dict:
+    found = aws_json(["ec2", "describe-snapshots", "--owner-ids", "self", "--snapshot-ids", snapshot_id], region).get("Snapshots", [])
+    policy.need(len(found) == 1 and found[0].get("SnapshotId") == snapshot_id, f"snapshot {snapshot_id} is not one of this account")
+    return found[0]
+
+
+def _upload_snapshot(region: str, blocks: dict[int, bytes], tags: dict[str, str], description: str) -> str:
+    print(f"[AMI 1/4] Starting 1 GiB EBS snapshot ({len(blocks)} sparse 512 KiB blocks)...", file=sys.stderr)
+    snap_id = aws_json(
+        ["ebs", "start-snapshot", "--volume-size", "1", "--description", description, "--tags", *(f"Key={k},Value={v}" for k, v in tags.items())], region
+    )["SnapshotId"]
+    print(f"[AMI 2/4] Uploading {len(blocks)} blocks to {snap_id}...", file=sys.stderr)
+    with tempfile.TemporaryDirectory() as tmp:
+        for index, data in blocks.items():
+            path = Path(tmp) / f"blk_{index}.bin"
+            path.write_bytes(data)
+            aws_json(
+                ["ebs", "put-snapshot-block", "--snapshot-id", snap_id, "--block-index", str(index), "--block-data", str(path),
+                 "--data-length", str(len(data)), "--checksum", policy.block_checksum(data), "--checksum-algorithm", "SHA256"], region
+            )
+            path.unlink()
+    aws_json(["ebs", "complete-snapshot", "--snapshot-id", snap_id, "--changed-blocks-count", str(len(blocks))], region)
+    print(f"[AMI 3/4] Waiting for snapshot {snap_id}...", file=sys.stderr)
+    deadline = time.monotonic() + 240.0
+    while (state := _snapshot(region, snap_id).get("State")) != "completed":
+        if state == "error" or time.monotonic() > deadline:
+            raise RuntimeError(f"snapshot {snap_id} did not complete ({state})")
+        time.sleep(3.0)
+    return snap_id
+
+
+def register_ami(
+    region: str, name_prefix: str = "adamant-os-experimental-1.0-arm64", reuse_snapshot_id: str | None = None, *, allow_local_build: bool = False
+) -> dict:
+    """Snapshot and AMI of the verified image, bound to its digest by tags and by reading the blocks back."""
+    manifest, efi_bytes, efi_sha = ensure_verified_boot_artifacts(allow_local_build=allow_local_build)
+    local = efi_sha != PINNED_EFI_SHA256
+    # A local image carries its own evidence. The gate recomputes it and runs both suites itself.
+    release_gate.require_verified_build(OUT, local_build=local, rerun=local)
+    if BOOTSTRAP_LINE not in efi_bytes:
+        raise RuntimeError(
+            "this image never prints a [BOOTSTRAP] line, so nobody could claim it safely (v1.0.1 and earlier take the instance id as "
+            "root token). Build this checkout and pass --allow-local-build"
         )
-        snap_id = snap_start["SnapshotId"]
-        print(f"[AMI 2/4] Uploading {len(sparse_blocks)} SHA-256 verified blocks to {snap_id}...", file=sys.stderr)
-        with tempfile.TemporaryDirectory() as td:
-            tp = Path(td)
-            for b_idx, b_data in sparse_blocks.items():
-                b64_sha = base64.b64encode(hashlib.sha256(b_data).digest()).decode("ascii")
-                bf = tp / f"blk_{b_idx}.bin"
-                bf.write_bytes(b_data)
-                aws_json(
-                    [
-                        "ebs",
-                        "put-snapshot-block",
-                        "--snapshot-id",
-                        snap_id,
-                        "--block-index",
-                        str(b_idx),
-                        "--block-data",
-                        str(bf),
-                        "--data-length",
-                        str(len(b_data)),
-                        "--checksum",
-                        b64_sha,
-                        "--checksum-algorithm",
-                        "SHA256",
-                    ],
-                    region,
-                )
-        aws_json(
-            ["ebs", "complete-snapshot", "--snapshot-id", snap_id, "--changed-blocks-count", str(len(sparse_blocks))],
-            region,
-        )
-        print(f"[AMI 3/4] Waiting for snapshot {snap_id} completion...", file=sys.stderr)
-        deadline = time.monotonic() + 240.0
-        while time.monotonic() < deadline:
-            snaps = aws_json(["ec2", "describe-snapshots", "--snapshot-ids", snap_id], region).get("Snapshots", [])
-            st = snaps[0]["State"] if snaps else "pending"
-            if st == "completed":
-                break
-            if st == "error":
-                raise RuntimeError(f"Snapshot error: {snaps[0]}")
-            time.sleep(3.0)
-        else:
-            raise RuntimeError("Snapshot timed out")
+
+    blocks = disk.build_ebs_1gib_blocks(efi_bytes, (ROOT / "LICENSE").read_bytes())
+    content = policy.content_sha256(blocks)
+    ami_name = f"{name_prefix}-{efi_sha[:12]}-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}"
+    desc = f"EXPERIMENTAL, not for production. Adamant OS 1.0 for ARM64 UEFI, no shell and no SSH (EFI {efi_sha[:12]})"
+    tags = policy.lineage_tags(ami_name, efi_sha, content)
+    snap_id = reuse_snapshot_id or _upload_snapshot(region, blocks, tags, desc)
+    policy.check_snapshot(_snapshot(region, snap_id), efi_sha256=efi_sha, content=content)
+    verify_snapshot(region, snap_id, blocks)
 
     print(f"[AMI 4/4] Registering ARM64 UEFI AMI {ami_name}...", file=sys.stderr)
-    bdm = [
-        {
-            "DeviceName": "/dev/xvda",
-            "Ebs": {"SnapshotId": snap_id, "VolumeSize": 1, "VolumeType": "gp3", "DeleteOnTermination": True},
-        }
-    ]
-    reg = aws_json(
-        [
-            "ec2",
-            "register-image",
-            "--name",
-            ami_name,
-            "--description",
-            desc,
-            "--architecture",
-            "arm64",
-            "--virtualization-type",
-            "hvm",
-            "--boot-mode",
-            "uefi",
-            "--ena-support",
-            "--imds-support",
-            "v2.0",
-            "--root-device-name",
-            "/dev/xvda",
-            "--block-device-mappings",
-            json.dumps(bdm),
-            "--tag-specifications",
-            f"ResourceType=image,Tags=[{{Key=Name,Value={ami_name}}},{{Key=Project,Value={PROJECT_TAG}}},{{Key=ManagedBy,Value={MANAGED_BY}}},{{Key=Stability,Value={STABILITY}}}]",
-        ],
-        region,
-    )
-    ami_id = reg["ImageId"]
+    bdm = [{"DeviceName": "/dev/xvda", "Ebs": {"SnapshotId": snap_id, "VolumeSize": 1, "VolumeType": "gp3", "DeleteOnTermination": True}}]
+    ami_id = aws_json(
+        ["ec2", "register-image", "--name", ami_name, "--description", desc, "--architecture", "arm64", "--virtualization-type", "hvm",
+         "--boot-mode", "uefi", "--ena-support", "--imds-support", "v2.0", "--root-device-name", "/dev/xvda",
+         "--block-device-mappings", json.dumps(bdm), "--tag-specifications", _tag_spec("image", tags)], region
+    )["ImageId"]
     for _ in range(45):
-        imgs = aws_json(["ec2", "describe-images", "--image-ids", ami_id], region).get("Images", [])
-        if imgs and imgs[0].get("State") == "available":
+        images = aws_json(["ec2", "describe-images", "--image-ids", ami_id], region).get("Images", [])
+        if images and images[0].get("State") == "available":
             break
         time.sleep(2.0)
+    require_lineage(region, ami_id, efi_sha)
 
     rec = {
         "region": region,
         "ami_id": ami_id,
         "ami_name": ami_name,
         "snapshot_id": snap_id,
-        "architecture": "arm64",
-        "boot_mode": "uefi",
-        "ena_support": True,
-        "imds_support": "v2.0",
-        "ssh_port_exposed": False,
-        "tls13_port": 443,
-        "http_port": 80,
-        "sparse_blocks_uploaded": len(sparse_blocks),
+        "snapshot_blocks": len(blocks),
+        "snapshot_content_sha256": content,
         "efi_sha256": efi_sha,
-        "program_id": manifest["program_id"],
-        "c_bytes": 0,
-        "rust_bytes": 0,
-        "go_bytes": 0,
+        "image": "local build, passed tools/release_gate.py" if local else f"release {RELEASE_TAG}, pinned digest",
+        "program_id": manifest["program_id"] if local else None,  # a downloaded manifest is not pinned
         "registered_at_utc": datetime.now(timezone.utc).isoformat(),
     }
-    (OUT / "ami.json").write_text(json.dumps(rec, indent=2) + "\n")
+    _atomic_write_bytes(OUT / "ami.json", (json.dumps(rec, indent=2) + "\n").encode())
     return rec
+
+
+def require_lineage(region: str, ami_id: str, efi_sha256: str) -> dict:
+    """The AMI's description, if the AMI and its snapshot are ours and made from this EFI."""
+    policy.need(re.fullmatch(r"ami-[0-9a-f]{8,17}", ami_id or ""), f"{ami_id!r} is not an AMI id")
+    policy.need(re.fullmatch(r"[0-9a-f]{64}", efi_sha256 or ""), "the EFI digest must be 64 lower-case hex digits")
+    images = aws_json(["ec2", "describe-images", "--owners", "self", "--image-ids", ami_id], region).get("Images", [])
+    policy.need(len(images) == 1 and images[0].get("ImageId") == ami_id, f"image {ami_id} is not one of this account in {region}")
+    disks = images[0].get("BlockDeviceMappings") or [{}]
+    snapshot = _snapshot(region, str((disks[0].get("Ebs") or {}).get("SnapshotId")))
+    policy.check_image(images[0], snapshot, efi_sha256=efi_sha256)
+    return images[0]
+
+
+def choose_ami(region: str, ami_id: str | None, efi_sha256: str | None) -> tuple[str, str] | None:
+    """(AMI, EFI digest) to start: the one named, or the one this checkout registered. The digest is always checked."""
+    path = OUT / "ami.json"
+    saved = json.loads(path.read_text()) if path.is_file() else {}
+    if ami_id is None:
+        if saved.get("region") != region or not saved.get("ami_id"):
+            return None
+        ami_id = saved["ami_id"]
+    if efi_sha256 is None:
+        policy.need(saved.get("ami_id") == ami_id, f"--efi-sha256 is required for {ami_id}: this checkout did not register it")
+        efi_sha256 = saved.get("efi_sha256")
+    require_lineage(region, ami_id, efi_sha256)
+    return ami_id, efi_sha256
 
 
 def wait_instance_running(region: str, instance_id: str, timeout_sec: float = 180.0) -> dict:
@@ -351,391 +343,359 @@ def wait_instance_running(region: str, instance_id: str, timeout_sec: float = 18
     raise RuntimeError(f"Timed out waiting for {instance_id} running")
 
 
-def probe_tls13_socket(host: str, port: int = 443, timeout: float = 8.0) -> dict:
-    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE
-    ctx.minimum_version = ssl.TLSVersion.TLSv1_3
-    with socket.create_connection((host, port), timeout=timeout) as raw_sock:
-        with ctx.wrap_socket(raw_sock, server_hostname=host) as tls_sock:
-            ver = tls_sock.version()
-            cipher = tls_sock.cipher()
-            der_cert = tls_sock.getpeercert(binary_form=True) or b""
-            tls_sock.sendall(f"GET /.well-known/adamant.json HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n".encode())
-            chunks = []
-            while True:
-                data = tls_sock.recv(16384)
-                if not data:
-                    break
-                chunks.append(data)
-    raw = b"".join(chunks)
-    head, body = raw.split(b"\r\n\r\n", 1)
-    return {
-        "tls_version": ver,
-        "cipher": cipher[0] if cipher else None,
-        "cipher_bits": cipher[2] if cipher else None,
-        "cert_der_bytes": len(der_cert),
-        "cert_sha256": hashlib.sha256(der_cert).hexdigest(),
-        "hsts_present": b"strict-transport-security:" in head.lower(),
-        "discovery": json.loads(body.decode("utf-8")),
-    }
+def start_instance(region: str, ami_id: str, *, instance_type: str, name: str, subnet_id: str, group: str) -> str:
+    """Start one instance that only the operator's networks can reach. IMDSv2 is required."""
+    tags = {"Name": name, "Project": policy.PROJECT_TAG, "ManagedBy": policy.MANAGED_BY, "Stability": policy.STABILITY}
+    run = aws_json(
+        ["ec2", "run-instances", "--image-id", ami_id, "--instance-type", instance_type, "--count", "1", "--subnet-id", subnet_id,
+         "--security-group-ids", group, "--associate-public-ip-address",
+         "--metadata-options", "HttpTokens=required,HttpEndpoint=enabled,HttpPutResponseHopLimit=1",
+         "--tag-specifications", _tag_spec("instance", tags)], region
+    )
+    return run["Instances"][0]["InstanceId"]
 
 
-def wait_tls13_ready(host: str, token: str, timeout_sec: float = 120.0) -> tuple[adamantctl.AdamantAgentClient, dict]:
-    cli = adamantctl.AdamantAgentClient(f"https://{host}", token=token, timeout=8.0)
+def terminate(region: str, instance_id: str) -> None:
+    aws_json(["ec2", "terminate-instances", "--instance-ids", instance_id], region)
+
+
+def forget_address(ip: str) -> None:
+    """AWS gives the address of a terminated machine to somebody else, so its pin must not stay."""
+    if ip:
+        adamantctl.PinStore().set(f"{ip}:443", None)
+
+
+def wait_for_bootstrap(region: str, instance_id: str, timeout_sec: float = 600.0) -> str:
+    """The serial console, once it shows the line that names the machine's key and its one-time token."""
     deadline = time.monotonic() + timeout_sec
-    last_err = ""
+    while True:
+        for latest in (["--latest"], []):
+            text = aws_json(["ec2", "get-console-output", "--instance-id", instance_id, *latest], region).get("Output") or ""
+            try:
+                adamantctl.parse_bootstrap(text)
+                return text
+            except adamantctl.AdamantSecurityError as exc:
+                last = str(exc)
+        if time.monotonic() > deadline:
+            raise RuntimeError(f"{instance_id} did not offer itself to be claimed: {last}")
+        time.sleep(5.0)
+
+
+def claim_instance(region: str, instance_id: str, ip: str, *, token_out: Path | None = None) -> tuple[adamantctl.AdamantAgentClient, dict]:
+    """Make this operator the owner, over TLS with the key the console names. Returns (owner client, report without secrets).
+
+    The console comes through the AWS API, so whoever answers on the address cannot forge the line. The one-time token is
+    dead afterwards; the console, which anyone with ec2:GetConsoleOutput can read, then holds nothing of use.
+    """
+    console = wait_for_bootstrap(region, instance_id)
+    deadline = time.monotonic() + 120.0
+    while True:  # the console can be ahead of the network
+        try:
+            socket.create_connection((ip, 443), timeout=5).close()
+            break
+        except OSError:
+            if time.monotonic() > deadline:
+                raise RuntimeError(f"{instance_id} does not answer on port 443 from here: is this machine inside --admin-cidr?") from None
+            time.sleep(2.0)
+    report, owner = adamantctl.claim(f"https://{ip}", console, store=adamantctl.PinStore(), token_out=token_out)
+    return adamantctl.AdamantAgentClient(f"https://{ip}", token=owner, timeout=8.0, pin=report["pin"]), report
+
+
+def wait_ready(cli: adamantctl.AdamantAgentClient, timeout_sec: float = 120.0, *, handshakes_below: int | None = None) -> dict:
+    """The status the machine gives its owner. A wrong key ends the wait at once: no retry makes it right.
+
+    The handshake counter starts at zero with every boot. With `handshakes_below` an answer from before the reset does not count.
+    """
+    deadline, last = time.monotonic() + timeout_sec, ""
     while time.monotonic() < deadline:
         try:
-            st = cli.call_tool("adamant_status")
-            if st.get("os") == "Adamant-OS":
-                return cli, st
-        except Exception as e:
-            last_err = str(e)
+            status = cli.call_tool("adamant_status")
+            if status.get("os") != "Adamant-OS":
+                last = "it is not Adamant OS, or does not know this owner"
+            elif handshakes_below is None or status.get("tls13_handshakes", handshakes_below) < handshakes_below:
+                return status
+            else:
+                last = "it has not restarted"
+        except adamantctl.AdamantSecurityError:
+            raise
+        except (OSError, ValueError, http.client.HTTPException) as exc:
+            last = type(exc).__name__
         time.sleep(2.0)
-    raise RuntimeError(f"Timed out waiting for Adamant OS TLS 1.3 :443 on {host}: {last_err}")
+    raise RuntimeError(f"timed out waiting for {cli.host}: {last}")
 
 
-def poll_console(region: str, instance_id: str, needle: str, timeout_sec: float = 30.0) -> str:
-    deadline = time.monotonic() + timeout_sec
-    latest = ""
-    while time.monotonic() < deadline:
-        r = aws_json(["ec2", "get-console-output", "--instance-id", instance_id, "--latest"], region)
-        out = r.get("Output", "")
-        if not out:
-            out = aws_json(["ec2", "get-console-output", "--instance-id", instance_id], region).get("Output", "")
-        if out:
-            latest = out
-            if needle in out:
-                return out
-        time.sleep(4.0)
-    return latest
-
-
-def verify_live(region: str, ami_id: str | None = None, instance_type: str = "t4g.nano", keep_running: bool = False) -> dict:
-    if not ami_id:
-        ami_id = json.loads((OUT / "ami.json").read_text())["ami_id"]
-    vpc_id, subnet_id = find_public_subnet(region)
-    sg_id = ensure_isolated_security_group(region, vpc_id)
-
-    print(f"[GRAVITON 1/6] Launching bare-metal UEFI {instance_type} ({ami_id}) with zero-SSH security group...", file=sys.stderr)
-    run_res = aws_json(
-        [
-            "ec2",
-            "run-instances",
-            "--image-id",
-            ami_id,
-            "--instance-type",
-            instance_type,
-            "--subnet-id",
-            subnet_id,
-            "--security-group-ids",
-            sg_id,
-            "--associate-public-ip-address",
-            "--metadata-options",
-            "HttpTokens=required,HttpEndpoint=enabled,HttpPutResponseHopLimit=1",
-            "--tag-specifications",
-            f"ResourceType=instance,Tags=[{{Key=Name,Value=adamant-os-graviton-qualify}},{{Key=Project,Value={PROJECT_TAG}}},{{Key=ManagedBy,Value={MANAGED_BY}}},{{Key=Stability,Value={STABILITY}}}]",
-        ],
-        region,
-    )
-    instance_id = run_res["Instances"][0]["InstanceId"]
-
+def port_state(host: str, port: int, timeout: float = 5.0) -> str:
     try:
-        inst = wait_instance_running(region, instance_id)
-        pub_ip = inst["PublicIpAddress"]
-        print(f"[GRAVITON 2/6] Waiting for Native TLS 1.3 (:443) on {instance_id}...", file=sys.stderr)
-        cli, st1 = wait_tls13_ready(pub_ip, token=instance_id, timeout_sec=120.0)
-        tls_probe = probe_tls13_socket(pub_ip, 443)
-        print(
-            f"[GRAVITON 2/6] Live TLS 1.3 connected! cipher={tls_probe['cipher']} mmu_wx={st1['mmu_wx_active']} ptes={st1['mmu_ptes_verified']} cores={st1['smp_cores']}",
-            file=sys.stderr,
-        )
+        socket.create_connection((host, port), timeout=timeout).close()
+        return "open"
+    except ConnectionRefusedError:
+        return "refused"
+    except OSError:
+        return "no answer"
 
-        if not (st1["mmu_wx_active"] and st1["crypto_post_ok"] and st1["nvme_ready"] and st1["c_bytes"] == 0 and st1["rust_bytes"] == 0):
-            raise RuntimeError(f"Hardware invariant check failed: {st1}")
 
-        # 3. Binary Machine-to-Machine ACP (`POST https://<host>:443/_acp`) + Factotum Ed25519 Attestation
-        print("[GRAVITON 3/6] Verifying Binary ACP (/_acp), Factotum Ed25519 enclave, & attenuated sub-agent rfork seals...", file=sys.stderr)
-        acp_state = cli.acp_frame(opcode=1)
-        if not acp_state["ok"]:
-            raise RuntimeError(f"Binary ACP STATE_VEC failed: {acp_state}")
+class Checks:
+    """What was tried, what came back, and whether that is what it should be. Nothing is entered that was not observed."""
 
-        kv_payload = b"db/inventory" + b"500"
-        acp_kv = cli.acp_frame(opcode=3, flags=0, arg0=len(b"db/inventory"), arg1=0, payload=kv_payload)
-        if not acp_kv["ok"]:
-            raise RuntimeError(f"Binary ACP KV_PUT_CAS failed: {acp_kv}")
+    def __init__(self) -> None:
+        self.results: dict[str, dict] = {}
 
-        chal = b"graviton-hardware-factotum-attestation-2027"
-        acp_sig = cli.acp_frame(opcode=5, payload=chal)
-        f_pub = cli.call_tool("adamant_factotum", {"op": "pubkeys"})
-        ed_pub = bytes.fromhex(f_pub["ed25519_pub"])
-        ed_verified = verify_ed25519_openssl(ed_pub, chal, bytes.fromhex(acp_sig["payload_hex"]))
-        if not ed_verified:
-            raise RuntimeError("OpenSSL failed to verify live Graviton Factotum Ed25519 signature")
+    def add(self, name: str, ok: object, observed: object) -> bool:
+        policy.need(name not in self.results, f"check {name} was made twice")
+        self.results[name] = {"passed": bool(ok), "observed": observed}
+        return bool(ok)
 
-        priv_block = cli.call_tool("adamant_factotum", {"op": "export_private_key"})
-        if priv_block.get("status") != 403:
-            raise RuntimeError(f"Factotum private key export was not blocked with 403: {priv_block}")
+    def failed(self) -> list[str]:
+        return [n for n, r in self.results.items() if not r["passed"]]
 
-        # Mint attenuated Web-Only Sub-Agent Capability Seal (ns_mask=1, rights=11)
-        mint = cli.call_tool("adamant_factotum", {"op": "mint_cap", "ns_mask": 1, "rights": 11})
-        sub_agent = adamantctl.AdamantAgentClient(f"https://{pub_ip}", token=mint["token"])
-        live_html = (
-            "<!doctype html><html><head><meta charset=\"utf-8\"><link rel=\"stylesheet\" href=\"/assets/live.css\">"
-            "<title>Adamant OS Live on AWS Graviton</title></head>"
-            "<body><h1>Adamant OS 1.0 — Deployed Over TLS 1.3 By Scoped Sub-Agent</h1></body></html>\n"
-        )
-        big_css = ":root{color-scheme:dark;background:#060911;color:#e6edf7}\n" + (".g{padding:4px;margin:2px}\n" * 140)
-        r_p1 = sub_agent.call_tool("adamant_put_file", {"path": "/index.html", "content": live_html, "commit": False})
-        r_p2 = sub_agent.call_tool("adamant_put_file", {"path": "/assets/live.css", "content": big_css, "commit": True})
-        if not (r_p1.get("ok") and r_p2.get("ok") and r_p2.get("committed")):
-            raise RuntimeError(f"Scoped sub-agent web deploy failed: {r_p1} {r_p2}")
 
-        # Verify /kv and /sys are unnameable (404) to the Web-Only Sub-Agent, then revoke in O(1)!
-        sub_kv_deny = sub_agent.call_tool("adamant_kv_scan", {})
-        sub_pwr_deny = sub_agent.call_tool("adamant_system_power", {"action": "reboot"})
-        if sub_kv_deny.get("status") != 404 or sub_pwr_deny.get("status") != 404:
-            raise RuntimeError(f"Sub-agent rfork isolation failed: kv={sub_kv_deny} pwr={sub_pwr_deny}")
-        rev = cli.call_tool("adamant_factotum", {"op": "revoke_all"})
-        sub_after_rev = sub_agent.call_tool("adamant_list_files", {})
-        if "rpc_error" not in sub_after_rev:
-            raise RuntimeError(f"Expected revoked sub-agent seal to fail with 401: {sub_after_rev}")
+ATTEST_DOMAIN = b"ADAMANT-ATTEST-v1"
+QUALIFY_PAGE = (
+    '<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/assets/live.css">'
+    "<title>Adamant OS qualification</title></head><body><h1>Written by a web-only agent</h1></body></html>\n"
+)
+QUALIFY_CSS = ":root{color-scheme:dark;background:#060911;color:#e6edf7}\n" + ".g{padding:4px;margin:2px}\n" * 140
 
-        # 4. Deploy Proof-Carrying .bf DB Server Function (/api/inventory) & Venti /dump/0 Snapshot!
-        print("[GRAVITON 4/6] Deploying proof-carrying /api/inventory DB capsule & Venti /dump/0 snapshot...", file=sys.stderr)
-        dep = cli.call_tool(
-            "adamant_service_deploy",
-            {"route": "/api/inventory", "handler_op": 7, "kv_key": "db/inventory", "proven_total": True, "commit": True},
-        )
-        if not dep.get("proof_verified"):
-            raise RuntimeError(f"DB capsule deploy failed: {dep}")
-        st_api, _, b_api = cli._request("GET", "/api/inventory?param=75")
-        api_res = json.loads(b_api.decode("utf-8"))
-        if st_api != 200 or api_res.get("result") != 425:
-            raise RuntimeError(f"Live /api/inventory debit mismatch: {st_api} {api_res}")
 
-        snap0 = cli.call_tool("adamant_snapshot_create", {})
-        # Overwrite /index.html temporarily, verify /dump/0/web/index.html serves historical v1, then restore!
-        cli.call_tool("adamant_put_file", {"path": "/index.html", "content": "<html><body>temp</body></html>", "commit": False})
-        venti_read = cli.call_tool("adamant_ns_walk", {"path": "/dump/0/web/index.html"})
-        venti_write = cli.call_tool("adamant_ns_walk", {"path": "/dump/0/web/index.html", "op": "write"})
-        if venti_read.get("content") != live_html or venti_write.get("status") != 405:
-            raise RuntimeError(f"Venti /dump/0 check failed: read={venti_read} write={venti_write}")
-        cli.call_tool("adamant_snapshot_restore", {"slot": 0})
+def attestation_ok(public_key: bytes, challenge: bytes, reply: dict) -> bool:
+    """An attestation signs a labelled message, never the caller's bytes as they are."""
+    if reply.get("domain") != ATTEST_DOMAIN.decode() or not isinstance(reply.get("signature"), str):
+        return False
+    message = ATTEST_DOMAIN + b"\0" + len(challenge).to_bytes(4, "little") + challenge
+    return verify_ed25519_openssl(public_key, message, bytes.fromhex(reply["signature"]))
 
-        metrics_txt = cli.metrics()
-        pre_boot_handshakes = st1.get("tls13_handshakes", 0)
 
-        # 5. Live ARM PSCI Hardware Reboot (`HVC #0` `0x84000009`) over TLS 1.3 MCP!
-        print("[GRAVITON 5/6] Triggering live ARM PSCI SYSTEM_RESET over TLS 1.3 MCP...", file=sys.stderr)
-        t_reboot_start = time.monotonic()
-        pwr = cli.call_tool("adamant_system_power", {"action": "reboot"})
-        time.sleep(2.5)
-        cli2, st2 = wait_tls13_ready(pub_ip, token=instance_id, timeout_sec=90.0)
-        psci_reboot_seconds = round(time.monotonic() - t_reboot_start, 2)
-        print(
-            f"[GRAVITON 5/6] Graviton PSCI hardware reboot completed in {psci_reboot_seconds}s! ring={st2['active_ring']} gen={st2['generation']}",
-            file=sys.stderr,
-        )
+def _status_of(reply: dict) -> int | None:
+    """The refusal code of a tool call, or None if it was not refused."""
+    if "rpc_error" in reply:
+        return 401
+    return reply.get("status") if reply.get("_is_error") or reply.get("ok") is False else None
 
-        # Confirm ephemeral RAM counters reset (`http_requests` small) while EBS NVMe Merkle CoW state persisted 100%!
-        st_home2, _, b_home2 = cli2._request("GET", "/")
-        st_css2, _, b_css2 = cli2._request("GET", "/assets/live.css")
-        st_api2, _, b_api2 = cli2._request("GET", "/api/inventory?param=25")
-        api2_res = json.loads(b_api2.decode("utf-8"))
-        venti_post_reboot = cli2.call_tool("adamant_ns_walk", {"path": "/dump/0/web/index.html"})
-        audit_post_reboot = cli2.call_tool("adamant_audit_logs", {})
 
-        if (
-            st_home2 != 200
-            or b_home2.decode("utf-8") != live_html
-            or st_css2 != 200
-            or b_css2.decode("utf-8") != big_css
-            or st_api2 != 200
-            or api2_res.get("result") != 400
-            or venti_post_reboot.get("content") != live_html
-        ):
-            raise RuntimeError("Post-PSCI-reboot EBS NVMe Merkle CoW persistence verification failed!")
+def qualify_before_reboot(cli: adamantctl.AdamantAgentClient, agent: Callable[[str], adamantctl.AdamantAgentClient], checks: Checks) -> None:
+    tls, status = cli.tls_info(), cli.call_tool("adamant_status")
+    checks.add("tls_1_3_with_the_key_from_the_console", tls["tls_version"] == "TLSv1.3" and tls["spki_sha256"] == cli.pin_sha256,
+               {"tls_version": tls["tls_version"], "spki_sha256": tls["spki_sha256"]})
+    checks.add("status_reports_mmu_crypto_and_nvme", all(status.get(k) is True for k in ("mmu_wx_active", "crypto_post_ok", "nvme_ready")),
+               {k: status.get(k) for k in ("mmu_wx_active", "mmu_ptes_verified", "crypto_post_ok", "nvme_ready", "smp_cores", "auth_mode")})
+    code, headers, _ = cli._request("GET", "/")
+    checks.add("hsts_on_https", code == 200 and "max-age=" in headers.get("strict-transport-security", ""), headers.get("strict-transport-security"))
+    checks.add("no_control_without_a_credential", (c := _status_of(agent("").call_tool("adamant_list_files", {}))) is not None, c)
+    checks.add("acp_state", (r := cli.acp_frame(opcode=1))["ok"], r.get("status"))
+    checks.add("acp_kv_put", (r := cli.acp_frame(opcode=3, arg0=len(b"db/inventory"), payload=b"db/inventory500"))["ok"], r.get("status"))
 
-        serial_log = poll_console(region, instance_id, "[PORTAL] LIVE TLS13=:443", timeout_sec=25.0)
-        # Sanitize any IP / instance-id from saved public repo report while preserving full hardware evidence!
-        sanitized_console = serial_log.replace(instance_id, "<redacted-instance-id>")
-        if pub_ip:
-            sanitized_console = sanitized_console.replace(pub_ip, "<redacted-public-ip>")
-        priv_ip = inst.get("PrivateIpAddress", "")
-        if priv_ip:
-            sanitized_console = sanitized_console.replace(priv_ip, "<redacted-vpc-ip>")
+    challenge = b"graviton-qualification " + secrets.token_hex(16).encode()
+    keys = cli.call_tool("adamant_factotum", {"op": "pubkeys"})
+    signed = cli.call_tool("adamant_factotum", {"op": "sign", "challenge": challenge.decode()})
+    checks.add("attestation_signature_verified_by_openssl", attestation_ok(bytes.fromhex(keys.get("ed25519_pub", "")), challenge, signed), signed.get("domain"))
+    checks.add("private_key_export_refused", (c := _status_of(cli.call_tool("adamant_factotum", {"op": "export_private_key"}))) in (400, 403), c)
 
-        st2_clean = dict(st2)
-        st2_clean["instance_id"] = "<redacted-instance-id>"
+    # A seal for the web files only: it writes them, sees nothing else, and ends when the owner says so.
+    web = agent(cli.call_tool("adamant_factotum", {"op": "mint_cap", "ns_mask": 1, "rights": 11})["token"])
+    wrote = [web.call_tool("adamant_put_file", {"path": "/index.html", "content": QUALIFY_PAGE, "commit": False}),
+             web.call_tool("adamant_put_file", {"path": "/assets/live.css", "content": QUALIFY_CSS, "commit": True})]
+    checks.add("web_seal_deploys_files", all(r.get("ok") is True for r in wrote) and wrote[1].get("committed") is True, [r.get("ok") for r in wrote])
+    denied = [_status_of(web.call_tool("adamant_kv_scan", {})), _status_of(web.call_tool("adamant_system_power", {"action": "reboot"}))]
+    checks.add("web_seal_sees_no_kv_and_no_sys", all(c in (403, 404) for c in denied), denied)
+    revoked = cli.call_tool("adamant_factotum", {"op": "revoke_all"})
+    checks.add("revoked_seal_refused", revoked.get("ok") is True and (c := _status_of(web.call_tool("adamant_list_files", {}))) is not None, c if revoked.get("ok") else revoked)
 
-        report = {
-            "qualified": True,
-            "verified_at_utc": datetime.now(timezone.utc).isoformat(),
-            "platform": "AWS EC2 Graviton (ARM64 Nitro Bare-Metal UEFI)",
-            "region": region,
-            "instance_type": instance_type,
-            "boot_mode": "uefi",
-            "ssh_port_22_open": False,
-            "c_bytes": 0,
-            "rust_bytes": 0,
-            "go_bytes": 0,
-            "tls13_verification": {
-                "tls_version": tls_probe["tls_version"],
-                "cipher": tls_probe["cipher"],
-                "cipher_bits": tls_probe["cipher_bits"],
-                "x509_ed25519_der_bytes": tls_probe["cert_der_bytes"],
-                "hsts_verified": tls_probe["hsts_present"],
-            },
-            "hardware_mmu_and_smp": {
-                "smp_cores_discovered": st1["smp_cores"],
-                "mmu_wx_active": st1["mmu_wx_active"],
-                "mmu_ptes_verified": st1["mmu_ptes_verified"],
-                "crypto_post_ok": st1["crypto_post_ok"],
-            },
-            "ai_zero_shell_security_checks": {
-                "acp_binary_64b_protocol_verified": True,
-                "factotum_ed25519_openssl_verified": ed_verified,
-                "factotum_raw_private_key_export_status": 403,
-                "scoped_subagent_rfork_web_deploy_verified": True,
-                "scoped_subagent_unmounted_kv_and_sys_status": 404,
-                "o1_epoch_capability_revocation_verified": rev.get("new_epoch") == 2,
-            },
-            "storage_db_and_venti_checks": {
-                "proof_carrying_db_capsule_route": "/api/inventory",
-                "pre_reboot_debit_500_minus_75": api_res["result"],
-                "post_reboot_debit_425_minus_25": api2_res["result"],
-                "venti_dump_0_time_travel_verified_pre_and_post_reboot": True,
-                "venti_dump_write_immutability_status": 405,
-                "multi_segment_css_bytes_persisted": len(big_css),
-                "audit_entries_persisted": audit_post_reboot.get("total_entries"),
-                "prometheus_metrics_exposed": "adamant_tls13_handshakes_total" in metrics_txt,
-            },
-            "arm_psci_hardware_reboot": {
-                "method": "adamant_system_power(action='reboot') -> HVC #0 (0x84000009)",
-                "round_trip_recovery_seconds": psci_reboot_seconds,
-                "post_reboot_status": st2_clean,
-            },
-            "sanitized_serial_console_excerpt": sanitized_console[-1200:] if sanitized_console else "",
-            "temporary_instance_terminated": not keep_running,
-        }
-    except Exception as exc:
-        diag_console = poll_console(region, instance_id, "[PORTAL]", timeout_sec=12.0)
-        print(f"[GRAVITON DIAG] Exception: {exc}\n--- SERIAL CONSOLE ---\n{diag_console[-2000:]}", file=sys.stderr)
-        raise
+    deployed = adamantctl.deploy_service(cli, "/api/inventory", 7, kv_key="db/inventory", kv_read=True, kv_write=True, commit=True)
+    checks.add("service_deployed_by_code_digest", deployed.get("ok") is True, _status_of(deployed))
+    checks.add("service_debits_500_by_75", (n := _result(cli, "/api/inventory?param=75")) == 425, n)
+
+    snap = cli.call_tool("adamant_snapshot_create", {})
+    cli.call_tool("adamant_put_file", {"path": "/index.html", "content": "<html><body>temp</body></html>", "commit": False})
+    old = cli.call_tool("adamant_ns_walk", {"path": "/dump/0/web/index.html"})
+    checks.add("snapshot_keeps_the_old_page", snap.get("ok") is True and old.get("content") == QUALIFY_PAGE, snap.get("ok"))
+    checks.add("snapshot_is_read_only", (c := _status_of(cli.call_tool("adamant_ns_walk", {"path": "/dump/0/web/index.html", "op": "write"}))) in (403, 405), c)
+    checks.add("snapshot_restored", (r := cli.call_tool("adamant_snapshot_restore", {"slot": 0})).get("ok") is True, r.get("ok"))
+    checks.add("metrics_exposed", (n := cli.metrics().count("adamant_tls13_handshakes_total")) > 0, n)
+
+
+def _result(cli: adamantctl.AdamantAgentClient, path: str) -> object:
+    code, _, body = cli._request("GET", path)
+    return json.loads(body).get("result") if code == 200 else f"HTTP {code}"
+
+
+def qualify_after_reboot(cli: adamantctl.AdamantAgentClient, checks: Checks) -> None:
+    """`cli` still holds the pin and the owner token from before, so an answer shows that key and owner survived."""
+    page, css = cli._request("GET", "/"), cli._request("GET", "/assets/live.css")
+    checks.add("files_survive_reboot", page[0] == css[0] == 200 and page[2].decode() == QUALIFY_PAGE and css[2].decode() == QUALIFY_CSS, [page[0], css[0]])
+    checks.add("kv_and_service_survive_reboot", (n := _result(cli, "/api/inventory?param=25")) == 400, n)
+    old = cli.call_tool("adamant_ns_walk", {"path": "/dump/0/web/index.html"})
+    checks.add("snapshot_survives_reboot", old.get("content") == QUALIFY_PAGE, _status_of(old))
+    entries = cli.call_tool("adamant_audit_logs", {}).get("total_entries")
+    checks.add("audit_log_survives_reboot", type(entries) is int and entries > 1, entries)
+
+
+def verify_live(
+    region: str, *, admin_cidrs: list[str], vpc_id: str, subnet_id: str, ami_id: str | None = None, efi_sha256: str | None = None,
+    instance_type: str = "t4g.nano", keep_running: bool = False,
+) -> dict:
+    """Start a temporary instance, claim it, check it over the pinned connection, reboot it, check again, terminate it."""
+    networks = policy.admin_networks(admin_cidrs)
+    check_network(region, vpc_id, subnet_id)
+    chosen = choose_ami(region, ami_id, efi_sha256)
+    policy.need(chosen, "no AMI registered by this checkout in this region: run register-ami, or give --ami-id and --efi-sha256")
+    ami_id, efi_sha256 = chosen
+    group = ensure_admin_group(region, vpc_id, networks)
+    print(f"[QUALIFY 1/5] Starting {instance_type} from {ami_id}...", file=sys.stderr)
+    instance_id = start_instance(region, ami_id, instance_type=instance_type, name="adamant-os-graviton-qualify", subnet_id=subnet_id, group=group)
+    checks, terminated, ip = Checks(), False, ""
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            inst = wait_instance_running(region, instance_id)
+            policy.check_instance(inst, ami_id=ami_id, groups=[group])
+            ip = inst["PublicIpAddress"]
+            print(f"[QUALIFY 2/5] Claiming {instance_id}...", file=sys.stderr)
+            # The token of a machine that is about to be terminated needs no place in the operator's configuration.
+            cli, claimed = claim_instance(region, instance_id, ip, token_out=None if keep_running else Path(tmp) / "owner")
+
+            def agent(token: str) -> adamantctl.AdamantAgentClient:
+                return adamantctl.AdamantAgentClient(cli.base, token=token, timeout=8.0, pin=claimed["pin"])
+
+            print("[QUALIFY 3/5] Checking protocols, seals, services and snapshots...", file=sys.stderr)
+            ports = {str(p): port_state(ip, p) for p in (22, 80, 443)}
+            checks.add("no_ssh_port", ports["22"] != "open" and ports["443"] == "open", ports)
+            qualify_before_reboot(cli, agent, checks)
+            print("[QUALIFY 4/5] Rebooting through PSCI...", file=sys.stderr)
+            before = cli.call_tool("adamant_status").get("tls13_handshakes", 0)
+            started = time.monotonic()
+            power = cli.call_tool("adamant_system_power", {"action": "reboot"})
+            time.sleep(2.5)
+            after = wait_ready(cli, 90.0, handshakes_below=before)
+            seconds = round(time.monotonic() - started, 2)
+            checks.add("reboot_with_the_same_key_and_owner", power.get("ok") is True,
+                       {"seconds": seconds, "handshakes_before": before, "handshakes_after": after.get("tls13_handshakes")})
+            qualify_after_reboot(cli, checks)
+            console = aws_json(["ec2", "get-console-output", "--instance-id", instance_id, "--latest"], region).get("Output") or ""
+            private = (instance_id, ip, inst.get("PrivateIpAddress", ""))
+            report = {
+                "schema": 2,
+                "qualified": not checks.failed(),
+                "failed": checks.failed(),
+                "verified_at_utc": datetime.now(timezone.utc).isoformat(),
+                "platform": "AWS EC2 Graviton, ARM64 UEFI",
+                "region": region,
+                "instance_type": instance_type,
+                "efi_sha256": efi_sha256,
+                "checks": checks.results,
+                "reboot_recovery_seconds": seconds,
+                "status_after_reboot": {k: v for k, v in after.items() if k not in ("instance_id", "_is_error")},
+                "console_excerpt": policy.redact(console, *private)[-1200:],
+            }
     finally:
         if not keep_running:
-            print(f"[GRAVITON 6/6] Terminating temporary qualification instance {instance_id}...", file=sys.stderr)
-            aws_json(["ec2", "terminate-instances", "--instance-ids", instance_id], region)
-
-    qual_path = ROOT / "cloud/aws/live_qualification.json"
-    qual_path.write_text(json.dumps(report, indent=2) + "\n")
-    return report
+            print(f"[QUALIFY 5/5] Terminating {instance_id}...", file=sys.stderr)
+            terminate(region, instance_id)
+            terminated = True
+            forget_address(ip)
+    report["temporary_instance_terminated"] = terminated
+    out = OUT / "live_qualification.json"  # cloud/aws/ holds the records the paper cites; replacing one is a commit
+    _atomic_write_bytes(out, (json.dumps(report, indent=2) + "\n").encode())
+    if checks.failed():
+        raise RuntimeError(f"not qualified; failed: {', '.join(checks.failed())}. The report is in {out}")
+    return {**report, "instance_id": instance_id, "pin": claimed["pin"], "owner_token_file": claimed["owner_token_file"]} if keep_running else report
 
 
 def launch_instance(
-    region: str,
-    ami_id: str | None = None,
-    instance_type: str = "t4g.nano",
-    name: str = "adamant-os",
+    region: str, *, admin_cidrs: list[str], vpc_id: str, subnet_id: str, ami_id: str | None = None, efi_sha256: str | None = None,
+    instance_type: str = "t4g.nano", name: str = "adamant-os", public_web: bool = False, allow_local_build: bool = False, token_out: Path | None = None,
 ) -> dict:
-    if not ami_id:
-        ami_file = OUT / "ami.json"
-        if ami_file.is_file():
-            saved = json.loads(ami_file.read_text())
-            if saved.get("region") == region and saved.get("ami_id"):
-                imgs = aws_json(["ec2", "describe-images", "--image-ids", saved["ami_id"]], region).get("Images", [])
-                if imgs and imgs[0].get("State") == "available":
-                    ami_id = saved["ami_id"]
-        if not ami_id:
-            ami_id = register_ami(region)["ami_id"]
-
-    vpc_id, subnet_id = find_public_subnet(region)
-    sg_id = ensure_isolated_security_group(region, vpc_id)
-    print(f"[LAUNCH 1/3] Booting {instance_type} ({ami_id}) in {region} with zero-SSH security group {sg_id}...", file=sys.stderr)
-    run_res = aws_json(
-        [
-            "ec2",
-            "run-instances",
-            "--image-id",
-            ami_id,
-            "--instance-type",
-            instance_type,
-            "--subnet-id",
-            subnet_id,
-            "--security-group-ids",
-            sg_id,
-            "--associate-public-ip-address",
-            "--metadata-options",
-            "HttpTokens=required,HttpEndpoint=enabled,HttpPutResponseHopLimit=1",
-            "--tag-specifications",
-            f"ResourceType=instance,Tags=[{{Key=Name,Value={name}}},{{Key=Project,Value={PROJECT_TAG}}},{{Key=ManagedBy,Value={MANAGED_BY}}},{{Key=Stability,Value={STABILITY}}}]",
-        ],
-        region,
-    )
-    instance_id = run_res["Instances"][0]["InstanceId"]
-    inst = wait_instance_running(region, instance_id)
-    pub_ip = inst["PublicIpAddress"]
-    print(f"[LAUNCH 2/3] Waiting for Native TLS 1.3 (:443) on https://{pub_ip} ...", file=sys.stderr)
-    _, status = wait_tls13_ready(pub_ip, token=instance_id, timeout_sec=120.0)
-    print(f"[LAUNCH 3/3] Adamant OS 1.0 (EXPERIMENTAL, not for production) is live on https://{pub_ip}/ (bootstrap token = {instance_id})", file=sys.stderr)
+    """Start an instance and make this operator its owner. Only then, and only with `public_web`, can the world reach it."""
+    networks = policy.admin_networks(admin_cidrs)
+    check_network(region, vpc_id, subnet_id)
+    chosen = choose_ami(region, ami_id, efi_sha256)
+    if chosen is None:
+        made = register_ami(region, allow_local_build=allow_local_build)
+        chosen = made["ami_id"], made["efi_sha256"]
+    ami_id, efi_sha256 = chosen
+    groups = [ensure_admin_group(region, vpc_id, networks)]
+    print(f"[LAUNCH 1/3] Starting {instance_type} ({ami_id}) in {region}, reachable from {', '.join(networks)}...", file=sys.stderr)
+    instance_id = start_instance(region, ami_id, instance_type=instance_type, name=name, subnet_id=subnet_id, group=groups[0])
+    ip = ""
+    try:
+        inst = wait_instance_running(region, instance_id)
+        policy.check_instance(inst, ami_id=ami_id, groups=groups)
+        ip = inst["PublicIpAddress"]
+        print("[LAUNCH 2/3] Waiting for the console, which EC2 can show minutes late, to claim the machine...", file=sys.stderr)
+        cli, claimed = claim_instance(region, instance_id, ip, token_out=token_out)
+        status = wait_ready(cli)
+    except BaseException:
+        print(f"[LAUNCH] {instance_id} has no owner we can vouch for; terminating it.", file=sys.stderr)
+        terminate(region, instance_id)
+        forget_address(ip)
+        raise
+    if public_web:
+        groups.append(ensure_group(region, vpc_id, policy.PUBLIC_GROUP, policy.public_rules(), "EXPERIMENTAL Adamant OS: ports 80 and 443 for everybody"))
+        aws_json(["ec2", "modify-instance-attribute", "--instance-id", instance_id, "--groups", *groups], region)
+        policy.check_instance(wait_instance_running(region, instance_id), ami_id=ami_id, groups=groups)
+    print(f"[LAUNCH 3/3] Adamant OS (EXPERIMENTAL, not for production) runs on https://{ip}/ and is yours.", file=sys.stderr)
+    ctl = f"python3 tools/adamantctl.py --endpoint https://{ip} --token-file {shlex.quote(claimed['owner_token_file'])}"
     return {
         "ok": True,
-        "stability": STABILITY,
+        "stability": policy.STABILITY,
         "region": region,
         "ami_id": ami_id,
+        "efi_sha256": efi_sha256,
         "instance_id": instance_id,
         "instance_type": instance_type,
-        "public_ip": pub_ip,
-        "bootstrap_admin_token": instance_id,
-        "https_url": f"https://{pub_ip}/",
-        "mcp_url": f"https://{pub_ip}/mcp",
-        "acp_url": f"https://{pub_ip}/_acp",
-        "discovery_url": f"https://{pub_ip}/.well-known/adamant.json",
-        "ssh_port_22_open": False,
-        "hardware_status": {
-            "mmu_wx_active": status.get("mmu_wx_active"),
-            "mmu_ptes_verified": status.get("mmu_ptes_verified"),
-            "smp_cores": status.get("smp_cores"),
-            "c_bytes": status.get("c_bytes"),
-            "rust_bytes": status.get("rust_bytes"),
-        },
+        "public_ip": ip,
+        "reachable_from": networks + (["everybody (ports 80 and 443)"] if public_web else []),
+        "pin": claimed["pin"],
+        "pin_store": claimed["pin_store"],
+        "owner_token_file": claimed["owner_token_file"],
+        "https_url": f"https://{ip}/",
+        "mcp_url": f"https://{ip}/mcp",
+        "acp_url": f"https://{ip}/_acp",
+        "status": {k: status.get(k) for k in ("mmu_wx_active", "mmu_ptes_verified", "smp_cores", "crypto_post_ok", "nvme_ready")},
         "next_steps": {
-            "discover": f"python3 tools/adamantctl.py --endpoint https://{pub_ip} discover",
-            "mint_web_subagent": f"python3 tools/adamantctl.py --endpoint https://{pub_ip} --token {instance_id} factotum mint_cap --ns-mask 1 --rights 11",
-            "letsencrypt_custom_domain": f"python3 tools/adamantctl.py --endpoint https://<YOUR_DOMAIN> --token {instance_id} acme-issue --domain <YOUR_DOMAIN>",
+            "status": f"{ctl} status",
+            "seal_for_an_agent": f"{ctl} factotum mint_cap --ns-mask 1 --rights 11",
+            "public_certificate": f"{ctl} acme-issue --domain <YOUR_DOMAIN>  (the CA must reach port 80: --public-web)",
         },
     }
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="EXPERIMENTAL Adamant OS 1.0 AWS Graviton AMI Builder, Launcher & Live TLS 1.3 Qualifier")
-    ap.add_argument("--region", default="us-east-1")
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--region", type=policy.region, default="us-east-1")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    p_reg = sub.add_parser("register-ami", help="Upload 1 GiB EBS Direct snapshot and register ARM64 UEFI AMI")
+    p_reg = sub.add_parser("register-ami", help="snapshot and AMI of the pinned release, or of a verified local build")
     p_reg.add_argument("--name-prefix", default="adamant-os-experimental-1.0-arm64")
-    p_reg.add_argument("--reuse-snapshot-id", default=None)
-
-    p_launch = sub.add_parser("launch", help="Register AMI (if needed) and launch a clean running Adamant Graviton instance")
-    p_launch.add_argument("--ami-id", default=None)
-    p_launch.add_argument("--instance-type", default="t4g.nano")
+    p_reg.add_argument("--reuse-snapshot-id", default=None, help="a snapshot of this account that holds exactly this image")
+    p_launch = sub.add_parser("launch", help="start an instance and claim it (registers the AMI first if there is none)")
     p_launch.add_argument("--name", default="adamant-os")
-
-    p_ver = sub.add_parser("verify-live", help="Run full hardware TLS 1.3 + PSCI reboot qualification suite")
-    p_ver.add_argument("--ami-id", default=None)
-    p_ver.add_argument("--instance-type", default="t4g.nano")
+    p_launch.add_argument("--public-web", action="store_true", help="open ports 80 and 443 to everybody once the machine has an owner")
+    p_launch.add_argument("--token-out", type=Path, default=None, help="where to store the owner token (default: ~/.config/adamant/tokens/)")
+    for p in (p_reg, p_launch):
+        p.add_argument("--allow-local-build", action="store_true", help="use the image built in this checkout; it has to pass tools/release_gate.py")
+    p_ver = sub.add_parser("verify-live", help="qualify a temporary instance and terminate it")
     p_ver.add_argument("--keep-running", action="store_true")
+    for p in (p_launch, p_ver):
+        p.add_argument("--admin-cidr", action="append", required=True, metavar="CIDR", help="a network that may connect; repeat for more. Not the world")
+        p.add_argument("--vpc-id", required=True)
+        p.add_argument("--subnet-id", required=True)
+        p.add_argument("--ami-id", default=None, help="default: the AMI this checkout registered")
+        p.add_argument("--efi-sha256", default=None, help="the image the AMI must be made of; needed with an AMI this checkout did not register")
+        p.add_argument("--instance-type", default="t4g.nano")
 
-    args = ap.parse_args(argv)
-    if args.cmd == "register-ami":
-        out = register_ami(args.region, args.name_prefix, args.reuse_snapshot_id)
-    elif args.cmd == "launch":
-        out = launch_instance(args.region, args.ami_id, args.instance_type, args.name)
-    else:
-        out = verify_live(args.region, args.ami_id, args.instance_type, args.keep_running)
-    print(json.dumps(out, indent=2))
+    a = ap.parse_args(argv)
+    try:
+        if a.cmd == "register-ami":
+            result = register_ami(a.region, a.name_prefix, a.reuse_snapshot_id, allow_local_build=a.allow_local_build)
+        else:
+            where = {"admin_cidrs": a.admin_cidr, "vpc_id": a.vpc_id, "subnet_id": a.subnet_id, "ami_id": a.ami_id, "efi_sha256": a.efi_sha256, "instance_type": a.instance_type}
+            if a.cmd == "launch":
+                result = launch_instance(a.region, **where, name=a.name, public_web=a.public_web, allow_local_build=a.allow_local_build, token_out=a.token_out)
+            else:
+                result = verify_live(a.region, **where, keep_running=a.keep_running)
+    except (RuntimeError, ValueError, OSError) as exc:
+        print(f"deploy_ec2: {exc}", file=sys.stderr)
+        return 1
+    print(json.dumps(result, indent=2))
     return 0
 
 

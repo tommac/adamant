@@ -1,59 +1,80 @@
 ; ============================================================================
-; Adamant OS for WebAssembly: volume, KV, services, snapshots, audit and boot.
-; BAIFAI counterpart of hal/arm64/nvme_cow.S, boot.S and the state block.
-; Every policy decision is taken by the unchanged kernel modules; this file
-; does what the assembly does around them: table scans, copies and hashing.
+; Adamant OS for WebAssembly: volumes, KV, services, snapshots and boot.
+; BAIFAI counterpart of hal/arm64/nvme_cow.S, svc_runtime.S, boot.S and the
+; state block. Every policy decision is taken by the unchanged kernel modules;
+; this file does what the assembly does around them: table scans, copies,
+; hashing and sealing.
 ; ============================================================================
 ;
 ; Machine state. A browser tab has no fixed memory map, so the state block, the
 ; two RAM volumes and the disk are values:
 ;   .0 registers   .1 live volume   .2 staged volume
-;   .3 disk: ring A, ring B, snapshot banks 0..7
+;   .3 disk: ring A, ring B, snapshot banks 0..7, refusal log (ledger.bfc)
 ;   .4 TLS certificate list   .5 UART log   .6 console session (ui.bfc)
-type Os = (* Bytes Bytes Bytes [Bytes] Bytes Bytes Bytes)
+;   .7 refusal log
+type Os = (* Bytes Bytes Bytes [Bytes] Bytes Bytes Bytes Bytes)
 ;
 ; Registers (8-byte little-endian slots unless noted):
-;   0 executive state word (x21)   8 cap_k0   16 cap_k1   24 cap_epoch
-;   32 tok_lo   40 tok_hi   48 iid_len   56 iid (40 bytes)   96 active_ring
+;   0 executive state word (x21)   8 seal epoch   16 last seal number   24 auth mode (0 locked,
+;   1 bootstrap token, 3 owner token)   32 storage mode (0 memory, 1 disk, 2 disk refused)
+;   40 reason for 2   48 iid_len   56 iid (40 bytes)   96 active_ring
 ;   104 snap_mask   112 kv_count   120 svc_count   128 audit_count   136 audit_chain
 ;   144 fw_deny_ip   152 fw_deny_mask   160 syn_tokens   168 syn_cap
-;   176 http_reqs   184 fw_drops   192 fault_isolations   200 nvme_commits
+;   176 http_reqs   184 fw_drops   192 fault_isolations   200 commits
 ;   208 ab_slot_a   216 ab_slot_b   224 crypto_post_ok   232 tls_custom
 ;   240 tls_count   248 tls_alg   256 pending_power   264 now (ticks since boot)
-;   272 auth_ready   280 storage_ready
-;   320 x25519_pub (32)   352 ed25519_pub (32)   384 ed25519_expanded (64)
-;   448 p256_priv (32, big-endian)   480 p256_pub (65, padded to 72)
+;   272 writes fail (set by the host)   280 disk present   288 generation   296 rollback floor
+;   304 highest KV version issued   312 KV version floor   352 attestation public key (32)
+;   384 attestation key, expanded (64)   448 p256_priv (32, big-endian)   480 p256_pub (65, padded to 72)
 ;   552 acme_token_len   560 acme_value_len   568 acme_token (120)   688 acme_value (256)
-;   total 944 bytes
+;   944 KV versions reserved on disk
+;   Caller of the request being handled: 952 class (0 nobody, 1 owner, 2 seal, 3 bootstrap)
+;   960 capability word   968 expiry   976 principal   984 request number   992 trusted channel
+;   1000 namespaces with uncommitted changes, 256 = results of services   1008 refusals not recorded   1016, 1024 their budget
+;   1040 superblock key   1072 sealing key   1104 audit key   1136 seal key   1168 owner token verifier
+;   1200 audit head   1232 random generator key   1264 image SHA-256 (each 32)
+;   1296 SHA-256 of the seven service handlers (224)   1520, 1528 credential attempts left, since
+;   1544 ticks per second   1552 MAC of the volume of generation 296 (32)   total 1584 bytes
 
 fn r(Os I)->I:(@ld64 (.0 $0) $1)
 fn rb(Os I I)->Bytes:(@sl (.0 $0) $1 (w+ $1 $2))
-fn wregs(Os Bytes)->Os:(tup $1 (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0))
+fn wregs(Os Bytes)->Os:(tup $1 (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0))
 fn w(Os I I)->Os:(@wregs $0 (@put64 (.0 $0) $1 $2))
 fn wb(Os I Bytes)->Os:(@wregs $0 (@put (.0 $0) $1 $2))
-fn wlive(Os Bytes)->Os:(tup (.0 $0) $1 (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0))
-fn wstage(Os Bytes)->Os:(tup (.0 $0) (.1 $0) $1 (.3 $0) (.4 $0) (.5 $0) (.6 $0))
+fn wlive(Os Bytes)->Os:(tup (.0 $0) $1 (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0))
+fn wstage(Os Bytes)->Os:(tup (.0 $0) (.1 $0) $1 (.3 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0))
 fn wdisk(Os I Bytes)->Os:
   (match (list_set (.3 $0) $1 $2)
     ((_) $0)
-    ((d) (tup (.0 $0) (.1 $0) (.2 $0) d (.4 $0) (.5 $0) (.6 $0))))
-fn wcert(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) $1 (.5 $0) (.6 $0))
-fn wsess(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) $1)
+    ((d) (tup (.0 $0) (.1 $0) (.2 $0) d (.4 $0) (.5 $0) (.6 $0) (.7 $0))))
+fn wcert(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) $1 (.5 $0) (.6 $0) (.7 $0))
+fn wsess(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) $1 (.7 $0))
+fn wrlog(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) $1)
 fn uart(Os Bytes)->Os:
-  (tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (bytes_concat (bytes_concat (.5 $0) $1) b"0a") (.6 $0))
+  (tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (bytes_concat (bytes_concat (.5 $0) $1) b"0a") (.6 $0) (.7 $0))
 fn disk(Os I)->Bytes:(match (list_get (.3 $0) $1) ((_) b"") ((x) x))
 fn x21(Os)->I:(@r $0 0)
 fn dirty(Os)->Os:(@w $0 0 (putbits (@x21 $0) 56 1 1))
+; Uncommitted changes now also touch the namespaces $1.
+fn note(Os I)->Os:(@w $0 1000 (bor (@r $0 1000) $1))
 fn bump(Os I)->Os:(@w $0 $1 (w+ (@r $0 $1) 1))
 fn m32(I)->I:(band $0 4294967295)
 fn is2xx(I)->B:(| (== $0 200) (== $0 201))
+; 32 random bytes from the generator that the host's entropy started.
+fn rnd(Os)->(* Os Bytes):
+  (let ((k (@rb $0 1232 32)))
+    (tup (@wb $0 1232 (@hmac k (@s "next"))) (@hmac k (@s "out"))))
 
-; --- ADMNTCOW volume ----------------------------------------------------------
-;   256   128 inodes x 192 bytes: active mime off len etag64 path_len 0 path
-;   24832  64 KV x 256: active version off len key_len . . . key
-;   41216  16 services x 256: active op invocations64 faults route_len key_len . route key
-;   45312  64 audit x 128: seq64 ticks64 hash64 status msg_len msg
-;   53504  TLS certificate chain      61696  data arena (8-byte aligned extents)
+; --- ADMNTCOW volume, format 2 (tools/cow_format.py) ----------------------------
+;   0       superblock: magic meta64 arena64 generation64 schema bank 0 services kv_reserved64
+;           56 image SHA-256   88 audit_count fw_ip 0 0   104 slot_a slot_b fw_mask 0
+;           128 SHA-256 of all bytes from 256 on   160 audit head   192 zero   224 HMAC of bytes 0..224
+;   256     128 inodes x 192 bytes: active mime off len etag64 path_len 0 path
+;   24832   64 KV x 256: active version off len key_len . . . key
+;   41216   16 services x 256: active op invocations64 faults route_len key_len flags route key handler
+;   45312   64 audit x 128 (ledger.bfc)
+;   53504   TLS certificate chain   59680 audit base   59904 snapshot registry   60160 sealed credentials
+;   61696   data arena (8-byte aligned extents)
 
 fn rec_hit(Bytes I I Bytes)->B:
   (if (== (@ld32 $0 $1) 0) false
@@ -119,18 +140,137 @@ fn rec_name(Bytes I I)->Bytes:
 fn arena_add(Bytes I Bytes)->Bytes:
   (@put $0 (w+ 61696 $1) (@fit $2 (@al8 (bytes_len $2))))
 
-; SHA-256 Merkle root over the tables and the committed arena.
-fn vol_shape(Bytes)->B:
-  (let ((a (@ld64 $0 16)))
-    (if (!= (@sl $0 0 8) (@s "ADMNTCOW")) false
-      (if (| (< a 0) (> a 6160384)) false (== (band a 7) 0))))
-fn vol_root(Bytes)->Bytes:
+
+; What every volume must look like before it is used, and before it is signed (cow_check_structure).
+fn no_ctl(Bytes I I)->B ~ (clamp (- $2 $1) 0 128):
+  (if (>= $1 $2) true (if (< (@at $0 $1) 32) false (@no_ctl $0 (+ $1 1) $2)))
+fn ino_ok(Bytes I)->B:
+  (let ((n (@ld32 $0 (w+ $1 24))) (p (w+ $1 32)))
+    (if (> n 124) false
+      (if (| (!= (@at $0 p) 47) (!= (@at $0 (w+ p n)) 0)) false
+        (if (@no_ctl $0 p (w+ p n)) (== (@cow_inode_ok (@ld32 $0 $1) (@ld32 $0 (w+ $1 4)) n 1) 1) false))))
+fn key_ok(Bytes)->I:
+  (let ((n (bytes_len $0))) (if (| (< n 1) (> n 64)) 0 (if (@printable $0 0 (@s "\"\\")) 1 0)))
+fn kvr_ok(Bytes I)->B:
+  (let ((n (@ld32 $0 (w+ $1 16))))
+    (if (> n 64) false
+      (== (@cow_kv_ok (@ld32 $0 $1) (bor n (shl (@key_ok (@sl $0 (w+ $1 32) (w+ (w+ $1 32) n))) 16))
+                      (@ld32 $0 (w+ $1 4)) (@ld64 $0 48)) 1)))
+fn svr_ok(Bytes I)->B:
+  (let ((rl (@ld32 $0 (w+ $1 20))) (kl (@ld32 $0 (w+ $1 24))))
+    (if (| (> rl 63) (> kl 63)) false
+      (let ((api (if (@has $0 (w+ $1 32) (@s "/api/")) 65536 0))
+            (nul (sel (== (bor (@at $0 (w+ (w+ $1 32) rl)) (@at $0 (w+ (w+ $1 96) kl))) 0) 131072 0)))
+        (== (@cow_svc_ok (@ld32 $0 $1) (@ld32 $0 (w+ $1 4)) (bor rl (bor api nul))
+                         (bor kl (shl (@ld32 $0 (w+ $1 28)) 32))) 1))))
+fn ext_ok(Bytes I I)->B:
+  (== (@cow_extent_ok (@ld32 $0 (w+ $1 8)) (@ld32 $0 (w+ $1 12)) $2 (@ld64 $0 16)) 1)
+; Table $1 (0 files, 1 KV, 2 services) from record $2 on: (records, extents); records -1 = refused.
+fn tab_ok(Bytes I I I [I])->(* I [I]) ~ (clamp (- 128 $2) 0 128):
+  (if (>= $2 (case $1 (0 128) (1 64) (_ 16))) (tup $3 $4)
+    (let ((o (case $1 (0 (w+ 256 (w* $2 192))) (1 (w+ 24832 (w* $2 256))) (_ (w+ 41216 (w* $2 256))))))
+      (if (== (@ld32 $0 o) 0) (@tab_ok $0 $1 (+ $2 1) $3 $4)
+        (if (case $1
+              (0 (if (@ino_ok $0 o) (@ext_ok $0 o 4194304) false))
+              (1 (if (@kvr_ok $0 o) (@ext_ok $0 o 16384) false))
+              (_ (@svr_ok $0 o)))
+          (@tab_ok $0 $1 (+ $2 1) (+ $3 1)
+            (if (== $1 2) $4 (list_push $4 (bor (shl (@ld32 $0 (w+ o 8)) 32) (@ld32 $0 (w+ o 12))))))
+          (tup -1 $4)))))
+fn apart_1([I] I I)->B ~ (clamp (- (list_len $0) $2) 0 192):
+  (if (>= $2 (list_len $0)) true
+    (let ((y (@li $0 $2)))
+      (if (== (@cow_extents_apart (@hi $1) (@m32 $1) (@hi y) (@m32 y)) 0) false (@apart_1 $0 $1 (+ $2 1)))))
+fn apart([I] I)->B ~ (clamp (- (list_len $0) $1) 0 192):
+  (if (>= $1 (list_len $0)) true
+    (if (@apart_1 $0 (@li $0 $1) (+ $1 1)) (@apart $0 (+ $1 1)) false))
+; Certificate area: none, or a list whose framing adds up.
+fn frames(Bytes I I)->I ~ (clamp (- (bytes_len $0) $1) 0 6144):
+  (let ((n (bytes_len $0)) (e (w+ (w+ $1 5) (bor (shl (@at $0 $1) 16) (@be16 $0 (w+ $1 1))))))
+    (if (> e n) -1 (if (== e n) (+ $2 1) (@frames $0 e (+ $2 1)))))
+fn cert_area_ok(Bytes)->B:
+  (let ((n (@ld32 $0 53516)) (c (@ld32 $0 53512)))
+    (if (== (@ld32 $0 53504) 0) true
+      (if (| (!= (@ld32 $0 53504) 1) (> (@ld32 $0 53508) 1)) false
+        (if (!= (@tls13_cert_chain_admit 1 n c) 200) false
+          (== (@frames (@sl $0 53520 (w+ 53520 n)) 0 0) c)))))
+; $0 = audit key, $1 = volume, $2 = true for a snapshot, which carries no instance state.
+fn vol_structure(Bytes Bytes B)->B:
+  (let ((m (@ld64 $1 8)) (e0 (list_new I)))
+    (if (| (== (@cow_root_valid m 1) 0) (| (!= (band (bxor m (@ld64 $1 24)) 32767) 0) (!= (bits m 43 5) 0))) false
+      (let ((f (@tab_ok $1 0 0 0 e0)) (k (@tab_ok $1 1 0 0 (.1 f))) (v (@tab_ok $1 2 0 0 e0)))
+        (if (| (!= (.0 f) (bits m 16 8)) (| (!= (.0 k) (bits m 24 8)) (!= (.0 v) (@ld32 $1 44)))) false
+          (if (! (@apart (.1 k) 0)) false
+            (if $2 (& (== (@ld32 $1 88) 0) (== (@sl $1 45312 61696) (@zeros 16384)))
+              (if (! (@ring_ok $0 $1 (@ld32 $1 88) (@sl $1 160 192))) false
+                (& (@cert_area_ok $1) (== (@ld64 $1 60160) 549755813889)))))))))
+
+fn vol_digest(Bytes)->Bytes:
   (let ((e (w+ 61696 (@ld64 $0 16)))) (@sha256 (@sl (@grow $0 e) 256 e)))
-fn vol_ok(Bytes)->I:
-  (if (@vol_shape $0)
-    (if (== (@vol_root $0) (@sl $0 128 160)) 1 0)
-    0)
 fn grow(Bytes I)->Bytes:(if (>= (bytes_len $0) $1) $0 (@fit $0 $1))
+; Volume $1 as bank $2 may be used: (0 or a reason, 1 when its superblock is ours).
+; Reasons: 1 not authentic, 3 payload differs, 4 structure, 7 holds no volume.
+fn bank_check(Os Bytes I)->(* I I):
+  (if (== (@fit $1 8) (@zeros 8)) (tup 7 0)
+    (if (! (& (@has $1 0 (@s "ADMNTCOW")) (== (@hmac (@rb $0 1040 32) (@fit $1 224)) (@sl $1 224 256)))) (tup 1 0)
+      (if (| (!= (@ld32 $1 32) 2) (!= (@ld32 $1 36) $2)) (tup 1 0)
+        (if (== (@cow_header_ok (@ld32 $1 32) (@ld32 $1 36) $2 (@ld64 $1 16)) 0) (tup 4 1)
+          (if (!= (@vol_digest $1) (@sl $1 128 160)) (tup 3 1)
+            (tup (if (@vol_structure (@rb $0 1104 32) $1 (>= $2 16)) 0 4) 1))))))
+
+; First 44 bytes of a superblock: $0 metadata word, $1 arena, $2 generation, $3 bank.
+fn hdr(I I I I)->Bytes:
+  (@j (list Bytes (@s "ADMNTCOW") (@st64 $0) (@st64 $1) (@st64 $2) (@st32 2) (@st32 $3) (@st32 0)))
+; $1 with digest and, when key $0 is not empty, the MAC filled in.
+fn sign_vol(Bytes Bytes)->Bytes:
+  (let ((v (@put $1 128 (@vol_digest $1))))
+    (if (== (bytes_len $0) 0) v (@put v 224 (@hmac $0 (@sl v 0 224)))))
+; Volume $1 as this instance would sign it for bank $2 and generation $3 (cow_finish_volume); empty = refused.
+; Bytes behind the last extent are not part of it: the rounding is zero.
+fn finish(Os Bytes I I)->Bytes:
+  (let ((v $1) (x (@x21 $0)) (u (@used v)) (ab (band (w+ u 511) -512)) (snap (>= $2 16)))
+    (if (> ab 6160384) b""
+      (let ((meta (@cow_root_pack $3 (bor (@ino_count v) (shl (@kv_count v) 8)) (@r $0 104)
+                    (bor 1 (bor (shl (bits x 57 1) 1) (shl (bits x 58 2) 2)))))
+            (h (@j (list Bytes (@hdr meta ab $3 $2) (@st32 (@svc_count v))
+                 (@st64 (@kv_reserve (@r $0 304) (@r $0 944))) (@rb $0 1264 32)
+                 (@st32 (if snap 0 (@r $0 128))) (@st32 (@r $0 144)) (@st64 0)
+                 (@rb $0 208 16) (@st32 (@r $0 152)) (@zeros 36)
+                 (if snap (@zeros 32) (@rb $0 1200 32)) (@zeros 64))))
+            (n (bytes_concat h (@fit (@sl v 256 (w+ 61696 u)) (w+ 61440 ab)))))
+        (if (@vol_structure (@rb $0 1104 32) n snap) (@sign_vol (@rb $0 1040 32) n) b""))))
+
+; --- sealed credentials --------------------------------------------------------
+; Owner verifier and P-256 key leave the registers only inside this block (cow_seal).
+fn seal_aad(I I)->Bytes:(@j (list Bytes (@st32 $0) (@st32 2) (@st64 $1)))
+; $0 = sealing key, $1 = salt, $2 = associated data.
+fn seal_key(Bytes Bytes Bytes)->Bytes:
+  (@hmac $0 (@j (list Bytes (@s "ADAMANT-SECRETS") b"00" $1 $2)))
+fn seal_blk(Bytes Bytes Bytes I I)->Bytes:
+  (let ((aad (@seal_aad $3 $4)) (k (@seal_key $0 $1 aad)) (ct (@chacha k 1 $2)))
+    (@j (list Bytes (@st32 1) (@st32 128) (@st64 0) $1 ct (@aead_tag k aad ct))))
+fn secrets(Os)->Bytes:
+  (let ((own (== (@r $0 24) 3)))
+    (@fit (@j (list Bytes (@st32 1) (@st32 (if own 3 0)) (@st64 0) (if own (@rb $0 1168 32) (@zeros 32)) (@rb $0 448 32))) 128))
+; What the sealed block of ring volume $1 holds, or empty: it does not open.
+fn opened(Os Bytes)->Bytes:
+  (let ((b (@sl $1 60160 60352)) (aad (@seal_aad (@ld32 $1 36) (@ld64 $1 24)))
+        (k (@seal_key (@rb $0 1072 32) (@sl b 16 48) aad)) (ct (@sl b 48 176)))
+    (if (!= (@aead_tag k aad ct) (@sl b 176 192)) b"" (@chacha k 1 ct)))
+; The credentials of ring volume $1 in force: (state, 1), or (state unchanged, 0).
+fn unseal(Os Bytes)->(* Os I):
+  (let ((p (@opened $0 $1)) (m (@ld32 p 4)) (d (@sl p 48 80)))
+    (if (| (!= (bytes_len p) 128) (| (!= (@ld32 p 0) 1) (| (== d (@zeros 32)) (& (!= m 0) (!= m 3))))) (tup $0 0)
+      (tup (@set_p256 (@wb (@auth_mode $0 m) 1168 (@sl p 16 48)) d) 1)))
+fn auth_mode(Os I)->Os:(@w (@w $0 24 $1) 0 (putbits (@x21 $0) 20 4 $1))
+fn set_p256(Os Bytes)->Os:(@wb (@wb $0 448 $1) 480 (@p256_pub $1))
+; Instance area of a ring volume: certificates in force, audit base and snapshot registry of Live, credentials.
+fn inst_area(Os Bytes I I)->Bytes:
+  (@j (list Bytes
+    (@fit (if (== (@r $0 232) 0) b""
+            (@j (list Bytes (@st32 1) (@st32 (@r $0 248)) (@st32 (@r $0 240)) (@st32 (bytes_len (.4 $0))) (.4 $0)))) 6176)
+    (@fit (@sl (.1 $0) 59680 59712) 224) (@fit (@sl (.1 $0) 59904 60160) 256)
+    (@fit (@seal_blk (@rb $0 1072 32) $1 (@secrets $0) $2 $3) 1536)))
 
 ; --- files ----------------------------------------------------------------------
 fn last_dot(Bytes I)->I ~ (clamp $1 0 4611686018427387904):
@@ -190,162 +330,158 @@ fn file_del(Os Bytes)->(* Os I):
     (if (< o 0) (tup $0 0)
       (tup (@dirty (@wstage $0 (@rec_del (.2 $0) o 192))) 1)))
 
-; --- key-value store ----------------------------------------------------------------
-; Put into one volume: (volume, status, version). $3 = cas_mode, $4 = expected version.
-fn kv_put_vol(Bytes Bytes Bytes I I)->(* Bytes I I):
-  (let ((o (@kv_find $0 $1)) (kl (bytes_len $1)) (vl (bytes_len $2))
-        (clean (if (& (>= kl 1) (<= kl 64)) (if (@printable $1 0 (@s "\"\\")) 1 0) 0))
-        (n (sel (> (w+ (@used $0) (@al8 vl)) 6160384) 255 (@kv_count $0)))
-        (ver (if (< o 0) 0 (@ld32 $0 (w+ o 4))))
-        (word (bor (bor (band kl 65535) (shl clean 16)) (bor (sel (< o 0) 0 131072) (shl n 18))))
-        (st (@kv_validate_put word vl $3 (sel (== ver (@m32 $4)) 1 0))))
-    (if (! (@is2xx st)) (tup $0 st ver)
-      (let ((v1 (if (< o 0) $0 (@rec_del $0 o 256)))
-            (slot (if (< o 0) (@rec_free v1 24832 256 64 0) o)))
-        (if (< slot 0) (tup $0 507 0)
-          (let ((nv (@kv_next_version ver)) (off (@used v1))
-                (rec (@j (list Bytes (@st32 1) (@st32 nv) (@st32 off) (@st32 vl) (@st32 kl) (@zeros 12) $1))))
-            (tup (@put (@arena_add v1 off $2) slot (@fit rec 256)) st nv))))))
-; Transactional put: staged first with compare-and-swap, then mirrored to live.
-fn kv_tx(Os Bytes Bytes I I)->(* Os I I):
-  (let ((a (@kv_put_vol (.2 $0) $1 $2 $3 $4)))
-    (if (! (@is2xx (.1 a))) (tup $0 (.1 a) (.2 a))
-      (let ((b (@kv_put_vol (.1 $0) $1 $2 0 0))
-            (os (@wlive (@wstage $0 (.0 a)) (.0 b))))
-        (tup (@dirty (@w os 112 (@kv_count (.0 b)))) (.1 a) (.2 a)))))
-
-; --- proof-carrying services ----------------------------------------------------------
-fn svc_install(Bytes Bytes I Bytes)->Bytes:
-  (let ((f (@svc_find $0 $1)) (o (if (< f 0) (@rec_free $0 41216 256 16 0) f)))
-    (if (< o 0) b""
-      (@put $0 o (@fit (bytes_concat (@fit (@j (list Bytes (@st32 1) (@st32 $2) (@zeros 12)
-        (@st32 (bytes_len $1)) (@st32 (bytes_len $3)) (@zeros 4) $1)) 96) $3) 256))))
-; $1 route, $2 op, $3 kv key, $4 bf2 header ok, $5 proven total, $6 forbidden effect.
-fn svc_deploy(Os Bytes I Bytes I I I)->(* Os I):
-  (let ((adm (@app_admit_module $4 1 $5 $6)) (rl (bytes_len $1)))
-    (if (!= adm 200) (tup $0 adm)
-      (if (| (| (< rl 6) (> rl 63)) (| (| (< $2 1) (> $2 7)) (> (bytes_len $3) 63))) (tup $0 400)
-        (if (! (@has $1 0 (@s "/api/"))) (tup $0 400)
-          (let ((sv (@svc_install (.2 $0) $1 $2 $3)))
-            (if (== (bytes_len sv) 0) (tup $0 507)
-              (let ((lv (@svc_install (.1 $0) $1 $2 $3)) (o1 (@wstage $0 sv)))
-                (if (== (bytes_len lv) 0) (tup o1 507)
-                  (tup (@dirty (@w (@wlive o1 lv) 120 (@svc_count lv))) 200)))))))))
-fn stateful_op(I)->B:(| (| (== $0 1) (== $0 2)) (| (== $0 6) (== $0 7)))
-; Run a service on the live volume: (state, 0|200|500, result, kv version).
-fn svc_exec(Os Bytes I I)->(* Os I I I):
-  (let ((v (.1 $0)) (o (@svc_find v $1)))
-    (if (< o 0) (tup $0 0 0 0)
-      (if (== (@app_fuel_ok 0 1000) 0) (tup $0 500 0 0)
-        (if (== $3 1)
-          (let ((o1 (@wlive $0 (@put32 v (w+ o 16) (w+ (@ld32 v (w+ o 16)) 1)))))
-            (tup (@bump o1 192) 500 0 0))
-          (let ((kl (@ld32 v (w+ o 24))) (key (@sl v (w+ o 96) (w+ (w+ o 96) kl)))
-                (k (if (== kl 0) -1 (@kv_find v key)))
-                (cur (if (< k 0) 0 (@u64 (@rec_data v k))))
-                (op (@ld32 v (w+ o 4)))
-                (res (@app_exec_node op $2 cur))
-                (o1 (@wlive $0 (@put64 v (w+ o 8) (w+ (@ld64 v (w+ o 8)) 1)))))
-            (if (& (> kl 0) (@stateful_op op))
-              (let ((t (@kv_tx o1 key (@dec res) 0 0))) (tup (.0 t) 200 res (.2 t)))
-              (tup o1 200 res 0)))))))
-
-; --- dual-ring commit ------------------------------------------------------------------
-; Commit staged to the inactive ring: (state, 1). The ring image is a value, so
-; there is no torn write to read back here; the host stores it in one IndexedDB
-; transaction and boot verifies its Merkle root before using it.
+; --- commit ----------------------------------------------------------------------------
+; Volume $1 is on the disk as bank $2 and runs: no older one is accepted from now on, and of its own generation no other,
+; because a commit that failed may have used the number before. (storage_raise_floor)
+fn on_disk(Os Bytes I)->Os:
+  (let ((gen (@ld64 $1 24))) (@refusals_save (@wb (@w (@w (@wdisk $0 (w- $2 1) $1) 96 $2) 296 gen) 1552 (@sl $1 224 256)) gen))
+; Make $1 the running volume: (state, 1), or (state as it was, 0). $1 is Stage or a snapshot, never Live, which holds
+; changes that nobody has committed (storage_commit_bank). The bank is a value, so there is no torn write to
+; read back here: the host stores the disk and the floor in one IndexedDB transaction before it answers, and runs the
+; request again with register 272 set when that failed.
+fn commit_bank(Os Bytes)->(* Os I):
+  (let ((mode (@r $0 32)) (gen (@cow_gen_next (@r $0 288))) (ring (@cow_target_ring (@r $0 96))) (q (@rnd $0)))
+    (if (| (== mode 2) (== gen 0)) (tup $0 0)
+      (let ((v (@finish $0 (@j (list Bytes (@sl $1 0 53504) (@inst_area $0 (.1 q) ring gen) (@from $1 61696))) ring gen)))
+        (if (| (== (bytes_len v) 0) (& (== mode 1) (== (@r $0 272) 1))) (tup $0 0)
+          (let ((o0 (.0 q))
+                (o2 (@wstage (@wlive (if (== mode 1) (@on_disk o0 v ring) o0) v) v))
+                (o3 (@w (@w (@w (@w o2 944 (@ld64 v 48)) 288 gen) 112 (@at v 11)) 120 (@ld32 v 44)))
+                (x (@x21 $0)) (x1 (@sys_commit_state x 3 (@at v 10))))
+            (tup (@bump (@w o3 0 (putbits (putbits x1 32 16 (band gen 32767)) 56 1 0)) 200) 1))))))
+; Commit what is staged; on success nothing is uncommitted any more.
 fn commit(Os)->(* Os I):
-  (let ((v0 (.2 $0)) (x (@x21 $0))
-        (nf (@ino_count v0)) (nk (@kv_count v0)) (ns (@svc_count v0))
-        (ab (band (w+ (@used v0) 511) -512))
-        (gen (@cow_next_gen (bits x 32 15)))
-        (fl (bor (bor (shl (bits x 57 1) 1) (shl (bits x 58 2) 2))
-                 (bor (sel (== (bits x 20 4) 3) 16 0) (shl (bits x 62 1) 5))))
-        (meta (@cow_root_pack gen (bor nf (shl nk 8)) (@r $0 104) (bor fl 1)))
-        (v1 (if (== (@r $0 232) 1)
-              (@put v0 53504 (@j (list Bytes (@st32 1) (@st32 (@r $0 248)) (@st32 (@r $0 240))
-                                             (@st32 (bytes_len (.4 $0))) (.4 $0))))
-              v0))
-        (end (w+ 61696 ab))
-        (v2 (@grow v1 end))
-        (root (@sha256 (@sl v2 256 end)))
-        (hdr (@j (list Bytes
-          (@s "ADMNTCOW") (@st64 meta) (@st64 ab) (@rb $0 32 16)
-          (@st32 (@r $0 48)) (@st32 ns) (@rb $0 56 40)
-          (@st32 (@r $0 128)) (@st32 (@r $0 144)) (@rb $0 136 8)
-          (@rb $0 208 16) (@st32 (@r $0 152)) (@sl v2 124 128)
-          root (@rb $0 448 32) (@sl v2 192 256))))
-        (nv (bytes_concat hdr (@from v2 256)))
-        (ring (@cow_target_ring (@r $0 96)))
-        (o1 (@wdisk (@wlive (@wstage $0 nv) nv) (w- ring 1) (@sl nv 0 end)))
-        (o2 (@w (@w (@w o1 96 ring) 112 nk) 120 ns)))
-    (tup (@bump (@w o2 0 (@sys_commit_state x 3 nf)) 200) 1))
-fn commit_os(Os)->Os:(.0 (@commit $0))
+  (let ((c (@commit_bank $0 (.2 $0)))) (if (== (.1 c) 1) (tup (@w (.0 c) 1000 0) 1) c))
+; The versions that the last volume reserved are used up: reserve more, and make nothing else durable. What goes to the
+; other ring is the last committed volume as it is on the disk, with a new bank, generation, reservation and encryption of
+; its credentials: (state, 1), or (state as it was, 0). Live keeps the superblock of the last commit, so a volume that
+; somebody put in its place is not signed again. (storage_reserve_versions)
+fn reserve(Os)->(* Os I):
+  (let ((at (@r $0 96)) (old (if (== at 0) b"" (@disk $0 (w- at 1)))) (gen (@cow_gen_next (@r $0 288))) (ring (@cow_target_ring at))
+        (s (if (| (== at 0) (| (== gen 0) (== (@r $0 272) 1))) b""
+             (if (| (!= (.0 (@bank_check $0 old at)) 0) (!= (@sl old 224 256) (@sl (.1 $0) 224 256))) b"" (@opened $0 old)))))
+    (if (== (bytes_len s) 0) (tup $0 0)
+      (let ((q (@rnd $0)) (m (@ld64 old 8))
+            (meta (@cow_root_pack gen (bits m 16 16) (bits m 32 8) (bor (shl (bits m 40 8) 1) 1)))
+            (v0 (@put64 (@put64 (@put64 (@put32 old 36 ring) 24 gen) 48 (@kv_reserve (@r $0 304) (@r $0 944))) 8 meta))
+            (v (@sign_vol (@rb $0 1040 32) (@put v0 60160 (@seal_blk (@rb $0 1072 32) (.1 q) s ring gen))))
+            (o (@w (@w (@on_disk (.0 q) v ring) 944 (@ld64 v 48)) 288 gen)))
+        (tup (@w (@wlive o (@put (.1 o) 0 (@sl v 0 256))) 0 (putbits (@x21 o) 32 16 (band gen 32767))) 1))))
+; Versions issued so far are not issued again after a rollback or restore.
+fn kv_raise(Os)->Os:(let ((a (@r $0 304)) (b (@r $0 312))) (@w $0 312 (sel (> a b) a b)))
+fn rollback(Os)->Os:(@kv_raise (@w (@wstage $0 (.1 $0)) 0 (putbits (@x21 $0) 56 1 0)))
 
-; Reload the executive registers from the superblock of $1.
-fn restore_rt(Os Bytes)->Os:
-  (let ((m (@ld64 $1 8)) (x (@x21 $0))
-        (x1 (putbits (putbits x 32 16 (bits m 0 15)) 48 8 (bits m 16 8)))
-        (x2 (putbits (putbits (putbits x1 57 1 (bits m 40 1)) 58 2 (bits m 41 2)) 62 1 (bits m 44 1)))
-        (tl (@ld64 $1 24)) (th (@ld64 $1 32)) (hast (!= (bor tl th) 0))
-        (x3 (if hast (putbits x2 20 4 (sel (== (bits m 43 1) 1) 3 1)) x2))
-        (o1 (@w (@w (@w (@w $0 0 x3) 112 (bits m 24 8)) 104 (bits m 32 8)) 120 (@ld32 $1 44)))
-        (o2 (@w (@w (@w o1 128 (@ld32 $1 88)) 144 (@ld32 $1 92)) 136 (@ld64 $1 96)))
-        (a (@ld64 $1 104)) (b (@ld64 $1 112))
-        (o3 (if (== a 0) o2 (@w o2 208 a)))
-        (o4 (@w (if (== b 0) o3 (@w o3 216 b)) 152 (@ld32 $1 120)))
-        (pk1 (@sl $1 160 192))
-        (o5 (if (| (== pk1 (@zeros 32)) (== pk1 (@rb o4 448 32))) o4 (@set_p256 o4 pk1)))
-        (cl (@ld32 $1 53516)) (cc (@ld32 $1 53512))
-        (o6 (if (& (== (@ld32 $1 53504) 1) (== (@tls13_cert_chain_admit 1 cl cc) 200))
-              (@wcert (@w (@w (@w o5 232 1) 240 cc) 248 (@ld32 $1 53508)) (@sl $1 53520 (w+ 53520 cl)))
-              o5))
-        (il (@ld32 $1 40))
-        (o7 (if (& (> il 0) (<= il 38)) (@wb (@w o6 48 il) 56 (@sl $1 48 88)) o6)))
-    (if hast (@w (@w (@w o7 32 tl) 40 th) 272 1) o7))
-fn set_p256(Os Bytes)->Os:(@wb (@wb $0 448 $1) 480 (@p256_pub $1))
+; --- key-value store ----------------------------------------------------------------
+fn slack(Bytes I)->I:(if (< $1 0) 0 (@al8 (@ld32 $0 (w+ $1 12))))
+; What a put would do to volume $0: (status, version it gets or, when refused, the record's).
+; $1 key, $2 value length, $3 = cas_mode, $4 = expected version, $5 = version floor.
+fn kv_decide(Bytes Bytes I I I I)->(* I I):
+  (let ((clean (@key_ok $1)) (o (if (== clean 1) (@kv_find $0 $1) -1))
+        (ver (if (< o 0) 0 (@ld32 $0 (w+ o 4))))
+        (end (w- (w+ (@used $0) (@al8 $2)) (@slack $0 o)))
+        (word (bor (bor (band (bytes_len $1) 65535) (shl clean 16))
+                   (bor (bor (sel (< o 0) 0 131072) (shl (@kv_count $0) 18)) (sel (<= end 6160384) 67108864 0))))
+        (st (@kv_validate_put word $2 $3 (sel (== ver $4) 1 0)))
+        (nv (@kv_version_after ver $5)))
+    (if (! (@is2xx st)) (tup st ver) (if (== nv 0) (tup 507 ver) (tup st nv))))
+; Volume $0 with key $1 = value $2 at version $3; the policy has admitted it.
+fn kv_store(Bytes Bytes Bytes I)->Bytes:
+  (let ((o (@kv_find $0 $1)) (v (if (< o 0) $0 (@rec_del $0 o 256)))
+        (slot (if (< o 0) (@rec_free v 24832 256 64 0) o)) (off (@used v)))
+    (@put (@arena_add v off $2) slot
+      (@fit (@j (list Bytes (@st32 1) (@st32 $3) (@st32 off) (@st32 (bytes_len $2)) (@st32 (bytes_len $1)) (@zeros 12) $1)) 256)))
+; Put a record into the running and the staged volume, or into neither: (state, status, version). (kv_put_tx)
+fn kv_tx(Os Bytes Bytes I I)->(* Os I I):
+  (let ((n (bytes_len $2)) (fl (@r $0 312)) (a (@kv_decide (.2 $0) $1 n $3 $4 fl)) (b (@kv_decide (.1 $0) $1 n $3 $4 fl)))
+    (if (! (@is2xx (.0 a))) (tup $0 (.0 a) (.1 a))
+      (if (!= (.0 a) (.0 b)) (tup $0 (if (@is2xx (.0 b)) 409 (.0 b)) (.1 b))
+        (let ((ver (sel (> (.1 a) (.1 b)) (.1 a) (.1 b)))
+              (c (if (| (!= (@r $0 32) 1) (== (@kv_reserved_ok ver (@r $0 944)) 1)) (tup $0 1)
+                   (@reserve (@w $0 304 ver))))
+              (os (.0 c)))
+          (if (== (.1 c) 0) (tup os 507 0)
+            (let ((lv (@kv_store (.1 os) $1 $2 ver)) (top (@r os 304))
+                  (o1 (@wstage (@wlive os lv) (@kv_store (.2 os) $1 $2 ver))))
+              (tup (@dirty (@w (@w o1 304 (sel (> ver top) ver top)) 112 (@kv_count lv))) (.0 a) ver)))))))
+
+; --- services: routes bound to handlers of this image ---------------------------------
+; Digest of handler $1, or empty: nothing equals it.
+fn handler_sha(Os I)->Bytes:(if (| (< $1 1) (> $1 7)) b"" (@rb $0 (w+ 1264 (w* $1 32)) 32))
+; Slot for route $1 in volume $0: its own, or a free one, or -1.
+fn svc_slot(Bytes Bytes)->I:(let ((f (@svc_find $0 $1))) (if (< f 0) (@rec_free $0 41216 256 16 0) f))
+; $1 route, $2 operation, $3 KV key, $4 flags (1 public, 2 plumb, 4 kv read, 8 kv write), $5 module digest.
+; Every authorization row has been passed. 200, 400, 422 (not this image's handler) or 507. (svc_deploy_module)
+fn svc_deploy(Os Bytes I Bytes I Bytes)->(* Os I):
+  (let ((ok (if (== (@svc_entry_admit $2 (bytes_len $1) (bytes_len $3) $4) 0) 0
+              (if (@has $1 0 (@s "/api/")) (@path_ok (@from $1 4)) 0)))
+        (st (@app_admit_module ok 1 (if (== (@handler_sha $0 $2) $5) 1 0) 0))
+        (a (@svc_slot (.2 $0) $1)) (b (@svc_slot (.1 $0) $1))
+        (rec (@fit (@j (list Bytes (@st32 1) (@st32 $2) (@zeros 12) (@st32 (bytes_len $1)) (@st32 (bytes_len $3)) (@st32 $4)
+                                   (@fit $1 64) (@fit $3 64) $5)) 256)))
+    (if (!= st 200) (tup $0 st)
+      (if (| (< a 0) (< b 0)) (tup $0 507)
+        (let ((lv (@put (.1 $0) b rec)))
+          (tup (@note (@dirty (@w (@wstage (@wlive $0 lv) (@put (.2 $0) a rec)) 120 (@svc_count lv))) 32) 200)))))
+fn live64(Os I)->Os:(@wlive $0 (@put64 (.1 $0) $1 (w+ (@ld64 (.1 $0) $1) 1)))
+; Run the live entry at $1 with parameter $2; $3 = fault probe: (state, status, result, version written, error text).
+; What the owner granted is checked again: the entry, its flags, and that the handler is still the one admitted. (svc_run)
+fn svc_run(Os I I I)->(* Os I I I Bytes):
+  (let ((v (.1 $0)) (o $1) (op (@ld32 v (w+ o 4))) (kl (@ld32 v (w+ o 24))) (fl (@ld32 v (w+ o 28)))
+        (st (@app_admit_module (@svc_entry_admit op (@ld32 v (w+ o 20)) kl fl) 1
+              (if (== (@handler_sha $0 op) (@sl v (w+ o 160) (w+ o 192))) 1 0) 0)))
+    (if (!= st 200) (tup $0 422 0 0 (@t_err_module))
+      (if (== $3 1)
+        (tup (@bump (@wlive $0 (@put32 v (w+ o 16) (w+ (@ld32 v (w+ o 16)) 1))) 192) 500 0 0 b"")
+        (let ((key (@sl v (w+ o 96) (w+ (w+ o 96) kl)))
+              (k (if (== (band fl 4) 0) -1 (@kv_find v key)))
+              (res (@app_exec_node op $2 (if (< k 0) 0 (@u64 (@rec_data v k))))))
+          (if (| (== (band fl 8) 0) (== (@app_op_persists op) 0)) (tup (@live64 $0 (w+ o 8)) 200 res 0 b"")
+            (let ((t (@kv_tx $0 key (@dec res) 0 0)))
+              (if (@is2xx (.1 t)) (tup (@live64 (@note (.0 t) 256) (w+ o 8)) 200 res (.2 t) b"")
+                (tup (.0 t) 507 0 0 (@t_err_kv_write)))))))))
 
 ; --- snapshots -------------------------------------------------------------------------
-; Freeze live into the lowest free bank and commit the new mask: (state, slot or -1).
-; The extent is recomputed first, so the bank's root also covers KV writes made
-; since the last commit. Live keeps that root even when all eight banks are taken.
+; A slot is in use exactly when the running volume's registry names the MAC of the snapshot in it.
+; Commit what is staged and keep it in the lowest free slot, in one step: (state, slot), or (state as it was, -1).
 fn snap_create(Os)->(* Os I):
-  (if (! (@vol_shape (.1 $0))) (tup $0 -1)
-    (let ((ab (band (w+ (@used (.1 $0)) 511) -512))
-          (h (@put64 (@grow (.1 $0) (w+ 61696 ab)) 16 ab)) (v (@put h 128 (@vol_root h)))
-          (o1 (@wlive $0 v)) (slot (@snap_find_free (@r o1 104))))
-      (if (< slot 0) (tup o1 -1)
-        (tup (@commit_os (@w (@wdisk o1 (w+ slot 2) v) 104 (@snap_mark_used (@r o1 104) slot))) slot))))
-; Restore bank $1 through a normal commit: (state, 1 on success). The bank holds the audit log
-; of its own time, so the current log goes with it.
+  (let ((slot (@snap_find_free (@r $0 104))) (gen (@cow_gen_next (@r $0 288))) (sg (.2 $0))
+        (sv (if (| (== (@r $0 32) 2) (| (< slot 0) (== gen 0))) b""
+              (@finish $0 (@j (list Bytes (@sl sg 0 45312) (@zeros 16384) (@from sg 61696))) (w+ 16 slot) gen))))
+    (if (== (bytes_len sv) 0) (tup $0 -1)
+      (let ((o1 (@w (@wdisk $0 (w+ slot 2) sv) 104 (@snap_mark_used (@r $0 104) slot)))
+            (c (@commit (@wlive o1 (@put (.1 $0) (w+ 59904 (w* slot 32)) (@sl sv 224 256))))))
+        (if (== (.1 c) 1) (tup (.0 c) slot) (tup $0 -1)))))
+; The verified snapshot in slot $1, or empty: not in use, damaged, or not the one that was registered.
+fn snap_load(Os I)->Bytes:
+  (if (== (@snap_can_restore (@r $0 104) $1 1) 0) b""
+    (let ((b (@disk $0 (w+ $1 2))) (g (w+ 59904 (w* $1 32))))
+      (if (!= (.0 (@bank_check $0 b (w+ 16 $1))) 0) b""
+        (if (== (@sl b 224 256) (@sl (.1 $0) g (w+ g 32))) b b""))))
+; Make snapshot $1 the running volume: (state, 1), or (state as it was, 0). Credentials, certificates, firewall,
+; configuration, audit log and the other snapshots stay as they are.
 fn snap_restore(Os I)->(* Os I):
-  (let ((b (if (& (>= $1 0) (<= $1 7)) (@disk $0 (w+ $1 2)) b"")))
-    (if (== (@snap_can_restore (@r $0 104) $1 (@vol_ok b)) 0) (tup $0 0)
-      (let ((o1 (@commit_os (@early (@wstage $0 (@carry $0 b)) "mcp:adamant_snapshot_restore" 200))))
-        (tup (@late (@restore_rt o1 (.1 o1)) "mcp:adamant_snapshot_restore" 200) 1))))
+  (let ((b (@snap_load $0 $1)))
+    (if (== (bytes_len b) 0) (tup $0 0)
+      (let ((c (@commit_bank $0 (@put b 45312 (@sl (.1 $0) 45312 53504)))))
+        (if (== (.1 c) 1) (tup (@w (@kv_raise (.0 c)) 1000 0) 1) (tup $0 0)))))
 
 ; --- factory volume ----------------------------------------------------------------------
+fn blank()->Os:(let ((e (@zeros 61696))) (tup (@zeros 1584) e e (list_new Bytes) b"" b"" b"" (@refusals_new)))
 fn fac_loop([Bytes] I Os)->Os ~ (clamp (- (list_len $0) $1) 0 4611686018427387904):
   (match (list_get $0 $1)
     ((_) $2)
     ((p) (match (list_get $0 (w+ $1 1))
            ((_) $2)
            ((c) (@fac_loop $0 (+ $1 2) (.0 (@file_put $2 p c)))))))
-; The volume tools/default_fs.py builds for the ARM64 image, built here from site.bfc.
-fn factory()->Bytes:
-  (let ((e (@zeros 61696))
-        (os (@fac_loop (@site_files) 0 (tup (@zeros 944) e e (list_new Bytes) b"" b"" b"")))
-        (v (.2 os)) (ab (@used v)) (n (@ino_count v))
-        (h (@put (@put (@put v 0 (@s "ADMNTCOW")) 8 (@st64 (bor (bor 32769 (shl n 16)) (shl 1 40)))) 16 (@st64 ab)))
-        (h2 (@put h 104 (@st64 3145729))))
-    (@put h2 128 (@vol_root h2)))
+; Bank 0, generation 1, csp_strict, slot A version 1: what tools/default_fs.py builds, from the files $0.
+fn factory([Bytes])->Bytes:
+  (let ((v (.2 (@fac_loop $0 0 (@blank)))) (ab (@used v)))
+    (@sign_vol b"" (@put (@put v 0 (@hdr (@cow_root_pack 1 (@ino_count v) 0 3) ab 1 0)) 104 (@st64 3145729))))
 
 ; --- boot -------------------------------------------------------------------------------
-fn banks(I [Bytes])->[Bytes] ~ (clamp (- 10 $0) 0 10):
-  (if (>= $0 10) $1 (@banks (+ $0 1) (list_push $1 b"")))
-fn key_block(Bytes I)->Bytes:(@sha256 (bytes_concat $0 (@st64 $1)))
-fn hx(Bytes)->Bytes:(@hexb $0)
-; Power-on self test over published vectors: SHA-256, HMAC-SHA-256 and P-256.
+fn banks(I [Bytes])->[Bytes] ~ (clamp (- 11 $0) 0 11):
+  (if (>= $0 11) $1 (@banks (+ $0 1) (list_push $1 b"")))
+; Power-on self test over published vectors: SHA-256, HMAC-SHA-256, P-256 and Ed25519.
 fn post()->I:
   (if (!= (@sha256 (@s "abc")) b"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad") 0
     (if (!= (@hmac (@s "Jefe") (@s "what do ya want for nothing?"))
@@ -354,74 +490,119 @@ fn post()->I:
               b"6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296") 0
         (if (!= (@ed_base (@sl (@ed_expand b"9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60") 0 32))
                 b"d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a") 0 1))))
-; Derive the enclave keys from the host entropy block ($1, 32 bytes or more).
+; The keys of the volumes, from the root key the host keeps apart from the disk.
+fn root_keys(Os Bytes)->Os:
+  (@wb (@wb (@wb $0 1040 (@hmac $1 (bytes_concat (@s "ADAMANT-KEY-MAC") b"00")))
+    1072 (@hmac $1 (bytes_concat (@s "ADAMANT-KEY-ENC") b"00"))) 1104 (@hmac $1 (bytes_concat (@s "ADAMANT-KEY-AUD") b"00")))
+; Digest of handler $1 and the ones after it: SHA-256(SHA-256 of the source text of app_exec_node || operation).
+fn handlers(I Bytes)->Bytes ~ (clamp (- 8 $0) 0 8):
+  (if (> $0 7) $1 (@handlers (+ $0 1) (bytes_concat $1 (@sha256 (bytes_concat (@handler_src) (@st32 $0))))))
+; Attestation, TLS and seal keys of this boot. $1 = host entropy (32 bytes or more).
 fn keys(Os Bytes)->Os:
-  (let ((k (@key_block $1 1)) (xs (@key_block $1 2)) (ex (@ed_expand (@key_block $1 3)))
-        (ps (@n_reduce (@key_block $1 4))))
-    (@set_p256
-      (@wb (@wb (@wb (@w (@wb $0 8 (@sl k 0 16)) 24 1) 320 (@x25519_base xs)) 384 ex) 352 (@ed_base (@sl ex 0 32)))
-      ps))
-; Pick the newest ring whose Merkle root verifies, as storage_boot_recover does.
-fn recover(Os)->Os:
-  (let ((a (@disk $0 0)) (b (@disk $0 1))
-        (p (@cow_recover_root (@ld64 a 8) (@vol_ok a) (@ld64 b 8) (@vol_ok b)))
-        (v (if (== p 0) (@factory) (if (== p 1) a b)))
-        (o1 (@restore_rt (@w (@wstage (@wlive $0 v) v) 96 p) v))
-        (s0 (@ab_select_slot (@r o1 208) (@r o1 216))) (slot (sel (== s0 0) 1 s0))
-        (reg (sel (== slot 2) 216 208)))
-    (@w (@w o1 0 (putbits (@x21 o1) 24 4 slot)) reg (@ab_slot_step (@r o1 reg) 1)))
-fn set_iid(Os Bytes)->Os:
-  (let ((n (bytes_len $1)))
-    (if (| (== n 0) (> n 38)) $0
-      (let ((o1 (@wb (@w $0 48 n) 56 (@fit $1 40))) (h (@tok128 $1)))
-        (if (== (bits (@x21 o1) 20 4) 3) o1
-          (@w (@w (@w (@w o1 32 (.0 h)) 40 (.1 h)) 272 1) 0 (putbits (@x21 o1) 20 4 1))))))
-; $0 = disk banks, $1 = host entropy, $2 = instance id, $3 = ticks since boot.
+  (let ((a (@rnd (@wb $0 1232 (@sha256 $1)))) (b (@rnd (.0 a))) (c (@rnd (.0 b))) (ex (@ed_expand (.1 a))))
+    (@wb (@set_p256 (@wb (@wb (.0 c) 384 ex) 352 (@ed_base (@sl ex 0 32))) (@n_reduce (.1 b))) 1136 (.1 c)))
+; Executive registers from the superblock of $1 (cow_restore_runtime_state).
+fn restore_rt(Os Bytes)->Os:
+  (let ((m (@ld64 $1 8)) (x (@x21 $0))
+        (x1 (putbits (putbits x 32 16 (bits m 0 15)) 48 8 (bits m 16 8)))
+        (o1 (@w (@w (@w $0 0 (putbits (putbits x1 57 1 (bits m 40 1)) 58 2 (bits m 41 2))) 112 (bits m 24 8)) 104 (bits m 32 8)))
+        (o2 (@w (@w (@w (@w o1 120 (@ld32 $1 44)) 128 (@ld32 $1 88)) 144 (@ld32 $1 92)) 152 (@ld32 $1 120)))
+        (a (@ld64 $1 104)) (b (@ld64 $1 112)) (res (@ld64 $1 48))
+        (o3 (if (== a 0) o2 (@w o2 208 a))) (o4 (if (== b 0) o3 (@w o3 216 b))))
+    (@w (@w (@w (@wb (@w o4 136 (@ld64 $1 160)) 1200 (@sl $1 160 192)) 312 res) 944 res) 288 (@ld64 $1 24)))
+fn restore_certs(Os Bytes)->Os:
+  (if (== (@ld32 $1 53504) 0) $0
+    (@wcert (@w (@w (@w $0 232 1) 240 (@ld32 $1 53512)) 248 (@ld32 $1 53508)) (@sl $1 53520 (w+ 53520 (@ld32 $1 53516)))))
+fn stored(Os I I)->Os:(@w (@w $0 32 $1) 40 $2)
+; Is ring volume $1, checked with result $2, as new as the rollback floor demands? The result, or 2. (storage_is_fresh)
+fn floored(Os Bytes I)->I:
+  (let ((g (@ld64 $1 24)) (fl (@r $0 296)))
+    (if (& (== $2 0) (| (< g fl) (& (== g fl) (!= (@sl $1 224 256) (@rb $0 1552 32))))) 2 $2))
+; Which volume runs. $1 = the disk image was unreadable (another format). (storage_boot_recover)
+fn recover(Os B)->Os:
+  (let ((plan (@cow_boot_plan (sel (== (@r $0 280) 1) 2 0) (sel (== (@r $0 280) 1) 2 0) (@r $0 296)))
+        (a (@disk $0 0)) (b (@disk $0 1)) (fl (@r $0 296)))
+    (if (== plan 0) (@stored $0 0 0)
+      (if $1 (@stored $0 2 5)
+        (let ((ca (@bank_check $0 a 1)) (cb (@bank_check $0 b 2)) (ga (@ld64 a 24)) (gb (@ld64 b 24))
+              (ra (@floored $0 a (.0 ca))) (rb (@floored $0 b (.0 cb)))
+              (p (@cow_pick_ring ga (if (== ra 0) 1 0) gb (if (== rb 0) 1 0))))
+          (if (== p 0)
+            (if (& (== fl 0) (== (bor (.1 ca) (.1 cb)) 0)) (@stored $0 1 0) (@stored $0 2 (@cow_reason_pick ra rb)))
+            (let ((v (if (== p 1) a b)) (u (@unseal $0 v)))
+              (if (== (.1 u) 0) (@stored $0 2 1)
+                (@refusals_load (@stored (@wb (@w (@w (@restore_certs (@restore_rt (@wlive (.0 u) v) v) v) 96 p) 296 (@ld64 v 24)) 1552 (@sl v 224 256)) 1 0)))))))))
+; Signed A/B slot choice, and confirmation of the slot that got this far.
+fn pick_slot(Os)->Os:
+  (let ((s0 (@ab_select_slot (@r $0 208) (@r $0 216))) (slot (sel (== s0 0) 1 s0)) (reg (sel (== slot 2) 216 208)))
+    (@w (@w $0 0 (putbits (@x21 $0) 24 4 slot)) reg (@ab_slot_step (@r $0 reg) 1)))
+fn b64c(I)->Bytes:
+  (let ((i (band $0 63))) (@sl (@s "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_") i (w+ i 1)))
+; Base64url of 32 bytes, 43 characters. $1 = character.
+fn b64_l(Bytes I Bytes)->Bytes ~ (clamp (- 43 $1) 0 43):
+  (if (>= $1 43) $2
+    (let ((p (w* $1 6)))
+      (@b64_l $0 (+ $1 1) (bytes_concat $2 (@b64c (ushr (@be16 $0 (ushr p 3)) (w- 10 (band p 7))))))))
+fn verifier(Bytes)->Bytes:(@sha256 (@j (list Bytes (@s "ADAMANT-ROOT-v1") b"00" $0)))
+; Credentials of this boot: the owner token from the disk, or a one-time bootstrap token on the UART,
+; or, when the disk was refused, none. (auth_boot_init)
+fn auth_init(Os)->Os:
+  (let ((o (@w (@w (@w $0 16 15) 1016 16) 8 1)) (q (@rnd o)) (t (@b64_l (.1 q) 0 b"")))
+    (if (== (@r o 24) 3) o
+      (if (== (@r o 32) 2) (@auth_mode o 0)
+        (@uart (@auth_mode (@wb (.0 q) 1168 (@verifier t)) 1)
+          (@j (list Bytes (@s "[BOOTSTRAP] token=") t (@s " spki-sha256=") (@hexb (@sha256 (@spki (@rb o 480 65))))))))))
+fn stm(I)->Bytes:(case $0 (0 (@t_stm_memory)) (1 (@t_stm_disk)) (_ (@t_stm_rejected)))
+; $0 = disk image, $1 = host entropy, $2 = instance id, $3 = ticks since boot, $4 = root key (32) and rollback floor (40:
+; generation and MAC of the newest committed volume), or empty when the host has nowhere to keep them: then nothing is
+; durable. $5 = SHA-256 of this module as the host loaded it, or empty: every volume written names it, as the ARM64 image
+; names itself.
 ; MMU, interrupt and network stages advance with ok = 0: a tab has none of them.
-fn boot([Bytes] Bytes Bytes I)->Os:
-  (let ((x0 (putbits (@os_initial) 61 1 0))
-        (o0 (@w (@w (@w (@w (tup (@zeros 944) b"" b"" $0 b"" b"" b"") 0 x0) 160 256) 168 256) 208 3145729))
-        (o1 (@uart (@w o0 264 $3) (@s "Adamant OS 1.0 on WebAssembly (kernel and HAL compiled by BAIFAI)")))
+fn boot(Bytes Bytes Bytes I Bytes Bytes)->Os:
+  (let ((x0 (putbits (@os_initial) 61 1 0)) (kept (== (bytes_len $4) 72)) (n (bytes_len $2))
+        (mine (@has $0 0 (@s "ADMNTDS2"))) (bl (@blank)) (fv (@factory (@site_files)))
+        (o0 (@w (@w (@w (@w (@w (@w bl 0 x0) 160 256) 168 256) 208 3145729) 1544 1000000) 264 $3))
+        (o1 (tup (.0 o0) fv fv (if mine (@cut_l $0 0 11 52 (list_new Bytes)) (@banks 0 (list_new Bytes))) b"" b"" b"" (.7 o0)))
+        (oi (@uart (@wb (@restore_rt o1 fv) 1264 (@fit $5 32)) (@s "Adamant OS 1.0 on WebAssembly (kernel and HAL compiled by BAIFAI)")))
+        (o2 (if (== (bytes_len $5) 32) (@uart oi (bytes_concat (@s "[IMAGE] sha256=") (@hexb $5))) oi))
         (ok (@post))
-        (o2 (@keys (@w o1 224 ok) $1))
-        (x1 (@os_boot_advance (@os_boot_advance (@os_boot_advance x0 1 2 0) 2 4 0) 6 32 ok))
-        (o3 (@uart (@w o2 0 (@os_boot_advance x1 4 8 1))
+        (o3 (@keys (@wb (@w (@wb (@w o2 224 ok) 1296 (@handlers 1 b"")) 48 (sel (> n 38) 38 n)) 56 (@fit $2 38)) $1))
+        (o4 (if kept (@w (@wb (@w (@root_keys o3 (@sl $4 0 32)) 296 (@ld64 $4 32)) 1552 (@from $4 40)) 280 1) (@root_keys o3 (.1 (@rnd o3)))))
+        (x1 (@os_boot_advance (@os_boot_advance (@os_boot_advance (@x21 o4) 1 2 0) 2 4 0) 6 32 ok))
+        (o5 (@uart (@w o4 0 (@os_boot_advance x1 4 8 (if kept 1 0)))
               (@j (list Bytes (@s "[CRYPTO] self-test ok=") (@dec ok) (@s " (SHA-256, HMAC, P-256, Ed25519)")))))
-        (o4 (@recover (@w o3 280 1)))
-        (o5 (@uart o4 (@j (list Bytes (@s "[MERKLE-COW] ring=") (@dec (@r o4 96)) (@s " gen=") (@dec (bits (@x21 o4) 32 15))
-              (@s " files=") (@dec (bits (@x21 o4) 48 8)) (@s " root=") (@hexb (@sl (.1 o4) 128 160))))))
-        (o6 (@set_iid o5 $2))
-        (o7 (@w o6 0 (@os_boot_advance (@os_boot_advance (@x21 o6) 5 16 0) 9 128 (@r o6 272))))
-        (o8 (@audit o7 "boot:adamant_live" 200)))
-    (@uart o8 (@s "[PORTAL] LIVE. Requests enter through os_handle(); no socket is open.")))
+        (o6 (@recover o5 (& (! mine) (!= (bytes_len $0) 0))))
+        (o7 (@uart (@pick_slot (@wstage o6 (.1 o6))) (@j (list Bytes (@s "[STORAGE] ") (@stm (@r o6 32)) (@s " reason=") (@dec (@r o6 40))
+              (@s " ring=") (@dec (@r o6 96)) (@s " generation=") (@dec (@r o6 288)) (@s " files=") (@dec (bits (@x21 o6) 48 8))))))
+        (o8 (@auth_init (@w o7 0 (@os_boot_advance (@x21 o7) 5 16 0))))
+        (o9 (@audit (@w o8 0 (@os_boot_advance (@x21 o8) 9 128 (sel (== (@r o8 24) 0) 0 1))) "boot:adamant_live" 200)))
+    (@uart o9 (@s "[PORTAL] LIVE. Requests enter through os_handle(); no socket is open.")))
 
 ; --- one flat value for the host ----------------------------------------------------------
-; "ADMNTRAM", sixteen u32 lengths, then registers, live, staged, certificate,
-; UART, session and the ten disk banks.
-fn pack_l([Bytes] I Bytes Bytes)->Bytes ~ (clamp (- 16 $1) 0 16):
-  (if (>= $1 16) (bytes_concat $2 $3)
+; "ADMNTRAM", eighteen u32 lengths, then registers, live, staged, certificate,
+; UART, session, refusal log and the eleven disk banks.
+fn pack_l([Bytes] I Bytes Bytes)->Bytes ~ (clamp (- 18 $1) 0 18):
+  (if (>= $1 18) (bytes_concat $2 $3)
     (let ((x (match (list_get $0 $1) ((_) b"") ((v) v))))
       (@pack_l $0 (+ $1 1) (bytes_concat $2 (@st32 (bytes_len x))) (bytes_concat $3 x))))
 fn pack(Os)->Bytes:
-  (@pack_l (list Bytes (.0 $0) (.1 $0) (.2 $0) (.4 $0) (.5 $0) (.6 $0)
-      (@disk $0 0) (@disk $0 1) (@disk $0 2) (@disk $0 3) (@disk $0 4)
-      (@disk $0 5) (@disk $0 6) (@disk $0 7) (@disk $0 8) (@disk $0 9))
+  (@pack_l (list Bytes (.0 $0) (.1 $0) (.2 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0)
+      (@disk $0 0) (@disk $0 1) (@disk $0 2) (@disk $0 3) (@disk $0 4) (@disk $0 5)
+      (@disk $0 6) (@disk $0 7) (@disk $0 8) (@disk $0 9) (@disk $0 10))
     0 (@s "ADMNTRAM") b"")
-fn cut_l(Bytes I I I [Bytes])->[Bytes] ~ (clamp (- $2 $1) 0 16):
+fn cut_l(Bytes I I I [Bytes])->[Bytes] ~ (clamp (- $2 $1) 0 18):
   (if (>= $1 $2) $4
     (let ((n (@ld32 $0 (w+ 8 (w* $1 4)))))
       (@cut_l $0 (+ $1 1) $2 (w+ $3 n) (list_push $4 (@sl $0 $3 (w+ $3 n))))))
 fn li_b([Bytes] I)->Bytes:(match (list_get $0 $1) ((_) b"") ((x) x))
 fn unpack(Bytes)->Os:
-  (let ((p (@cut_l $0 0 16 72 (list_new Bytes))))
+  (let ((p (@cut_l $0 0 18 80 (list_new Bytes))))
     (tup (@li_b p 0) (@li_b p 1) (@li_b p 2)
-      (list Bytes (@li_b p 6) (@li_b p 7) (@li_b p 8) (@li_b p 9) (@li_b p 10)
-                  (@li_b p 11) (@li_b p 12) (@li_b p 13) (@li_b p 14) (@li_b p 15))
-      (@li_b p 3) (@li_b p 4) (@li_b p 5)))
-; Disk image: "ADMNTDSK", ten u32 lengths, then the banks.
-fn dsk_l(Os I Bytes Bytes)->Bytes ~ (clamp (- 10 $1) 0 10):
-  (if (>= $1 10) (bytes_concat $2 $3)
+      (list Bytes (@li_b p 7) (@li_b p 8) (@li_b p 9) (@li_b p 10) (@li_b p 11) (@li_b p 12)
+                  (@li_b p 13) (@li_b p 14) (@li_b p 15) (@li_b p 16) (@li_b p 17))
+      (@li_b p 3) (@li_b p 4) (@li_b p 5) (@li_b p 6)))
+; Disk image: "ADMNTDS2", eleven u32 lengths, then the banks. ("ADMNTDSK" held ten banks of format 1.)
+fn dsk_l(Os I Bytes Bytes)->Bytes ~ (clamp (- 11 $1) 0 11):
+  (if (>= $1 11) (bytes_concat $2 $3)
     (@dsk_l $0 (+ $1 1) (bytes_concat $2 (@st32 (bytes_len (@disk $0 $1)))) (bytes_concat $3 (@disk $0 $1))))
-fn disk_image(Os)->Bytes:(@dsk_l $0 0 (@s "ADMNTDSK") b"")
-fn disk_banks(Bytes)->[Bytes]:
-  (if (@has $0 0 (@s "ADMNTDSK")) (@cut_l $0 0 10 48 (list_new Bytes)) (@banks 0 (list_new Bytes)))
+fn disk_image(Os)->Bytes:(@dsk_l $0 0 (@s "ADMNTDS2") b"")

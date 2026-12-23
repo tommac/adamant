@@ -1,36 +1,68 @@
 ; --- audit log --------------------------------------------------------------------------
-; 64 entries x 128 bytes inside the volume (offset 45312), written to live and staged alike:
-; seq64 ticks64 hash64 status msg_len msg. seq and the hash chain never restart.
+; Record, 128 bytes: number64 ticks64 chain64 status msg_len msg(80) principal64 request64.
+; Head = HMAC-SHA-256(audit key, previous head || record), the chain field counted as zero.
 ;
-; Entries 0..47 hold what the OS did and 48..63 hold what it refused. A caller without rights
-; can therefore only push out older refusals, never the record of a change.
+; What the OS did goes into the ring of 64 inside the volume (offset 45312), as volume format 2
+; defines it. What it refused goes into a ring of its own, the newest 16, chained the same way:
+; a caller without rights can only push out older refusals, never the record of a change.
 ; tests/ledger_arm64.bfc is the ARM64 behaviour, used only to compare the two builds.
-fn log_seq(Bytes I)->I:(@ld64 $0 (w+ 45312 (w* $1 128)))
-; Oldest or empty entry of $1..$2; $3 is the best one so far.
-fn log_slot(Bytes I I I)->I ~ (clamp (- $2 $1) 0 64):
-  (if (>= $1 $2) $3
-    (@log_slot $0 (+ $1 1) $2 (if (< (@log_seq $0 $1) (@log_seq $0 $3)) $1 $3)))
-fn log_put(Os Bytes I I I)->Os:
-  (let ((now (@r $0 264)) (n (@r $0 128))
-        (ch (@audit_chain_step (@r $0 136) (bor (shl now 16) (band $2 65535)) (@fnv $1)))
-        (at (w+ 45312 (w* (@log_slot (.1 $0) $3 $4 $3) 128)))
-        (e (@j (list Bytes (@st64 (w+ n 1)) (@st64 now) (@st64 ch) (@st32 $2) (@st32 (bytes_len $1)) $1 b"00")))
-        (o1 (@w (@w $0 136 ch) 128 (w+ n 1))))
-    (@wstage (@wlive o1 (@put (.1 o1) at e)) (@put (.2 o1) at e)))
-fn audit(Os S I)->Os:(@log_put $0 (@s $1) $2 0 48)
-fn refuse(Os Bytes I)->Os:(@log_put $0 $1 $2 48 64)
-; Around a commit the entry is written first, so the committed volume contains it.
-fn early(Os S I)->Os:(@audit $0 $1 $2)
-fn late(Os S I)->Os:$0
-; Volume $1 with the current log in place of its own.
-fn carry(Os Bytes)->Bytes:(@put $1 45312 (@sl (.1 $0) 45312 53504))
-; Status to log for a snapshot request: 507 when all eight banks are taken.
-fn snap_code(Os)->I:(if (< (@snap_find_free (@r $0 104)) 0) 507 200)
-; Offset of the entry that follows the one at $1 (-1 to start), oldest first; -1 at the end.
-fn log_min(Bytes I I I)->I ~ (clamp (- 64 $1) 0 64):
-  (if (>= $1 64) $3
-    (let ((q (@log_seq $0 $1)))
-      (@log_min $0 (+ $1 1) $2
-        (if (<= q $2) $3 (if (< $3 0) $1 (if (< q (@log_seq $0 $3)) $1 $3))))))
-fn log_next(Bytes I)->I:
-  (let ((k (@log_min $0 0 (if (< $1 0) 0 (@ld64 $0 $1)) -1))) (if (< k 0) -1 (w+ 45312 (w* k 128))))
+fn aud_rec(Os I Bytes I)->Bytes:
+  (@j (list Bytes (@st64 $1) (@st64 (@r $0 264)) (@st64 0) (@st32 $3) (@st32 (bytes_len (@sl79 $2))) (@fit (@sl79 $2) 80)
+                  (@rb $0 976 16)))
+fn sl79(Bytes)->Bytes:(if (> (bytes_len $0) 79) (@sl $0 0 79) $0)
+; Chain value after record $2, whose predecessor's value is $1. $0 = audit key.
+fn aud_link(Bytes Bytes Bytes)->Bytes:
+  (@hmac $0 (@j (list Bytes $1 (@sl $2 0 16) (@zeros 8) (@sl $2 24 128))))
+fn aud_at(I)->I:(w+ 45312 (w* (band $0 63) 128))
+; Every slot from $2 on holds the number that belongs there when $1 records were written.
+fn slots_ok(Bytes I I)->B ~ (clamp (- 64 $2) 0 64):
+  (if (>= $2 64) true
+    (let ((o (@aud_at $2)))
+      (if (| (!= (@ld64 $0 o) (@cow_audit_seq $1 $2)) (> (@ld32 $0 (w+ o 28)) 79)) false (@slots_ok $0 $1 (+ $2 1)))))
+; Records $3+1..$2 of ring $1 starting at chain value $4 end in $5.
+fn chain_ok(Bytes Bytes I I Bytes Bytes)->B ~ (clamp (- $2 $3) 0 64):
+  (if (>= $3 $2) (== $4 $5)
+    (let ((o (@aud_at $3)) (rec (@sl $1 o (w+ o 128))) (h (@aud_link $0 $4 rec)))
+      (if (!= (@sl rec 16 24) (@sl h 0 8)) false (@chain_ok $0 $1 $2 (+ $3 1) h $5))))
+; $0 = audit key, $1 = volume, $2 = records written, $3 = head. (audit_chain_ok)
+fn ring_ok(Bytes Bytes I Bytes)->B:
+  (if (@slots_ok $1 $2 0) (@chain_ok $0 $1 $2 (sel (> $2 64) (w- $2 64) 0) (@sl $1 59680 59712) $3) false)
+; Append to the ring of the running and the staged volume, so a rollback does not remove it.
+fn aud_ring(Os Bytes I)->Os:
+  (let ((n (@r $0 128)) (o (@aud_at n)) (k (@rb $0 1104 32)) (rec (@aud_rec $0 (w+ n 1) $1 $2))
+        (h (@aud_link k (@rb $0 1200 32) rec)) (e (@put rec 16 (@sl h 0 8)))
+        (base (if (< n 64) (@sl (.1 $0) 59680 59712) (@aud_link k (@sl (.1 $0) 59680 59712) (@sl (.1 $0) o (w+ o 128)))))
+        (o1 (@w (@wb (@wb $0 1200 h) 136 (@sl h 0 8)) 128 (w+ n 1))))
+    (@wstage (@wlive o1 (@put (@put (.1 o1) o e) 59680 base)) (@put (@put (.2 o1) o e) 59680 base)))
+fn audit(Os S I)->Os:(@aud_ring $0 (@s $1) $2)
+; Ring records as the audit log lists them, in slot order. $3 = first slot, $4 = JSON so far.
+fn aud_json(Bytes I I I Bytes)->Bytes ~ (clamp (- $2 $3) 0 64):
+  (if (>= $3 $2) $4
+    (let ((o (w+ $1 (w* $3 128))) (msg (@sl $0 (w+ o 32) (w+ (w+ o 32) (@ld32 $0 (w+ o 28))))))
+      (@aud_json $0 $1 $2 (+ $3 1)
+        (if (== (@ld64 $0 o) 0) $4
+          (@j (list Bytes $4 (if (== (bytes_len $4) 0) b"" b"2c") (@t_aud_e1) (@dec (@ld64 $0 o)) (@t_aud_e2) (@dec (@ld32 $0 (w+ o 24)))
+                (@t_aud_e5) (@dec (@ld64 $0 (w+ o 112))) (@t_aud_e6) (@dec (@ld64 $0 (w+ o 120)))
+                (@t_aud_e3) (@hex64 (@ld64 $0 (w+ o 16))) (@t_aud_e4) msg (@t_cat_item_p4)))))))
+
+; --- refusals ---------------------------------------------------------------------------
+; Register .7: chain value before the oldest record (32), head (32), number written (8), 16 records.
+fn refusals_new()->Bytes:(@zeros 2120)
+fn refuse(Os Bytes I)->Os:
+  (let ((g (.7 $0)) (n (@ld64 g 64)) (o (w+ 72 (w* (band n 15) 128))) (k (@rb $0 1104 32))
+        (rec (@aud_rec $0 (w+ n 1) $1 $2)) (h (@aud_link k (@sl g 32 64) rec))
+        (base (if (< n 16) (@sl g 0 32) (@aud_link k (@sl g 0 32) (@sl g o (w+ o 128))))))
+    (@wrlog $0 (@put (@put g 0 (@j (list Bytes base h (@st64 (w+ n 1))))) o (@put rec 16 (@sl h 0 8)))))
+fn refusals_mac(Os Bytes)->Bytes:(@hmac (@rb $0 1104 32) (@j (list Bytes (@s "ADAMANT-REFUSED") b"00" $1)))
+; Disk bank 10: the refusals as they were when generation $1 was committed, and a MAC over both.
+fn refusals_save(Os I)->Os:
+  (let ((b (bytes_concat (.7 $0) (@st64 $1)))) (@wdisk $0 10 (bytes_concat b (@refusals_mac $0 b))))
+; Taken over only when it belongs to the generation that runs; otherwise the list starts empty.
+fn refusals_load(Os)->Os:
+  (let ((b (@disk $0 10)) (d (@fit b 2128)))
+    (if (& (== (bytes_len b) 2160) (& (== (@ld64 b 2120) (@r $0 288)) (== (@from b 2128) (@refusals_mac $0 d))))
+      (@wrlog $0 (@sl b 0 2120)) $0))
+; The part of the audit log answer that ARM64 does not have.
+fn refusals_json(Os)->Bytes:
+  (@j (list Bytes (@s ",\"refusals\":{\"total_entries\":") (@dec (@ld64 (.7 $0) 64)) (@s ",\"chain_head\":\"") (@hexb (@sl (.7 $0) 32 64))
+        (@s "\",\"entries\":[") (@aud_json (.7 $0) 72 16 0 b"") (@s "]}")))

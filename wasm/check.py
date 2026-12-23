@@ -2,8 +2,12 @@
 """Check the WebAssembly port.
 
   check.py                       unit vectors and state digests, BAIFAI VM against wasm;
-                                 audit log rules over HTTP, MCP and ACP in wasm
-  check.py --arm64 TREE          also replay recorded traffic of the emulated ARM64 build in TREE
+                                 audit log rules over HTTP, MCP and ACP in wasm;
+                                 the security and storage suites of the kernel (tests/security) against wasm;
+                                 the finished page of build.py in headless Chrome, what it stores verified by
+                                 tools/cow_format.py
+  check.py --arm64 TREE          also replay recorded traffic of the emulated ARM64 build in TREE, compare both
+                                 disks and let tools/cow_format.py verify them
 
 TREE is a checkout with a finished build (tools/build.py and tools/disk.py) of
 the same sources. Recording needs the `unicorn` package; run this script with
@@ -12,6 +16,7 @@ an interpreter that has it. Fuzz scenarios have no end and are recorded for 25 s
 from __future__ import annotations
 
 import argparse
+import base64
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
@@ -24,7 +29,8 @@ import time
 import build
 
 WORK = build.OUT / "check"
-SLICES = [f"web:{i}" for i in range(5)] + [f"admro:{i}" for i in range(3)] + ["admrw", "mcp1:0", "mcp1:1", "mcp1:2", "mcp1:9", "mcp2", "fac", "acp", "tail9", "owner"] + [f"seals:{i}" for i in range(4)]
+SLICES = ["boot", "second", "clear", "wrong", "owner", "snapx", "tail9", "fac", "acp", "admrw", "mcp2"] + [f"mcp1:{i}" for i in (0, 1, 2, 9)] + [
+    f"{name}:{i}" for name, n in (("web", 5), ("admro", 3), ("seals", 4)) for i in range(n)]
 
 
 def units() -> None:
@@ -46,41 +52,96 @@ def units() -> None:
         got = wasm.get("h" + name[1:]) or wasm.get(name)
         ok = t["status"] == "passed" and got == want
         bad += not ok
-        print(f"{'ok  ' if ok else 'FAIL'} {name:12} vm {t['steps']:>12,} steps  {want[:24]}")
+        print(f"{'ok  ' if ok else 'FAIL'} {name:12} vm {t['steps']:>13,} steps  {want[:24]}")
     if bad:
         raise SystemExit(f"{bad} unit tests differ")
-    print("audit log", build.run(["node", build.HERE / "tests/audit.mjs", WORK / "units.wasm"]).strip())
+
+
+def rules(jobs: int) -> None:
+    print("audit log", build.run(["node", build.HERE / "tests/audit.mjs", WORK / "units.wasm"]).strip(), flush=True)
+    if subprocess.run([sys.executable, "-B", build.HERE / "tests/security.py", WORK / "units.wasm", "-j", str(jobs)]).returncode:
+        raise SystemExit("a security suite failed")
+
+
+def page() -> None:
+    """The page of build.py, which has to be newer than its sources."""
+    index, saved = build.OUT / "index.html", WORK / "page.json"
+    sources = [build.HERE / f"{m}.bfc" for m in build.HAL] + [build.ROOT / f"{m}.bfc" for m in build.KERNEL] + [build.HERE / "loader.html"]
+    if not index.exists() or index.stat().st_mtime < max(p.stat().st_mtime for p in sources):
+        raise SystemExit(f"{index} is missing or older than its sources: run wasm/build.py")
+    print("page", build.run(["node", build.HERE / "tests/page.mjs", index, saved]).strip().splitlines()[-1])
+    sys.path[:0] = [str(build.ROOT / "tools"), str(build.HERE / "tests")]
+    import cow_format as cf
+    from port import Disk
+    r = {k: bytes.fromhex(v) for k, v in json.loads(saved.read_text()).items()}
+    keys, disk = cf.derive_keys(r["nvram"][:32]), Disk(r["disk"])
+    rings = [cf.check(v, b, keys) for b in (1, 2) if (v := bytes(cf.read_bank(disk, b)))[:8] == cf.MAGIC]
+    assert rings and max(h["generation"] for h in rings) == int.from_bytes(r["nvram"][32:40], "little")
+    newest = max(rings, key=lambda h: h["generation"])
+    assert newest["mac"] == r["nvram"][40:]
+    assert newest["image_sha256"] == r["image"] == bytes.fromhex(build.sha(build.OUT / "adamant.wasm"))
+    print(f"tools/cow_format.py verified {len(rings)} rings that the browser stored; the newest names this module and has the stored floor")
+
+
+def disks(tree: Path, recs: list[Path]) -> None:
+    """Every bank that either build wrote verifies and opens with the instance's keys, by the Python description of the format."""
+    sys.path[:0] = [str(build.ROOT / "tools"), str(build.HERE / "tests")]
+    import cow_format as cf
+    from port import Disk
+    images, banks = set(), 0
+    for rec in recs:
+        r = json.loads(rec.read_text())
+        images.add(base64.b64decode(r["image"]).hex())
+        keys = cf.derive_keys(base64.b64decode(r["root"]))
+        port = Disk((WORK / "vol" / f"{rec.stem}.wasm.disk").read_bytes())
+        for bank, arm in ((int(b), base64.b64decode(v)) for b, v in r["banks"].items()):
+            both = arm, bytes(cf.read_bank(port, bank))
+            a, b = (cf.check(v, bank, keys) for v in both)
+            assert a["generation"] == b["generation"] and a["image_sha256"].hex() in images, f"{rec.stem}, bank {bank}"
+            if bank < cf.BANK_SNAP0:
+                assert cf.unseal(both[0], keys) == cf.unseal(both[1], keys), f"{rec.stem}, bank {bank}: other credentials"
+            banks += 1
+    want = json.loads((tree / "proof/build_record.json").read_text())["payload_sha256"]
+    if images != {want}:
+        raise SystemExit(f"the recorded machines call themselves {images}, the build record says {want}")
+    print(f"tools/cow_format.py verified and opened {banks} banks of each build; the ARM64 volumes name the image of the build record, {want[:16]}…")
 
 
 def arm64(tree: Path, seeds: list[int], jobs: int) -> None:
     text = WORK / "arm64_text.bfc"
     text.write_text(build.run([sys.executable, "-B", build.HERE / "sync_text.py", "--arm64-text"]), encoding="utf-8")
-    # The port keeps its audit log differently on purpose (ledger.bfc); everything else must match.
+    # The port keeps refusals and the mark of a service's write differently on purpose (ledger.bfc); everything else must match.
     swap = {"text": text, "ledger": build.HERE / "tests/ledger_arm64.bfc"}
-    sources = [build.ROOT / f"{m}.bfc" for m in build.KERNEL] + [swap.get(m, build.HERE / f"{m}.bfc") for m in build.HAL if m != "site"]
+    sources = [build.ROOT / f"{m}.bfc" for m in build.KERNEL] + [swap.get(m, build.HERE / f"{m}.bfc") for m in build.HAL if m not in ("site", "ui")]
     build.compile_module("arm64text", sources, WORK)
     todo = SLICES + [f"fuzz:{s}" for s in seeds]
     recs = [WORK / f"{n.replace(':', '-')}.json" for n in todo]
+    (WORK / "vol").mkdir(exist_ok=True)
+    for old in [*recs, *(WORK / "vol").iterdir()]:
+        old.unlink(missing_ok=True)
     t0 = time.time()
     with ThreadPoolExecutor(jobs) as pool:
-        list(pool.map(lambda x: build.run([sys.executable, "-B", build.HERE / "tests/record_arm64.py", tree, x[0], x[1], 25 if x[0].startswith("fuzz") else 90]), zip(todo, recs)))
+        list(pool.map(lambda x: build.run([sys.executable, "-B", build.HERE / "tests/record_arm64.py", tree, x[0], x[1], 25 if x[0].startswith("fuzz") else 300]), zip(todo, recs)))
     cut = [r.stem for r in recs if not json.loads(r.read_text())["done"]]
     print(f"recorded {len(recs)} scenarios in {time.time() - t0:.0f} s; stopped by the time limit: {', '.join(cut) or 'none'}")
-    r = subprocess.run(["node", build.HERE / "tests/replay.mjs", WORK / "arm64text.wasm", *recs], text=True, capture_output=True)
+    r = subprocess.run(["node", build.HERE / "tests/replay.mjs", WORK / "arm64text.wasm", WORK / "vol", *recs], text=True, capture_output=True)
     print((r.stdout + r.stderr)[-6000:].strip())
     if r.returncode:
         raise SystemExit("the port and the ARM64 build differ")
+    disks(tree, recs)
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--arm64", type=Path)
     ap.add_argument("--fuzz", type=int, nargs="*", default=[11, 12, 13, 14, 15, 16])
-    ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 4) - 4))
-    ap.add_argument("--skip-units", action="store_true")
+    ap.add_argument("--jobs", type=int, default=3)
+    ap.add_argument("--skip-units", action="store_true", help="only the comparison with ARM64")
     a = ap.parse_args()
     if not a.skip_units:
         units()
+        rules(a.jobs)
+        page()
     if a.arm64:
         arm64(a.arm64.resolve(), a.fuzz, a.jobs)
 

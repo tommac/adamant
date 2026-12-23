@@ -13,8 +13,13 @@ test t_sha:
       (assert (== (@hexb (@sha256 (@zeros 5000))) (@s "7ca5bd879f393d9dd05b14f38add9c0fc6b67928f7f2d261b2e47a32ee8219e3")))
       (assert (== (@hexb (@hmac (@s "Jefe") (@s "what do ya want for nothing?"))) (@s "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843")))
       (assert (== (@hexb (@sha512 (@s "abc"))) (@s "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"))))
-test t_x25519:
-  (assert (== (@hexb (@x25519_base b"77076d0a7318a57d3c16c17251b26645df4c2f92ebc0992ac177fba51db92c2a")) (@s "f8a9535a2d2ff605e8e144d54f4ef5c62313a2055dbb21fddd3fd9c299eb015d")))
+; The shared vector of tests/cow_format_vectors.json for the sealed credentials.
+test t_keys:
+  (let ((o (@root_keys (@blank) b"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")))
+    (do (assert (== (@hexb (@rb o 1040 32)) (@s "e968fbddf0da9f3d1f924c823dfb7a549dc48e3d0c357a9b3f25ac3a1b850933")))
+        (assert (== (@hexb (@rb o 1072 32)) (@s "da06d8d9eac4b0041b5efcba8a665d2bff37f593850e8913f9230aad8dbe7947")))
+        (assert (== (@hexb (@rb o 1104 32)) (@s "106529f95f5dd764b06304ce012b5d405b637b010e5a00de8af2a6734ac52ac6")))
+        (assert (== (@cow_root_pack 1 4 0 3) 8059755582644846593))))
 test t_ed25519:
   (let ((sk b"c5aa8df43f9f837bedb7442f31dcb7b166d38535076f094b85ce3a2e0b4458f7")
         (x (@ed_expand sk)) (pk (@ed_base (@sl x 0 32))))
@@ -28,34 +33,70 @@ test t_ecdsa:
 ; HAL checks that need no emulator. Each h_* function returns the SHA-256 of the
 ; whole machine state, or nothing when a condition fails, so the BAIFAI VM and
 ; the wasm build can be compared by value.
-fn hreq(S S S)->Bytes:
-  (@j (list Bytes (@s $0) b"20" (@s $1) (@s " HTTP/1.1\r\nHost: a\r\nAuthorization: Bearer i-0test\r\nContent-Length: ") (@dec (bytes_len (@s $2))) b"0d0a0d0a" (@s $2)))
-fn hgo(Os S S S)->Rp:(@exchange $0 (@hreq $1 $2 $3) 0)
+fn hreq(S S S Bytes)->Bytes:
+  (@j (list Bytes (@s $0) b"20" (@s $1) (@s " HTTP/1.1\r\nHost: a\r\nAuthorization: Bearer ") $3 (@s "\r\nContent-Length: ") (@dec (bytes_len (@s $2))) b"0d0a0d0a" (@s $2)))
+fn hgo(Os S S S)->Rp:(@exchange $0 (@hreq $1 $2 $3 (@s "owner-token-for-unit-tests")) 1)
 fn hst(Rp)->I:(@u64 (@sl (.1 $0) 9 12))
-fn hnew()->Os:(@boot (@banks 0 (list_new Bytes)) (@s "entropy-for-tests-only-0123456789") (@s "i-0test") 5)
+fn hkey(Bytes)->Bytes:(bytes_concat b"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f" (@fit $0 40))
+; $1 = rollback floor: generation and MAC, zeros are added.
+fn hboot(Bytes Bytes)->Os:(@boot $0 (@s "entropy-for-tests-only-0123456789") (@s "i-0test") 5 (@hkey $1) b"")
+fn hfloor(Os)->Bytes:(@os_floor (@pack $0))
+; A new machine whose owner token has been set with the token its console shows.
+fn hnew()->Os:
+  (let ((o (@hboot b"" b"")) (i (w+ (@find (.5 o) (@s "token=") 0) 6)))
+    (.0 (@exchange o (@hreq "POST" "/_adamant/config" "{\"rotate_token\":\"owner-token-for-unit-tests\",\"rotate_token_confirm\":\"owner-token-for-unit-tests\"}" (@sl (.5 o) i (@find (.5 o) b"20" i))) 1)))
 fn hdig(Os)->Bytes:(@hexb (@sha256 (@pack $0)))
-fn h_factory()->Bytes:
-  (let ((v (@factory))) (if (& (== (@vol_ok v) 1) (== (bytes_len v) (w+ 61696 (@ld64 v 16)))) (@hexb (@sl v 128 160)) b""))
+fn h_factory()->Bytes:(let ((v (@factory (@site_files)))) (if (== (@sl v 128 160) (@sha256 (@from v 256))) (@hexb (@sl v 128 160)) b""))
 fn h_commit()->Bytes:
   (let ((a (@hgo (@hnew) "GET" "/" "")) (b (@hgo (.0 a) "PUT" "/_adamant/site/x.txt" "hello")) (c (@hgo (.0 b) "GET" "/x.txt" "")) (d (@hgo (.0 c) "POST" "/_adamant/commit" "")) (e (@hgo (.0 d) "GET" "/x.txt" "")))
     (if (& (& (== (@hst a) 200) (== (@hst b) 201)) (& (== (@hst c) 404) (& (== (@hst d) 200) (== (@hst e) 200)))) (@hdig (.0 e)) b""))
-; A power cycle keeps committed files; a flipped byte makes boot fall back to the factory volume.
+; A power cycle keeps committed files and the owner. With one byte changed, below the floor, or with the generation of the
+; floor but another MAC, the disk is refused.
 fn h_reboot()->Bytes:
-  (let ((d (@hgo (.0 (@hgo (@hnew) "PUT" "/_adamant/site/x.txt" "hello")) "POST" "/_adamant/commit" ""))
-        (o2 (@boot (@disk_banks (@disk_image (.0 d))) (@s "other-entropy-0123456789-0123456789") (@s "i-0test") 9)) (e (@hgo o2 "GET" "/x.txt" ""))
-        (bad (@put (.1 (.0 d)) 61700 b"ff")) (o3 (@boot (list Bytes bad) (@s "e") (@s "i-0test") 9)))
-    (if (& (& (== (@hst e) 200) (== (@r o2 96) 1)) (& (== (@vol_ok bad) 0) (== (@r o3 96) 0))) (@hdig (.0 e)) b""))
+  (let ((d (.0 (@hgo (.0 (@hgo (@hnew) "PUT" "/_adamant/site/x.txt" "hello")) "POST" "/_adamant/commit" ""))) (img (@disk_image d))
+        (fl (@hfloor d)) (o2 (@hboot img fl)) (e (@hgo o2 "GET" "/x.txt" "")) (f (@hgo (.0 e) "GET" "/_adamant/status" ""))
+        (n (bytes_len img)) (bad (@hboot (@put img (w- n 20) b"5a5a5a5a") b"")) (old (@hboot img (@put64 fl 0 (w+ (@r d 296) 1)))) (twin (@hboot img (@put fl 39 (@b1 (w+ (@at fl 39) 1))))))
+    (if (& (& (== (@hst e) 200) (== (@hst f) 200)) (& (& (== (@r o2 32) 1) (== (@r old 32) 2)) (== (bor (@r old 40) (@r twin 40)) 2))) (@hdig (.0 f)) b""))
+; When the reserved versions are used up, a put writes a new volume to the disk, but commits nothing that was uncommitted.
+fn h_reserve()->Bytes:
+  (let ((a (.0 (@hgo (@hnew) "PUT" "/_adamant/site/draft.txt" "hello"))) (p (@kv_tx a (@s "draft") (@s "1") 0 0))
+        (b (@kv_tx (@w (.0 p) 312 (@r (.0 p) 944)) (@s "n") (@s "2") 0 0)) (o (.0 b)) (o2 (@hboot (@disk_image o) (@hfloor o))))
+    (if (& (& (== (.1 b) 201) (== (.2 b) (w+ (@r a 944) 1))) (& (& (== (@r o 288) (w+ (@r a 288) 1)) (== (@r o 200) (@r a 200)))
+          (& (== (bits (@x21 o) 56 1) 1) (& (== (@r o2 32) 1) (& (== (@r o2 112) 0) (< (@ino_find (.1 o2) (@s "/draft.txt")) 0))))))
+      (@hdig o) b""))
 ; A snapshot holds KV writes that were never committed.
 fn h_snapkv()->Bytes:
   (let ((big (@zeros 5000)) (a (@kv_tx (@hnew) (@s "big") big 0 0)) (s1 (@snap_create (.0 a))) (b (@kv_tx (.0 s1) (@s "big") (@s "z") 0 0)) (rr (@snap_restore (.0 b) 0)) (k (@kv_find (.1 (.0 rr)) (@s "big"))))
     (if (& (& (== (.1 s1) 0) (== (.1 rr) 1)) (== (@rec_data (.1 (.0 rr)) k) big)) (@hdig (.0 rr)) b""))
-; Refusals use entries 48..63 only, a restored snapshot keeps the log, and seq never restarts.
+; A hundred refusals leave the ring of changes alone, the newest 16 of them are kept, and a restore keeps both logs.
 fn deny_n(Os I)->Os ~ (clamp $1 0 100):(if (<= $1 0) $0 (@deny_n (@refuse $0 (@s "x") 403) (- $1 1)))
 fn h_audit()->Bytes:
-  (let ((s1 (@snap_create (@audit (@hnew) "a" 200))) (o1 (@deny_n (@audit (.0 s1) "b" 200) 20)) (rr (@snap_restore o1 0)) (o2 (.0 rr)) (v (.1 o2)))
-    (if (& (& (== (.1 rr) 1) (== (@r o2 128) 24)) (& (& (== (@log_seq v 2) 3) (== (@log_seq v 3) 24)) (& (== (@log_seq v 48) 20) (== (@log_seq v 52) 8)))) (@hdig o2) b""))
+  (let ((s1 (@snap_create (@audit (@hnew) "a" 200))) (n (@r (.0 s1) 128)) (o1 (@deny_n (@audit (.0 s1) "b" 200) 100)) (rr (@snap_restore o1 0)) (o2 (.0 rr)) (g (.7 o2)))
+    (if (& (& (== (.1 rr) 1) (== (@r o2 128) (w+ n 1))) (& (@ring_ok (@rb o2 1104 32) (.1 o2) (@r o2 128) (@rb o2 1200 32)) (& (== (@ld64 g 64) 100) (== (@ld64 g (w+ 72 (w* 3 128))) 100)))) (@hdig o2) b""))
+; Called by the Python tests: a seal over any word, with the machine's own key, and the check of a seal.
+fn x_mint(Bytes I I)->Bytes:
+  (let ((o (@bump (@unpack $0) 16)) (ext (bor (shl (@r o 16) 32) $2)))
+    (@j (list Bytes (@s "cap_") (@hex64 $1) (@hex64 ext) (@s "_") (@hexb (@seal_tag o $1 ext)) (@pack o))))
+fn x_accept(Bytes I I Bytes)->I:(.1 (@seal_accept (@unpack $0) $1 $2 $3))
+; Called by tests/port.py with a packed state: the verdict on a volume, a commit and a snapshot (result, state), a snapshot
+; as it would be restored, an audit record, and whether the running audit chain verifies.
+fn x_two((* Os I))->Bytes:(bytes_concat (@st64 (.1 $0)) (@pack (.0 $0)))
+fn x_bank(Bytes Bytes I)->I:(.0 (@bank_check (@unpack $0) $1 $2))
+fn x_commit(Bytes)->Bytes:(@x_two (@commit (@unpack $0)))
+fn x_reserve(Bytes)->Bytes:(@x_two (@reserve (@unpack $0)))
+fn x_snap(Bytes)->Bytes:(@x_two (@snap_create (@unpack $0)))
+fn x_snapv(Bytes I)->Bytes:(@snap_load (@unpack $0) $1)
+fn x_audit(Bytes Bytes I)->Bytes:(@pack (@aud_ring (@unpack $0) $1 $2))
+fn x_factory()->Bytes:(@factory (@site_files))
+fn x_ring(Bytes)->I:
+  (let ((o (@unpack $0))) (if (@ring_ok (@rb o 1104 32) (.1 o) (@r o 128) (@rb o 1200 32)) 1 0))
+; The head of a request as the fields of SVP_HEAD, after a word that is 1 when more bytes are needed.
+fn x_head(Bytes)->Bytes:
+  (let ((h (@head $0)) (n (sel (< (bytes_len $0) 16384) (bytes_len $0) 16384)))
+    (@j (list Bytes (@st32 (.0 h)) (@st32 (sel (& (== (@head_end $0 0 n 0) -1) (< n 16384)) 1 0)) (@st32 (.1 h)) (@st64 (.2 h)) (@st32 (.3 h)) (@st32 (.4 h)) (@st32 (.5 h)) (@st32 (.6 h)) (@st32 (.7 h)))))
 test t_factory eff (io.out): (let ((x (@h_factory))) (do (assert (== (bytes_len x) 64)) (emit x)))
 test t_commit eff (io.out): (let ((x (@h_commit))) (do (assert (== (bytes_len x) 64)) (emit x)))
 test t_reboot eff (io.out): (let ((x (@h_reboot))) (do (assert (== (bytes_len x) 64)) (emit x)))
+test t_reserve eff (io.out): (let ((x (@h_reserve))) (do (assert (== (bytes_len x) 64)) (emit x)))
 test t_snapkv eff (io.out): (let ((x (@h_snapkv))) (do (assert (== (bytes_len x) 64)) (emit x)))
 test t_audit eff (io.out): (let ((x (@h_audit))) (do (assert (== (bytes_len x) 64)) (emit x)))

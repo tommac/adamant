@@ -1,0 +1,205 @@
+; ============================================================================
+; Authorization matrix, seals, owner tokens, service admission and HTTP framing
+; ============================================================================
+
+test authz_open_and_transport:
+  (do
+    ; nobody, over TLS (4) and in cleartext (0)
+    (assert (== (@authz_decide (@authz_row 1) 0 4) 200))
+    (assert (== (@authz_decide (@authz_row 27) 0 0) 200))
+    (assert (== (@authz_decide (@authz_row 5) 0 4) 200))
+    (assert (== (@authz_decide (@authz_row 5) 0 0) 65939))
+    (assert (== (@authz_decide (@authz_row 52) 0 0) 65939))
+    ; the owner in cleartext is refused too: reason 1 comes before the credential
+    (assert (== (@authz_decide (@authz_row 8) -1 1) 65939))
+    (assert (== (@authz_decide (@authz_row 8) -1 5) 200))
+    (assert (== (@authz_decide (@authz_row 8) 0 4) 131473)))
+
+test authz_unknown_operation:
+  (do
+    (assert (== (@authz_row 0) 0))
+    (assert (== (@authz_row 39) 0))
+    (assert (== (@authz_row 55) 0))
+    (assert (== (@authz_row -1) 0))
+    (assert (== (@authz_decide 0 -1 5) 590228))
+    (assert (== (@authz_decide 0 (@cap_pack 511 9 255 1) 6) 590228))
+    (assert (== (@authz_decide 0 0 4) 131473))
+    (assert (== (@acp_authz_op 7) 0))
+    (assert (== (@rest_authz_op 11) 0))
+    (assert (== (@walk_authz_op 9 0) 21)))
+
+test authz_bootstrap_token_rotates_only:
+  (do
+    (assert (== (@authz_decide (@authz_row 37) 0 7) 200))
+    (assert (== (@authz_decide (@authz_row 37) 0 3) 65939))
+    (assert (== (@authz_decide (@authz_row 10) 0 7) 197009))
+    (assert (== (@authz_decide (@authz_row 6) 0 7) 197009))
+    (assert (== (@authz_decide (@authz_row 36) 0 7) 197009)))
+
+test authz_owner_only:
+  (let ((all (@cap_pack 65535 9 255 1)))
+    (do
+      (assert (== (@authz_decide (@authz_row 36) all 6) 328083))
+      (assert (== (@authz_decide (@authz_row 37) all 6) 328083))
+      (assert (== (@authz_decide (@authz_row 36) -1 5) 200))
+      (assert (== (@authz_decide (@authz_row 37) -1 5) 200))))
+
+test authz_seal_needs_every_right_and_namespace:
+  (do
+    ; snapshot restore: /web /kv /dump /srv, COMMIT and ADMIN
+    (assert (== (@authz_decide (@authz_row 14) (@cap_pack 72 9 39 1) 6) 200))
+    (assert (== (@authz_decide (@authz_row 14) (@cap_pack 64 9 39 1) 6) 459155))
+    (assert (== (@authz_decide (@authz_row 14) (@cap_pack 8 9 39 1) 6) 459155))
+    (assert (== (@authz_decide (@authz_row 14) (@cap_pack 72 9 38 1) 6) 393620))
+    (assert (== (@authz_decide (@authz_row 14) (@cap_pack 72 9 4 1) 6) 393620))
+    ; a seal with a namespace and no rights can do nothing in it
+    (assert (== (@authz_decide (@authz_row 22) (@cap_pack 0 9 8 1) 6) 459155))
+    (assert (== (@authz_decide (@authz_row 33) (@cap_pack 1 9 8 1) 6) 459155))
+    (assert (== (@authz_decide (@authz_row 33) (@cap_pack 256 9 8 1) 6) 200))
+    (assert (== (@authz_decide (@authz_row 34) (@cap_pack 255 9 8 1) 6) 459155)))
+
+test authz_seal_kind_scope_and_validity:
+  (do
+    (assert (== (@authz_decide (@authz_row 6) (@cap_pack 1 9 1 1) 6) 200))
+    (assert (== (@authz_decide (@authz_row 6) (@cap_pack 1 1 1 1) 6) 262547))
+    (assert (== (@authz_decide (@authz_row 6) (@cap_pack 1 9 257 1) 6) 262547))
+    (assert (== (@authz_decide (@authz_row 6) (@cap_pack 1 9 65535 1) 6) 262547))
+    (assert (== (@authz_decide (@authz_row 6) (band (@cap_pack 1 9 1 1) 72057594037927935) 6) 262547)))
+
+test authz_commit_covers_other_agents_changes:
+  (let ((web (@cap_pack 15 9 1 1)) (both (@cap_pack 15 9 3 1)))
+    (do
+      (assert (== (@authz_decide (@authz_row 11) web 6) 200))
+      ; /web dirty (1 << 8), then /kv dirty as well (3 << 8)
+      (assert (== (@authz_decide (@authz_row 11) web 262) 200))
+      (assert (== (@authz_decide (@authz_row 11) web 774) 524691))
+      (assert (== (@authz_decide (@authz_row 12) web 774) 524691))
+      (assert (== (@authz_decide (@authz_row 32) web 774) 524691))
+      (assert (== (@authz_decide (@authz_row 11) both 774) 200))
+      (assert (== (@authz_decide (@authz_row 11) -1 773) 200))
+      ; a WRITE seal without COMMIT
+      (assert (== (@authz_decide (@authz_row 32) (@cap_pack 3 9 1 1) 6) 459155))
+      ; a namespace outside the commit row
+      (assert (== (@authz_decide (@authz_row 11) (@cap_pack 65535 9 24 1) 6) 393620))))
+
+test seals_attenuate:
+  (let ((p (@cap_pack 3 9 5 7)) (c (@cap_child (@cap_pack 3 9 5 7) 65535 255 7)))
+    (do
+      (assert (== c p))
+      (assert (== (@cap_child p 2 4 7) (@cap_pack 2 9 4 7)))
+      (assert (== (@cap_child p 508 250 7) (@cap_pack 0 9 0 7)))
+      (assert (== (@cap_child -1 65535 255 65537) (@cap_pack 511 9 255 1)))
+      (assert (== (@cap_child_expiry 0 0) 0))
+      (assert (== (@cap_child_expiry 100 0) 100))
+      (assert (== (@cap_child_expiry 100 200) 100))
+      (assert (== (@cap_child_expiry 100 50) 50))
+      (assert (== (@cap_child_expiry 0 50) 50))
+      (assert (== (@cap_alive 0 999) 1))
+      (assert (== (@cap_alive 100 99) 1))
+      (assert (== (@cap_alive 100 100) 0))
+      (assert (== (@cap_epoch_next 1) 2))
+      (assert (== (@cap_epoch_next 65535) 65536))
+      (assert (== (@cap_epoch_next 9223372036854775807) 0))
+      (assert (== (@cap_epoch_next -1) 0))))
+
+test owner_token_grammar:
+  (do
+    (assert (== (@root_token_admit 20 1) 1))
+    (assert (== (@root_token_admit 95 5) 1))
+    (assert (== (@root_token_admit 19 1) 0))
+    (assert (== (@root_token_admit 96 1) 0))
+    (assert (== (@root_token_admit 40 0) 0))
+    (assert (== (@root_token_admit 69 3) 0))
+    (assert (== (@root_token_admit 43 5) 0))
+    (assert (== (@root_token_admit 43 1) 1))
+    (assert (== (@root_token_admit 44 5) 1))
+    (assert (== (@bucket_refill 0 9 1 10) 4))
+    (assert (== (@bucket_refill 9 100 2 10) 10))
+    (assert (== (@bucket_refill 3 -5 2 10) 3)))
+
+test service_entries:
+  (do
+    (assert (== (@svc_entry_admit 7 14 8 12) 1))
+    (assert (== (@svc_entry_admit 7 14 0 0) 1))
+    (assert (== (@svc_entry_admit 8 14 0 0) 0))
+    (assert (== (@svc_entry_admit 0 14 0 0) 0))
+    (assert (== (@svc_entry_admit 1 5 0 0) 0))
+    (assert (== (@svc_entry_admit 1 64 0 0) 0))
+    (assert (== (@svc_entry_admit 1 14 64 4) 0))
+    (assert (== (@svc_entry_admit 1 14 8 0) 0))
+    (assert (== (@svc_entry_admit 1 14 0 4) 0))
+    (assert (== (@svc_entry_admit 1 14 0 16) 0))
+    (assert (== (@svc_call_op 0) 51))
+    (assert (== (@svc_call_op 14) 51))
+    (assert (== (@svc_call_op 1) 52))
+    (assert (== (@app_op_persists 1) 1))
+    (assert (== (@app_op_persists 3) 0))
+    (assert (== (@app_op_persists 7) 1))
+    (assert (== (@plumb_sender_covers 2 0 0) 1))
+    (assert (== (@plumb_sender_covers 6 0 1) 0))
+    (assert (== (@plumb_sender_covers 14 1 0) 0))
+    (assert (== (@plumb_sender_covers 14 1 1) 1)))
+
+test http_characters:
+  (do
+    (assert (== (@http_name_char 65) 1))
+    (assert (== (@http_name_char 45) 1))
+    (assert (== (@http_name_char 58) 0))
+    (assert (== (@http_name_char 32) 0))
+    (assert (== (@http_name_char 0) 0))
+    (assert (== (@http_name_char 127) 0))
+    (assert (== (@http_name_char 193) 0))
+    (assert (== (@http_value_char 9) 1))
+    (assert (== (@http_value_char 32) 1))
+    (assert (== (@http_value_char 13) 0))
+    (assert (== (@http_value_char 0) 0))
+    (assert (== (@http_value_char 127) 0))
+    (assert (== (@http_value_char 200) 1))
+    (assert (== (@http_target_char 35) 0))
+    (assert (== (@http_target_char 47) 1))
+    (assert (== (@http_target_char 128) 0))
+    (assert (== (@http_host_char 46) 1))
+    (assert (== (@http_host_char 47) 0))
+    (assert (== (@http_host_char 64) 0))
+    (assert (== (@http_host_char 122) 1))
+    (assert (== (@http_ip6_char 58) 1))
+    (assert (== (@http_ip6_char 103) 0)))
+
+test http_content_length_never_wraps:
+  (do
+    (assert (== (@http_dec_step 12 51) 123))
+    (assert (== (@http_dec_step 0 43) -1))
+    (assert (== (@http_dec_step 0 45) -1))
+    (assert (== (@http_dec_step 0 32) -1))
+    (assert (== (@http_dec_step -1 48) -1))
+    (assert (== (@http_dec_step 99999999999 57) 999999999999))
+    (assert (== (@http_dec_step 100000000000 48) -1))
+    (assert (== (@http_dec_step 999999999999 48) -1))
+    (assert (== (@http_body_state 5 4) 0))
+    (assert (== (@http_body_state 5 5) 1))
+    (assert (== (@http_body_state 5 6) 2))
+    (assert (== (@http_body_state 0 0) 1)))
+
+test http_heads:
+  (do
+    ; facts 31 = everything well-formed, no Transfer-Encoding; one Host, one Content-Length, one Authorization
+    (assert (== (@http_head_admit 31 65793 100 100) 200))
+    (assert (== (@http_head_admit 31 1 0 100) 200))
+    (assert (== (@http_head_admit 30 1 0 100) 400))
+    (assert (== (@http_head_admit 29 1 0 100) 505))
+    (assert (== (@http_head_admit 27 1 0 100) 400))
+    (assert (== (@http_head_admit 23 1 0 100) 400))
+    (assert (== (@http_head_admit 15 1 0 100) 400))
+    (assert (== (@http_head_admit 63 1 0 100) 400))
+    (assert (== (@http_head_admit 31 0 0 100) 400))
+    (assert (== (@http_head_admit 31 2 0 100) 400))
+    (assert (== (@http_head_admit 31 513 7 100) 400))
+    (assert (== (@http_head_admit 31 131073 0 100) 400))
+    (assert (== (@http_head_admit 31 257 -1 100) 400))
+    (assert (== (@http_head_admit 31 257 101 100) 413))
+    (assert (== (@http_cleartext_refused 0 0 0) 0))
+    (assert (== (@http_cleartext_refused 1 0 0) 1))
+    (assert (== (@http_cleartext_refused 0 1 0) 1))
+    (assert (== (@http_cleartext_refused 1 1 1) 0))
+    (assert (== (@http_reply_fits 100 50 150) 1))
+    (assert (== (@http_reply_fits 101 50 150) 0)))

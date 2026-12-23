@@ -29,6 +29,7 @@ header dd{font-family:var(--mono);font-size:1.05rem;font-variant-numeric:tabular
 .bars i{width:4px;height:calc(3px + var(--v)*.075px);background:var(--accent);opacity:calc(.35 + var(--v)/400)}
 .state{grid-column:2/-1;display:flex;align-items:center;justify-content:flex-end;gap:.5rem;color:var(--muted);font-size:12.5px;min-height:2.1rem}
 .state.dirty{color:var(--warn)}
+.state.refused{grid-column:1/-1;justify-content:flex-start;flex-wrap:wrap;color:var(--bad)}
 main{flex:1;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);min-height:31rem}
 .web{display:flex;flex-direction:column;border-right:1px solid var(--line);min-width:0}
 .bar{display:flex;align-items:center;gap:.4rem;padding:.6rem .75rem .6rem 1.25rem;border-bottom:1px solid var(--line)}

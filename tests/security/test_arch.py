@@ -1,0 +1,207 @@
+"""CPU entry, page tables, DMA memory, EL0 isolation and firmware runtime calls (H-11, H-12, M-14, M-19, M-26)."""
+from harness import *
+from uc_cpu import page_permissions, walk_tables
+
+WS = WS_ALLOC_BASE
+
+
+def stub(m: Machine, name: str) -> int:
+    return m.syms[name] - m.syms["el0_stubs"]
+
+
+def el0(m: Machine, name: str, arg: int = 0) -> tuple[int, int]:
+    """(x0, status) of one EL0 stub: 0 = done, 1 = fault, 2 = out of fuel."""
+    x0 = m.sim.call("el0_enter", arg, 0, 0, stub(m, name))
+    return x0, m.sim.call_x1
+
+
+def tables(m: Machine) -> dict[int, int]:
+    return walk_tables(m.sim.cpu.mem_read, m.sim.cpu.sysreg("TTBR0_EL1"))
+
+
+def deployed(m: Machine) -> str:
+    owner = m.claim()
+    r = m.deploy("/api/n", 1, public=True)
+    check(not r.error, f"could not deploy the service: {r}")
+    return owner
+
+
+# --- H-12: no MMU, no boot
+def test_h12_a_handover_without_the_mmu_is_refused():
+    for el in (1, 2):
+        m = Machine(boot=False)
+        if el == 2 and m.sim_args.get("backend", pick_backend()) != "hvf":
+            continue
+        m.boot(expect_ready=False, mmu_on=False, el=el)
+        check(not m.sim.ready_reached, f"the machine served requests without an MMU (EL{el})")
+        check(not m.sim.exited_boot_services, f"it left the firmware before it noticed (EL{el})")
+        check(m.sim.cpu.reg_read(UC_ARM64_REG_X0) == 0xFFFFFFFFFFFFFFFF, "the firmware was not told that the image failed")
+
+
+def test_h12_an_el2_handover_ends_at_el1_on_our_own_tables():
+    if pick_backend() != "hvf":
+        raise Skip("EL2 needs the hvf backend")
+    m = Machine(el=2)
+    check(m.state("CPU_ENTRY_CLASS") == 2, "the entry level was not recorded")
+    check(m.sim.cpu.regs[34] & 15 in (4, 5), f"the kernel still runs above EL1: {m.sim.cpu.regs[34]:#x}")
+    check(m.state("CPU_EL0_READY") == 1, "EL0 is not isolated after an EL2 entry")
+    st, _, _ = m.http("GET", "/")
+    check(st == 200, f"no service after an EL2 entry: {st}")
+
+
+def test_h12_no_descriptor_is_accepted_that_the_policy_forbids():
+    m = Machine()
+    page, af, ro, user, pxn, uxn, wb = 3, 1 << 10, 1 << 7, 1 << 6, 1 << 53, 1 << 54, 1 << 2
+    root, spare = WS + EQU["WS_PTABLES_OFF"], 0x3F000000
+    for what, attr in (("a block descriptor", 1 | af | ro | pxn | uxn | wb), ("writable and executable", page | af | uxn | wb),
+                       ("writable and executable at EL0", page | af | user | pxn | wb), ("executable device memory", page | af | ro | uxn)):
+        before = m.state("ST_MMU_PTE_CHECKED")
+        check(m.sim.call("mmu_map_page_4k", root, spare, attr) == 0, f"mapped {what}: {attr:#x}")
+        check(spare not in tables(m) and m.state("ST_MMU_PTE_CHECKED") == before, f"the refused descriptor was stored: {what}")
+
+
+# --- M-14
+def test_m14_the_descriptor_policy_rejects_blocks():
+    m = Machine()
+    for d in (1, 0x401, 0x40000401, 2, 1 << 54 | 0x701):
+        check(m.sim.call("bf_mmu_wx_valid", d) == 0, f"accepted {d:#x}, which is not a page descriptor")
+    check(m.sim.call("bf_mmu_wx_valid", 0) == 1, "an unmapped entry is fine")
+
+
+def test_m14_every_live_descriptor_obeys_w_xor_x():
+    m = Machine()
+    report = m.sim.enforce_4level_mmu_tables()
+    check(report["mapped_4k_pages"] == m.state("ST_MMU_PTE_CHECKED"), f"pages exist that nobody checked: {report}")
+
+
+# --- M-26: failures propagate, code cannot run on
+def test_m26_a_mapping_failure_is_reported():
+    m = Machine()
+    root = WS + EQU["WS_PTABLES_OFF"]
+    m.poke_state("ST_PT_NEXT_PAGE", struct.pack("<I", 256))
+    check(m.sim.call("mmu_map_range_checked", root, 0x7F_C000_0000, 0x4000, 4) == 0, "no table page was left, and the mapping succeeded")
+    m2 = Machine()
+    attr = m2.sim.call("bf_mmu_pte_attr", 0)
+    check(m2.sim.call("mmu_map_page_4k", root, WS + EQU["WS_LIVE_COW_OFF"], attr | 0) == 0, "a page was silently mapped a second way")
+
+
+def test_m26_an_endless_handler_stops_at_its_limit():
+    m = Machine()
+    _, status = el0(m, "el0_stub_spin")
+    check(status == 2, f"the loop ended with status {status}")
+    check(m.state("CPU_STEPS", 8) == EQU["EL0_FUEL"], f"it ran {m.state('CPU_STEPS', 8)} instructions, the limit is {EQU['EL0_FUEL']}")
+    st, _, _ = m.http("GET", "/")
+    check(st == 200, f"the machine does not answer after an endless handler: {st}")
+
+
+def test_m26_a_kernel_fault_halts_and_says_where():
+    m = Machine()
+    m.sim.uart_out.clear()
+    m.sim.call("uart_puts", 0x7F_0000_0000)
+    check(m.sim.cpu.halted, "the kernel went on after a fault in its own code")
+    line = m.sim.uart_out.decode("latin-1")
+    check("[PANIC] esr=" in line and "far=0000007f00000000" in line, f"the console does not say what happened: {line!r}")
+
+
+# --- H-11: EL0 is a boundary
+def test_h11_a_handler_reaches_nothing_but_its_own_stack():
+    m = Machine()
+    ro, rw = UC_PROT_READ | UC_PROT_EXEC, UC_PROT_READ | UC_PROT_WRITE
+    user = {va - WS: page_permissions(d, True)[1] for va, d in tables(m).items() if page_permissions(d, True)[1]}
+    code = EQU["WS_EL0_CODE_OFF"]
+    check(user == {code: ro, code + 0x1000: ro, EQU["WS_EL0_STACK_OFF"]: rw}, f"EL0 can reach {user}")
+    secret = {"kernel state": "WS_STATE_OFF", "live volume": "WS_LIVE_COW_OFF", "staged volume": "WS_STAGE_COW_OFF", "page tables": "WS_PTABLES_OFF",
+              "NVMe queues": "WS_NVME_OFF", "ENA buffers": "WS_ENA_OFF", "kernel code": "WS_STAGE2_OFF"}
+    for what, off in secret.items():
+        x0, status = el0(m, "el0_stub_load", WS + EQU[off])
+        check((x0, status) == (0, 1), f"EL0 read the {what}: {x0:#x} status {status}")
+        before = m.workspace(EQU[off], 8)
+        _, status = el0(m, "el0_stub_store", WS + EQU[off])
+        check(status == 1 and m.workspace(EQU[off], 8) == before, f"EL0 wrote the {what}")
+    for addr, what in ((UART_MMIO, "the console"), (NVME_MMIO, "NVMe registers"), (EFI_LOAD_BASE + 0x1000, "the kernel image"), (WS + code, None)):
+        _, status = el0(m, "el0_stub_store", addr)
+        check(status == 1, f"EL0 wrote {what or 'its own code'}")
+
+
+def test_h11_a_handler_cannot_use_system_registers_or_floating_point():
+    m = Machine()
+    for name in ("el0_stub_sysreg", "el0_stub_fp"):
+        check(el0(m, name) == (0, 1), f"{name} was not stopped")
+
+
+def test_h11_nothing_of_the_kernel_is_left_in_registers_or_on_the_stack():
+    m = Machine()
+    check(el0(m, "el0_stub_regs") == (0, 0), "a register the handler was not given is not zero")
+    m.sim.cpu.mem_write(WS + EQU["WS_EL0_STACK_OFF"], b"\xa5" * 4096)
+    el0(m, "el0_stub_regs")
+    check(not any(m.workspace(EQU["WS_EL0_STACK_OFF"], 4096)), "the previous run's stack is readable")
+
+
+def test_h11_services_do_not_run_when_isolation_is_not_in_force():
+    m = Machine()
+    owner = deployed(m)
+    st, _, body = m.http("GET", "/api/n?param=5")
+    check(st == 200, f"the service does not work at all: {st} {body[:100]!r}")
+    m.poke_state("CPU_EL0_READY", bytes(4))
+    st, _, body = m.http("GET", "/api/n?param=5")
+    check(st == 503, f"a service ran without isolation: {st} {body[:100]!r}")
+    st, _, _ = m.http("GET", "/_adamant/status", token=owner)
+    check(st == 200, f"the kernel should be unaffected: {st}")
+
+
+def test_h11_a_faulting_service_leaves_the_kernel_intact():
+    m = Machine()
+    owner = deployed(m)
+    volumes = {n: m.workspace(EQU[n], 0x600000) for n in ("WS_LIVE_COW_OFF", "WS_STAGE_COW_OFF")}
+    st, _, body = m.http("GET", "/api/n?fault=1", token=owner)
+    check(st == 500 and b"worker_fault_isolated" in body, f"{st} {body[:120]!r}")
+    for n, old in volumes.items():
+        new = m.workspace(EQU[n], 0x600000)
+        changed = [i for i in range(0, len(old), 4) if old[i : i + 4] != new[i : i + 4]] if old != new else []
+        check(len(changed) <= 1, f"the fault changed {n} at {[hex(i) for i in changed[:8]]}, not only the service's fault count")
+    check(m.state("CPU_MODE") == 0, "the kernel thinks it is still running the worker")
+    st, _, _ = m.http("GET", "/api/n?param=5")
+    check(st == 200, f"the service is dead after one fault: {st}")
+
+
+# --- M-19: DMA memory
+def test_m19_devices_touch_only_non_cacheable_memory():
+    m = Machine(boot=False)
+    m.boot(prepare=lambda sim: setattr(sim, "dma_log", set()))
+    m.sim.dma_log.clear()
+    owner = m.claim()
+    check(not m.mcp("kv_put", {"key": "k", "value": "1", "commit": True}, token=owner).error, "the write was refused")
+    pages = tables(m)
+    check(m.sim.dma_log, "no DMA was seen")
+    for page in sorted(m.sim.dma_log):
+        d = pages.get(page)
+        check(d is not None and d >> 2 & 7 == 2, f"a device used {page:#x}, mapped {d and hex(d)}: the CPU may hold a stale copy")
+    mair = m.sim.cpu.sysreg("MAIR_EL1") >> 16 & 0xFF
+    check(mair == 0x44, f"memory type 2 is not Normal Non-cacheable: {mair:#x}")
+
+
+# --- firmware calls after ExitBootServices
+def set_variable(m: Machine, value: bytes) -> int:
+    buf = WS + EQU["WS_EL0_STACK_OFF"]              # any page the firmware can read
+    name = "AdamantTest".encode("utf-16-le") + b"\0\0"
+    m.sim.cpu.mem_write(buf, name.ljust(64, b"\0") + bytes(16) + value)
+    m.sim.nvram[(bytes(16), "AdamantTest")] = (7, b"old")
+    return m.sim.call("uefi_rt_set_variable", buf, buf + 64, 7, len(value), buf + 80)
+
+
+def test_runtime_setvariable_works_only_over_described_memory():
+    m = Machine()
+    check(set_variable(m, b"new") == 0 and m.nvram[(bytes(16), "AdamantTest")] == (7, b"new"), "SetVariable did not reach the firmware")
+    m = Machine(runtime="no-mat")
+    check(m.state("ST_RT_READY") == 0 and set_variable(m, b"new") == EFI_UNSUPPORTED, "firmware without a memory attributes table was called")
+    m = Machine(runtime="error")
+    check(set_variable(m, b"new") == EFI_UNSUPPORTED, "the firmware's error was lost")
+
+
+def test_runtime_a_firmware_fault_is_survived_once():
+    m = Machine(runtime="fault")
+    check(set_variable(m, b"new") == EFI_DEVICE_ERROR, "the fault was not reported")
+    check(m.state("ST_RT_READY") == 0, "the firmware would be called again")
+    check(not m.sim.cpu.halted and m.state("CPU_MODE") == 0, "the kernel did not get control back")
+    st, _, _ = m.http("GET", "/")
+    check(st == 200, f"no service after a firmware fault: {st}")
