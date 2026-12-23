@@ -1,6 +1,6 @@
 # Adamant OS in the browser
 
-This directory ports Adamant OS to WebAssembly. The result is one HTML page that boots the OS in a tab, serves its website, and keeps its disk in the browser.
+**Experimental, not for production.** This directory ports Adamant OS to WebAssembly. The result is one HTML page that boots the OS in a tab, serves its website, and keeps its disk in the browser.
 
 ```bash
 python3 wasm/build.py
