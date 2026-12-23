@@ -58,6 +58,15 @@
       "observation": "During Iteration 6 (Native NIST P-256 `secp256r1` `0x0403` ECDSA + RFC 7301 ALPN `http/1.1` + zero-key-export Factotum ACME v2 Let's Encrypt provisioning, `115/115` proven BAIFAI functions, `130` Lean 4 theorems, `BOOTAA64.EFI` `2949a8f5...`), `tls13_sig_scheme_select` and `tls13_cert_chain_admit` compiled cleanly in pure `.bfc`, whereas 4-limb (`4 x u64`) CIOS Montgomery multiplication (`mul` + `umulh` + `adds`/`adcs`/`sbcs` carry chains) required `~1,200` lines (`crypto_runtime.S` grew to `64,607` visible `o200k_base` tokens vs `19,306` `.bfc` module tokens).",
       "proposal": "Add pure 64x64->128-bit unsigned multiply-high `(umulh a b)` and explicit carry/borrow tuple primitives `(uaddc a b cin)` / `(usubb a b bin)` to BAIFAI Flat-SSA and `Arm64.lean` (`umulh`, `adds`/`adcs`, `subs`/`sbcs`) so constant-time 256-bit Montgomery field arithmetic (`secp256r1` mod `p` and mod `n`) compiles directly from totality-proven `.bfc`.",
       "acceptance_test": "Implement 4-limb CIOS `p256_mont_mul` and `p256_sub_cond` in pure `.bfc`, prove equivalence in `Arm64.lean` under `build-total`, verify RFC 6979 Section A.2.5 `[d_tv]G == (Qx_tv, Qy_tv)`, and pass Apple `SecTrust` / LibreSSL + OpenSSL TLS 1.3 verification."
+    },
+    {
+      "iteration": 7,
+      "id": "BFC-MCP-SLICE-REDACT-007",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "During Iteration 7 (Open Public Unauthenticated MCP `adamant_about`, 5 `adamant://*` resources, and `adamant_status` `instance_id` redaction, `117/117` proven BAIFAI functions, `132` Lean 4 theorems, `8,229` `W^X` PTEs, `BOOTAA64.EFI` `4b30e17ef593...`; `24,070` visible `.bfc`+test tokens, `1` retained `E_COMPACT_SYNTAX` delimiter retry in `adamant_tests.bfc`), `about_topic_select` had to receive 3 unpacked ASCII bytes `(c0, c1, c3)` because `Arm64.lean` currently lowers up to four `i64` registers rather than `&bytes` slices, and redacting `instance_id` required an explicit HAL call to `status_expose_iid`.",
+      "proposal": "Add `wire.native_bytes_case_and_redacted_fields`: lower `(case_bytes slice (\"aws\" 2) (\"architecture\" 3) (\"security\" 4) (\"protocols\" 5) (_ 1))` directly to bounded AArch64 word/byte comparisons in `Arm64.lean`, and introduce witness-gated `Redacted<T>` fields requiring a proven `status_expose_iid` witness before unredacted serialization.",
+      "acceptance_test": "Compile `about_topic_select(&bytes)` and `Redacted<Bytes>` `instance_id` formatting 100% from `.bfc` under `build-total` + `Arm64.lean`, prove unauthenticated callers always receive `\"redacted\"`, and pass open system-CA TLS 1.3 MCP `tools/list`, `adamant_about`, and `resources/read` tests."
     }
   ],
   "baifai_evolution_receipt_id": "8c5474942e0c8eaf73aba38ead1445227b0b9bd18dc1212affa79a3071519fab",

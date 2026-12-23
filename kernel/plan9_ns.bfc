@@ -143,11 +143,12 @@ fn agent_tool_decide 4:
         (ns_ok (!= (band $1 req_ns) 0))
         (r_ok (== (band $2 req_r) req_r)))
     (sel (<= $0 5) 200
-      (sel (== $3 0) 401
-        (sel (== $0 21) 200
-          (sel ns_ok
-            (sel r_ok 200 403)
-            404)))))
+      (sel (== $0 27) 200
+        (sel (== $3 0) 401
+          (sel (== $0 21) 200
+            (sel ns_ok
+              (sel r_ok 200 403)
+              404))))))
 
 ; Native Binary Machine-to-Machine ACP Frame Verifier (`POST /_acp` — zero human text):
 ; $0 = magic_ok (1 if 64-bit header == "ADMNTACP")

@@ -1614,21 +1614,33 @@ format_metrics_text:
     ldp  x29, x30, [sp], #32
     ret
 
-// Format comprehensive Adamant OS status JSON at x0 (w1 = include_catalogs 0/1) -> returns updated x0
+// Format comprehensive Adamant OS status JSON at x0 (w1 = include_catalogs 0/1, w2 = authed 0/1) -> returns updated x0
 format_status_json:
+    mov  w2, #1
+format_status_json_auth:
     stp  x29, x30, [sp, #-48]!
     stp  x22, x23, [sp, #16]
     stp  x24, x25, [sp, #32]
     mov  x22, x0
     mov  w23, w1
+    mov  w25, w2
 
     addr x1, str_st_p1
     mov  x0, x22
     bl   buf_puts
+    mov  x22, x0
+    mov  w0, w25
+    invoke status_expose_iid
+    cbz  w0, 00f
+    mov  x0, x22
     add  x1, x19, #ST_IID_STR
     ldr  w2, [x19, #ST_IID_LEN]
     bl   buf_putn
-    addr x1, str_st_p2          // ","auth_mode":
+    b    02f
+00: mov  x0, x22
+    addr x1, str_redacted
+    bl   buf_puts
+02: addr x1, str_st_p2          // ","auth_mode":
     bl   buf_puts
     ubfx x1, x21, #20, #4
     bl   buf_put_u64
@@ -3203,7 +3215,8 @@ beacon_handle_http:
 
 420:add  x0, x24, #0x40000
     mov  w1, #0
-    bl   format_status_json
+    ldr  w2, [sp, #76]
+    bl   format_status_json_auth
     b    492f
 425:addr x1, str_err_unauth
     b    490f
@@ -3492,8 +3505,20 @@ beacon_handle_http:
 503:add  x0, sp, #320
     addr x1, str_rpc_tlist
     bl   str_eq
-    cbz  w0, 504f
+    cbz  w0, 5031f
     mov  w15, #4
+    b    530f
+5031:add x0, sp, #320
+    addr x1, str_rpc_rlist
+    bl   str_eq
+    cbz  w0, 5032f
+    mov  w15, #28
+    b    530f
+5032:add x0, sp, #320
+    addr x1, str_rpc_rread
+    bl   str_eq
+    cbz  w0, 504f
+    mov  w15, #29
     b    530f
 504:add  x0, sp, #320
     addr x1, str_rpc_tcall
@@ -3657,8 +3682,22 @@ beacon_handle_http:
 5296:ldr x0, [sp, #536]
     addr x1, str_tsuf_tls_cert
     bl   str_eq
-    cbz  w0, 530f
+    cbz  w0, 5297f
     mov  w15, #26
+    b    530f
+5297:ldr x0, [sp, #536]
+    addr x1, str_tsuf_about
+    bl   str_eq
+    cbnz w0, 5299f
+    ldr  x0, [sp, #536]
+    addr x1, str_tsuf_info
+    bl   str_eq
+    cbnz w0, 5299f
+    ldr  x0, [sp, #536]
+    addr x1, str_tsuf_docs
+    bl   str_eq
+    cbz  w0, 530f
+5299:mov w15, #27
 
 530:str  w15, [sp, #84]         // rpc_tool_id
     mov  w0, w28                // method
@@ -3698,6 +3737,10 @@ beacon_handle_http:
     b.eq 533f
     cmp  w15, #4
     b.eq 534f
+    cmp  w15, #28
+    b.eq 535f
+    cmp  w15, #29
+    b.eq 536f
 
     // Tool result wrapper: {"content":[{"type":"text","text":"..."}],"isError":...}
     str  x12, [sp, #616]
@@ -3762,7 +3805,9 @@ beacon_handle_http:
     b.eq 5611f                  // adamant_plumb
     cmp  w15, #25
     b.eq 5612f                  // adamant_kv_scan
-    b    5613f                  // 26 = adamant_tls_cert
+    cmp  w15, #26
+    b.eq 5613f                  // adamant_tls_cert
+    b    5614f                  // 27 = adamant_about (OPEN)
 
 531:mov  x0, x12
     addr x1, str_mcp_init_res
@@ -3773,13 +3818,71 @@ beacon_handle_http:
     bl   buf_puts
     b    578f
 534:mov  x0, x12
+    ldr  w9, [sp, #76]          // authed: 0 -> open public knowledge/telemetry tools, 1 -> full 23-tool OS suite
     addr x1, str_mcp_tools_res
+    addr x10, str_mcp_pub_tools_res
+    cmp  w9, #1
+    csel x1, x1, x10, eq
+    bl   buf_puts
+    b    578f
+535:mov  x0, x12
+    addr x1, str_mcp_res_list
+    bl   buf_puts
+    b    578f
+536:// resources/read (OPEN): extract "uri" into sp+384, classify topic, emit {"contents":[{"uri":"...","mimeType":"application/json","text":"..."}]}
+    str  x12, [sp, #616]
+    mov  x0, x26
+    mov  w1, w27
+    addr x2, str_jkey_uri
+    mov  w3, #5
+    add  x4, sp, #384
+    mov  w5, #96
+    bl   json_extract_str
+    cmn  x0, #1
+    b.ne 5361f
+    // Default URI adamant://overview
+    add  x0, sp, #384
+    addr x1, str_res_default_uri
+    bl   buf_puts
+    add  x10, sp, #384
+    sub  w0, w0, w10
+5361:str w0, [sp, #96]          // uri_len
+    add  x10, sp, #384
+    cmp  w0, #10
+    b.lo 5362f
+    ldrb w9, [x10, #7]
+    cmp  w9, #':'
+    b.ne 5362f
+    add  x10, x10, #10
+5362:mov x0, x10
+    bl   select_about_topic_str // returns x1 = pointer to str_about_* JSON string
+    str  x1, [sp, #104]
+    // Measure length of str_about_* JSON string at x1
+    mov  w2, #0
+5363:ldrb w9, [x1, w2, uxtw]
+    cbz  w9, 5364f
+    add  w2, w2, #1
+    b    5363b
+5364:str w2, [sp, #112]
+    ldr  x0, [sp, #616]
+    addr x1, str_res_read_p1
+    bl   buf_puts
+    add  x1, sp, #384
+    ldr  w2, [sp, #96]
+    bl   buf_put_json_escaped
+    addr x1, str_res_read_p2
+    bl   buf_puts
+    ldr  x1, [sp, #104]
+    ldr  w2, [sp, #112]
+    bl   buf_put_json_escaped
+    addr x1, str_res_read_p3
     bl   buf_puts
     b    578f
 
 545:// adamant_status
     mov  w1, #0
-    bl   format_status_json
+    ldr  w2, [sp, #76]
+    bl   format_status_json_auth
     b    570f
 
 546:// adamant_list_files
@@ -5349,6 +5452,24 @@ beacon_handle_http:
     strb w9, [x0], #1
     b    570f
 
+5614:// Tool 27: adamant_about (OPEN public project documentation, architecture, proofs & AWS launch instructions!)
+    mov  x0, x26
+    mov  w1, w27
+    addr x2, str_jkey_topic
+    mov  w3, #7
+    add  x4, sp, #384
+    mov  w5, #48
+    bl   json_extract_str
+    cmn  x0, #1
+    b.ne 56141f
+    strb wzr, [sp, #384]
+56141:
+    add  x0, sp, #384
+    bl   select_about_topic_str // returns x1 = str_about_* JSON string
+    add  x0, x24, #0x60000
+    bl   buf_puts
+    b    570f
+
 561:mov  w9, #1
     str  w9, [sp, #92]
     add  x0, x24, #0x60000
@@ -5433,6 +5554,49 @@ beacon_handle_http:
 578:mov  w9, #'}'
     strb w9, [x0], #1
     b    492b
+
+// Classify null-terminated topic string at x0 via totality-proven BAIFAI about_topic_select -> returns x1 = str_about_*
+select_about_topic_str:
+    stp  x29, x30, [sp, #-16]!
+    mov  x9, x0
+    mov  w0, #0
+    mov  w1, #0
+    mov  w2, #0
+    ldrb w10, [x9, #0]
+    cbz  w10, 1f
+    orr  w0, w10, #0x20
+    ldrb w10, [x9, #1]
+    cbz  w10, 1f
+    orr  w1, w10, #0x20
+    ldrb w10, [x9, #2]
+    cbz  w10, 1f
+    ldrb w10, [x9, #3]
+    cbz  w10, 1f
+    orr  w2, w10, #0x20
+1:  invoke about_topic_select
+    cmp  w0, #2
+    b.eq 2f
+    cmp  w0, #3
+    b.eq 3f
+    cmp  w0, #4
+    b.eq 4f
+    cmp  w0, #5
+    b.eq 5f
+    addr x1, str_about_overview
+    ldp  x29, x30, [sp], #16
+    ret
+2:  addr x1, str_about_aws
+    ldp  x29, x30, [sp], #16
+    ret
+3:  addr x1, str_about_arch
+    ldp  x29, x30, [sp], #16
+    ret
+4:  addr x1, str_about_security
+    ldp  x29, x30, [sp], #16
+    ret
+5:  addr x1, str_about_protocols
+    ldp  x29, x30, [sp], #16
+    ret
 
 580:addr x1, str_rpc_err_405
     b    490b
@@ -5613,6 +5777,13 @@ str_jkey_datahex:  .asciz "\"data_hex\""
 str_jkey_certhex:  .asciz "\"cert_list_hex\""
 str_jkey_certcnt:  .asciz "\"cert_count\""
 str_jkey_certalg:  .asciz "\"cert_alg\""
+str_jkey_topic:    .asciz "\"topic\""
+str_jkey_uri:      .asciz "\"uri\""
+str_redacted:      .asciz "redacted"
+str_res_default_uri: .asciz "adamant://overview"
+str_res_read_p1:   .asciz "{\"contents\":[{\"uri\":\""
+str_res_read_p2:   .asciz "\",\"mimeType\":\"application/json\",\"text\":\""
+str_res_read_p3:   .asciz "\"}]}"
 str_val_staged:    .asciz "staged"
 str_val_write:     .asciz "write"
 str_val_expsec:    .asciz "export_secret"
@@ -5631,6 +5802,8 @@ str_rpc_inited: .asciz "notifications/initialized"
 str_rpc_ping:   .asciz "ping"
 str_rpc_tlist:  .asciz "tools/list"
 str_rpc_tcall:  .asciz "tools/call"
+str_rpc_rlist:  .asciz "resources/list"
+str_rpc_rread:  .asciz "resources/read"
 
 str_tsuf_status:   .asciz "status"
 str_tsuf_list:     .asciz "list_files"
@@ -5654,6 +5827,9 @@ str_tsuf_rcpu:     .asciz "rcpu_eval"
 str_tsuf_plumb:    .asciz "plumb"
 str_tsuf_kv_scan:  .asciz "kv_scan"
 str_tsuf_tls_cert: .asciz "tls_cert"
+str_tsuf_about:    .asciz "about"
+str_tsuf_info:     .asciz "info"
+str_tsuf_docs:     .asciz "docs"
 
 str_aud_acp_kv:    .asciz "acp:kv_put_cas"
 str_aud_acp_sig:   .asciz "acp:factotum_sign"
@@ -5823,10 +5999,10 @@ str_met_ipv6:
     .asciz "\n# TYPE adamant_ipv6_packets_total counter\nadamant_ipv6_packets_total "
 
 str_disc_json:
-    .asciz "{\"os\":\"Adamant-OS\",\"version\":\"1.0.0\",\"paradigm\":\"by-ai-for-ai-zero-shell\",\"shell\":null,\"ssh_port\":null,\"server\":\"Beacon/2.0\",\"language\":\"BAIFAI\",\"c_bytes\":0,\"rust_bytes\":0,\"go_bytes\":0,\"tls13\":{\"port\":443,\"cipher\":\"TLS_CHACHA20_POLY1305_SHA256\",\"kex\":\"X25519\",\"sig\":\"ECDSA-P256-SHA256\",\"alpn\":[\"http/1.1\"]},\"acp_binary\":{\"endpoint\":\"/_acp\",\"frame_bytes\":64,\"magic\":\"ADMNTACP\"},\"mcp\":{\"endpoint\":\"/mcp\",\"transport\":\"streamable-http\",\"protocolVersion\":\"2025-03-26\",\"tools\":22,\"auth\":\"Factotum capability seal cap_<meta>_<mac> or root hardware identity\"},\"plan9_namespaces\":[\"/web\",\"/kv\",\"/dump\",\"/factotum\",\"/net\",\"/srv\",\"/plumb\",\"/sys\"],\"metrics\":\"/metrics\"}\n"
+    .asciz "{\"os\":\"Adamant-OS\",\"version\":\"1.0.0\",\"paradigm\":\"by-ai-for-ai-zero-shell\",\"repository\":\"https://github.com/tommac/adamant\",\"documentation\":\"https://baifai.dev/adamant/\",\"shell\":null,\"ssh_port\":null,\"server\":\"Beacon/2.0\",\"language\":\"BAIFAI\",\"c_bytes\":0,\"rust_bytes\":0,\"go_bytes\":0,\"tls13\":{\"port\":443,\"cipher\":\"TLS_CHACHA20_POLY1305_SHA256\",\"kex\":\"X25519\",\"sig\":\"ECDSA-P256-SHA256\",\"alpn\":[\"http/1.1\"]},\"acp_binary\":{\"endpoint\":\"/_acp\",\"frame_bytes\":64,\"magic\":\"ADMNTACP\"},\"mcp\":{\"endpoint\":\"/mcp\",\"transport\":\"streamable-http\",\"protocolVersion\":\"2025-03-26\",\"tools\":23,\"public_open_mcp\":{\"auth_required\":false,\"tools\":[\"adamant_about\",\"adamant_status\"],\"resources\":[\"adamant://overview\",\"adamant://aws-quickstart\",\"adamant://architecture\",\"adamant://security-proofs\",\"adamant://protocols\"]},\"auth\":\"Optional for public knowledge & status; Factotum capability seal cap_<meta>_<mac> or root token required for OS control\"},\"plan9_namespaces\":[\"/web\",\"/kv\",\"/dump\",\"/factotum\",\"/net\",\"/srv\",\"/plumb\",\"/sys\"],\"metrics\":\"/metrics\"}\n"
 
 str_disc_llms:
-    .asciz "# Adamant OS 1.0 — AI-Native Zero-Shell Operating System (100% Pure BAIFAI, 0B C, 0B Rust)\n\nNo SSH, no PTY, no human shell. AI agents operate, monitor, and self-heal Adamant directly over TLS 1.3 (:443) via:\n1. Binary Machine-to-Machine ACP Frames (`POST /_acp`, 64-byte `ADMNTACP` state-vector & SHA-256 Merkle root protocol)\n2. 22-Tool Plan 9 / 9front Synthetic Namespace MCP Portal (`POST /mcp`)\n\nAuthenticate with Factotum capability seals (`Authorization: Bearer cap_<meta16hex>_<mac16hex>`) scoped to private `rfork` namespaces (`/web`, `/kv`, `/dump`, `/factotum`, `/net`, `/srv`, `/plumb`, `/sys`) or root hardware identity.\n"
+    .asciz "# Adamant OS 1.0 — AI-Native Zero-Shell Operating System (100% Pure BAIFAI, 0B C, 0B Rust)\n\nProject Page: https://baifai.dev/adamant/\nGitHub Repository: https://github.com/tommac/adamant\nOpen Public MCP Endpoint (no token needed for project info & live hardware status): https://adamant.baifai.dev/mcp\n\nNo SSH, no PTY, no human shell. Any MCP client can connect unauthenticated to `/mcp` to read `adamant_about` (topics: `overview`, `aws`, `architecture`, `security`, `protocols`), `adamant_status`, and MCP resources (`adamant://overview`, `adamant://aws-quickstart`, `adamant://architecture`, `adamant://security-proofs`, `adamant://protocols`). Authorized operator agents authenticate with Factotum capability seals (`Authorization: Bearer cap_<meta16hex>_<mac16hex>`) scoped to private `rfork` namespaces (`/web`, `/kv`, `/dump`, `/factotum`, `/net`, `/srv`, `/plumb`, `/sys`) or 64-byte binary `ADMNTACP` frames (`POST /_acp`).\n"
 
 str_rpc_open:    .asciz "{\"jsonrpc\":\"2.0\",\"id\":"
 str_rpc_res_key: .asciz ",\"result\":"
@@ -5835,10 +6011,55 @@ str_mcp_res_open:.asciz "{\"content\":[{\"type\":\"text\",\"text\":\""
 str_mcp_res_mid: .asciz "\"}],\"isError\":"
 
 str_mcp_init_res:
-    .asciz "{\"protocolVersion\":\"2025-03-26\",\"capabilities\":{\"tools\":{\"listChanged\":false}},\"serverInfo\":{\"name\":\"adamant-os-beacon\",\"version\":\"1.0.0\"}}"
+    .asciz "{\"protocolVersion\":\"2025-03-26\",\"capabilities\":{\"tools\":{\"listChanged\":false},\"resources\":{\"subscribe\":false,\"listChanged\":false}},\"serverInfo\":{\"name\":\"adamant-os-beacon\",\"version\":\"1.0.0\"}}"
+
+str_mcp_pub_tools_res:
+    .ascii "{\"tools\":["
+    .ascii "{\"name\":\"adamant_about\",\"description\":\"Open public knowledge base for Adamant OS (no auth token required). Query overview, step-by-step AWS Graviton instance launch instructions, Plan 9 Factotum/rfork/Venti architecture, BAIFAI + Lean 4 verification scope, and binary ACP / 23-tool MCP protocols.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"topic\":{\"type\":\"string\",\"description\":\"Topic to read: overview, aws, architecture, security, or protocols\"}}}},"
+    .asciz "{\"name\":\"adamant_status\",\"description\":\"Open public live hardware telemetry (no auth token required). Inspect this bare-metal AWS Graviton node's ARMv8 4-level W^X MMU PTE count, SMP cores, Native TLS 1.3 handshake counter, 0B C / 0B Rust purity, and 256-bit SHA-256 NVMe Merkle root.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}}]}"
+
+str_mcp_res_list:
+    .ascii "{\"resources\":["
+    .ascii "{\"uri\":\"adamant://overview\",\"name\":\"Adamant OS Overview & Links\",\"description\":\"What Adamant OS is, 0B C / 0B Rust BAIFAI architecture, live links and open GitHub repo.\",\"mimeType\":\"application/json\"},"
+    .ascii "{\"uri\":\"adamant://aws-quickstart\",\"name\":\"Start an Adamant Instance on AWS\",\"description\":\"One-command deploy_ec2.py launch, CloudFormation stack, zero-key-export Let's Encrypt HTTPS and MCP agent setup.\",\"mimeType\":\"application/json\"},"
+    .ascii "{\"uri\":\"adamant://architecture\",\"name\":\"Plan 9 & 9front Zero-Shell Architecture\",\"description\":\"Factotum enclave (403), rfork capability seals (404), Merkle CoW FS/KV DB, Venti /dump (405) and .bf capsules (422).\",\"mimeType\":\"application/json\"},"
+    .ascii "{\"uri\":\"adamant://security-proofs\",\"name\":\"Lean 4 Proofs, W^X MMU & Native TLS 1.3\",\"description\":\"117 totality-proven BAIFAI functions, 132 Lean 4 theorems, 8,227+ W^X PTEs, Unicorn emulation and Graviton hardware scope.\",\"mimeType\":\"application/json\"},"
+    .asciz "{\"uri\":\"adamant://protocols\",\"name\":\"Binary ACP & 23-Tool MCP Control Planes\",\"description\":\"64-byte ADMNTACP binary frame layout (POST /_acp) and full 23-tool Plan 9 MCP tool catalog (POST /mcp).\",\"mimeType\":\"application/json\"}]}"
+
+str_about_overview:
+    .ascii "{\"topic\":\"overview\",\"project\":\"Adamant OS 1.0\",\"tagline\":\"Zero-shell bare-metal ARM64 cloud operating system and Native TLS 1.3 Beacon runtime written in BAIFAI for AWS Graviton (By AI, For AI)\","
+    .ascii "\"purity\":{\"c_bytes\":0,\"rust_bytes\":0,\"go_bytes\":0,\"linux_bytes\":0,\"shell\":null,\"ssh_port_22\":false},"
+    .ascii "\"links\":{\"project_page\":\"https://baifai.dev/adamant/\",\"github\":\"https://github.com/tommac/adamant\",\"release\":\"https://github.com/tommac/adamant/releases/tag/v1.0.0\",\"live_graviton_node\":\"https://adamant.baifai.dev/\",\"open_mcp\":\"https://adamant.baifai.dev/mcp\",\"baifai_language\":\"https://baifai.dev/\"},"
+    .ascii "\"summary\":\"Adamant removes sshd (:22), /bin/sh and POSIX userland. Humans consume websites, APIs and ACID KV database capsules served by Beacon over Native TLS 1.3 (:443), while authorized AI agents operate, monitor and self-heal the machine through 64-byte binary ADMNTACP frames (/_acp) and a 23-tool Plan 9 synthetic namespace MCP portal (/mcp).\","
+    .asciz "\"available_topics\":[\"overview\",\"aws\",\"architecture\",\"security\",\"protocols\"],\"tip\":\"Call adamant_about with topic='aws' for 1-command AWS Graviton launch instructions, or call adamant_status for live bare-metal Graviton hardware telemetry.\"}"
+
+str_about_aws:
+    .ascii "{\"topic\":\"aws\",\"title\":\"Start Your Own Adamant OS Instance on AWS Graviton (~60 seconds)\","
+    .ascii "\"prerequisites\":\"Python 3.10+ and AWS CLI v2 configured (ec2:* and ebs:StartSnapshot/PutSnapshotBlock/CompleteSnapshot). No Rust, C or Lean compiler install required: deploy_ec2.py automatically downloads and verifies the signed BOOTAA64.EFI release SHA-256 before uploading the 1 GiB UEFI EBS snapshot.\","
+    .ascii "\"option_a_one_command\":\"git clone https://github.com/tommac/adamant.git && cd adamant && python3 cloud/aws/deploy_ec2.py --region us-east-1 launch --instance-type t4g.nano\","
+    .ascii "\"option_b_cloudformation\":\"aws cloudformation create-stack --region us-east-1 --stack-name my-adamant-os --template-body file://cloud/aws/marketplace/cloudformation.yaml --parameters ParameterKey=AdamantAmiId,ParameterValue=<ami-id> ParameterKey=InstanceType,ParameterValue=t4g.nano ParameterKey=VpcId,ParameterValue=<vpc-id> ParameterKey=SubnetId,ParameterValue=<subnet-id>\","
+    .ascii "\"custom_domain_letsencrypt\":\"Point a DNS A record (os.example.com -> <PUBLIC_IP>) and run: python3 tools/adamantctl.py --endpoint https://<PUBLIC_IP> --token <INSTANCE_ID> acme-issue --domain os.example.com (Factotum signs the ECDSA P-256 CSR in-enclave without exporting the private key and persists the CA chain to NVMe).\","
+    .asciz "\"connect_operator_agent\":\"Mint a scoped /web sub-agent seal: python3 tools/adamantctl.py --endpoint https://os.example.com --token <INSTANCE_ID> factotum mint_cap --ns-mask 1 --rights 11 — then run: claude mcp add --transport http my-adamant https://os.example.com/mcp --header 'Authorization: Bearer cap_<META>_<MAC>'\"}"
+
+str_about_arch:
+    .ascii "{\"topic\":\"architecture\",\"title\":\"Plan 9 & 9front Concepts Reimagined for Autonomous AI Agents\","
+    .ascii "\"synthetic_namespaces\":[\"/web (bit 0: Merkle CoW static & dynamic routes)\",\"/kv (bit 1: ACID Compare-And-Swap 409 KV database)\",\"/dump (bit 2: 8 Venti immutable 405 time-travel snapshots /dump/0..7/*)\",\"/factotum (bit 3: hardware-seeded P-256, Ed25519 & X25519 key enclave; raw secret export proven 403)\",\"/net (bit 4: polling Nitro ENA dual-stack IPv4/IPv6 + CIDR/SYN token-bucket firewall)\",\"/srv (bit 5: proof-carrying .bf dynamic /api/* capsules requiring proven_total=true or 422)\",\"/plumb (bit 6: typed semantic event routing to /srv ports)\",\"/sys (bit 7: 4-level W^X MMU telemetry, hash-chained audit ledger & ~3s ARM PSCI HVC #0 hardware reboot)\"],"
+    .asciz "\"rfork_capability_seals\":\"Admin agents mint attenuated bearer seals cap_<meta16hex>_<mac16hex> sealed by 256-bit keyed SHA-256 MAC over (epoch, role, rights, ns_mask). Unmounted trees do not even exist in a sub-agent's namespace (404 Not Found rather than 403), and incrementing the Factotum epoch revokes all delegated seals in O(1).\"}"
+
+str_about_security:
+    .ascii "{\"topic\":\"security\",\"title\":\"3-Tier Verification Scope & Zero-Key-Export Native TLS 1.3\","
+    .ascii "\"tier_1_formal_proofs\":\"117/117 pure BAIFAI functions across 19 .bfc modules compiled by self-hosted rebuilt.bf (4542965b...), passing baifai build-total (max_stack_bytes=976), 8/8 guest test suites, and 132 Lean 4 (v4.37.1) machine-code equivalence theorems against Arm64.lean. Covers straight-line i64/bool executive decisions, W^X PTE validators, Plan 9 capability/namespace gates, ACP/HTTP/TLS/ACME policy, KV CAS logic and single-round crypto steps; UEFI/MMU entry, multi-round Montgomery P-256/Ed25519/X25519/SHA-256/ChaCha20 loops and polling ENA/NVMe drivers (hal/arm64/*.S) are audited assembly outside the Lean theorem scope.\","
+    .ascii "\"tier_2_unicorn_wx_emulation\":\"9/9 full-system Unicorn ARM64 stages enforcing 4-level W^X page tables (RO+X Gen2 code, RW+NX data, unmapped Gen1 & 4 KiB stack/worker guard pages, SCTLR_EL1.WXN=1), OpenSSL TLS 1.3 P-256 + strict CERT_REQUIRED CA chain persistence across cold NVMe reboot, worker fault isolation, IPv6 NDP/ICMPv6 and PSCI reset.\","
+    .asciz "\"tier_3_physical_graviton_silicon\":\"Qualified live on bare-metal UEFI AWS EC2 Graviton t4g.nano (us-east-1) at https://adamant.baifai.dev/ with a 4-certificate Let's Encrypt ECDSA-P256 chain (zero private-key export) and 2.65s-3.18s live ARM PSCI hardware reboot recovery.\"}"
+
+str_about_protocols:
+    .ascii "{\"topic\":\"protocols\",\"acp_binary\":{\"endpoint\":\"POST /_acp\",\"frame_bytes\":64,\"magic\":\"ADMNTACP (0x41444d4e54414350)\",\"opcodes\":{\"1\":\"STATE_VEC (public)\",\"2\":\"KV_GET\",\"3\":\"KV_PUT_CAS\",\"4\":\"RCPU_EVAL\",\"5\":\"FACTOTUM_SIGN\",\"6\":\"COMMIT_MERKLE\"}},"
+    .ascii "\"mcp_streamable_http\":{\"endpoint\":\"POST /mcp\",\"protocolVersion\":\"2025-03-26\",\"public_no_auth_methods\":[\"initialize\",\"ping\",\"tools/list\",\"resources/list\",\"resources/read\"],\"public_no_auth_tools\":[\"adamant_about\",\"adamant_status\"],"
+    .asciz "\"authenticated_operator_tools\":[\"adamant_list_files\",\"adamant_get_file\",\"adamant_put_file\",\"adamant_delete_file\",\"adamant_configure\",\"adamant_commit\",\"adamant_rollback\",\"adamant_snapshot_create\",\"adamant_snapshot_restore\",\"adamant_kv_get\",\"adamant_kv_put\",\"adamant_kv_scan\",\"adamant_service_deploy\",\"adamant_firewall_rule\",\"adamant_audit_logs\",\"adamant_system_power\",\"adamant_ns_walk\",\"adamant_factotum\",\"adamant_rcpu_eval\",\"adamant_plumb\",\"adamant_tls_cert\"]}}"
 
 str_mcp_tools_res:
     .ascii "{\"tools\":["
+    .ascii "{\"name\":\"adamant_about\",\"description\":\"Open public knowledge base for Adamant OS (no auth token required). Query overview, AWS Graviton launch instructions, Plan 9 architecture, Lean 4 verification scope, and ACP/MCP protocols.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"topic\":{\"type\":\"string\"}}}},"
     .ascii "{\"name\":\"adamant_status\",\"description\":\"Inspect Adamant OS MMU W^X, TLS 1.3, Merkle CoW FS, KV, services, firewall, and audit health.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}},"
     .ascii "{\"name\":\"adamant_list_files\",\"description\":\"List all committed website files, ETags, sizes, and SHA-256 Merkle root.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}},"
     .ascii "{\"name\":\"adamant_get_file\",\"description\":\"Read a file from live or staged Merkle CoW volume.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"source\":{\"type\":\"string\"}},\"required\":[\"path\"]}},"

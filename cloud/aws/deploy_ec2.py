@@ -25,9 +25,9 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "target/adamant"
-RELEASE_TAG = "v1.0.0"
+RELEASE_TAG = "v1.0.1"
 RELEASE_BASE = f"https://github.com/tommac/adamant/releases/download/{RELEASE_TAG}"
-PINNED_EFI_SHA256 = "2949a8f514ff46e62f5bfacc5cb7f5f90998d1d43e9bf6196d1b59a5105ddad6"
+PINNED_EFI_SHA256 = "4b30e17ef59300721c57155b0d4bd27366e9f59dde98673c62c9ac050c1cbe71"
 sys.path.insert(0, str(ROOT / "tools"))
 
 import adamantctl  # noqa: E402

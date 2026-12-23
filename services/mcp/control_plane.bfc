@@ -15,6 +15,8 @@
 ;  21 = adamant_ns_walk         22 = adamant_factotum
 ;  23 = adamant_rcpu_eval       24 = adamant_plumb
 ;  25 = adamant_kv_scan         26 = adamant_tls_cert
+;  27 = adamant_about (OPEN)    28 = resources/list (OPEN)
+;  29 = resources/read (OPEN)
 
 fn mcp_route_v2 4:
   (let ((m (@beacon_method $0))
@@ -27,12 +29,33 @@ fn mcp_route_v2 4:
     (sel (== m 6) (@beacon_reply_pack 204 19 0 h204)
       (sel (!= m 3) (@beacon_reply_pack 405 20 1 h405)
         (sel (< $1 1) (@beacon_reply_pack 400 24 1 h400)
-          (sel (> $1 26) (@beacon_reply_pack 400 24 1 h400)
+          (sel (> $1 29) (@beacon_reply_pack 400 24 1 h400)
             (sel (== $1 2) (@beacon_reply_pack 202 21 0 h204)
               (sel (<= $1 5) (@beacon_reply_pack 200 21 1 h200)
-                (sel (== $2 1)
-                  (@beacon_reply_pack 200 22 1 h200)
-                  (@beacon_reply_pack 401 23 1 h401)))))))))
+                (sel (>= $1 27) (@beacon_reply_pack 200 21 1 h200)
+                  (sel (== $2 1)
+                    (@beacon_reply_pack 200 22 1 h200)
+                    (@beacon_reply_pack 401 23 1 h401))))))))))
+
+; Redact hardware bootstrap instance_id from public status responses when unauthenticated:
+fn status_expose_iid 1:
+  (sel (== $0 1) 1 0)
+
+; Classify open public MCP knowledge-base topic / resource URI (c0, c1, c3 lowercase ASCII):
+;   1 = overview & links ("overview", "")
+;   2 = AWS Graviton quickstart ("aws", "quickstart", "launch")
+;   3 = Plan 9 / 9front zero-shell architecture ("architecture", "plan9")
+;   4 = Lean 4 proofs, W^X MMU & Let's Encrypt security ("security", "proofs")
+;   5 = 64-byte binary ACP & 23-tool MCP protocols ("protocols", "mcp", "acp")
+fn about_topic_select 3:
+  (let ((is_aws (sel (== $0 97) (== $1 119) (sel (== $0 113) true (== $0 108))))
+        (is_arch (sel (== $0 97) (== $1 114) (sel (== $0 112) (== $1 108) false)))
+        (is_sec (sel (== $0 115) true (sel (== $0 112) (== $2 111) false)))
+        (is_proto (sel (== $0 109) true (sel (== $0 97) (== $1 99) (sel (== $0 112) (== $2 116) false)))))
+    (sel is_aws 2
+      (sel is_arch 3
+        (sel is_sec 4
+          (sel is_proto 5 1)))))
 
 fn admin_route_file 3:
   (let ((h200 (@beacon_headers 200 1 1 $2))

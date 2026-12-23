@@ -1191,9 +1191,52 @@ def main() -> None:
     )
     wk = json.loads(b_wk)
     require(
-        st_wk == 200 and wk["paradigm"] == "by-ai-for-ai-zero-shell" and wk["mcp"]["tools"] == 22 and "strict-transport-security" in h_wk,
+        st_wk == 200
+        and wk["paradigm"] == "by-ai-for-ai-zero-shell"
+        and wk["repository"] == "https://github.com/tommac/adamant"
+        and wk["mcp"]["tools"] == 23
+        and wk["mcp"]["public_open_mcp"]["auth_required"] is False
+        and "strict-transport-security" in h_wk,
         f"TLS 1.3 discovery mismatch: {wk}",
     )
+
+    # Verify Open Public Unauthenticated MCP (`authed == 0`, NO token):
+    # - tools/list exposes clean 2-tool public knowledge/telemetry suite (adamant_about, adamant_status)
+    # - adamant_about(topic="aws") returns AWS Graviton launch instructions
+    # - adamant_status redacts instance_id ("redacted") when unauthenticated, returns real instance_id when authenticated
+    # - resources/list and resources/read work unauthenticated over TLS 1.3!
+    rpc_pub_tlist = json.dumps({"jsonrpc": "2.0", "id": 701, "method": "tools/list", "params": {}}).encode()
+    _, _, b_pub_tl, _, _ = sim.tls13_exchange(
+        f"POST /mcp HTTP/1.1\r\nHost: adamant.local\r\nContent-Type: application/json\r\nContent-Length: {len(rpc_pub_tlist)}\r\n\r\n".encode()
+        + rpc_pub_tlist,
+        52991,
+    )
+    pub_tools = [t["name"] for t in json.loads(b_pub_tl)["result"]["tools"]]
+    require(pub_tools == ["adamant_about", "adamant_status"], f"unexpected public tools/list: {pub_tools}")
+
+    _, pub_about_aws = mcp_tool("adamant_about", {"topic": "aws"}, token=None, use_tls=True)
+    require(
+        not pub_about_aws["isError"]
+        and pub_about_aws["data"]["topic"] == "aws"
+        and "deploy_ec2.py" in pub_about_aws["data"]["option_a_one_command"],
+        f"unauthenticated adamant_about(aws) failed: {pub_about_aws}",
+    )
+
+    _, pub_st = mcp_tool("adamant_status", {}, token=None)
+    _, auth_st = mcp_tool("adamant_status", {}, token=INSTANCE_ID)
+    require(
+        pub_st["data"]["instance_id"] == "redacted" and auth_st["data"]["instance_id"] == INSTANCE_ID,
+        f"status instance_id redaction failed: pub={pub_st['data']['instance_id']} auth={auth_st['data']['instance_id']}",
+    )
+
+    rpc_rread = json.dumps({"jsonrpc": "2.0", "id": 702, "method": "resources/read", "params": {"uri": "adamant://architecture"}}).encode()
+    _, _, b_rread = sim.http_exchange(
+        f"POST /mcp HTTP/1.1\r\nHost: adamant.local\r\nContent-Type: application/json\r\nContent-Length: {len(rpc_rread)}\r\n\r\n".encode()
+        + rpc_rread,
+        52992,
+    )
+    rr_parsed = json.loads(json.loads(b_rread)["result"]["contents"][0]["text"])
+    require(rr_parsed["topic"] == "architecture", f"unauthenticated resources/read failed: {rr_parsed}")
 
     # 5. Native Binary Machine-to-Machine ACP (`POST /_acp` — zero human text!)
     def acp_call(opcode: int, flags: int = 0, arg0: int = 0, arg1: int = 0, payload: bytes = b"", use_tls: bool = False) -> tuple[int, int, int, bytes, bytes]:

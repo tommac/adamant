@@ -489,6 +489,8 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("audit")
     sub.add_parser("commit")
     sub.add_parser("rollback")
+    ab = sub.add_parser("about", help="Query open public Adamant OS documentation (no token required)")
+    ab.add_argument("--topic", default="overview", choices=["overview", "aws", "architecture", "security", "protocols"])
 
     w = sub.add_parser("ns-walk")
     w.add_argument("path")
@@ -562,6 +564,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     elif args.cmd == "tools":
         out = cli.mcp_rpc("tools/list")
+    elif args.cmd == "about":
+        out = cli.call_tool("adamant_about", {"topic": args.topic})
     elif args.cmd == "status":
         out = cli.call_tool("adamant_status")
     elif args.cmd == "audit":
