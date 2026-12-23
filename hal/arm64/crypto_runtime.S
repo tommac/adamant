@@ -2344,6 +2344,1049 @@ crypto_ed25519_sign:
     ret
 
 // ============================================================================
+// 4B. NIST P-256 (secp256r1) 4-Limb CIOS Montgomery & ECDSA-SHA256 (0x0403)
+//     Zero external libraries, 64-bit carry-exact, OpenSSL + Apple SecTrust verified.
+// ============================================================================
+
+p256_copy32:
+    ldp  x9,  x10, [x1, #0]
+    ldp  x11, x12, [x1, #16]
+    stp  x9,  x10, [x0, #0]
+    stp  x11, x12, [x0, #16]
+    ret
+
+p256_is_zero:
+    ldp  x9,  x10, [x0, #0]
+    ldp  x11, x12, [x0, #16]
+    orr  x9,  x9,  x10
+    orr  x11, x11, x12
+    orr  x9,  x9,  x11
+    cmp  x9,  #0
+    cset w0,  eq
+    ret
+
+// Convert 32-byte big-endian integer at x1 into 4 little-endian u64 limbs at x0
+p256_be32_to_limbs:
+    ldur x9,  [x1, #24]
+    ldur x10, [x1, #16]
+    ldur x11, [x1, #8]
+    ldur x12, [x1, #0]
+    rev  x9,  x9
+    rev  x10, x10
+    rev  x11, x11
+    rev  x12, x12
+    stp  x9,  x10, [x0, #0]
+    stp  x11, x12, [x0, #16]
+    ret
+
+// Convert 4 little-endian u64 limbs at x1 into 32-byte big-endian integer at x0
+p256_limbs_to_be32:
+    ldp  x9,  x10, [x1, #0]
+    ldp  x11, x12, [x1, #16]
+    rev  x9,  x9
+    rev  x10, x10
+    rev  x11, x11
+    rev  x12, x12
+    stur x9,  [x0, #24]
+    stur x10, [x0, #16]
+    stur x11, [x0, #8]
+    stur x12, [x0, #0]
+    ret
+
+// Constant-time conditional subtraction: out (x0) = ((w3 << 256 | a (x1)) >= mod (x2)) ? (a - mod) : a
+p256_sub_cond:
+    ldp  x9,  x10, [x1, #0]
+    ldp  x11, x12, [x1, #16]
+    ldp  x13, x14, [x2, #0]
+    ldp  x15, x16, [x2, #16]
+    subs x13, x9,  x13
+    sbcs x14, x10, x14
+    sbcs x15, x11, x15
+    sbcs x16, x12, x16
+    cset w17, cs                // 1 if a >= mod (no borrow), 0 if borrow
+    orr  w17, w17, w3           // pick (a - mod) iff (a >= mod) || (extra_carry != 0)
+    cmp  w17, #0
+    csel x9,  x13, x9,  ne
+    csel x10, x14, x10, ne
+    csel x11, x15, x11, ne
+    csel x12, x16, x12, ne
+    stp  x9,  x10, [x0, #0]
+    stp  x11, x12, [x0, #16]
+    ret
+
+// Constant-time modular addition: out (x0) = (a (x1) + b (x2)) mod m (x3)
+p256_mod_add:
+    sub  sp, sp, #48
+    stp  x29, x30, [sp, #0]
+    ldp  x9,  x10, [x1, #0]
+    ldp  x11, x12, [x1, #16]
+    ldp  x13, x14, [x2, #0]
+    ldp  x15, x16, [x2, #16]
+    adds x9,  x9,  x13
+    adcs x10, x10, x14
+    adcs x11, x11, x15
+    adcs x12, x12, x16
+    cset w17, cs
+    stp  x9,  x10, [sp, #16]
+    stp  x11, x12, [sp, #32]
+    add  x1, sp, #16
+    mov  x2, x3
+    mov  w3, w17
+    bl   p256_sub_cond
+    ldp  x29, x30, [sp, #0]
+    add  sp, sp, #48
+    ret
+
+// Constant-time modular subtraction: out (x0) = (a (x1) - b (x2)) mod m (x3)
+p256_mod_sub:
+    ldp  x9,  x10, [x1, #0]
+    ldp  x11, x12, [x1, #16]
+    ldp  x13, x14, [x2, #0]
+    ldp  x15, x16, [x2, #16]
+    subs x9,  x9,  x13
+    sbcs x10, x10, x14
+    sbcs x11, x11, x15
+    sbcs x12, x12, x16
+    csetm x17, cc               // -1 if borrow (a < b), 0 otherwise
+    ldp  x13, x14, [x3, #0]
+    ldp  x15, x16, [x3, #16]
+    and  x13, x13, x17
+    and  x14, x14, x17
+    and  x15, x15, x17
+    and  x16, x16, x17
+    adds x9,  x9,  x13
+    adcs x10, x10, x14
+    adcs x11, x11, x15
+    adc  x12, x12, x16
+    stp  x9,  x10, [x0, #0]
+    stp  x11, x12, [x0, #16]
+    ret
+
+// 4-Limb CIOS Montgomery Multiplication:
+// out (x0) = a (x1) * b (x2) * 2^-256 mod m (x3), with m0_inv = -m[0]^-1 mod 2^64 in x4
+// Safe when out aliases a or b!
+p256_mont_mul:
+    sub  sp, sp, #64
+    stp  x29, x30, [sp, #0]
+    // t[0..5] at [sp + 16 .. 63]
+    stp  xzr, xzr, [sp, #16]
+    stp  xzr, xzr, [sp, #32]
+    stp  xzr, xzr, [sp, #48]
+
+    mov  x9, #0                 // i = 0..3
+1:  ldr  x10, [x1, x9, lsl #3]  // ai = a[i]
+    // Step A: t += ai * b[0..3]
+    mov  x14, #0                // carry = 0
+    mov  x11, #0                // j = 0..3
+2:  ldr  x12, [x2, x11, lsl #3] // b[j]
+    add  x13, sp, #16
+    ldr  x17, [x13, x11, lsl #3]// t[j]
+    mul  x15, x10, x12
+    umulh x16, x10, x12
+    adds x15, x15, x17
+    adc  x16, x16, xzr
+    adds x15, x15, x14
+    adc  x14, x16, xzr
+    str  x15, [x13, x11, lsl #3]
+    add  x11, x11, #1
+    cmp  x11, #4
+    b.lo 2b
+
+    ldp  x15, x16, [sp, #48]    // t[4], t[5]
+    adds x15, x15, x14
+    adc  x16, x16, xzr
+    stp  x15, x16, [sp, #48]
+
+    // Step B: u = (t[0] * m0_inv) mod 2^64; t = (t + u * m) >> 64
+    ldr  x12, [sp, #16]         // t[0]
+    mul  x10, x12, x4           // u
+    ldr  x17, [x3, #0]          // m[0]
+    mul  x15, x10, x17
+    umulh x16, x10, x17
+    adds x15, x15, x12          // low 64 bits cancel to 0!
+    adc  x14, x16, xzr          // carry into j = 1
+
+    mov  x11, #1                // j = 1..3
+3:  ldr  x17, [x3, x11, lsl #3] // m[j]
+    add  x13, sp, #16
+    ldr  x12, [x13, x11, lsl #3]// t[j]
+    mul  x15, x10, x17
+    umulh x16, x10, x17
+    adds x15, x15, x12
+    adc  x16, x16, xzr
+    adds x15, x15, x14
+    adc  x14, x16, xzr
+    sub  x12, x11, #1
+    str  x15, [x13, x12, lsl #3]// t[j - 1]
+    add  x11, x11, #1
+    cmp  x11, #4
+    b.lo 3b
+
+    ldp  x15, x16, [sp, #48]    // t[4], t[5]
+    adds x15, x15, x14
+    adc  x16, x16, xzr
+    str  x15, [sp, #40]         // t[3]
+    stp  x16, xzr, [sp, #48]    // t[4] = carry, t[5] = 0
+
+    add  x9, x9, #1
+    cmp  x9, #4
+    b.lo 1b
+
+    mov  x2, x3                 // mod
+    ldr  w3, [sp, #48]          // extra_carry = t[4]
+    add  x1, sp, #16            // t[0..3]
+    bl   p256_sub_cond
+    ldp  x29, x30, [sp, #0]
+    add  sp, sp, #64
+    ret
+
+p256_add_p:
+    addr x3, tbl_p256_p
+    b    p256_mod_add
+
+p256_sub_p:
+    addr x3, tbl_p256_p
+    b    p256_mod_sub
+
+p256_mul_p:
+    addr x3, tbl_p256_p
+    mov  x4, #1
+    b    p256_mont_mul
+
+p256_sqr_p:
+    mov  x2, x1
+    addr x3, tbl_p256_p
+    mov  x4, #1
+    b    p256_mont_mul
+
+// Modular exponentiation / inversion in Montgomery domain (Fermat a^(m-2)):
+// Input: x0=out_mont, x1=a_mont, x2=exp_limbs, x3=mod, x4=m0_inv, x5=one_mont
+p256_mod_inv:
+    sub  sp, sp, #144
+    stp  x29, x30, [sp, #0]
+    stp  x22, x23, [sp, #16]
+    stp  x24, x25, [sp, #32]
+    str  x26, [sp, #48]
+    // orig_a at [sp + 64 .. 95], res at [sp + 96 .. 127]
+    mov  x22, x0
+    mov  x23, x2
+    mov  x24, x3
+    mov  x25, x4
+
+    add  x0, sp, #64
+    bl   p256_copy32
+    add  x0, sp, #96
+    mov  x1, x5
+    bl   p256_copy32
+
+    mov  w26, #255
+1:  add  x0, sp, #96
+    add  x1, sp, #96
+    add  x2, sp, #96
+    mov  x3, x24
+    mov  x4, x25
+    bl   p256_mont_mul
+
+    lsr  w9, w26, #6
+    ldr  x10, [x23, x9, lsl #3]
+    and  w11, w26, #63
+    lsr  x10, x10, x11
+    tbz  x10, #0, 2f
+
+    add  x0, sp, #96
+    add  x1, sp, #96
+    add  x2, sp, #64
+    mov  x3, x24
+    mov  x4, x25
+    bl   p256_mont_mul
+2:  subs w26, w26, #1
+    b.pl 1b
+
+    mov  x0, x22
+    add  x1, sp, #96
+    bl   p256_copy32
+
+    ldr  x26, [sp, #48]
+    ldp  x24, x25, [sp, #32]
+    ldp  x22, x23, [sp, #16]
+    ldp  x29, x30, [sp, #0]
+    add  sp, sp, #144
+    ret
+
+// Jacobian Point Doubling on y^2 = x^3 - 3x + b (mod p):
+// Point layout (104B): +0 X (32B), +32 Y (32B), +64 Z (32B), +96 is_inf (u64)
+// Input: x0 = out_P104, x1 = in_P104 (safe when out == in)
+p256_j_double:
+    sub  sp, sp, #336
+    stp  x29, x30, [sp, #0]
+    stp  x22, x23, [sp, #16]
+    mov  x22, x0
+    mov  x23, x1
+
+    ldr  x9, [x23, #96]
+    cbnz x9, 8f
+
+    // Copy X1->sp+32, Y1->sp+64, Z1->sp+96
+    add  x0, sp, #32
+    mov  x1, x23
+    bl   p256_copy32
+    add  x0, sp, #64
+    add  x1, x23, #32
+    bl   p256_copy32
+    add  x0, sp, #96
+    add  x1, x23, #64
+    bl   p256_copy32
+
+    add  x0, sp, #64
+    bl   p256_is_zero
+    cbnz w0, 8f
+
+    // t1 (sp+128) = Z1^2
+    add  x0, sp, #128
+    add  x1, sp, #96
+    bl   p256_sqr_p
+    // t2 (sp+160) = X1 - Z1^2
+    add  x0, sp, #160
+    add  x1, sp, #32
+    add  x2, sp, #128
+    bl   p256_sub_p
+    // t1 (sp+128) = X1 + Z1^2
+    add  x0, sp, #128
+    add  x1, sp, #32
+    add  x2, sp, #128
+    bl   p256_add_p
+    // t2 (sp+160) = (X1 - Z1^2) * (X1 + Z1^2)
+    add  x0, sp, #160
+    add  x1, sp, #160
+    add  x2, sp, #128
+    bl   p256_mul_p
+    // M (sp+192) = 3 * t2
+    add  x0, sp, #192
+    add  x1, sp, #160
+    add  x2, sp, #160
+    bl   p256_add_p
+    add  x0, sp, #192
+    add  x1, sp, #192
+    add  x2, sp, #160
+    bl   p256_add_p
+
+    // Y2 (sp+224) = Y1^2
+    add  x0, sp, #224
+    add  x1, sp, #64
+    bl   p256_sqr_p
+    // S (sp+256) = 4 * X1 * Y2
+    add  x0, sp, #256
+    add  x1, sp, #32
+    add  x2, sp, #224
+    bl   p256_mul_p
+    add  x0, sp, #256
+    add  x1, sp, #256
+    add  x2, sp, #256
+    bl   p256_add_p
+    add  x0, sp, #256
+    add  x1, sp, #256
+    add  x2, sp, #256
+    bl   p256_add_p
+
+    // X3 (sp+288) = M^2 - 2*S
+    add  x0, sp, #288
+    add  x1, sp, #192
+    bl   p256_sqr_p
+    add  x0, sp, #288
+    add  x1, sp, #288
+    add  x2, sp, #256
+    bl   p256_sub_p
+    add  x0, sp, #288
+    add  x1, sp, #288
+    add  x2, sp, #256
+    bl   p256_sub_p
+
+    // t1 (sp+128) = 8 * Y2^2
+    add  x0, sp, #128
+    add  x1, sp, #224
+    bl   p256_sqr_p
+    add  x0, sp, #128
+    add  x1, sp, #128
+    add  x2, sp, #128
+    bl   p256_add_p
+    add  x0, sp, #128
+    add  x1, sp, #128
+    add  x2, sp, #128
+    bl   p256_add_p
+    add  x0, sp, #128
+    add  x1, sp, #128
+    add  x2, sp, #128
+    bl   p256_add_p
+
+    // t2 (sp+160) = M * (S - X3) - 8*Y4 -> Y3
+    add  x0, sp, #160
+    add  x1, sp, #256
+    add  x2, sp, #288
+    bl   p256_sub_p
+    add  x0, sp, #160
+    add  x1, sp, #192
+    add  x2, sp, #160
+    bl   p256_mul_p
+    add  x0, x22, #32           // out.Y
+    add  x1, sp, #160
+    add  x2, sp, #128
+    bl   p256_sub_p
+
+    // Z3 = 2 * Y1 * Z1 -> out.Z
+    add  x0, sp, #128
+    add  x1, sp, #64
+    add  x2, sp, #96
+    bl   p256_mul_p
+    add  x0, x22, #64
+    add  x1, sp, #128
+    add  x2, sp, #128
+    bl   p256_add_p
+
+    // out.X = X3, out.is_inf = 0
+    mov  x0, x22
+    add  x1, sp, #288
+    bl   p256_copy32
+    str  xzr, [x22, #96]
+    b    9f
+
+8:  mov  x9, #1
+    str  x9, [x22, #96]
+9:  ldp  x22, x23, [sp, #16]
+    ldp  x29, x30, [sp, #0]
+    add  sp, sp, #336
+    ret
+
+// Mixed Jacobian + Affine Basepoint G Addition: P (x0 = 104B) = P + G
+p256_j_add_G:
+    sub  sp, sp, #336
+    stp  x29, x30, [sp, #0]
+    str  x22, [sp, #16]
+    mov  x22, x0
+
+    ldr  x9, [x22, #96]
+    cbz  x9, 1f
+    // P is infinity -> P = (GX_MONT, GY_MONT, ONE_MONT_P, 0)
+    mov  x0, x22
+    addr x1, tbl_p256_gx_mont
+    bl   p256_copy32
+    add  x0, x22, #32
+    addr x1, tbl_p256_gy_mont
+    bl   p256_copy32
+    add  x0, x22, #64
+    addr x1, tbl_p256_one_mont_p
+    bl   p256_copy32
+    str  xzr, [x22, #96]
+    b    9f
+
+1:  // HH_tmp (sp+160) = Z1^2
+    add  x0, sp, #160
+    add  x1, x22, #64
+    bl   p256_sqr_p
+    // U2 (sp+32) = GX_MONT * Z1^2
+    add  x0, sp, #32
+    addr x1, tbl_p256_gx_mont
+    add  x2, sp, #160
+    bl   p256_mul_p
+    // HHH_tmp (sp+192) = Z1^3
+    add  x0, sp, #192
+    add  x1, x22, #64
+    add  x2, sp, #160
+    bl   p256_mul_p
+    // S2 (sp+64) = GY_MONT * Z1^3
+    add  x0, sp, #64
+    addr x1, tbl_p256_gy_mont
+    add  x2, sp, #192
+    bl   p256_mul_p
+
+    // H (sp+96) = U2 - X1
+    add  x0, sp, #96
+    add  x1, sp, #32
+    mov  x2, x22
+    bl   p256_sub_p
+    // R (sp+128) = S2 - Y1
+    add  x0, sp, #128
+    add  x1, sp, #64
+    add  x2, x22, #32
+    bl   p256_sub_p
+
+    add  x0, sp, #96
+    bl   p256_is_zero
+    cbz  w0, 2f
+    // H == 0: if R == 0 -> P = 2*P, else P = infinity
+    add  x0, sp, #128
+    bl   p256_is_zero
+    cbz  w0, 8f
+    mov  x0, x22
+    mov  x1, x22
+    bl   p256_j_double
+    b    9f
+
+2:  // HH (sp+160) = H^2
+    add  x0, sp, #160
+    add  x1, sp, #96
+    bl   p256_sqr_p
+    // HHH (sp+192) = H * HH
+    add  x0, sp, #192
+    add  x1, sp, #96
+    add  x2, sp, #160
+    bl   p256_mul_p
+    // V (sp+224) = X1 * HH
+    add  x0, sp, #224
+    mov  x1, x22
+    add  x2, sp, #160
+    bl   p256_mul_p
+
+    // X3 (sp+256) = R^2 - HHH - 2*V
+    add  x0, sp, #256
+    add  x1, sp, #128
+    bl   p256_sqr_p
+    add  x0, sp, #256
+    add  x1, sp, #256
+    add  x2, sp, #192
+    bl   p256_sub_p
+    add  x0, sp, #256
+    add  x1, sp, #256
+    add  x2, sp, #224
+    bl   p256_sub_p
+    add  x0, sp, #256
+    add  x1, sp, #256
+    add  x2, sp, #224
+    bl   p256_sub_p
+
+    // Y3 (sp+288) = R * (V - X3) - Y1 * HHH
+    add  x0, sp, #32
+    add  x1, sp, #224
+    add  x2, sp, #256
+    bl   p256_sub_p
+    add  x0, sp, #32
+    add  x1, sp, #128
+    add  x2, sp, #32
+    bl   p256_mul_p
+    add  x0, sp, #64
+    add  x1, x22, #32
+    add  x2, sp, #192
+    bl   p256_mul_p
+    add  x0, sp, #288
+    add  x1, sp, #32
+    add  x2, sp, #64
+    bl   p256_sub_p
+
+    // Z3 = Z1 * H -> P.Z
+    add  x0, x22, #64
+    add  x1, x22, #64
+    add  x2, sp, #96
+    bl   p256_mul_p
+    mov  x0, x22
+    add  x1, sp, #256
+    bl   p256_copy32
+    add  x0, x22, #32
+    add  x1, sp, #288
+    bl   p256_copy32
+    str  xzr, [x22, #96]
+    b    9f
+
+8:  mov  x9, #1
+    str  x9, [x22, #96]
+9:  ldr  x22, [sp, #16]
+    ldp  x29, x30, [sp, #0]
+    add  sp, sp, #336
+    ret
+
+// Compute affine [k]G on NIST P-256:
+// Input: x0 = out_x_limbs32, x1 = out_y_limbs32, x2 = k_limbs32
+// Output: w0 = 1 if finite point, 0 if infinity
+p256_scalar_base:
+    sub  sp, sp, #272
+    stp  x29, x30, [sp, #0]
+    stp  x22, x23, [sp, #16]
+    stp  x24, x25, [sp, #32]
+    // P (104B) at [sp + 48 .. 151]: X=+48, Y=+80, Z=+112, is_inf=+144
+    // z_inv at [sp + 160 .. 191], z2_inv at [sp + 192 .. 223], one_raw at [sp + 224 .. 255]
+    mov  x22, x0
+    mov  x23, x1
+    mov  x24, x2
+
+    mov  x9, #1
+    str  x9, [sp, #144]         // P = O (infinity)
+
+    mov  w25, #255
+1:  add  x0, sp, #48
+    add  x1, sp, #48
+    bl   p256_j_double
+
+    lsr  w9, w25, #6
+    ldr  x10, [x24, x9, lsl #3]
+    and  w11, w25, #63
+    lsr  x10, x10, x11
+    tbz  x10, #0, 2f
+    add  x0, sp, #48
+    bl   p256_j_add_G
+2:  subs w25, w25, #1
+    b.pl 1b
+
+    ldr  x9, [sp, #144]
+    cbnz x9, 8f
+
+    // z_inv = P.Z^(p-2) in Montgomery mod p
+    add  x0, sp, #160
+    add  x1, sp, #112
+    addr x2, tbl_p256_p_minus_2
+    addr x3, tbl_p256_p
+    mov  x4, #1
+    addr x5, tbl_p256_one_mont_p
+    bl   p256_mod_inv
+
+    // z2_inv = z_inv^2
+    add  x0, sp, #192
+    add  x1, sp, #160
+    bl   p256_sqr_p
+
+    // one_raw = [1, 0, 0, 0] at [sp + 224]
+    mov  x9, #1
+    stp  x9,  xzr, [sp, #224]
+    stp  xzr, xzr, [sp, #240]
+
+    // out_x = from_mont_p(P.X * z2_inv)
+    mov  x0, x22
+    add  x1, sp, #48
+    add  x2, sp, #192
+    bl   p256_mul_p
+    mov  x0, x22
+    mov  x1, x22
+    add  x2, sp, #224
+    bl   p256_mul_p
+
+    // z3_inv = z2_inv * z_inv -> [sp + 192]
+    add  x0, sp, #192
+    add  x1, sp, #192
+    add  x2, sp, #160
+    bl   p256_mul_p
+
+    // out_y = from_mont_p(P.Y * z3_inv)
+    mov  x0, x23
+    add  x1, sp, #80
+    add  x2, sp, #192
+    bl   p256_mul_p
+    mov  x0, x23
+    mov  x1, x23
+    add  x2, sp, #224
+    bl   p256_mul_p
+
+    mov  w0, #1
+    b    9f
+8:  mov  w0, #0
+9:  ldp  x24, x25, [sp, #32]
+    ldp  x22, x23, [sp, #16]
+    ldp  x29, x30, [sp, #0]
+    add  sp, sp, #272
+    ret
+
+// Compute uncompressed 65-byte P-256 public key (0x04 || Qx_be32 || Qy_be32):
+// Input: x0 = priv_be32_ptr, x1 = pub65_out -> Output: w0 = 1
+crypto_p256_pubkey:
+    sub  sp, sp, #128
+    stp  x29, x30, [sp, #0]
+    str  x22, [sp, #16]
+    mov  x22, x1
+    // k_limbs at [sp+32..63], qx_limbs at [sp+64..95], qy_limbs at [sp+96..127]
+    mov  x1, x0
+    add  x0, sp, #32
+    bl   p256_be32_to_limbs
+
+    add  x0, sp, #64
+    add  x1, sp, #96
+    add  x2, sp, #32
+    bl   p256_scalar_base
+    str  w0, [sp, #24]
+
+    mov  w9, #0x04
+    strb w9, [x22, #0]
+    add  x0, x22, #1
+    add  x1, sp, #64
+    bl   p256_limbs_to_be32
+    add  x0, x22, #33
+    add  x1, sp, #96
+    bl   p256_limbs_to_be32
+
+    stp  xzr, xzr, [sp, #32]
+    stp  xzr, xzr, [sp, #48]
+    ldr  w0, [sp, #24]
+    ldr  x22, [sp, #16]
+    ldp  x29, x30, [sp, #0]
+    add  sp, sp, #128
+    ret
+
+// Encode minimal positive X.690 ASN.1 DER INTEGER from 32-byte big-endian unsigned int at x1 into x0 -> returns advanced x0
+asn1_put_u256_int:
+    mov  x9, #0
+1:  cmp  x9, #31
+    b.hs 2f
+    ldrb w10, [x1, x9]
+    cbnz w10, 2f
+    add  x9, x9, #1
+    b    1b
+2:  mov  x11, #32
+    sub  x11, x11, x9           // rem_bytes (1..32)
+    ldrb w10, [x1, x9]
+    mov  w12, #0x02             // ASN.1 INTEGER tag
+    strb w12, [x0], #1
+    tbz  w10, #7, 3f
+    add  w12, w11, #1
+    strb w12, [x0], #1
+    strb wzr, [x0], #1          // leading 0x00 positive sign pad
+    b    4f
+3:  strb w11, [x0], #1
+4:  ldrb w12, [x1, x9]
+    strb w12, [x0], #1
+    add  x9, x9, #1
+    cmp  x9, #32
+    b.lo 4b
+    ret
+
+// ECDSA-P256-SHA256 Sign (ASN.1 DER output, low-S normalized, hedged HMAC-SHA256 nonce):
+// Input: x0 = priv_be32_ptr, x1 = msg_ptr, x2 = msg_len, x3 = sig_der_out (<= 72B)
+// Output: w0 = sig_der_len (70..72)
+crypto_p256_sign_der:
+    sub  sp, sp, #560
+    stp  x29, x30, [sp, #0]
+    stp  x22, x23, [sp, #16]
+    stp  x24, x25, [sp, #32]
+    stp  x26, x27, [sp, #48]
+    mov  x22, x0                // priv_be32
+    mov  x23, x1                // msg_ptr
+    mov  x24, x2                // msg_len
+    mov  x25, x3                // sig_der_out
+
+    addr x9, tbl_p256_n0_inv
+    ldr  x27, [x9, #0]          // n0_inv
+
+    // 1. z = SHA256(msg) mod n
+    mov  x0, x23
+    mov  x1, x24
+    add  x2, sp, #64            // z_be32
+    bl   crypto_sha256
+
+    add  x0, sp, #96            // z_limbs
+    add  x1, sp, #64
+    bl   p256_be32_to_limbs
+    add  x0, sp, #96
+    add  x1, sp, #96
+    addr x2, tbl_p256_n
+    mov  w3, #0
+    bl   p256_sub_cond
+
+    // 2. d_limbs = be32_to_limbs(priv_be32)
+    add  x0, sp, #128
+    mov  x1, x22
+    bl   p256_be32_to_limbs
+
+    // Prepare 96B hedged nonce input at [sp + 416 .. 511]
+    add  x0, sp, #416
+    mov  x1, x22
+    mov  x2, #32
+    bl   mem_copy_bytes
+    add  x0, sp, #448
+    add  x1, sp, #64
+    mov  x2, #32
+    bl   mem_copy_bytes
+    mrs  x9, cntpct_el0
+    str  x9, [sp, #480]
+    ldr  x10, [x19, #ST_HTTP_REQS]
+    mrs  x11, id_aa64isar0_el1
+    lsr  x11, x11, #60
+    cbz  x11, 1f
+    .inst 0xd53b240a            // mrs x10, RNDR
+1:  str  x10, [sp, #488]
+    movz x9, #0x3250
+    movk x9, #0x3635, lsl #16
+    movk x9, #0x4953, lsl #32
+    movk x9, #0x4e47, lsl #48   // "P256SIGN"
+    str  x9, [sp, #504]
+
+    mov  x26, #0                // retry counter
+2:  str  x26, [sp, #496]
+    add  x26, x26, #1
+
+    mov  x0, x22                // key = priv_be32
+    mov  x1, #32
+    add  x2, sp, #416
+    mov  x3, #96
+    add  x4, sp, #352           // k_be32
+    bl   crypto_hmac_sha256
+
+    add  x0, sp, #160           // k_limbs
+    add  x1, sp, #352
+    bl   p256_be32_to_limbs
+    add  x0, sp, #160
+    add  x1, sp, #160
+    addr x2, tbl_p256_n
+    mov  w3, #0
+    bl   p256_sub_cond
+    add  x0, sp, #160
+    bl   p256_is_zero
+    cbnz w0, 2b
+
+    // 3. R = [k]G -> r = R.x mod n
+    add  x0, sp, #192           // rx_limbs
+    add  x1, sp, #224           // ry_limbs
+    add  x2, sp, #160           // k_limbs
+    bl   p256_scalar_base
+    cbz  w0, 2b
+
+    add  x0, sp, #192
+    add  x1, sp, #192
+    addr x2, tbl_p256_n
+    mov  w3, #0
+    bl   p256_sub_cond
+    add  x0, sp, #192
+    bl   p256_is_zero
+    cbnz w0, 2b
+
+    // 4. s = k^-1 * (z + r * d) mod n via Montgomery mod n
+    // k_m -> sp+256
+    add  x0, sp, #256
+    add  x1, sp, #160
+    addr x2, tbl_p256_r2_n
+    addr x3, tbl_p256_n
+    mov  x4, x27
+    bl   p256_mont_mul
+    // kinv_m -> sp+256
+    add  x0, sp, #256
+    add  x1, sp, #256
+    addr x2, tbl_p256_n_minus_2
+    addr x3, tbl_p256_n
+    mov  x4, x27
+    addr x5, tbl_p256_one_mont_n
+    bl   p256_mod_inv
+
+    // r_m -> sp+288, d_m -> sp+320, rd_m -> sp+288
+    add  x0, sp, #288
+    add  x1, sp, #192
+    addr x2, tbl_p256_r2_n
+    addr x3, tbl_p256_n
+    mov  x4, x27
+    bl   p256_mont_mul
+
+    add  x0, sp, #320
+    add  x1, sp, #128
+    addr x2, tbl_p256_r2_n
+    addr x3, tbl_p256_n
+    mov  x4, x27
+    bl   p256_mont_mul
+
+    add  x0, sp, #288
+    add  x1, sp, #288
+    add  x2, sp, #320
+    addr x3, tbl_p256_n
+    mov  x4, x27
+    bl   p256_mont_mul
+
+    // z_m -> sp+320, sum_m = (z_m + rd_m) mod n -> sp+288
+    add  x0, sp, #320
+    add  x1, sp, #96
+    addr x2, tbl_p256_r2_n
+    addr x3, tbl_p256_n
+    mov  x4, x27
+    bl   p256_mont_mul
+
+    add  x0, sp, #288
+    add  x1, sp, #320
+    add  x2, sp, #288
+    addr x3, tbl_p256_n
+    bl   p256_mod_add
+
+    // s_m = mont_mul_n(kinv_m, sum_m) -> sp+288; s_limbs = from_mont_n(s_m) -> sp+224
+    add  x0, sp, #288
+    add  x1, sp, #256
+    add  x2, sp, #288
+    addr x3, tbl_p256_n
+    mov  x4, x27
+    bl   p256_mont_mul
+
+    mov  x9, #1
+    stp  x9,  xzr, [sp, #320]
+    stp  xzr, xzr, [sp, #336]
+    add  x0, sp, #224
+    add  x1, sp, #288
+    add  x2, sp, #320
+    addr x3, tbl_p256_n
+    mov  x4, x27
+    bl   p256_mont_mul
+
+    add  x0, sp, #224
+    bl   p256_is_zero
+    cbnz w0, 2b
+
+    // 5. Low-S normalization: if s >= N_HALF_PLUS_1, s = N - s
+    ldp  x9,  x10, [sp, #224]
+    ldp  x11, x12, [sp, #240]
+    addr x13, tbl_p256_nhalf_p1
+    ldp  x14, x15, [x13, #0]
+    ldp  x16, x17, [x13, #16]
+    subs xzr, x9,  x14
+    sbcs xzr, x10, x15
+    sbcs xzr, x11, x16
+    sbcs xzr, x12, x17
+    b.cc 5f                     // borrow -> s <= n/2, keep s
+    addr x0, tbl_p256_n
+    ldp  x14, x15, [x0, #0]
+    ldp  x16, x17, [x0, #16]
+    subs x9,  x14, x9
+    sbcs x10, x15, x10
+    sbcs x11, x16, x11
+    sbc  x12, x17, x12
+    stp  x9,  x10, [sp, #224]
+    stp  x11, x12, [sp, #240]
+
+5:  // 6. Serialize r and s to big-endian & ASN.1 DER SEQUENCE { INTEGER r, INTEGER s }
+    add  x0, sp, #352
+    add  x1, sp, #192
+    bl   p256_limbs_to_be32
+    add  x0, sp, #384
+    add  x1, sp, #224
+    bl   p256_limbs_to_be32
+
+    add  x0, x25, #2
+    add  x1, sp, #352
+    bl   asn1_put_u256_int
+    add  x1, sp, #384
+    bl   asn1_put_u256_int
+
+    add  x9, x25, #2
+    sub  x10, x0, x9            // body_len
+    mov  w11, #0x30
+    strb w11, [x25, #0]
+    strb w10, [x25, #1]
+    add  w26, w10, #2           // total sig_der_len
+
+    // Wipe sensitive stack temporaries
+    add  x0, sp, #128
+    mov  x1, #384
+    bl   mem_zero_bytes
+
+    mov  w0, w26
+    ldp  x26, x27, [sp, #48]
+    ldp  x24, x25, [sp, #32]
+    ldp  x22, x23, [sp, #16]
+    ldp  x29, x30, [sp, #0]
+    add  sp, sp, #560
+    ret
+
+// Synthesize & Self-Sign X.509v3 ECDSA-P256 Server Certificate into ST_TLS_CERT_LIST & ST_TLS_CERT_DER
+crypto_p256_build_selfsigned_cert:
+    sub  sp, sp, #608
+    stp  x29, x30, [sp, #0]
+    stp  x22, x23, [sp, #16]
+    str  x24, [sp, #32]
+    // [sp + 64 .. 436]: 373B TBSCertificate
+    // [sp + 448 .. 479]: 32B SHA-256(pub65) for serialNumber
+    // [sp + 480 .. 559]: 80B DER ECDSA signature
+
+    add  x0, sp, #64
+    addr x1, tbl_x509_p256_tbs_tmpl
+    mov  x2, #373
+    bl   mem_copy_bytes
+
+    // Unique 20B positive serialNumber at TBS + 11 from SHA256(ST_TLS_P256_PUB)
+    mov  x12, #ST_TLS_P256_PUB
+    add  x0, x19, x12
+    mov  x1, #65
+    add  x2, sp, #448
+    bl   crypto_sha256
+    ldrb w9, [sp, #448]
+    and  w9, w9, #0x7f
+    orr  w9, w9, #0x01
+    strb w9, [sp, #448]
+
+    add  x0, sp, #(64 + 11)
+    add  x1, sp, #448
+    mov  x2, #20
+    bl   mem_copy_bytes
+
+    // Stamp 65B uncompressed P-256 public key (04||Qx||Qy) at TBS + 205
+    add  x0, sp, #(64 + 205)
+    mov  x12, #ST_TLS_P256_PUB
+    add  x1, x19, x12
+    mov  x2, #65
+    bl   mem_copy_bytes
+
+    // Sign 373B TBSCertificate with ST_TLS_P256_PRIV
+    mov  x12, #ST_TLS_P256_PRIV
+    add  x0, x19, x12
+    add  x1, sp, #64
+    mov  x2, #373
+    add  x3, sp, #480
+    bl   crypto_p256_sign_der
+    mov  w24, w0                // sig_der_len (70..72)
+
+    // Assemble full DER X.509v3 certificate into ST_TLS_CERT_DER:
+    //   30 82 <be16(388 + sig_der_len)> | TBS(373) | sigAlg(12) | 03 <sig_der_len+1> 00 | sig_der
+    mov  x12, #ST_TLS_CERT_DER
+    add  x22, x19, x12
+    add  w23, w24, #388         // inner cert len
+    mov  w9, #0x30
+    strb w9, [x22, #0]
+    mov  w9, #0x82
+    strb w9, [x22, #1]
+    lsr  w9, w23, #8
+    strb w9, [x22, #2]
+    strb w23, [x22, #3]
+
+    add  x0, x22, #4
+    add  x1, sp, #64
+    mov  x2, #373
+    bl   mem_copy_bytes
+
+    add  x0, x22, #(4 + 373)
+    addr x1, tbl_x509_p256_sigalg
+    mov  x2, #12
+    bl   mem_copy_bytes
+
+    add  x10, x22, #(4 + 373 + 12)
+    mov  w9, #0x03
+    strb w9, [x10, #0]
+    add  w9, w24, #1
+    strb w9, [x10, #1]
+    strb wzr, [x10, #2]
+
+    add  x0, x10, #3
+    add  x1, sp, #480
+    uxtw x2, w24
+    bl   mem_copy_bytes
+
+    add  w23, w23, #4           // total cert_der_len (462..464)
+    mov  x12, #ST_TLS_CERT_LEN
+    str  w23, [x19, x12]
+
+    // Populate RFC 8446 certificate_list at ST_TLS_CERT_LIST (0x2000): u24(cert_der_len) || cert_der || 0x0000
+    add  x10, x19, #0x2000
+    strb wzr, [x10, #0]
+    lsr  w9, w23, #8
+    strb w9, [x10, #1]
+    strb w23, [x10, #2]
+    add  x0, x10, #3
+    mov  x1, x22
+    uxtw x2, w23
+    bl   mem_copy_bytes
+    add  x10, x19, #0x2000
+    add  x10, x10, w23, uxtw
+    strb wzr, [x10, #3]
+    strb wzr, [x10, #4]
+
+    add  w9, w23, #5
+    str  wzr, [x19, #ST_TLS_CERT_ALG]       // 0 = ECDSA P-256 (0x0403)
+    str  wzr, [x19, #ST_TLS_CERT_CUSTOM]
+    mov  w10, #1
+    str  w10, [x19, #ST_TLS_CERT_COUNT]
+    str  w9,  [x19, #ST_TLS_CERT_LIST_LEN]
+
+    ldr  x24, [sp, #32]
+    ldp  x22, x23, [sp, #16]
+    ldp  x29, x30, [sp, #0]
+    add  sp, sp, #608
+    ret
+
+// ============================================================================
 // 5. Boot Cryptographic Power-On Self-Test (POST) & Ephemeral TLS 1.3 Cert Init
 // ============================================================================
 
@@ -2409,6 +3452,33 @@ crypto_boot_init:
     bl   crypto_aead_open
     cbnz x0, 8f                 // MUST return 0 on tampered ciphertext!
 
+    // 2B. RFC 6979 Section A.2.5 NIST P-256 [d_tv]G == (Qx_tv, Qy_tv) & ECDSA DER POST!
+    addr x0, tbl_post_p256_d
+    add  x1, sp, #128           // 65B uncompressed pubkey scratch [sp+128..192]
+    bl   crypto_p256_pubkey
+    cbz  w0, 8f
+    add  x0, sp, #129           // Qx (32B)
+    addr x1, tbl_post_p256_qx
+    bl   crypto_eq32
+    cbz  x0, 8f
+    add  x0, sp, #161           // Qy (32B)
+    addr x1, tbl_post_p256_qy
+    bl   crypto_eq32
+    cbz  x0, 8f
+
+    addr x0, tbl_post_p256_d
+    add  x1, sp, #32            // "abc"
+    mov  x2, #3
+    add  x3, sp, #128           // DER sig scratch
+    bl   crypto_p256_sign_der
+    cmp  w0, #68
+    b.lo 8f
+    cmp  w0, #72
+    b.hi 8f
+    ldrb w9, [sp, #128]
+    cmp  w9, #0x30
+    b.ne 8f
+
     mov  w9, #1
     str  w9, [x19, #ST_CRYPTO_POST_OK]
 
@@ -2454,7 +3524,7 @@ crypto_boot_init:
     add  x1, x19, #ST_TLS_PRIV_SCALAR
     bl   crypto_x25519_base
 
-    // Ed25519 Ephemeral Server Signing Keypair
+    // Ed25519 Factotum Enclave Signing Keypair
     mov  x9, #3
     str  x9, [sp, #80]
     add  x0, sp, #32
@@ -2468,52 +3538,39 @@ crypto_boot_init:
     add  x2, x19, #ST_TLS_ED25519_PUB
     bl   crypto_ed25519_keypair
 
-    // Synthesize & Self-Sign 289-byte X.509v3 Ed25519 DER Server Certificate in RAM!
-    mov  x12, #ST_TLS_CERT_DER
-    add  x22, x19, x12
-    mov  x0, x22
-    addr x1, tbl_x509_ed25519_tmpl
-    mov  x2, #289
-    bl   mem_copy_bytes
-
-    // Stamp unique serialNumber (+14..+33) & SubjectKeyIdentifier (+178..+197) from SHA256(ed25519_pub)
-    add  x0, x19, #ST_TLS_ED25519_PUB
-    mov  x1, #32
-    add  x2, sp, #128
+    // NIST P-256 (secp256r1) Factotum Enclave Signing Keypair & Default X.509v3 TLS 1.3 Certificate
+    mov  x9, #4
+    str  x9, [sp, #80]
+    add  x0, sp, #32
+    mov  x1, #56
+    add  x2, sp, #96            // raw 32B seed
     bl   crypto_sha256
-    ldrb w9, [sp, #128]
-    and  w9, w9, #0x7f
-    orr  w9, w9, #0x01          // non-zero positive ASN.1 DER INTEGER
-    strb w9, [sp, #128]
 
-    add  x0, x22, #14
+    add  x0, sp, #128           // limbs
+    add  x1, sp, #96
+    bl   p256_be32_to_limbs
+    add  x0, sp, #128
     add  x1, sp, #128
-    mov  x2, #20
-    bl   mem_copy_bytes
-
-    add  x0, x22, #178
-    add  x1, sp, #128
-    mov  x2, #20
-    bl   mem_copy_bytes
-
-    // Stamp 32-byte Ed25519 public key at +131
-    add  x0, x22, #131
-    add  x1, x19, #ST_TLS_ED25519_PUB
-    mov  x2, #32
-    bl   mem_copy_bytes
-
-    // Sign TBSCertificate (offset +4, length 211 bytes) -> signature at +225 (64 bytes)
-    mov  x12, #ST_TLS_ED25519_EXP
+    addr x2, tbl_p256_n
+    mov  w3, #0
+    bl   p256_sub_cond
+    add  x0, sp, #128
+    bl   p256_is_zero
+    cbz  w0, 32f
+    mov  x9, #1
+    str  x9, [sp, #128]
+32: mov  x12, #ST_TLS_P256_PRIV
     add  x0, x19, x12
-    add  x1, x19, #ST_TLS_ED25519_PUB
-    add  x2, x22, #4
-    mov  x3, #211
-    add  x4, x22, #225
-    bl   crypto_ed25519_sign
+    add  x1, sp, #128
+    bl   p256_limbs_to_be32
 
-    mov  w9, #289
-    mov  x12, #ST_TLS_CERT_LEN
-    str  w9, [x19, x12]
+    mov  x12, #ST_TLS_P256_PRIV
+    add  x0, x19, x12
+    mov  x12, #ST_TLS_P256_PUB
+    add  x1, x19, x12
+    bl   crypto_p256_pubkey
+
+    bl   crypto_p256_build_selfsigned_cert
 
     // Wipe stack key seeds cleanly!
     add  x0, sp, #32
@@ -2679,7 +3736,7 @@ tls13_handle_client_hello:
 
     cmp  w24, #44
     b.lo 88f
-    mov  w9, #7000
+    mov  w9, #5600
     cmp  w24, w9
     b.hi 88f
     ldrb w9, [x23, #0]
@@ -2698,6 +3755,7 @@ tls13_handle_client_hello:
     str  wzr, [sp, #72]         // has_tls13
     str  wzr, [sp, #76]         // has_chacha
     str  wzr, [sp, #80]         // has_x25519
+    str  wzr, [sp, #428]        // has_alpn_h1
 
     // Record ClientHello into handshake transcript buffer TLSS_TRANS_BUF
     mov  x12, #TLSS_TRANS_BUF
@@ -2805,7 +3863,7 @@ tls13_handle_client_hello:
 
 22: // Check key_share (0x0033 = 51)
     cmp  w28, #0x0033
-    b.ne 29f
+    b.ne 26f
     cmp  w0, #2
     b.lo 29f
     add  x0, x23, w26, uxtw
@@ -2849,6 +3907,38 @@ tls13_handle_client_hello:
 235:ldr  w11, [sp, #416]
     ldr  w12, [sp, #420]
     b    23b
+
+26: // Check ALPN (0x0010 = 16) for "http/1.1"
+    cmp  w28, #0x0010
+    b.ne 29f
+    cmp  w0, #3
+    b.lo 29f
+    add  x0, x23, w26, uxtw
+    bl   read_be16              // protocol_name_list_len
+    add  w11, w26, #2
+    add  w12, w11, w0
+    ldr  w13, [sp, #68]
+    cmp  w12, w13
+    b.hi 29f
+261:cmp  w11, w12
+    b.hs 29f
+    ldrb w14, [x23, w11, uxtw]  // proto_len
+    add  w11, w11, #1
+    add  w15, w11, w14
+    cmp  w15, w12
+    b.hi 29f
+    cmp  w14, #8
+    b.ne 262f
+    add  x9, x23, w11, uxtw
+    ldur x10, [x9, #0]
+    addr x9, tbl_alpn_h1_str
+    ldr  x13, [x9, #0]
+    cmp  x10, x13
+    b.ne 262f
+    mov  w9, #1
+    str  w9, [sp, #428]         // has_alpn_h1 = 1
+262:mov  w11, w15
+    b    261b
 
 29: ldr  w26, [sp, #68]
     b    2b
@@ -3091,60 +4181,65 @@ tls13_handle_client_hello:
     // Record start offset of encrypted handshake messages in TLSS_TRANS_BUF so we can send them in one AEAD record!
     ldr  w27, [x22, #TLSS_TRANS_LEN] // ee_start_off in TLSS_TRANS_BUF
 
-    // 1. EncryptedExtensions: 08 00 00 02 00 00 (6 bytes)
+    // 1. EncryptedExtensions: emit RFC 7301 ALPN "http/1.1" (21B) if offered by client, else empty (6B)
     mov  x12, #TLSS_TRANS_BUF
     add  x10, x22, x12
-    add  x10, x10, w27, uxtw
-    mov  w9, #8
-    strb w9, [x10, #0]
-    strb wzr, [x10, #1]
-    strb wzr, [x10, #2]
+    add  x0, x10, w27, uxtw
+    ldr  w9, [sp, #428]
+    cbz  w9, 38f
+    addr x1, tbl_tls13_ee_alpn_h1
+    mov  x2, #21
+    bl   mem_copy_bytes
+    add  w9, w27, #21
+    b    39f
+38: mov  w9, #8
+    strb w9, [x0, #0]
+    strb wzr, [x0, #1]
+    strb wzr, [x0, #2]
     mov  w9, #2
-    strb w9, [x10, #3]
-    strb wzr, [x10, #4]
-    strb wzr, [x10, #5]
+    strb w9, [x0, #3]
+    strb wzr, [x0, #4]
+    strb wzr, [x0, #5]
     add  w9, w27, #6
-    str  w9, [x22, #TLSS_TRANS_LEN]
+39: str  w9, [x22, #TLSS_TRANS_LEN]
 
-    // 2. Certificate: 0b 00 01 2a | 00 | 00 01 26 | 00 01 21 | <289B DER> | 00 00 (302 bytes)
+    // 2. Certificate (0x0b): variable-length RFC 8446 ST_TLS_CERT_LIST (self-signed P-256 or Let's Encrypt chain!)
+    ldr  w28, [x19, #ST_TLS_CERT_LIST_LEN]
+    cmp  w28, #128
+    b.lo 88f
+    mov  w11, #6144
+    cmp  w28, w11
+    b.hi 88f
+    add  w13, w28, #4           // cert handshake body_len = 1 (ctx=0) + 3 (list_len) + cert_list_len
+
     mov  x12, #TLSS_TRANS_BUF
     add  x10, x22, x12
     add  x10, x10, w9, uxtw
     mov  w11, #11
     strb w11, [x10, #0]
-    strb wzr, [x10, #1]
-    mov  w11, #0x01
+    lsr  w11, w13, #16
+    strb w11, [x10, #1]
+    lsr  w11, w13, #8
     strb w11, [x10, #2]
-    mov  w11, #0x2a
-    strb w11, [x10, #3]
+    strb w13, [x10, #3]
     strb wzr, [x10, #4]         // cert_request_context len = 0
-    strb wzr, [x10, #5]
-    mov  w11, #0x01
+    lsr  w11, w28, #16
+    strb w11, [x10, #5]
+    lsr  w11, w28, #8
     strb w11, [x10, #6]
-    mov  w11, #0x26
-    strb w11, [x10, #7]         // certificate_list len = 294
-    strb wzr, [x10, #8]
-    mov  w11, #0x01
-    strb w11, [x10, #9]
-    mov  w11, #0x21
-    strb w11, [x10, #10]        // cert_data len = 289
+    strb w28, [x10, #7]
 
-    add  x0, x10, #11
-    mov  x12, #ST_TLS_CERT_DER
-    add  x1, x19, x12
-    mov  x2, #289
+    add  x0, x10, #8
+    add  x1, x19, #0x2000       // ST_TLS_CERT_LIST
+    uxtw x2, w28
     bl   mem_copy_bytes
 
     ldr  w9, [x22, #TLSS_TRANS_LEN]
-    mov  x12, #TLSS_TRANS_BUF
-    add  x10, x22, x12
-    add  x10, x10, w9, uxtw
-    strb wzr, [x10, #300]       // cert extensions = 0x0000
-    strb wzr, [x10, #301]
-    add  w9, w9, #302
+    add  w9, w9, w28
+    add  w9, w9, #8
     str  w9, [x22, #TLSS_TRANS_LEN]
 
-    // 3. CertificateVerify (Ed25519 0x0807 over 64*0x20 || "TLS 1.3, server CertificateVerify\0" || SHA256(CH..Cert))
+    // 3. CertificateVerify (ECDSA-P256-SHA256 0x0403 or Ed25519 0x0807 selected by verified bf_tls13_sig_scheme_select)
     mov  x12, #TLSS_TRANS_BUF
     add  x0, x22, x12
     mov  w1, w9
@@ -3170,12 +4265,43 @@ tls13_handle_client_hello:
     mov  x2, #32
     bl   mem_copy_bytes
 
-    // Write CV header (0f 00 00 44 08 07 00 40) + 64B Ed25519 signature into transcript
     ldr  w9, [x22, #TLSS_TRANS_LEN]
     mov  x12, #TLSS_TRANS_BUF
     add  x28, x22, x12
     add  x28, x28, w9, uxtw
-    mov  w11, #15
+
+    ldr  w0, [x19, #ST_TLS_CERT_ALG]
+    invoke tls13_sig_scheme_select
+    cmp  w0, #1027              // 0x0403 = ecdsa_secp256r1_sha256
+    b.ne 42f
+
+    mov  x12, #ST_TLS_P256_PRIV
+    add  x0, x19, x12
+    add  x1, sp, #280
+    mov  x2, #130
+    add  x3, x28, #8
+    bl   crypto_p256_sign_der   // w0 = sig_der_len (70..72)
+
+    mov  w11, #15               // HandshakeType.certificate_verify
+    strb w11, [x28, #0]
+    strb wzr, [x28, #1]
+    strb wzr, [x28, #2]
+    add  w11, w0, #4
+    strb w11, [x28, #3]
+    mov  w11, #0x04
+    strb w11, [x28, #4]
+    mov  w11, #0x03
+    strb w11, [x28, #5]
+    strb wzr, [x28, #6]
+    strb w0,  [x28, #7]
+
+    ldr  w9, [x22, #TLSS_TRANS_LEN]
+    add  w9, w9, w0
+    add  w9, w9, #8
+    str  w9, [x22, #TLSS_TRANS_LEN]
+    b    43f
+
+42: mov  w11, #15
     strb w11, [x28, #0]
     strb wzr, [x28, #1]
     strb wzr, [x28, #2]
@@ -3200,6 +4326,7 @@ tls13_handle_client_hello:
     ldr  w9, [x22, #TLSS_TRANS_LEN]
     add  w9, w9, #72
     str  w9, [x22, #TLSS_TRANS_LEN]
+43:
 
     // 4. Server Finished: 14 00 00 20 || HMAC(HKDF-Expand-Label(s_hs, "finished", "", 32), SHA256(CH..CV))
     mov  x12, #TLSS_TRANS_BUF
@@ -3430,10 +4557,10 @@ tls13_on_tcp_data:
     bl   tls13_slot_ptr
     mov  x26, x0                // tls_sess_ptr
 
-    // Append incoming TCP bytes to TLSS_ENC_BUF (20 KiB capacity = 20480B)
+    // Append incoming TCP bytes to TLSS_ENC_BUF (19.5 KiB capacity = 19968B)
     ldr  w9, [x26, #TLSS_ENC_LEN]
     add  w10, w9, w24
-    mov  w11, #20400
+    mov  w11, #19900
     cmp  w10, w11
     b.hi 80f
     mov  x12, #TLSS_ENC_BUF
@@ -3821,6 +4948,77 @@ tbl_ed25519_gy:
 tbl_ed25519_L:
     .byte 0xed,0xd3,0xf5,0x5c,0x1a,0x63,0x12,0x58,0xd6,0x9c,0xf7,0xa2,0xde,0xf9,0xde,0x14
     .byte 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x10
+
+// NIST P-256 (secp256r1) 4-Limb Little-Endian Constants & RFC 6979 A.2.5 Test Vector
+.balign 8
+tbl_p256_p:
+    .quad 0xffffffffffffffff, 0x00000000ffffffff, 0x0000000000000000, 0xffffffff00000001
+tbl_p256_p_minus_2:
+    .quad 0xfffffffffffffffd, 0x00000000ffffffff, 0x0000000000000000, 0xffffffff00000001
+tbl_p256_one_mont_p:
+    .quad 0x0000000000000001, 0xffffffff00000000, 0xffffffffffffffff, 0x00000000fffffffe
+tbl_p256_gx_mont:
+    .quad 0x79e730d418a9143c, 0x75ba95fc5fedb601, 0x79fb732b77622510, 0x18905f76a53755c6
+tbl_p256_gy_mont:
+    .quad 0xddf25357ce95560a, 0x8b4ab8e4ba19e45c, 0xd2e88688dd21f325, 0x8571ff1825885d85
+tbl_p256_n:
+    .quad 0xf3b9cac2fc632551, 0xbce6faada7179e84, 0xffffffffffffffff, 0xffffffff00000000
+tbl_p256_n_minus_2:
+    .quad 0xf3b9cac2fc63254f, 0xbce6faada7179e84, 0xffffffffffffffff, 0xffffffff00000000
+tbl_p256_r2_n:
+    .quad 0x83244c95be79eea2, 0x4699799c49bd6fa6, 0x2845b2392b6bec59, 0x66e12d94f3d95620
+tbl_p256_one_mont_n:
+    .quad 0x0c46353d039cdaaf, 0x4319055258e8617b, 0x0000000000000000, 0x00000000ffffffff
+tbl_p256_nhalf_p1:
+    .quad 0x79dce5617e3192a9, 0xde737d56d38bcf42, 0x7fffffffffffffff, 0x7fffffff80000000
+tbl_p256_n0_inv:
+    .quad 0xccd1c8aaee00bc4f
+
+tbl_post_p256_d:
+    .byte 0xc9,0xaf,0xa9,0xd8,0x45,0xba,0x75,0x16,0x6b,0x5c,0x21,0x57,0x67,0xb1,0xd6,0x93
+    .byte 0x4e,0x50,0xc3,0xdb,0x36,0xe8,0x9b,0x12,0x7b,0x8a,0x62,0x2b,0x12,0x0f,0x67,0x21
+tbl_post_p256_qx:
+    .byte 0x60,0xfe,0xd4,0xba,0x25,0x5a,0x9d,0x31,0xc9,0x61,0xeb,0x74,0xc6,0x35,0x6d,0x68
+    .byte 0xc0,0x49,0xb8,0x92,0x3b,0x61,0xfa,0x6c,0xe6,0x69,0x62,0x2e,0x60,0xf2,0x9f,0xb6
+tbl_post_p256_qy:
+    .byte 0x79,0x03,0xfe,0x10,0x08,0xb8,0xbc,0x99,0xa4,0x1a,0xe9,0xe9,0x56,0x28,0xbc,0x64
+    .byte 0xf2,0xf1,0xb2,0x0c,0x2d,0x7e,0x9f,0x51,0x77,0xa3,0xc2,0x94,0xd4,0x46,0x22,0x99
+
+.balign 8
+tbl_alpn_h1_str:
+    .byte 0x68,0x74,0x74,0x70,0x2f,0x31,0x2e,0x31
+tbl_tls13_ee_alpn_h1:
+    .byte 0x08,0x00,0x00,0x11,0x00,0x0f,0x00,0x10,0x00,0x0b,0x00,0x09,0x08
+    .byte 0x68,0x74,0x74,0x70,0x2f,0x31,0x2e,0x31
+tbl_x509_p256_sigalg:
+    .byte 0x30,0x0a,0x06,0x08,0x2a,0x86,0x48,0xce,0x3d,0x04,0x03,0x02
+
+// Zero-key ASN.1 DER X.509v3 ECDSA-P256 TBSCertificate Template (373B; serial=+11..30, pub65=+205..269, <398d validity, SAN)
+tbl_x509_p256_tbs_tmpl:
+    .byte 0x30,0x82,0x01,0x71,0xa0,0x03,0x02,0x01,0x02,0x02,0x14,0x00,0x00,0x00,0x00,0x00
+    .byte 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x30
+    .byte 0x0a,0x06,0x08,0x2a,0x86,0x48,0xce,0x3d,0x04,0x03,0x02,0x30,0x32,0x31,0x1b,0x30
+    .byte 0x19,0x06,0x03,0x55,0x04,0x03,0x0c,0x12,0x61,0x64,0x61,0x6d,0x61,0x6e,0x74,0x2e
+    .byte 0x62,0x61,0x69,0x66,0x61,0x69,0x2e,0x64,0x65,0x76,0x31,0x13,0x30,0x11,0x06,0x03
+    .byte 0x55,0x04,0x0a,0x0c,0x0a,0x41,0x64,0x61,0x6d,0x61,0x6e,0x74,0x20,0x4f,0x53,0x30
+    .byte 0x1e,0x17,0x0d,0x32,0x36,0x31,0x32,0x32,0x33,0x30,0x34,0x32,0x34,0x34,0x32,0x5a
+    .byte 0x17,0x0d,0x32,0x37,0x31,0x32,0x32,0x33,0x30,0x34,0x32,0x34,0x34,0x32,0x5a,0x30
+    .byte 0x32,0x31,0x1b,0x30,0x19,0x06,0x03,0x55,0x04,0x03,0x0c,0x12,0x61,0x64,0x61,0x6d
+    .byte 0x61,0x6e,0x74,0x2e,0x62,0x61,0x69,0x66,0x61,0x69,0x2e,0x64,0x65,0x76,0x31,0x13
+    .byte 0x30,0x11,0x06,0x03,0x55,0x04,0x0a,0x0c,0x0a,0x41,0x64,0x61,0x6d,0x61,0x6e,0x74
+    .byte 0x20,0x4f,0x53,0x30,0x59,0x30,0x13,0x06,0x07,0x2a,0x86,0x48,0xce,0x3d,0x02,0x01
+    .byte 0x06,0x08,0x2a,0x86,0x48,0xce,0x3d,0x03,0x01,0x07,0x03,0x42,0x00,0x04,0x00,0x00
+    .byte 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00
+    .byte 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00
+    .byte 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00
+    .byte 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xa3,0x65
+    .byte 0x30,0x63,0x30,0x0c,0x06,0x03,0x55,0x1d,0x13,0x01,0x01,0xff,0x04,0x02,0x30,0x00
+    .byte 0x30,0x0e,0x06,0x03,0x55,0x1d,0x0f,0x01,0x01,0xff,0x04,0x04,0x03,0x02,0x07,0x80
+    .byte 0x30,0x13,0x06,0x03,0x55,0x1d,0x25,0x04,0x0c,0x30,0x0a,0x06,0x08,0x2b,0x06,0x01
+    .byte 0x05,0x05,0x07,0x03,0x01,0x30,0x2e,0x06,0x03,0x55,0x1d,0x11,0x04,0x27,0x30,0x25
+    .byte 0x82,0x12,0x61,0x64,0x61,0x6d,0x61,0x6e,0x74,0x2e,0x62,0x61,0x69,0x66,0x61,0x69
+    .byte 0x2e,0x64,0x65,0x76,0x82,0x09,0x6c,0x6f,0x63,0x61,0x6c,0x68,0x6f,0x73,0x74,0x87
+    .byte 0x04,0x7f,0x00,0x00,0x01
 
 // Zero-key ASN.1 DER X.509v3 Ed25519 Certificate Template (289B; TBS=+4..214, Pub=+131..162, Sig=+225..288)
 tbl_x509_ed25519_tmpl:

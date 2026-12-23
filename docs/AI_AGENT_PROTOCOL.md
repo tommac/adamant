@@ -7,7 +7,7 @@ through two complementary machine interfaces:
 1. **Auto-Discovery**: `GET https://<host>/.well-known/adamant.json` (and `/llms.txt`)
 2. **Binary Machine-to-Machine ACP (`POST https://<host>/_acp`)**: Fixed 64-byte
    binary state-vector & SHA-256 Merkle root frames (`0` bytes of JSON/ASCII).
-3. **21-Tool Plan 9 / 9front MCP Portal (`POST https://<host>/mcp`)**: Standard
+3. **22-Tool Plan 9 / 9front MCP Portal (`POST https://<host>/mcp`)**: Standard
    Streamable HTTP Model Context Protocol (`2025-03-26`) for zero-client-code
    agent onboarding.
 
@@ -42,13 +42,14 @@ through two complementary machine interfaces:
 
 ---
 
-## 2. 21-Tool Plan 9 / 9front MCP Portal (`POST /mcp`)
+## 2. 22-Tool Plan 9 / 9front MCP Portal (`POST /mcp`)
 
 | Tool | Required `rfork` Namespace | Required Right | Purpose |
 | :--- | :--- | :--- | :--- |
 | `adamant_status` | Public / `/sys` | — | Full MMU `W^X`, TLS 1.3, SHA-256 Merkle root, SMP, & health telemetry |
 | `adamant_ns_walk` | Target tree (`1..8`) | `READ` / `WRITE` | Walk `/web/*`, `/kv/*`, `/dump/<0..7>/*` (Venti time-travel), `/factotum/pub`, `/net`, `/srv`, `/plumb`, `/sys` |
-| `adamant_factotum` | `/factotum` (`bit 3`) | `SIGN` / `ADMIN` | Read public keys, sign challenges with Ed25519 in RAM, mint scoped `cap_*` seals, or `revoke_all` in `O(1)` |
+| `adamant_factotum` | `/factotum` (`bit 3`) | `SIGN` / `ADMIN` | Read Ed25519/X25519/P-256 public keys, sign challenges (`Ed25519`) or CSRs (`sign_p256`) in-enclave, mint scoped `cap_*` seals, or `revoke_all` in `O(1)` |
+| `adamant_tls_cert` | `/factotum` (`bit 3`) | `WRITE\|ADMIN` (`66`) | Hot-load & persist a public CA / Let's Encrypt X.509v3 TLS 1.3 certificate chain bound to Factotum's non-exportable P-256 key |
 | `adamant_rcpu_eval` | `/srv` (`bit 5`) | `EXEC` (`4`) | Execute a totality-verified `.bf` compute/DB capsule inside an `rfork` sandbox (`ns_mask & 111`) |
 | `adamant_plumb` | `/plumb` (`bit 6`) | `WRITE` (`2`) | Route typed event directly to live `/srv/<dst_port>` worker capsule |
 | `adamant_list_files` | `/web` (`bit 0`) | `READ` (`1`) | List committed web assets, sizes, FNV-64 ETags, and SHA-256 Merkle root |

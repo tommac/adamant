@@ -9,22 +9,42 @@ Designed for autonomous AI agents operating bare-metal Adamant OS instances over
 from __future__ import annotations
 
 import argparse
+import base64
+import hashlib
+import ipaddress
 import json
 import os
 from pathlib import Path
+import re
+import shutil
 import ssl
 import struct
+import subprocess
 import sys
+import tempfile
+import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 ACP_MAGIC = 0x504341544E4D4441  # b"ADMNTACP"
+LE_PROD_DIRECTORY = "https://acme-v02.api.letsencrypt.org/directory"
+LE_STAGING_DIRECTORY = "https://acme-staging-v02.api.letsencrypt.org/directory"
+
+
+def _is_ip_host(endpoint: str) -> bool:
+    host = urllib.parse.urlparse(endpoint).hostname or ""
+    try:
+        ipaddress.ip_address(host)
+        return True
+    except ValueError:
+        return False
 
 
 class AdamantAgentClient:
     """Zero-dependency TLS 1.3 Agent SDK for Adamant OS (`/mcp` + binary `/_acp`)."""
 
-    def __init__(self, endpoint: str, token: str | None = None, timeout: float = 15.0):
+    def __init__(self, endpoint: str, token: str | None = None, timeout: float = 20.0, insecure: bool = False):
         if "://" not in endpoint:
             endpoint = f"https://{endpoint}"
         self.base = endpoint.rstrip("/")
@@ -32,9 +52,10 @@ class AdamantAgentClient:
         self.timeout = timeout
         self._rpc_id = 0
         self.ssl_ctx = ssl.create_default_context()
-        # Ephemeral RAM-only Factotum Ed25519 self-signed X.509v3 cert; pin/verify pubkey via Factotum!
-        self.ssl_ctx.check_hostname = False
-        self.ssl_ctx.verify_mode = ssl.CERT_NONE
+        # Use strict system CA verification on DNS domain names unless --insecure or bare IP bootstrap
+        if insecure or _is_ip_host(self.base):
+            self.ssl_ctx.check_hostname = False
+            self.ssl_ctx.verify_mode = ssl.CERT_NONE
         if hasattr(ssl, "TLSVersion"):
             self.ssl_ctx.minimum_version = ssl.TLSVersion.TLSv1_3
 
@@ -144,10 +165,321 @@ class AdamantAgentClient:
         }
 
 
+def _b64u(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+def _der_len(n: int) -> bytes:
+    if n < 0x80:
+        return bytes([n])
+    if n <= 0xFF:
+        return bytes([0x81, n])
+    return bytes([0x82, (n >> 8) & 0xFF, n & 0xFF])
+
+
+def _der_tlv(tag: int, body: bytes) -> bytes:
+    return bytes([tag]) + _der_len(len(body)) + body
+
+
+def _find_openssl() -> str:
+    for cand in ("/opt/homebrew/bin/openssl", shutil.which("openssl") or "", "/usr/bin/openssl"):
+        if cand and Path(cand).exists():
+            return cand
+    raise FileNotFoundError("openssl CLI required for local ACME account JWS signing")
+
+
+def _der_ecdsa_to_p1363(der: bytes) -> bytes:
+    if len(der) < 8 or der[0] != 0x30:
+        raise ValueError("Invalid DER ECDSA signature")
+    idx = 2 if der[1] < 0x80 else 2 + (der[1] & 0x7F)
+    parts: list[bytes] = []
+    for _ in range(2):
+        if der[idx] != 0x02:
+            raise ValueError("Expected ASN.1 INTEGER in ECDSA signature")
+        ln = der[idx + 1]
+        raw = der[idx + 2 : idx + 2 + ln].lstrip(b"\x00")
+        if len(raw) > 32:
+            raise ValueError("P-256 coordinate > 32 bytes")
+        parts.append(raw.rjust(32, b"\x00"))
+        idx += 2 + ln
+    return parts[0] + parts[1]
+
+
+def build_factotum_csr_der(cli: AdamantAgentClient, domain: str) -> tuple[bytes, str]:
+    """Build a PKCS#10 DER CSR signed in-enclave by Adamant OS Factotum (`sign_p256` — private key never exported!)."""
+    fac = cli.call_tool("adamant_factotum", {"op": "pubkeys"})
+    if not fac.get("ok") or "p256_pub" not in fac:
+        raise RuntimeError(f"Failed to read Factotum P-256 public key: {fac}")
+    pub65 = bytes.fromhex(fac["p256_pub"])
+    if len(pub65) != 65 or pub65[0] != 0x04:
+        raise ValueError(f"Unexpected uncompressed P-256 public key length: {len(pub65)}")
+
+    dom_b = domain.encode("ascii")
+    version = bytes([0x02, 0x01, 0x00])
+    cn_atv = _der_tlv(0x30, bytes.fromhex("0603550403") + _der_tlv(0x0C, dom_b))
+    subject = _der_tlv(0x30, _der_tlv(0x31, cn_atv))
+
+    alg_id = _der_tlv(0x30, bytes.fromhex("06072a8648ce3d020106082a8648ce3d030107"))
+    spki = _der_tlv(0x30, alg_id + _der_tlv(0x03, b"\x00" + pub65))
+
+    san_value = _der_tlv(0x30, _der_tlv(0x82, dom_b))
+    san_ext = _der_tlv(0x30, bytes.fromhex("0603551d11") + _der_tlv(0x04, san_value))
+    ext_req = _der_tlv(
+        0x30,
+        bytes.fromhex("06092a864886f70d01090e") + _der_tlv(0x31, _der_tlv(0x30, san_ext)),
+    )
+    attrs = _der_tlv(0xA0, ext_req)
+    csr_info = _der_tlv(0x30, version + subject + spki + attrs)
+
+    sig_res = cli.call_tool("adamant_factotum", {"op": "sign_p256", "data_hex": csr_info.hex()})
+    if not sig_res.get("ok") or "signature_der" not in sig_res:
+        raise RuntimeError(f"Factotum in-enclave P-256 CSR signing failed: {sig_res}")
+    sig_der = bytes.fromhex(sig_res["signature_der"])
+    sig_alg = bytes.fromhex("300a06082a8648ce3d040302")
+    csr_der = _der_tlv(0x30, csr_info + sig_alg + _der_tlv(0x03, b"\x00" + sig_der))
+
+    openssl_bin = _find_openssl()
+    chk = subprocess.run(
+        [openssl_bin, "req", "-inform", "DER", "-noout", "-verify"],
+        input=csr_der,
+        capture_output=True,
+    )
+    if chk.returncode != 0:
+        raise RuntimeError(f"Local OpenSSL PKCS#10 CSR signature verification failed: {chk.stderr.decode()}")
+    return csr_der, fac["p256_pub"]
+
+
+def pem_chain_to_tls13_cert_list(pem_text: str) -> tuple[bytes, int]:
+    """Convert a PEM certificate chain (`Leaf + Intermediate(s)`) into RFC 8446 TLS 1.3 `certificate_list` bytes."""
+    blocks = re.findall(
+        r"-----BEGIN CERTIFICATE-----\s*(.*?)\s*-----END CERTIFICATE-----",
+        pem_text,
+        flags=re.DOTALL,
+    )
+    if not blocks:
+        raise ValueError("No PEM certificates found in ACME response")
+    out = bytearray()
+    for b64_body in blocks:
+        der = base64.b64decode("".join(b64_body.split()))
+        out.extend(len(der).to_bytes(3, "big"))
+        out.extend(der)
+        out.extend(b"\x00\x00")
+    return bytes(out), len(blocks)
+
+
+def acme_issue_certificate(
+    cli: AdamantAgentClient,
+    domain: str,
+    directory_url: str = LE_PROD_DIRECTORY,
+    commit: bool = True,
+) -> dict:
+    """Provision and hot-load a public Let's Encrypt X.509v3 certificate chain with zero private-key export."""
+    openssl_bin = _find_openssl()
+    csr_der, factotum_p256_pub = build_factotum_csr_der(cli, domain)
+
+    with tempfile.TemporaryDirectory() as td:
+        acct_key = Path(td) / "acme_account.pem"
+        subprocess.run(
+            [openssl_bin, "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(acct_key)],
+            check=True,
+            capture_output=True,
+        )
+        pub_der = subprocess.check_output(
+            [openssl_bin, "pkey", "-in", str(acct_key), "-pubout", "-outform", "DER"]
+        )
+        acct_pub65 = pub_der[-65:]
+        assert acct_pub65[0] == 0x04
+        jwk = {
+            "crv": "P-256",
+            "kty": "EC",
+            "x": _b64u(acct_pub65[1:33]),
+            "y": _b64u(acct_pub65[33:65]),
+        }
+        jwk_canon = json.dumps(jwk, sort_keys=True, separators=(",", ":")).encode("ascii")
+        thumbprint = _b64u(hashlib.sha256(jwk_canon).digest())
+
+        acme_ssl = ssl.create_default_context()
+
+        def http_raw(url: str, method: str = "GET", data: bytes | None = None, headers: dict | None = None):
+            req = urllib.request.Request(url, data=data, headers=headers or {}, method=method)
+            try:
+                with urllib.request.urlopen(req, timeout=30, context=acme_ssl) as r:
+                    return r.status, dict(r.headers), r.read()
+            except urllib.error.HTTPError as e:
+                return e.code, dict(e.headers), e.read()
+
+        _, _, dir_raw = http_raw(directory_url)
+        directory = json.loads(dir_raw.decode("utf-8"))
+        nonce_pool: list[str] = []
+
+        def get_nonce() -> str:
+            if nonce_pool:
+                return nonce_pool.pop()
+            _, hdrs, _ = http_raw(directory["newNonce"], method="HEAD")
+            for k, v in hdrs.items():
+                if k.lower() == "replay-nonce":
+                    return v
+            raise RuntimeError("ACME server did not return Replay-Nonce")
+
+        def sign_es256(signing_input: bytes) -> bytes:
+            der_sig = subprocess.check_output(
+                [openssl_bin, "dgst", "-sha256", "-sign", str(acct_key)],
+                input=signing_input,
+            )
+            return _der_ecdsa_to_p1363(der_sig)
+
+        def acme_post(url: str, payload: dict | str | None, kid: str | None = None, accept: str = "application/json"):
+            for attempt in range(3):
+                protected: dict[str, object] = {"alg": "ES256", "nonce": get_nonce(), "url": url}
+                if kid:
+                    protected["kid"] = kid
+                else:
+                    protected["jwk"] = jwk
+                prot_b64 = _b64u(json.dumps(protected, separators=(",", ":")).encode("utf-8"))
+                if payload is None:
+                    pay_b64 = ""
+                else:
+                    pay_bytes = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+                    pay_b64 = _b64u(pay_bytes)
+                sig_b64 = _b64u(sign_es256(f"{prot_b64}.{pay_b64}".encode("ascii")))
+                jws_body = json.dumps(
+                    {"protected": prot_b64, "payload": pay_b64, "signature": sig_b64}
+                ).encode("utf-8")
+                st, hdrs, raw = http_raw(
+                    url,
+                    method="POST",
+                    data=jws_body,
+                    headers={"Content-Type": "application/jose+json", "Accept": accept},
+                )
+                for k, v in hdrs.items():
+                    if k.lower() == "replay-nonce":
+                        nonce_pool.append(v)
+                if st == 400 and b"badNonce" in raw and attempt < 2:
+                    continue
+                return st, hdrs, raw
+            raise RuntimeError("ACME badNonce retries exhausted")
+
+        # 1. Register ephemeral ACME account
+        st, hdrs, raw = acme_post(directory["newAccount"], {"termsOfServiceAgreed": True})
+        if st not in (200, 201):
+            raise RuntimeError(f"ACME newAccount failed ({st}): {raw.decode(errors='replace')}")
+        kid = next((v for k, v in hdrs.items() if k.lower() == "location"), None)
+        if not kid:
+            raise RuntimeError("ACME newAccount missing Location header")
+
+        # 2. Create order for domain
+        st, hdrs, raw = acme_post(
+            directory["newOrder"],
+            {"identifiers": [{"type": "dns", "value": domain}]},
+            kid=kid,
+        )
+        if st not in (200, 201):
+            raise RuntimeError(f"ACME newOrder failed ({st}): {raw.decode(errors='replace')}")
+        order_url = next((v for k, v in hdrs.items() if k.lower() == "location"), "")
+        order = json.loads(raw.decode("utf-8"))
+
+        # 3. Complete HTTP-01 challenge(s) via Adamant OS Beacon's native /.well-known/acme-challenge/* responder
+        for authz_url in order["authorizations"]:
+            st, _, raw = acme_post(authz_url, None, kid=kid)
+            authz = json.loads(raw.decode("utf-8"))
+            if authz.get("status") == "valid":
+                continue
+            chal = next((c for c in authz.get("challenges", []) if c.get("type") == "http-01"), None)
+            if not chal:
+                raise RuntimeError(f"No http-01 challenge offered: {authz}")
+            token = chal["token"]
+            key_auth = f"{token}.{thumbprint}"
+
+            cfg = cli.call_tool("adamant_configure", {"acme_token": token, "acme_key_auth": key_auth})
+            if not cfg.get("os"):
+                raise RuntimeError(f"Failed to configure ACME HTTP-01 challenge on Adamant OS: {cfg}")
+
+            # Verify HTTP-01 reachability over public DNS before triggering CA validation
+            probe_url = f"http://{domain}/.well-known/acme-challenge/{token}"
+            for _ in range(15):
+                try:
+                    with urllib.request.urlopen(probe_url, timeout=8) as r:
+                        body = r.read().decode("utf-8", errors="replace")
+                        if r.status == 200 and body == key_auth:
+                            break
+                except Exception:
+                    pass
+                time.sleep(2.0)
+            else:
+                raise RuntimeError(f"Local HTTP-01 preflight check failed for {probe_url}")
+
+            st, _, raw = acme_post(chal["url"], {}, kid=kid)
+            if st not in (200, 202):
+                raise RuntimeError(f"ACME challenge trigger failed ({st}): {raw.decode(errors='replace')}")
+
+            for _ in range(30):
+                time.sleep(2.0)
+                _, _, raw = acme_post(authz_url, None, kid=kid)
+                st_authz = json.loads(raw.decode("utf-8"))
+                if st_authz.get("status") == "valid":
+                    break
+                if st_authz.get("status") == "invalid":
+                    raise RuntimeError(f"ACME HTTP-01 validation failed: {st_authz}")
+            else:
+                raise RuntimeError("Timed out waiting for ACME HTTP-01 authorization")
+
+        # 4. Finalize order with Factotum-signed PKCS#10 CSR
+        st, _, raw = acme_post(order["finalize"], {"csr": _b64u(csr_der)}, kid=kid)
+        if st not in (200, 202):
+            raise RuntimeError(f"ACME finalize failed ({st}): {raw.decode(errors='replace')}")
+        fin_order = json.loads(raw.decode("utf-8"))
+
+        cert_url = fin_order.get("certificate")
+        if not cert_url and order_url:
+            for _ in range(30):
+                time.sleep(2.0)
+                _, _, raw = acme_post(order_url, None, kid=kid)
+                fin_order = json.loads(raw.decode("utf-8"))
+                if fin_order.get("certificate"):
+                    cert_url = fin_order["certificate"]
+                    break
+                if fin_order.get("status") == "invalid":
+                    raise RuntimeError(f"ACME order became invalid: {fin_order}")
+        if not cert_url:
+            raise RuntimeError(f"ACME certificate URL missing: {fin_order}")
+
+        # 5. Download signed PEM chain and hot-load into Adamant OS TLS 1.3 + Merkle CoW NVMe!
+        st, _, pem_bytes = acme_post(cert_url, None, kid=kid, accept="application/pem-certificate-chain")
+        if st != 200:
+            raise RuntimeError(f"ACME certificate download failed ({st}): {pem_bytes.decode(errors='replace')}")
+        pem_text = pem_bytes.decode("utf-8")
+        cert_list, cert_count = pem_chain_to_tls13_cert_list(pem_text)
+
+        cli.call_tool("adamant_configure", {"acme_token": "", "acme_key_auth": ""})
+        install_res = cli.call_tool(
+            "adamant_tls_cert",
+            {
+                "cert_list_hex": cert_list.hex(),
+                "cert_count": cert_count,
+                "cert_alg": 0,
+                "commit": commit,
+            },
+        )
+        if not install_res.get("ok"):
+            raise RuntimeError(f"Failed to install TLS 1.3 certificate chain on Adamant OS: {install_res}")
+
+        return {
+            "ok": True,
+            "domain": domain,
+            "ca_directory": directory_url,
+            "private_key_exported": False,
+            "factotum_p256_pub": factotum_p256_pub,
+            "cert_count": cert_count,
+            "cert_list_bytes": len(cert_list),
+            "installed": install_res,
+        }
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Adamant OS 1.0 Zero-Shell AI Agent SDK & Control Client")
     p.add_argument("--endpoint", required=True, help="Target Adamant host or URL (defaults to https://<host>)")
     p.add_argument("--token", default=None, help="Factotum capability seal cap_<meta>_<mac> or bootstrap token")
+    p.add_argument("--insecure", action="store_true", help="Allow self-signed boot certificate before ACME issuance")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("discover")
@@ -163,10 +495,17 @@ def main(argv: list[str] | None = None) -> int:
     w.add_argument("--op", default="read")
 
     f = sub.add_parser("factotum")
-    f.add_argument("op", choices=["pubkeys", "sign", "mint_cap", "revoke_all", "export_private_key"])
+    f.add_argument("op", choices=["pubkeys", "sign", "sign_p256", "mint_cap", "revoke_all", "export_private_key"])
     f.add_argument("--challenge", default="adamant-attestation")
+    f.add_argument("--data-hex", default="")
     f.add_argument("--ns-mask", type=int, default=1)
     f.add_argument("--rights", type=int, default=11)
+
+    ai = sub.add_parser("acme-issue")
+    ai.add_argument("--domain", required=True, help="Public DNS FQDN pointing to this Adamant OS instance")
+    ai.add_argument("--staging", action="store_true", help="Use Let's Encrypt staging CA instead of production")
+    ai.add_argument("--directory", default="", help="Custom ACME v2 directory URL")
+    ai.add_argument("--no-commit", action="store_true", help="Install in RAM without committing to NVMe")
 
     rc = sub.add_parser("rcpu")
     rc.add_argument("--op", type=int, default=1)
@@ -214,7 +553,7 @@ def main(argv: list[str] | None = None) -> int:
     ac = sub.add_parser("acp-state")
 
     args = p.parse_args(argv)
-    cli = AdamantAgentClient(args.endpoint, args.token)
+    cli = AdamantAgentClient(args.endpoint, args.token, insecure=args.insecure)
 
     if args.cmd == "discover":
         out = cli.discover()
@@ -236,8 +575,17 @@ def main(argv: list[str] | None = None) -> int:
     elif args.cmd == "factotum":
         out = cli.call_tool(
             "adamant_factotum",
-            {"op": args.op, "challenge": args.challenge, "ns_mask": args.ns_mask, "rights": args.rights},
+            {
+                "op": args.op,
+                "challenge": args.challenge,
+                "data_hex": args.data_hex,
+                "ns_mask": args.ns_mask,
+                "rights": args.rights,
+            },
         )
+    elif args.cmd == "acme-issue":
+        dir_url = args.directory or (LE_STAGING_DIRECTORY if args.staging else LE_PROD_DIRECTORY)
+        out = acme_issue_certificate(cli, args.domain, directory_url=dir_url, commit=not args.no_commit)
     elif args.cmd == "rcpu":
         out = cli.call_tool(
             "adamant_rcpu_eval",

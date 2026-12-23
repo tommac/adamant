@@ -595,6 +595,58 @@ cow_restore_runtime_state:
 2:  ldr  w10, [x22, #0x78]
     str  w10, [x19, #ST_FW_DENY_MASK]
 
+    // Restore sealed Factotum NIST P-256 private key from superblock +0xA0..0xBF if present
+    ldp  x10, x11, [x22, #0xA0]
+    ldp  x12, x13, [x22, #0xB0]
+    orr  x14, x10, x11
+    orr  x15, x12, x13
+    orr  x14, x14, x15
+    cbz  x14, 25f
+    add  x0, x22, #0xA0
+    mov  x16, #ST_TLS_P256_PRIV
+    add  x1, x19, x16
+    bl   crypto_eq32
+    cbnz x0, 25f
+    ldp  x10, x11, [x22, #0xA0]
+    ldp  x12, x13, [x22, #0xB0]
+    mov  x16, #ST_TLS_P256_PRIV
+    add  x15, x19, x16
+    stp  x10, x11, [x15, #0]
+    stp  x12, x13, [x15, #16]
+    mov  x0, x15
+    mov  x16, #ST_TLS_P256_PUB
+    add  x1, x19, x16
+    bl   crypto_p256_pubkey
+    bl   crypto_p256_build_selfsigned_cert
+
+25: // Restore persisted TLS 1.3 X.509v3 certificate chain from COW_TLS_OFF (covered by SHA-256 Merkle Root!)
+    mov  x16, #COW_TLS_OFF
+    add  x15, x22, x16
+    ldr  w10, [x15, #0x00]      // active
+    cmp  w10, #1
+    b.ne 28f
+    mov  w0, #1
+    ldr  w1, [x15, #0x0C]       // cert_list_len
+    ldr  w2, [x15, #0x08]       // cert_count
+    invoke tls13_cert_chain_admit
+    cmp  w0, #200
+    b.ne 28f
+    mov  x16, #COW_TLS_OFF
+    add  x15, x22, x16
+    ldr  w10, [x15, #0x04]
+    str  w10, [x19, #ST_TLS_CERT_ALG]
+    ldr  w10, [x15, #0x08]
+    str  w10, [x19, #ST_TLS_CERT_COUNT]
+    ldr  w11, [x15, #0x0C]
+    str  w11, [x19, #ST_TLS_CERT_LIST_LEN]
+    mov  w10, #1
+    str  w10, [x19, #ST_TLS_CERT_CUSTOM]
+    add  x0, x19, #0x2000       // ST_TLS_CERT_LIST
+    add  x1, x15, #0x10
+    uxtw x2, w11
+    bl   mem_copy_bytes
+28:
+
     // Restore cached instance-id if present
     ldr  w14, [x22, #0x28]
     cbz  w14, 3f
@@ -874,6 +926,33 @@ storage_commit_staged:
     str  x10, [x23, #0x70]
     ldr  w10, [x19, #ST_FW_DENY_MASK]
     str  w10, [x23, #0x78]
+
+    // Seal Factotum NIST P-256 private scalar in CoW Superblock +0xA0..0xBF
+    mov  x12, #ST_TLS_P256_PRIV
+    add  x12, x19, x12
+    ldp  x10, x11, [x12, #0]
+    stp  x10, x11, [x23, #0xA0]
+    ldp  x10, x11, [x12, #16]
+    stp  x10, x11, [x23, #0xB0]
+
+    // Sync active custom / ACME TLS 1.3 certificate chain into COW_TLS_OFF before SHA-256 Merkle hashing
+    ldr  w10, [x19, #ST_TLS_CERT_CUSTOM]
+    cbz  w10, 45f
+    mov  x12, #COW_TLS_OFF
+    add  x12, x23, x12
+    mov  w11, #1
+    str  w11, [x12, #0x00]
+    ldr  w11, [x19, #ST_TLS_CERT_ALG]
+    str  w11, [x12, #0x04]
+    ldr  w11, [x19, #ST_TLS_CERT_COUNT]
+    str  w11, [x12, #0x08]
+    ldr  w11, [x19, #ST_TLS_CERT_LIST_LEN]
+    str  w11, [x12, #0x0C]
+    add  x0, x12, #0x10
+    add  x1, x19, #0x2000       // ST_TLS_CERT_LIST
+    uxtw x2, w11
+    bl   mem_copy_bytes
+45:
 
     // Pack meta_word with valid=0: cnts = (kv_count << 8) | inode_count
     orr  w28, w24, w26, lsl #8

@@ -5,18 +5,18 @@
 - **0 Bytes of Legacy Runtime**: `tools/pe_efi.py` audits the linked ELF64
   symbol table and allocated program headers on every build, rejecting any
   writable executable segment or C/Rust/Go runtime symbol.
-- **Totality Proof Gate (`FLAG_TOTAL_PROVEN`)**: All 113 BAIFAI OS functions are
+- **Totality Proof Gate (`FLAG_TOTAL_PROVEN`)**: All 115 BAIFAI OS functions are
   compiled by the pinned self-hosted BAIFAI compiler (`toolchain/rebuilt.bf`,
   SHA-256 `4542965b...`) with `--cross-check`. Every function carries a checked
   termination and bounds certificate (`total_proven: true`, acyclic call graph,
   bounded `max_stack_bytes = 976` inside a guarded `252 KiB` kernel stack).
-- **128 Kernel-Checked Lean 4 Equivalence Theorems**: `proof/prove.py` decodes
+- **130 Kernel-Checked Lean 4 Equivalence Theorems**: `proof/prove.py` decodes
   the linked AArch64 machine words directly from `adamant.elf` / `adamant.bin`
   and proves in `leanprover/lean4:v4.37.1` (against `proof/Arm64.lean`) that
   every emitted AArch64 function—and the linked whole-program entry theorem
   `checked_program`—is semantically equivalent to its BAIFAI SSA specification.
 - **Dual-Generation Boot Self-Reassembly**: Before serving a single packet,
-  Adamant's verified `bf_emit` function re-encodes all `8,922` kernel machine
+  Adamant's verified `bf_emit` function re-encodes all `9,060` kernel machine
   words twice (`Gen1 -> Gen2`) and verifies 100% byte equality against the
   immutable reference text, halting with `'F'` on any single-bit discrepancy.
 
@@ -28,15 +28,18 @@ Adamant implements its entire TLS 1.3 server stack (`TCP :443`) natively in
 verified BAIFAI primitives (`crypto/*.bfc`) and audited AArch64 assembly
 (`hal/arm64/crypto_runtime.S`):
 
-- **Cipher Suite**: `TLS_CHACHA20_POLY1305_SHA256` (`0x1303`)
+- **Cipher Suite & ALPN**: `TLS_CHACHA20_POLY1305_SHA256` (`0x1303`) with RFC 7301 ALPN `"http/1.1"`
 - **Key Exchange**: Ephemeral `X25519` (`0x001d`, RFC 7748 constant-time
   Montgomery ladder using `bf_fe_ct_select` and `bf_x25519_clamp_*`)
-- **Authentication**: Ephemeral RAM-only `Ed25519` (`0x0807`, RFC 8032) with
-  dynamic X.509v3 DER server certificate synthesis and `CertificateVerify`
-  transcript signing
+- **Authentication & Zero-Key-Export Let's Encrypt**: Native 4-limb CIOS Montgomery
+  **NIST P-256 (`ecdsa_secp256r1_sha256`, `0x0403`)** (and `Ed25519` `0x0807`) with
+  boot X.509v3 certificate synthesis, in-enclave Factotum PKCS#10 CSR signing
+  (`sign_p256`), and SHA-256 Merkle-protected multi-certificate chain persistence
+  (`adamant_tls_cert`) trusted by Apple iOS/macOS `SecTrust`, Chrome, Firefox, and OpenSSL
 - **Boot Power-On Self-Test (POST)**: Every boot verifies RFC 6234
-  `SHA-256("abc")` and RFC 8439 ChaCha20-Poly1305 seal/open + 1-bit ciphertext
-  tamper rejection before enabling network ingress.
+  `SHA-256("abc")`, RFC 8439 ChaCha20-Poly1305 seal/open + 1-bit ciphertext
+  tamper rejection, and RFC 6979 Section A.2.5 NIST P-256 `[d_tv]G == (Qx_tv, Qy_tv)`
+  before enabling network ingress.
 
 ---
 

@@ -36,12 +36,13 @@
 .equ NVME_SNAP0_LBA,        0x24000         // 8 * 2 MiB CoW Snapshot Banks on NVMe (LBA 0x24000..0x34000)
 
 // CoW Volume Internal Layout (within each 2 MiB = 0x200000 CoW Bank):
-//   0x000000 .. 0x0000FF : 256-byte Merkle CoW Superblock (Magic "ADMNTCOW", MetaWord, 32B SHA-256 Merkle Root, Auth, Audit, FW, A/B)
+//   0x000000 .. 0x0000FF : 256-byte Merkle CoW Superblock (Magic "ADMNTCOW", MetaWord, 32B SHA-256 Merkle Root, 32B Sealed P-256 Key)
 //   0x000100 .. 0x0030FF : 64 * 192B = 12,288B Inode Directory
 //   0x003100 .. 0x0070FF : 64 * 256B = 16,384B ACID KV Table Directory
 //   0x007100 .. 0x0080FF : 16 * 256B =  4,096B Verified .bf Dynamic Microservice Table (/api/*)
 //   0x008100 .. 0x00A0FF : 64 * 128B =  8,192B Tamper-Evident Hash-Chained Security Audit Ring
-//   0x00A100 .. 0x1FFFFF : ~1.96 MiB Copy-on-Write File + KV Value Extent Arena
+//   0x00A100 .. 0x00C0FF :              8,192B Persisted TLS 1.3 X.509v3 Certificate Chain (ACME / Let's Encrypt)
+//   0x00C100 .. 0x1FFFFF : ~1.95 MiB Copy-on-Write File + KV Value Extent Arena
 .equ COW_HDR_BYTES,         0x0100
 .equ COW_INODE_OFF,         0x0100
 .equ COW_INODE_MAX,         64
@@ -55,8 +56,10 @@
 .equ COW_AUDIT_OFF,         0x8100
 .equ COW_AUDIT_MAX,         64
 .equ COW_AUDIT_STRIDE,      128
-.equ COW_DATA_OFF,          0xA100
-.equ COW_META_SPAN,         0xA000          // bytes from 0x0100..0xA100 covered before arena
+.equ COW_TLS_OFF,           0xA100
+.equ COW_TLS_MAX_LIST,      6144
+.equ COW_DATA_OFF,          0xC100
+.equ COW_META_SPAN,         0xC000          // bytes from 0x0100..0xC100 covered before arena
 .equ COW_ARENA_CAP,         0x1B5F00
 
 // NVMe & ENA Queue Sub-Offsets
@@ -225,14 +228,21 @@
 .equ TCS_LAST_TICK,         0x28
 .equ TCS_TX_BUF_PTR,        0x30
 
-// Extended TLS 1.3 Server Certificate & ACME HTTP-01 State in Control Block (0x1800 .. 0x1D00)
+// Extended TLS 1.3 Server Certificate, Factotum P-256 Enclave & ACME HTTP-01 State (0x1800 .. 0x3800)
 .equ ST_TLS_ED25519_EXP,    0x1800          // 64B SHA-512 expanded Ed25519 secret scalar || prefix
-.equ ST_TLS_CERT_LEN,       0x1840          // u32 DER X.509v3 Ed25519 certificate byte length
-.equ ST_TLS_CERT_DER,       0x1848          // 512B DER X.509v3 Ed25519 certificate
+.equ ST_TLS_CERT_LEN,       0x1840          // u32 DER X.509v3 leaf certificate byte length
+.equ ST_TLS_CERT_DER,       0x1848          // 512B DER X.509v3 boot leaf certificate
 .equ ST_ACME_TOK_LEN,       0x1A50          // u32 ACME HTTP-01 token len
 .equ ST_ACME_VAL_LEN,       0x1A54          // u32 ACME HTTP-01 key-authorization len
 .equ ST_ACME_TOK_STR,       0x1A58          // 128B ACME HTTP-01 token
 .equ ST_ACME_VAL_STR,       0x1AD8          // 256B ACME HTTP-01 key-authorization
+.equ ST_TLS_P256_PRIV,      0x1C00          // 32B Factotum NIST P-256 private scalar (BE32, non-exportable)
+.equ ST_TLS_P256_PUB,       0x1C20          // 65B Factotum NIST P-256 uncompressed public key (04||Qx||Qy)
+.equ ST_TLS_CERT_ALG,       0x1C68          // u32 active TLS 1.3 CertificateVerify alg (0=P256 0x0403, 1=Ed25519 0x0807)
+.equ ST_TLS_CERT_CUSTOM,    0x1C6C          // u32 1 when public CA / ACME cert chain is installed
+.equ ST_TLS_CERT_COUNT,     0x1C70          // u32 number of X.509v3 certificates in ST_TLS_CERT_LIST (1..4)
+.equ ST_TLS_CERT_LIST_LEN,  0x1C74          // u32 byte length of RFC 8446 certificate_list (128..6144)
+.equ ST_TLS_CERT_LIST,      0x2000          // 6144B active RFC 8446 TLS 1.3 certificate_list (0x2000..0x37FF)
 
 // Per-Slot 32 KiB TLS 1.3 Session Context Offsets (within WS + WS_TLS_SESS_OFF + slot * 0x8000)
 .equ TLSS_STATE,            0x0000          // u32 0=WAIT_CH 1=WAIT_CFIN 2=ESTABLISHED 3=CLOSED
@@ -250,8 +260,8 @@
 .equ TLSS_TX_KEY,           0x00F0          // 32B active server ChaCha20-Poly1305 key
 .equ TLSS_TX_IV,            0x0110          // 12B active server ChaCha20-Poly1305 IV
 .equ TLSS_CLI_FIN_KEY,      0x0120          // 32B client finished HMAC key
-.equ TLSS_TRANS_BUF,        0x0200          // 8 KiB Handshake Transcript Buffer (0x0200..0x21FF)
-.equ TLSS_ENC_BUF,          0x2200          // 20 KiB Raw TLS Record Reassembly Buffer (0x2200..0x71FF)
+.equ TLSS_TRANS_BUF,        0x0200          // 12 KiB Handshake Transcript Buffer (0x0200..0x31FF)
+.equ TLSS_ENC_BUF,          0x3200          // 19.5 KiB Raw TLS Record Reassembly Buffer (0x3200..0x7FFF)
 
 .macro addr reg, sym
     adrp \reg, \sym

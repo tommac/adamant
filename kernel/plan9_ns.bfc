@@ -64,18 +64,21 @@ fn venti_dump_walk 3:
       404))
 
 ; Factotum Zero-Key-Exposure Cryptographic Enclave Policy (`/factotum/*`):
-; $0 = factotum_op (1 = READ_PUBKEYS, 2 = SIGN_ED25519, 3 = ROTATE_EPHEMERAL, 4 = READ_RAW_PRIVKEY)
+; $0 = factotum_op (1 = READ_PUBKEYS, 2 = SIGN_ED25519, 3 = ROTATE_EPHEMERAL, 4 = READ_RAW_PRIVKEY, 5 = SIGN_P256_CSR)
 ; $1 = has_factotum_cap (0/1)
-; $2 = payload_bytes (0..512 for signing)
+; $2 = payload_bytes (0..512 for Ed25519, 1..1024 for P-256 CSR TBS)
 ; Returns: 200 = ALLOW, 400 = BAD_CHALLENGE_LEN, 401 = CAP_REQUIRED, 403 = KEY_EXTRACTION_IMPOSSIBLE
 fn factotum_decide 3:
-  (let ((len_ok (sel (>= $2 1) (<= $2 512) false)))
+  (let ((len_ok (sel (>= $2 1) (<= $2 512) false))
+        (csr_ok (sel (>= $2 1) (<= $2 1024) false)))
     (sel (== $0 4) 403
       (sel (== $0 1) 200
         (sel (== $1 0) 401
           (sel (== $0 2)
             (sel len_ok 200 400)
-            (sel (== $0 3) 200 400))))))
+            (sel (== $0 5)
+              (sel csr_ok 200 400)
+              (sel (== $0 3) 200 400)))))))
 
 ; Plan 9 Plumber Semantic Event Router (`/plumb/send` -> `/srv/<port>`):
 ; $0 = active_srv_mask (16-bit mask of live services in /srv)
@@ -106,9 +109,10 @@ fn agent_tool_ns_mask 1:
   (sel (== $0 22) 8
   (sel (== $0 23) 32
   (sel (== $0 24) 64
-  (sel (== $0 25) 2 255))))))))))))
+  (sel (== $0 25) 2
+  (sel (== $0 26) 8 255)))))))))))))
 
-; Map MCP tool ID (6..25) to required Capability Rights bitmask:
+; Map MCP tool ID (6..26) to required Capability Rights bitmask:
 ;   READ=1, WRITE=2, EXEC=4, COMMIT=8, ADMIN=64, UPGRADE=128
 fn agent_tool_req_rights 1:
   (sel (<= $0 7) 1
@@ -124,7 +128,8 @@ fn agent_tool_req_rights 1:
   (sel (== $0 19) 1
   (sel (== $0 20) 128
   (sel (== $0 23) 4
-  (sel (== $0 24) 2 1))))))))))))))
+  (sel (== $0 24) 2
+  (sel (== $0 26) 66 1)))))))))))))))
 
 ; Per-Agent Capability & rfork Private Namespace Gate for Zero-Shell AI Control:
 ; $0 = rpc_tool_id (1..25)

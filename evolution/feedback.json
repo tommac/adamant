@@ -49,6 +49,15 @@
       "observation": "During Iteration 5 (9-stage Unicorn `W^X` MMU verification + live AWS EC2 Graviton `t4g.nano` bare-metal UEFI qualification, `BOOTAA64.EFI` SHA-256 `cefe9678...`), Unicorn's 4-level `W^X` MMU caught a 64-bit/32-bit stack-slot overlap (`[sp, #88]` vs `[sp, #92]`) and two `.asciz` string-length immediate mismatches (`#13` vs `#11` on `\"deny_mask\"`) in the thin AArch64 HAL adapter before hardware deployment.",
       "proposal": "Allow BAIFAI `build-total` to emit an optional header-only AArch64 `.inc` ABI manifest declaring typed named stack-frame `.equ` offsets (8-byte aligned for 64-bit pointers/words) and compile-time `(sizeof_str ...)` byte-length constants for HAL boundary adapters.",
       "acceptance_test": "Assemble all `hal/arm64/*.S` files against generated `.equ` frame/string constants and confirm zero numeric `[sp, #literal]` offsets or hand-counted string lengths remain while producing an identical 113-function `code_sha256`."
+    },
+    {
+      "iteration": 6,
+      "id": "BFC-P256-MONT-006",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "During Iteration 6 (Native NIST P-256 `secp256r1` `0x0403` ECDSA + RFC 7301 ALPN `http/1.1` + zero-key-export Factotum ACME v2 Let's Encrypt provisioning, `115/115` proven BAIFAI functions, `130` Lean 4 theorems, `BOOTAA64.EFI` `2949a8f5...`), `tls13_sig_scheme_select` and `tls13_cert_chain_admit` compiled cleanly in pure `.bfc`, whereas 4-limb (`4 x u64`) CIOS Montgomery multiplication (`mul` + `umulh` + `adds`/`adcs`/`sbcs` carry chains) required `~1,200` lines (`crypto_runtime.S` grew to `64,607` visible `o200k_base` tokens vs `19,306` `.bfc` module tokens).",
+      "proposal": "Add pure 64x64->128-bit unsigned multiply-high `(umulh a b)` and explicit carry/borrow tuple primitives `(uaddc a b cin)` / `(usubb a b bin)` to BAIFAI Flat-SSA and `Arm64.lean` (`umulh`, `adds`/`adcs`, `subs`/`sbcs`) so constant-time 256-bit Montgomery field arithmetic (`secp256r1` mod `p` and mod `n`) compiles directly from totality-proven `.bfc`.",
+      "acceptance_test": "Implement 4-limb CIOS `p256_mont_mul` and `p256_sub_cond` in pure `.bfc`, prove equivalence in `Arm64.lean` under `build-total`, verify RFC 6979 Section A.2.5 `[d_tv]G == (Qx_tv, Qy_tv)`, and pass Apple `SecTrust` / LibreSSL + OpenSSL TLS 1.3 verification."
     }
   ],
   "baifai_evolution_receipt_id": "8c5474942e0c8eaf73aba38ead1445227b0b9bd18dc1212affa79a3071519fab",
@@ -136,6 +145,19 @@
       "acceptance": "Require a proven mmu_wx_valid witness token in BAIFAI's linear capability typechecker before lowering TTBR0_EL1 activation, statically reject out-of-range PCIe BAR offsets under build-total, and pass both 9-stage Unicorn W^X emulation and 2.65 s physical AWS Graviton t4g.nano PSCI hardware reboot.",
       "current_instructions": 28,
       "projected_instructions": 8,
+      "implemented_in_signed_population": false
+    },
+    {
+      "priority": "URGENT_P0",
+      "node": "tls13_cert_chain_admit",
+      "node_id": "17168c03f70502c99ae0e48b236194e3df7ab9f7cd73043b4578ff7d84c34bed",
+      "category": "missing_combinator",
+      "name": "crypto.u128_mulh_and_carry_chains",
+      "operation": "pure 64x64->128-bit unsigned high-multiply (umulh a b) and explicit carry/borrow primitives (uaddc a b cin) / (usubb a b bin) lowered to AArch64 umulh, adds/adcs, and subs/sbcs with Lean 4 Arm64.lean equivalence proofs",
+      "observation": "Adding Apple iOS SecTrust / Let's Encrypt ECDSA P-256 (0x0403) + zero-key-export Factotum PKCS#10 CSR signing + multi-cert X.509v3 chain persistence (115/115 proven BAIFAI functions, 130 Lean 4 theorems) proved admission in tls13_cert_chain_admit (10 SSA rows) and tls13_sig_scheme_select (2 SSA rows), but BAIFAI's signed-64-bit-only mul forced 4-limb CIOS Montgomery P-256 arithmetic into ~1,200 lines of AArch64 assembly (growing crypto_runtime.S to 64,607 visible o200k_base tokens vs 19,306 .bfc module tokens).",
+      "acceptance": "Author 4-limb CIOS p256_mont_mul and p256_sub_cond directly in .bfc using umulh/uaddc/usubb, discharge totality and Arm64.lean equivalence, pass RFC 6979 A.2.5 [d_tv]G == (Qx_tv, Qy_tv), and complete zero-warning system-CA TLS 1.3 handshakes with macOS LibreSSL/SecTrust and OpenSSL against a live Let's Encrypt chain.",
+      "current_instructions": 10,
+      "projected_instructions": 4,
       "implemented_in_signed_population": false
     }
   ]

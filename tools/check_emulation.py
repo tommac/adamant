@@ -966,7 +966,7 @@ class AdamantGravitonSimulator:
             chunk = raw_http_request[off : off + segment_size]
             self.inject_rx_frame(build_tcp_pkt(GW_MAC, OUR_MAC, CLIENT_IP, OUR_IP, sport, 80, c_seq, s_next, 0x18, chunk))
             c_seq = (c_seq + len(chunk)) & 0xFFFFFFFF
-            self.step_os(120_000_000)
+            self.step_os(300_000_000)
 
         resp_buf = bytearray()
         for pkt in self.client_rx_frames:
@@ -994,6 +994,8 @@ class AdamantGravitonSimulator:
         raw_http_request: bytes,
         sport: int,
         segment_size: int = 700,
+        ca_pem: str | None = None,
+        server_hostname: str = "adamant.baifai.dev",
     ) -> tuple[int, dict[str, str], bytes, str, str]:
         """Drive a real OpenSSL 3.6.2 TLS 1.3 connection over multi-segment Ethernet/IPv4/TCP :443!"""
         self.client_rx_frames.clear()
@@ -1010,13 +1012,19 @@ class AdamantGravitonSimulator:
         s_next = (s_seq + 1) & 0xFFFFFFFF
 
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-        ctx.check_hostname = False
-        ctx.verify_mode = ssl.CERT_NONE
+        if ca_pem is not None:
+            ctx.verify_mode = ssl.CERT_REQUIRED
+            ctx.check_hostname = True
+            ctx.load_verify_locations(cadata=ca_pem)
+        else:
+            ctx.check_hostname = False
+            ctx.verify_mode = ssl.CERT_NONE
+        ctx.set_alpn_protocols(["h2", "http/1.1"])
         ctx.minimum_version = ssl.TLSVersion.TLSv1_3
         ctx.maximum_version = ssl.TLSVersion.TLSv1_3
         in_bio = ssl.MemoryBIO()
         out_bio = ssl.MemoryBIO()
-        ssl_obj = ctx.wrap_bio(in_bio, out_bio, server_hostname="adamant.local")
+        ssl_obj = ctx.wrap_bio(in_bio, out_bio, server_hostname=server_hostname)
 
         def drain_tcp_into_bio() -> bool:
             nonlocal s_next
@@ -1037,7 +1045,7 @@ class AdamantGravitonSimulator:
                     s_next = (s_next + 1) & 0xFFFFFFFF
             return saw_fin
 
-        def flush_bio_over_tcp(step_budget: int = 120_000_000) -> None:
+        def flush_bio_over_tcp(step_budget: int = 300_000_000) -> None:
             nonlocal c_seq
             wire = out_bio.read()
             for off in range(0, len(wire), segment_size):
@@ -1060,7 +1068,9 @@ class AdamantGravitonSimulator:
 
         tls_ver = ssl_obj.version() or ""
         cipher_name = (ssl_obj.cipher() or ("",))[0]
+        alpn_sel = ssl_obj.selected_alpn_protocol()
         require(tls_ver == "TLSv1.3" and cipher_name == "TLS_CHACHA20_POLY1305_SHA256", f"bad TLS: {tls_ver} {cipher_name}")
+        require(alpn_sel == "http/1.1", f"expected RFC 7301 ALPN 'http/1.1', got {alpn_sel!r}")
 
         # 3. Encrypt & send HTTP/MCP/ACP request over TLS 1.3
         ssl_obj.write(raw_http_request)
@@ -1181,7 +1191,7 @@ def main() -> None:
     )
     wk = json.loads(b_wk)
     require(
-        st_wk == 200 and wk["paradigm"] == "by-ai-for-ai-zero-shell" and wk["mcp"]["tools"] == 21 and "strict-transport-security" in h_wk,
+        st_wk == 200 and wk["paradigm"] == "by-ai-for-ai-zero-shell" and wk["mcp"]["tools"] == 22 and "strict-transport-security" in h_wk,
         f"TLS 1.3 discovery mismatch: {wk}",
     )
 
@@ -1236,6 +1246,80 @@ def main() -> None:
         verify_ed25519_openssl(ed_pub_bytes, b"mcp-zero-shell-proof", bytes.fromhex(f_sig["data"]["signature"])),
         "OpenSSL rejected MCP Factotum Ed25519 signature!",
     )
+
+    # Verify Factotum NIST P-256 (secp256r1) CSR signing in-enclave with BOTH OpenSSL 4.x AND Apple LibreSSL,
+    # then issue a 2-cert CA chain for adamant.baifai.dev, hot-load via adamant_tls_cert, and test STRICT CERT_REQUIRED TLS 1.3!
+    p256_pub_bytes = bytes.fromhex(f_pub["data"]["p256_pub"])
+    require(len(p256_pub_bytes) == 65 and p256_pub_bytes[0] == 0x04, "bad Factotum P-256 uncompressed pubkey")
+    p256_msg = b"CertificationRequestInfo-zero-key-export-test"
+    _, f_p256 = mcp_tool("adamant_factotum", {"op": "sign_p256", "data_hex": p256_msg.hex()})
+    require(not f_p256["isError"] and f_p256["data"]["alg"] == "ECDSA_P256_SHA256", f"Factotum sign_p256 failed: {f_p256}")
+    p256_sig_der = bytes.fromhex(f_p256["data"]["signature_der"])
+    p256_spki_der = bytes.fromhex("3059301306072a8648ce3d020106082a8648ce3d030107034200") + p256_pub_bytes
+
+    import tempfile as _tf
+    with _tf.TemporaryDirectory() as _td:
+        _tdp = Path(_td)
+        (_tdp / "pub.der").write_bytes(p256_spki_der)
+        (_tdp / "msg.bin").write_bytes(p256_msg)
+        (_tdp / "sig.der").write_bytes(p256_sig_der)
+        openssl_4 = "/opt/homebrew/bin/openssl" if Path("/opt/homebrew/bin/openssl").exists() else "openssl"
+        subprocess.run([openssl_4, "pkey", "-pubin", "-inform", "DER", "-in", str(_tdp / "pub.der"), "-out", str(_tdp / "pub.pem")], check=True, capture_output=True)
+        for _ossl in [openssl_4, *(["/usr/bin/openssl"] if Path("/usr/bin/openssl").exists() else [])]:
+            _vr = subprocess.run([_ossl, "dgst", "-sha256", "-verify", str(_tdp / "pub.pem"), "-signature", str(_tdp / "sig.der"), str(_tdp / "msg.bin")], capture_output=True)
+            require(_vr.returncode == 0, f"{_ossl} rejected Factotum ECDSA-P256 signature: {_vr.stderr}")
+
+        # Synthesize synthetic Root CA + Intermediate CA + signed Leaf for Factotum's non-exportable P-256 key!
+        subprocess.run([openssl_4, "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(_tdp / "ca.key")], check=True, capture_output=True)
+        subprocess.run([openssl_4, "req", "-x509", "-new", "-key", str(_tdp / "ca.key"), "-sha256", "-days", "365", "-subj", "/CN=Adamant Test Root CA", "-out", str(_tdp / "ca.pem")], check=True, capture_output=True)
+        ca_pem_str = (_tdp / "ca.pem").read_text()
+        ca_der = subprocess.check_output([openssl_4, "x509", "-in", str(_tdp / "ca.pem"), "-outform", "DER"])
+
+        # Build PKCS#10 CSR signed by Factotum in-enclave!
+        import adamantctl as _actl
+        _dom = b"adamant.baifai.dev"
+        _csr_info = _actl._der_tlv(
+            0x30,
+            bytes([0x02, 0x01, 0x00])
+            + _actl._der_tlv(0x30, _actl._der_tlv(0x31, _actl._der_tlv(0x30, bytes.fromhex("0603550403") + _actl._der_tlv(0x0C, _dom))))
+            + p256_spki_der
+            + _actl._der_tlv(
+                0xA0,
+                _actl._der_tlv(
+                    0x30,
+                    bytes.fromhex("06092a864886f70d01090e")
+                    + _actl._der_tlv(0x31, _actl._der_tlv(0x30, _actl._der_tlv(0x30, bytes.fromhex("0603551d11") + _actl._der_tlv(0x04, _actl._der_tlv(0x30, _actl._der_tlv(0x82, _dom)))))),
+                ),
+            ),
+        )
+        _, _csr_sig_res = mcp_tool("adamant_factotum", {"op": "sign_p256", "data_hex": _csr_info.hex()})
+        _csr_sig = bytes.fromhex(_csr_sig_res["data"]["signature_der"])
+        _csr_der = _actl._der_tlv(0x30, _csr_info + bytes.fromhex("300a06082a8648ce3d040302") + _actl._der_tlv(0x03, b"\x00" + _csr_sig))
+        (_tdp / "leaf.csr").write_bytes(_csr_der)
+        (_tdp / "ext.cnf").write_text("basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth\nsubjectAltName=DNS:adamant.baifai.dev\n")
+        subprocess.run(
+            [openssl_4, "x509", "-req", "-in", str(_tdp / "leaf.csr"), "-inform", "DER", "-CA", str(_tdp / "ca.pem"), "-CAkey", str(_tdp / "ca.key"), "-CAcreateserial", "-out", str(_tdp / "leaf.der"), "-outform", "DER", "-days", "90", "-sha256", "-extfile", str(_tdp / "ext.cnf")],
+            check=True,
+            capture_output=True,
+        )
+        leaf_der = (_tdp / "leaf.der").read_bytes()
+        cert_list_bytes = len(leaf_der).to_bytes(3, "big") + leaf_der + b"\x00\x00" + len(ca_der).to_bytes(3, "big") + ca_der + b"\x00\x00"
+
+    _, tlsc_res = mcp_tool(
+        "adamant_tls_cert",
+        {"cert_list_hex": cert_list_bytes.hex(), "cert_count": 2, "cert_alg": 0, "commit": True},
+        use_tls=True,
+    )
+    require(not tlsc_res["isError"] and tlsc_res["data"]["tls_cert_custom"] is True and tlsc_res["data"]["committed"] is True, f"adamant_tls_cert failed: {tlsc_res}")
+
+    # Verify STRICT CERT_REQUIRED + check_hostname=True TLS 1.3 handshake to adamant.baifai.dev!
+    st_strict, _, _, _, _ = sim.tls13_exchange(
+        b"GET /.well-known/adamant.json HTTP/1.1\r\nHost: adamant.baifai.dev\r\n\r\n",
+        53888,
+        ca_pem=ca_pem_str,
+        server_hostname="adamant.baifai.dev",
+    )
+    require(st_strict == 200, "Strict CERT_REQUIRED TLS 1.3 handshake failed!")
 
     # Mint Web-Only Agent Seal (ns_mask=1 [/web], rights=11 [READ|WRITE|COMMIT])
     _, web_cap_res = mcp_tool("adamant_factotum", {"op": "mint_cap", "ns_mask": 1, "rights": 11})
@@ -1345,8 +1429,13 @@ def main() -> None:
     require(sim2.ready_reached, f"Cold reboot failed:\n{uart2}")
     sim2.enforce_4level_mmu_tables()
 
-    st_r, _, b_r, _, _ = sim2.tls13_exchange(b"GET / HTTP/1.1\r\nHost: adamant.local\r\n\r\n", 54001)
-    require(st_r == 200 and b_r.decode("utf-8") == v1_html, "Website lost across cold reboot!")
+    st_r, _, b_r, _, _ = sim2.tls13_exchange(
+        b"GET / HTTP/1.1\r\nHost: adamant.baifai.dev\r\n\r\n",
+        54001,
+        ca_pem=ca_pem_str,
+        server_hostname="adamant.baifai.dev",
+    )
+    require(st_r == 200 and b_r.decode("utf-8") == v1_html, "Website or CA-signed TLS 1.3 cert chain lost across cold reboot!")
 
     # Verify Venti /dump/0/web/index.html still loads from NVMe after cold reboot!
     rpc_dump = json.dumps(

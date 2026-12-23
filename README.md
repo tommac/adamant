@@ -13,7 +13,7 @@
 
 There is **no shell (`/bin/sh`), no pseudo-terminal (`PTY`), no `POSIX` userland, and no `SSH` daemon (`TCP :22`)**. Public human workloads—websites, single-page applications, and transactional database-backed server functions—are served directly from bare-metal hardware by **Beacon** over **Native RFC 8446 TLS 1.3 (`:443`)** and **HTTP (`:80`)**, while authorized AI agents exclusively deploy, observe, and self-heal the machine over capability-sealed TLS 1.3 channels.
 
-Every policy, protocol decision, cryptographic round primitive, page-table invariant, and storage state transition is compiled by the self-hosted **BAIFAI** compiler (`toolchain/rebuilt.bf`, `--cross-check`) under the **Zero-Crash Totality Proof Gate** (`113/113` functions proven total) and verified across **128 kernel-checked Lean 4 (`v4.37.1`) AArch64 machine-code equivalence theorems**.
+Every policy, protocol decision, cryptographic round primitive, page-table invariant, and storage state transition is compiled by the self-hosted **BAIFAI** compiler (`toolchain/rebuilt.bf`, `--cross-check`) under the **Zero-Crash Totality Proof Gate** (`115/115` functions proven total) and verified across **130 kernel-checked Lean 4 (`v4.37.1`) AArch64 machine-code equivalence theorems**.
 
 ---
 
@@ -26,9 +26,9 @@ flowchart LR
 
     subgraph Adamant["Adamant OS 1.0 (ARM64 UEFI Bare-Metal — 0B C / 0B Rust)"]
         FW["ENA Dual-Stack IPv4/IPv6<br/>+ Token-Bucket Firewall"]
-        TLS["Native TLS 1.3 (:443)<br/>X25519 + Ed25519 + ChaCha20-Poly1305"]
-        FAC["/factotum Enclave<br/>Ed25519 Attestation & Scoped cap_* Seals"]
-        ACP["Binary /_acp (64B ADMNTACP)<br/>& 21-Tool /mcp Portal"]
+        TLS["Native TLS 1.3 (:443)<br/>X25519 + ECDSA-P256 / Ed25519 + ChaCha20-Poly1305"]
+        FAC["/factotum Enclave<br/>Zero-Key-Export P-256 ACME & Scoped cap_* Seals"]
+        ACP["Binary /_acp (64B ADMNTACP)<br/>& 22-Tool /mcp Portal"]
         NS["Plan 9 / 9front Synthetic Tree (rfork Masks)<br/>/web  /kv  /dump  /factotum  /net  /srv  /plumb  /sys"]
         COW["256-Bit SHA-256 Merkle CoW NVMe<br/>Files + ACID CAS KV DB + 8x Venti Snapshots"]
         VM["Proof-Carrying .bf Server Capsules (/api/*)<br/>4-Level ARMv8 W^X MMU + Guard-Page Fault Isolation"]
@@ -45,10 +45,10 @@ flowchart LR
 
 - **Zero-Shell Agent Control (`ACP` + `MCP` over Native TLS 1.3 `:443`)**:
   - **Binary Agent Capsule Protocol (`POST /_acp`)**: Zero-ASCII 64-byte fixed-width `ADMNTACP` binary frames exchanging raw 64-bit executive registers, 256-bit SHA-256 Merkle roots, ACID Compare-And-Swap KV tuples, Ed25519 attestations, and `.bf` capsule evaluations in a single round-trip.
-  - **21-Tool Plan 9 / 9front MCP Portal (`POST /mcp`)**: Standard Streamable HTTP Model Context Protocol (`2025-03-26`) auto-discovered via `/.well-known/adamant.json` and `/llms.txt`.
-- **Plan 9 / 9front Private Namespaces & Factotum Enclave**:
+  - **22-Tool Plan 9 / 9front MCP Portal (`POST /mcp`)**: Standard Streamable HTTP Model Context Protocol (`2025-03-26`) auto-discovered via `/.well-known/adamant.json` and `/llms.txt`.
+- **Plan 9 / 9front Private Namespaces, Factotum Enclave, & Zero-Key-Export Let's Encrypt**:
   - **Monotonic `rfork` Capability Seals**: Admin agents mint attenuated sub-agent capability tokens (`cap_<meta16hex>_<mac16hex>`) restricting both the visible synthetic namespace (`ns_mask` across `/web`, `/kv`, `/dump`, `/factotum`, `/net`, `/srv`, `/plumb`, `/sys`) and permitted operations (`rights_mask`). Unmounted trees are **unnameable (`404`)** to sandboxed sub-agents.
-  - **Zero Private Key Exposure**: Ephemeral Ed25519/X25519 keys are generated in RAM from hardware entropy (`RNDR` + `CNTPCT_EL0`). Factotum signs challenges in place (`/factotum/sign`) and unconditionally forbids raw private key export (`403`).
+  - **Zero Private Key Exposure & Native Let's Encrypt (`ECDSA P-256`)**: NIST P-256 (`secp256r1`), Ed25519, and X25519 keys are generated from hardware entropy (`RNDR` + `CNTPCT_EL0`). Factotum signs challenges (`op="sign"`) and PKCS#10 Certificate Signing Requests (`op="sign_p256"`) inside the enclave while unconditionally forbidding raw private key export (`403`). `adamantctl.py acme-issue --domain <fqdn>` completes Let's Encrypt ACME v2 HTTP-01 validation and hot-loads + NVMe-persists the signed CA chain (`adamant_tls_cert`) for zero-warning `https://` across iOS Safari/Chrome, macOS, Desktop browsers, and strict MCP clients.
   - **`O(1)` Epoch Revocation**: `adamant_factotum(op="revoke_all")` increments `ST_CAP_EPOCH`, invalidating all delegated sub-agent seals immediately (`401`).
 - **256-Bit SHA-256 Merkle Copy-on-Write Storage, Venti `/dump`, & ACID KV Database**:
   - Dual-ring (`Ring A` / `Ring B`) power-fail-atomic NVMe persistence with readback SHA-256 Merkle verification.
@@ -92,9 +92,9 @@ flowchart LR
 make verify
 ```
 This runs:
-1. **`tools/build.py`**: Compiles all 19 `.bfc` modules (`113` functions) through `rebuilt.bf` (`build-total`), executes all `8` BAIFAI test suites, checks **128 Lean 4 machine-code equivalence theorems**, verifies `c_bytes == 0, rust_bytes == 0, go_bytes == 0`, and emits `BOOTAA64.EFI`.
+1. **`tools/build.py`**: Compiles all 19 `.bfc` modules (`115` functions) through `rebuilt.bf` (`build-total`), executes all `8` BAIFAI test suites, checks **130 Lean 4 machine-code equivalence theorems**, verifies `c_bytes == 0, rust_bytes == 0, go_bytes == 0`, and emits `BOOTAA64.EFI`.
 2. **`tools/disk.py`**: Builds the deterministic 128 MiB GPT + FAT32 (`fsck_msdos`-checked) + SHA-256 Merkle CoW raw image (`target/adamant-os-arm64.raw`).
-3. **`tools/check_emulation.py`**: Boots `BOOTAA64.EFI` inside Unicorn ARM64, enforces the 4-level `W^X` page tables via `mem_protect`, drives live OpenSSL 3.6.2 TLS 1.3 `:443` handshakes over simulated Nitro ENA, and verifies binary `/_acp`, 21-tool `/mcp`, Factotum Ed25519 signing & `403` key isolation, `rfork` sub-agent capability attenuation & `O(1)` revocation, Venti `/dump/0/*` time-travel, guard-page worker fault isolation, IPv6 NDP/ICMPv6, firewall CIDR drops, NVMe reboot persistence, and PSCI `SYSTEM_RESET`.
+3. **`tools/check_emulation.py`**: Boots `BOOTAA64.EFI` inside Unicorn ARM64, enforces the 4-level `W^X` page tables via `mem_protect`, drives live OpenSSL 3.6.2 TLS 1.3 `:443` handshakes (including RFC 7301 ALPN `"http/1.1"` and strict `CERT_REQUIRED` CA chain verification) over simulated Nitro ENA, and verifies binary `/_acp`, 22-tool `/mcp`, Factotum Ed25519 + NIST P-256 signing & `403` key isolation, `rfork` sub-agent capability attenuation & `O(1)` revocation, Venti `/dump/0/*` time-travel, guard-page worker fault isolation, IPv6 NDP/ICMPv6, firewall CIDR drops, NVMe reboot persistence, and PSCI `SYSTEM_RESET`.
 
 ---
 
@@ -129,6 +129,10 @@ python3 tools/adamantctl.py --endpoint https://<PUBLIC_IP> --token <INSTANCE_ID>
 
 # 5. Exchange a raw 64-byte binary ADMNTACP state-vector & SHA-256 Merkle root frame
 python3 tools/adamantctl.py --endpoint https://<PUBLIC_IP> --token <INSTANCE_ID> acp-state
+
+# 6. Provision & persist a zero-key-export Let's Encrypt ECDSA-P256 TLS 1.3 certificate chain
+python3 tools/adamantctl.py --endpoint https://<PUBLIC_IP> --token <INSTANCE_ID> \
+  acme-issue --domain <YOUR_FQDN>
 ```
 
 ---

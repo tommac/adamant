@@ -1431,6 +1431,51 @@ hex_nibble_pair:
     orr  w12, w13, w12, lsl #4
     ret
 
+// Decode w1 hex characters (must be even & >0) at x0 into raw bytes at x2 -> x0 = raw_len or -1
+hex_decode_bytes:
+    cbz  w1, 8f
+    tbnz w1, #0, 8f
+    mov  w9, #0
+    mov  w10, #0
+1:  cmp  w9, w1
+    b.hs 7f
+    ldrb w11, [x0, w9, uxtw]
+    cmp  w11, #'0'
+    b.lo 8f
+    cmp  w11, #'9'
+    b.hi 2f
+    sub  w11, w11, #'0'
+    b    3f
+2:  orr  w11, w11, #0x20
+    cmp  w11, #'a'
+    b.lo 8f
+    cmp  w11, #'f'
+    b.hi 8f
+    sub  w11, w11, #('a' - 10)
+3:  add  w12, w9, #1
+    ldrb w13, [x0, w12, uxtw]
+    cmp  w13, #'0'
+    b.lo 8f
+    cmp  w13, #'9'
+    b.hi 4f
+    sub  w13, w13, #'0'
+    b    5f
+4:  orr  w13, w13, #0x20
+    cmp  w13, #'a'
+    b.lo 8f
+    cmp  w13, #'f'
+    b.hi 8f
+    sub  w13, w13, #('a' - 10)
+5:  orr  w11, w13, w11, lsl #4
+    strb w11, [x2, w10, uxtw]
+    add  w9, w9, #2
+    add  w10, w10, #1
+    b    1b
+7:  uxtw x0, w10
+    ret
+8:  mov  x0, #-1
+    ret
+
 json_extract_int:
     stp  x29, x30, [sp, #-32]!
     str  x22, [sp, #16]
@@ -1621,6 +1666,14 @@ format_status_json:
     bl   buf_puts
     ldr  x1, [x19, #ST_TLS_HANDSHAKES]
     bl   buf_put_u64
+    addr x1, str_st_tlscust     // ,"tls_cert_custom":
+    bl   buf_puts
+    ldr  w9, [x19, #ST_TLS_CERT_CUSTOM]
+    addr x1, str_true
+    addr x10, str_false
+    cmp  w9, #1
+    csel x1, x1, x10, eq
+    bl   buf_puts
     addr x1, str_st_p3          // ,"nvme_ready":
     bl   buf_puts
     ldr  w9, [x19, #ST_NVME_READY]
@@ -1863,8 +1916,26 @@ format_factotum_pub_json:
     add  x1, x19, #ST_TLS_X25519_PUB
     mov  w2, #32
     bl   buf_put_hex_bytes
-    addr x1, str_cat_item_p4    // "}
+    addr x1, str_fac_pub4       // ","p256_pub":"
     bl   buf_puts
+    mov  x12, #ST_TLS_P256_PUB
+    add  x1, x19, x12
+    mov  w2, #65
+    bl   buf_put_hex_bytes
+    addr x1, str_fac_pub5       // ","tls_cert_custom":
+    bl   buf_puts
+    ldr  w9, [x19, #ST_TLS_CERT_CUSTOM]
+    addr x1, str_true
+    addr x10, str_false
+    cmp  w9, #1
+    csel x1, x1, x10, eq
+    bl   buf_puts
+    addr x1, str_fac_pub6       // ,"tls_cert_count":
+    bl   buf_puts
+    ldr  w1, [x19, #ST_TLS_CERT_COUNT]
+    bl   buf_put_u64
+    mov  w9, #'}'
+    strb w9, [x0], #1
 
     ldr  x22, [sp, #16]
     ldp  x29, x30, [sp], #32
@@ -3580,8 +3651,14 @@ beacon_handle_http:
 5295:ldr x0, [sp, #536]
     addr x1, str_tsuf_kv_scan
     bl   str_eq
-    cbz  w0, 530f
+    cbz  w0, 5296f
     mov  w15, #25
+    b    530f
+5296:ldr x0, [sp, #536]
+    addr x1, str_tsuf_tls_cert
+    bl   str_eq
+    cbz  w0, 530f
+    mov  w15, #26
 
 530:str  w15, [sp, #84]         // rpc_tool_id
     mov  w0, w28                // method
@@ -3683,7 +3760,9 @@ beacon_handle_http:
     b.eq 5610f                  // adamant_rcpu_eval
     cmp  w15, #24
     b.eq 5611f                  // adamant_plumb
-    b    5612f                  // 25 = adamant_kv_scan
+    cmp  w15, #25
+    b.eq 5612f                  // adamant_kv_scan
+    b    5613f                  // 26 = adamant_tls_cert
 
 531:mov  x0, x12
     addr x1, str_mcp_init_res
@@ -4654,6 +4733,10 @@ beacon_handle_http:
     addr x1, str_fop_revoke
     bl   str_eq
     cbnz w0, 56094f
+    add  x0, sp, #320
+    addr x1, str_fop_sign_p256
+    bl   str_eq
+    cbnz w0, 56095f
 
 56091:// Default / "pubkeys": READ_PUBKEYS (op=1)
     mov  w0, #1
@@ -4801,6 +4884,61 @@ beacon_handle_http:
     bl   buf_put_u64
     mov  w9, #'}'
     strb w9, [x0], #1
+    b    570f
+
+56095:// "sign_p256": zero-key-exposure ECDSA-P256-SHA256 DER signer over "data_hex" (e.g. PKCS#10 CSR TBS!)
+    mov  x0, x26
+    mov  w1, w27
+    addr x2, str_jkey_datahex
+    mov  w3, #10
+    add  x4, x24, #0x10000
+    mov  w5, #2048
+    bl   json_extract_str
+    cmn  x0, #1
+    b.eq 569f
+    mov  w1, w0
+    add  x0, x24, #0x10000
+    add  x2, x24, #0x12000
+    bl   hex_decode_bytes
+    cmn  x0, #1
+    b.eq 569f
+    str  w0, [sp, #96]          // raw_len (1..1024)
+
+    mov  w2, w0
+    mov  w0, #5                 // SIGN_P256_CSR
+    ldr  w1, [sp, #76]          // authed
+    invoke factotum_decide
+    cmp  w0, #200
+    b.ne 569f
+
+    mov  x12, #ST_TLS_P256_PRIV
+    add  x0, x19, x12
+    add  x1, x24, #0x12000
+    ldr  w2, [sp, #96]
+    uxtw x2, w2
+    add  x3, x24, #0x14000      // DER signature scratch (<= 72B)
+    bl   crypto_p256_sign_der
+    str  w0, [sp, #100]         // sig_der_len
+
+    addr x0, str_aud_fac_p256
+    mov  w1, #18
+    mov  w2, #200
+    bl   audit_record_event
+
+    add  x0, x24, #0x60000
+    addr x1, str_fac_p256_1     // {"ok":true,"alg":"ECDSA_P256_SHA256","p256_pub":"
+    bl   buf_puts
+    mov  x12, #ST_TLS_P256_PUB
+    add  x1, x19, x12
+    mov  w2, #65
+    bl   buf_put_hex_bytes
+    addr x1, str_fac_p256_2     // ","signature_der":"
+    bl   buf_puts
+    add  x1, x24, #0x14000
+    ldr  w2, [sp, #100]
+    bl   buf_put_hex_bytes
+    addr x1, str_cat_item_p4
+    bl   buf_puts
     b    570f
 
 5610:// Tool 23: adamant_rcpu_eval (9front rcpu Proof-Carrying .bf Compute Capsule inside rfork sandbox)
@@ -5035,6 +5173,180 @@ beacon_handle_http:
     add  x0, x24, #0x60000
     add  x1, sp, #384
     bl   format_kv_scan_json
+    b    570f
+
+5613:// Tool 26: adamant_tls_cert ("cert_list_hex", "cert_count", optional "cert_alg"=0, optional "commit"=true)
+    mov  x0, x26
+    mov  w1, w27
+    addr x2, str_jkey_certhex
+    mov  w3, #15
+    add  x4, x24, #0x10000
+    mov  w5, #12288
+    bl   json_extract_str
+    cmn  x0, #1
+    b.eq 569f
+    mov  w1, w0
+    add  x0, x24, #0x10000
+    add  x2, x24, #0x14000
+    bl   hex_decode_bytes
+    cmn  x0, #1
+    b.eq 569f
+    str  w0, [sp, #96]          // raw_len (128..6144)
+
+    mov  x0, x26
+    mov  w1, w27
+    addr x2, str_jkey_certcnt
+    mov  w3, #12
+    bl   json_extract_int
+    cmn  x0, #1
+    mov  w9, #1
+    csel w0, w9, w0, eq
+    str  w0, [sp, #100]         // cert_count (1..4)
+
+    mov  x0, x26
+    mov  w1, w27
+    addr x2, str_jkey_certalg
+    mov  w3, #10
+    bl   json_extract_int
+    cmn  x0, #1
+    csel w0, wzr, w0, eq
+    and  w0, w0, #1
+    str  w0, [sp, #112]         // cert_alg (0=P256, 1=Ed25519)
+
+    ldr  w0, [sp, #76]          // authed
+    ldr  w1, [sp, #96]          // raw_len
+    ldr  w2, [sp, #100]         // cert_count
+    invoke tls13_cert_chain_admit
+    cmp  w0, #200
+    b.ne 569f
+
+    // Verify exact RFC 8446 CertificateEntry framing across all cert_count entries before live install!
+    add  x10, x24, #0x14000
+    ldr  w11, [sp, #96]         // raw_len
+    mov  w12, #0                // cursor
+    mov  w13, #0                // parsed_entries
+56131:
+    cmp  w12, w11
+    b.hs 56132f
+    add  w14, w12, #5
+    cmp  w14, w11
+    b.hi 569f
+    add  x15, x10, w12, uxtw
+    ldrb w16, [x15, #0]
+    ldrb w17, [x15, #1]
+    lsl  w16, w16, #16
+    orr  w16, w16, w17, lsl #8
+    ldrb w17, [x15, #2]
+    orr  w16, w16, w17          // cert_der_len
+    cmp  w16, #100
+    b.lo 569f
+    ldrb w17, [x15, #3]
+    cmp  w17, #0x30             // ASN.1 SEQUENCE
+    b.ne 569f
+    add  w12, w12, #3
+    add  w12, w12, w16
+    add  w14, w12, #2
+    cmp  w14, w11
+    b.hi 569f
+    add  x15, x10, w12, uxtw
+    ldrb w16, [x15, #0]
+    ldrb w17, [x15, #1]
+    lsl  w16, w16, #8
+    orr  w16, w16, w17          // ext_len
+    add  w12, w14, w16
+    cmp  w12, w11
+    b.hi 569f
+    add  w13, w13, #1
+    b    56131b
+56132:
+    ldr  w14, [sp, #100]
+    cmp  w13, w14
+    b.ne 569f
+
+    // Install into active TLS 1.3 STATE & mirror into Staged + Live COW_TLS_OFF!
+    add  x0, x19, #0x2000       // ST_TLS_CERT_LIST
+    add  x1, x24, #0x14000
+    ldr  w2, [sp, #96]
+    uxtw x2, w2
+    bl   mem_copy_bytes
+
+    ldr  w9, [sp, #112]
+    str  w9, [x19, #ST_TLS_CERT_ALG]
+    ldr  w9, [sp, #100]
+    str  w9, [x19, #ST_TLS_CERT_COUNT]
+    ldr  w9, [sp, #96]
+    str  w9, [x19, #ST_TLS_CERT_LIST_LEN]
+    mov  w9, #1
+    str  w9, [x19, #ST_TLS_CERT_CUSTOM]
+
+    mov  w14, #0                // pass 0 = Stage, pass 1 = Live
+56133:
+    ldr  x9, [x19, #ST_WS_BASE]
+    mov  x10, #WS_STAGE_COW_OFF
+    mov  x11, #WS_LIVE_COW_OFF
+    cmp  w14, #0
+    csel x10, x10, x11, eq
+    add  x9, x9, x10
+    mov  x10, #COW_TLS_OFF
+    add  x9, x9, x10
+    mov  w10, #1
+    str  w10, [x9, #0x00]
+    ldr  w10, [sp, #112]
+    str  w10, [x9, #0x04]
+    ldr  w10, [sp, #100]
+    str  w10, [x9, #0x08]
+    ldr  w10, [sp, #96]
+    str  w10, [x9, #0x0C]
+    str  w14, [sp, #116]
+    add  x0, x9, #0x10
+    add  x1, x19, #0x2000
+    uxtw x2, w10
+    bl   mem_copy_bytes
+    ldr  w14, [sp, #116]
+    add  w14, w14, #1
+    cmp  w14, #2
+    b.lo 56133b
+
+    mov  x9, #1
+    bfi  x21, x9, #56, #1       // staged_dirty = 1
+
+    addr x0, str_aud_mcp_tlsc
+    mov  w1, #20
+    mov  w2, #200
+    bl   audit_record_event
+
+    mov  x0, x26
+    mov  w1, w27
+    addr x2, str_jkey_commit
+    mov  w3, #8
+    bl   json_extract_int
+    mov  w14, #0
+    cmp  x0, #1
+    b.ne 56135f
+    bl   storage_commit_staged
+    cbz  x0, 566f
+    mov  w14, #1
+56135:
+    str  w14, [sp, #120]
+    add  x0, x24, #0x60000
+    addr x1, str_tlsc_ok1       // {"ok":true,"tls_cert_custom":true,"cert_count":
+    bl   buf_puts
+    ldr  w1, [sp, #100]
+    bl   buf_put_u64
+    addr x1, str_tlsc_ok2       // ,"cert_list_bytes":
+    bl   buf_puts
+    ldr  w1, [sp, #96]
+    bl   buf_put_u64
+    addr x1, str_tlsc_ok3       // ,"committed":
+    bl   buf_puts
+    ldr  w14, [sp, #120]
+    addr x1, str_true
+    addr x10, str_false
+    cmp  w14, #1
+    csel x1, x1, x10, eq
+    bl   buf_puts
+    mov  w9, #'}'
+    strb w9, [x0], #1
     b    570f
 
 561:mov  w9, #1
@@ -5297,10 +5609,15 @@ str_jkey_nsmask:   .asciz "\"ns_mask\""
 str_jkey_rights:   .asciz "\"rights\""
 str_jkey_dport:    .asciz "\"dst_port\""
 str_jkey_prefix:   .asciz "\"prefix\""
+str_jkey_datahex:  .asciz "\"data_hex\""
+str_jkey_certhex:  .asciz "\"cert_list_hex\""
+str_jkey_certcnt:  .asciz "\"cert_count\""
+str_jkey_certalg:  .asciz "\"cert_alg\""
 str_val_staged:    .asciz "staged"
 str_val_write:     .asciz "write"
 str_val_expsec:    .asciz "export_secret"
 str_fop_sign:      .asciz "sign"
+str_fop_sign_p256: .asciz "sign_p256"
 str_fop_mint:      .asciz "mint_cap"
 str_fop_revoke:    .asciz "revoke_all"
 str_fop_exppriv:   .asciz "export_private_key"
@@ -5336,14 +5653,17 @@ str_tsuf_factotum: .asciz "factotum"
 str_tsuf_rcpu:     .asciz "rcpu_eval"
 str_tsuf_plumb:    .asciz "plumb"
 str_tsuf_kv_scan:  .asciz "kv_scan"
+str_tsuf_tls_cert: .asciz "tls_cert"
 
 str_aud_acp_kv:    .asciz "acp:kv_put_cas"
 str_aud_acp_sig:   .asciz "acp:factotum_sign"
 str_aud_acp_cmt:   .asciz "acp:commit_merkle"
 str_aud_fac_sig:   .asciz "factotum:sign"
+str_aud_fac_p256:  .asciz "factotum:sign_p256"
 str_aud_fac_mnt:   .asciz "factotum:mint_cap"
 str_aud_fac_rev:   .asciz "factotum:revoke_all"
 str_aud_mcp_rcpu:  .asciz "mcp:adamant_rcpu_eval"
+str_aud_mcp_tlsc:  .asciz "mcp:adamant_tls_cert"
 
 str_aud_rest_put: .asciz "rest:put_file"
 str_aud_rest_del: .asciz "rest:del_file"
@@ -5372,7 +5692,8 @@ str_st_smp:    .asciz ",\"smp_cores\":"
 str_st_mmu:    .asciz ",\"mmu_wx_active\":"
 str_st_ptes:   .asciz ",\"mmu_ptes_verified\":"
 str_st_post:   .asciz ",\"crypto_post_ok\":"
-str_st_tlshs:  .asciz ",\"tls13_handshakes\":"
+str_st_tlshs:   .asciz ",\"tls13_handshakes\":"
+str_st_tlscust: .asciz ",\"tls_cert_custom\":"
 str_st_p3:     .asciz ",\"nvme_ready\":"
 str_st_p4:     .asciz ",\"active_ring\":"
 str_st_p5:     .asciz ",\"generation\":"
@@ -5438,11 +5759,19 @@ str_err_cap_403:   .asciz "{\"ok\":false,\"error\":\"forbidden_by_factotum_or_ca
 str_err_ns_404:    .asciz "{\"ok\":false,\"error\":\"unnameable_in_agent_rfork_namespace\",\"status\":404}"
 str_err_venti_405: .asciz "{\"ok\":false,\"error\":\"immutable_venti_dump_tree\",\"status\":405}"
 
-str_fac_pub1:  .asciz "{\"ok\":true,\"enclave\":\"factotum\",\"private_key_exportable\":false,\"cap_epoch\":"
-str_fac_pub2:  .asciz ",\"ed25519_pub\":\""
-str_fac_pub3:  .asciz "\",\"x25519_pub\":\""
-str_fac_sig1:  .asciz "{\"ok\":true,\"alg\":\"Ed25519\",\"ed25519_pub\":\""
-str_fac_sig2:  .asciz "\",\"signature\":\""
+str_fac_pub1:    .asciz "{\"ok\":true,\"enclave\":\"factotum\",\"private_key_exportable\":false,\"cap_epoch\":"
+str_fac_pub2:    .asciz ",\"ed25519_pub\":\""
+str_fac_pub3:    .asciz "\",\"x25519_pub\":\""
+str_fac_pub4:    .asciz "\",\"p256_pub\":\""
+str_fac_pub5:    .asciz "\",\"tls_cert_custom\":"
+str_fac_pub6:    .asciz ",\"tls_cert_count\":"
+str_fac_sig1:    .asciz "{\"ok\":true,\"alg\":\"Ed25519\",\"ed25519_pub\":\""
+str_fac_sig2:    .asciz "\",\"signature\":\""
+str_fac_p256_1:  .asciz "{\"ok\":true,\"alg\":\"ECDSA_P256_SHA256\",\"p256_pub\":\""
+str_fac_p256_2:  .asciz "\",\"signature_der\":\""
+str_tlsc_ok1:    .asciz "{\"ok\":true,\"tls_cert_custom\":true,\"cert_count\":"
+str_tlsc_ok2:    .asciz ",\"cert_list_bytes\":"
+str_tlsc_ok3:    .asciz ",\"committed\":"
 str_fac_mnt1:  .asciz "{\"ok\":true,\"token\":\"cap_"
 str_fac_mnt2:  .asciz "\",\"ns_mask\":"
 str_fac_mnt3:  .asciz ",\"rights\":"
@@ -5494,10 +5823,10 @@ str_met_ipv6:
     .asciz "\n# TYPE adamant_ipv6_packets_total counter\nadamant_ipv6_packets_total "
 
 str_disc_json:
-    .asciz "{\"os\":\"Adamant-OS\",\"version\":\"1.0.0\",\"paradigm\":\"by-ai-for-ai-zero-shell\",\"shell\":null,\"ssh_port\":null,\"server\":\"Beacon/2.0\",\"language\":\"BAIFAI\",\"c_bytes\":0,\"rust_bytes\":0,\"go_bytes\":0,\"tls13\":{\"port\":443,\"cipher\":\"TLS_CHACHA20_POLY1305_SHA256\",\"kex\":\"X25519\",\"sig\":\"Ed25519\"},\"acp_binary\":{\"endpoint\":\"/_acp\",\"frame_bytes\":64,\"magic\":\"ADMNTACP\"},\"mcp\":{\"endpoint\":\"/mcp\",\"transport\":\"streamable-http\",\"protocolVersion\":\"2025-03-26\",\"tools\":21,\"auth\":\"Factotum capability seal cap_<meta>_<mac> or root hardware identity\"},\"plan9_namespaces\":[\"/web\",\"/kv\",\"/dump\",\"/factotum\",\"/net\",\"/srv\",\"/plumb\",\"/sys\"],\"metrics\":\"/metrics\"}\n"
+    .asciz "{\"os\":\"Adamant-OS\",\"version\":\"1.0.0\",\"paradigm\":\"by-ai-for-ai-zero-shell\",\"shell\":null,\"ssh_port\":null,\"server\":\"Beacon/2.0\",\"language\":\"BAIFAI\",\"c_bytes\":0,\"rust_bytes\":0,\"go_bytes\":0,\"tls13\":{\"port\":443,\"cipher\":\"TLS_CHACHA20_POLY1305_SHA256\",\"kex\":\"X25519\",\"sig\":\"ECDSA-P256-SHA256\",\"alpn\":[\"http/1.1\"]},\"acp_binary\":{\"endpoint\":\"/_acp\",\"frame_bytes\":64,\"magic\":\"ADMNTACP\"},\"mcp\":{\"endpoint\":\"/mcp\",\"transport\":\"streamable-http\",\"protocolVersion\":\"2025-03-26\",\"tools\":22,\"auth\":\"Factotum capability seal cap_<meta>_<mac> or root hardware identity\"},\"plan9_namespaces\":[\"/web\",\"/kv\",\"/dump\",\"/factotum\",\"/net\",\"/srv\",\"/plumb\",\"/sys\"],\"metrics\":\"/metrics\"}\n"
 
 str_disc_llms:
-    .asciz "# Adamant OS 1.0 — AI-Native Zero-Shell Operating System (100% Pure BAIFAI, 0B C, 0B Rust)\n\nNo SSH, no PTY, no human shell. AI agents operate, monitor, and self-heal Adamant directly over TLS 1.3 (:443) via:\n1. Binary Machine-to-Machine ACP Frames (`POST /_acp`, 64-byte `ADMNTACP` state-vector & SHA-256 Merkle root protocol)\n2. 21-Tool Plan 9 / 9front Synthetic Namespace MCP Portal (`POST /mcp`)\n\nAuthenticate with Factotum capability seals (`Authorization: Bearer cap_<meta16hex>_<mac16hex>`) scoped to private `rfork` namespaces (`/web`, `/kv`, `/dump`, `/factotum`, `/net`, `/srv`, `/plumb`, `/sys`) or root hardware identity.\n"
+    .asciz "# Adamant OS 1.0 — AI-Native Zero-Shell Operating System (100% Pure BAIFAI, 0B C, 0B Rust)\n\nNo SSH, no PTY, no human shell. AI agents operate, monitor, and self-heal Adamant directly over TLS 1.3 (:443) via:\n1. Binary Machine-to-Machine ACP Frames (`POST /_acp`, 64-byte `ADMNTACP` state-vector & SHA-256 Merkle root protocol)\n2. 22-Tool Plan 9 / 9front Synthetic Namespace MCP Portal (`POST /mcp`)\n\nAuthenticate with Factotum capability seals (`Authorization: Bearer cap_<meta16hex>_<mac16hex>`) scoped to private `rfork` namespaces (`/web`, `/kv`, `/dump`, `/factotum`, `/net`, `/srv`, `/plumb`, `/sys`) or root hardware identity.\n"
 
 str_rpc_open:    .asciz "{\"jsonrpc\":\"2.0\",\"id\":"
 str_rpc_res_key: .asciz ",\"result\":"
@@ -5527,10 +5856,11 @@ str_mcp_tools_res:
     .ascii "{\"name\":\"adamant_audit_logs\",\"description\":\"Retrieve tamper-evident hash-chained security audit ledger entries.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}},"
     .ascii "{\"name\":\"adamant_system_power\",\"description\":\"Flush Merkle CoW NVMe state and execute instant ARM PSCI reboot/shutdown or stage signed A/B OS upgrade.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\"},\"version\":{\"type\":\"integer\"},\"sig_valid\":{\"type\":\"boolean\"}},\"required\":[\"action\"]}},"
     .ascii "{\"name\":\"adamant_ns_walk\",\"description\":\"Walk Plan 9 synthetic namespace (/web, /kv, /dump/<0..7>/* Venti time-travel, /factotum/pub, /net, /srv, /plumb, /sys) under caller rfork mask.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"op\":{\"type\":\"string\"}},\"required\":[\"path\"]}},"
-    .ascii "{\"name\":\"adamant_factotum\",\"description\":\"Zero-key-exposure cryptographic enclave: read public keys, sign challenges with Ed25519 in RAM, mint attenuated per-agent rfork capability seals, or revoke all seals in O(1).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"op\":{\"type\":\"string\"},\"challenge\":{\"type\":\"string\"},\"ns_mask\":{\"type\":\"integer\"},\"rights\":{\"type\":\"integer\"}},\"required\":[\"op\"]}},"
+    .ascii "{\"name\":\"adamant_factotum\",\"description\":\"Zero-key-exposure cryptographic enclave: read Ed25519/X25519/P-256 public keys, sign challenges with Ed25519 or CSRs with ECDSA-P256 in RAM, mint attenuated per-agent rfork capability seals, or revoke all seals in O(1).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"op\":{\"type\":\"string\"},\"challenge\":{\"type\":\"string\"},\"data_hex\":{\"type\":\"string\"},\"ns_mask\":{\"type\":\"integer\"},\"rights\":{\"type\":\"integer\"}},\"required\":[\"op\"]}},"
     .ascii "{\"name\":\"adamant_rcpu_eval\",\"description\":\"9front rcpu for AI: execute a totality-verified pure-BAIFAI compute/DB capsule inside an rfork private namespace with MMU fault isolation.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"handler_op\":{\"type\":\"integer\"},\"param\":{\"type\":\"integer\"},\"kv_key\":{\"type\":\"string\"},\"ns_mask\":{\"type\":\"integer\"},\"proven_total\":{\"type\":\"boolean\"}},\"required\":[\"proven_total\"]}},"
     .ascii "{\"name\":\"adamant_plumb\",\"description\":\"Plan 9 plumber: route a typed semantic event directly to a live /srv/<dst_port> BAIFAI worker capsule.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"dst_port\":{\"type\":\"integer\"},\"param\":{\"type\":\"integer\"}},\"required\":[\"dst_port\"]}},"
-    .asciz "{\"name\":\"adamant_kv_scan\",\"description\":\"Scan tuples and 32-bit CAS versions across the ACID Key-Value database with optional key prefix filter.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"prefix\":{\"type\":\"string\"}}}}]}"
+    .ascii "{\"name\":\"adamant_kv_scan\",\"description\":\"Scan tuples and 32-bit CAS versions across the ACID Key-Value database with optional key prefix filter.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"prefix\":{\"type\":\"string\"}}}},"
+    .asciz "{\"name\":\"adamant_tls_cert\",\"description\":\"Hot-load and persist a public CA / Let's Encrypt X.509v3 TLS 1.3 certificate chain bound to Factotum's non-exportable P-256 enclave key.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"cert_list_hex\":{\"type\":\"string\"},\"cert_count\":{\"type\":\"integer\"},\"cert_alg\":{\"type\":\"integer\"},\"commit\":{\"type\":\"boolean\"}},\"required\":[\"cert_list_hex\",\"cert_count\"]}}]}"
 
 str_rpc_err_405: .asciz "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32600,\"message\":\"Use HTTP POST for Streamable HTTP MCP\"}}"
 str_rpc_err_401: .asciz "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32001,\"message\":\"Unauthorized: supply Authorization: Bearer <token>\"}}"

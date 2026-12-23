@@ -14,7 +14,7 @@
 ;  19 = adamant_audit_logs      20 = adamant_system_power
 ;  21 = adamant_ns_walk         22 = adamant_factotum
 ;  23 = adamant_rcpu_eval       24 = adamant_plumb
-;  25 = adamant_kv_scan
+;  25 = adamant_kv_scan         26 = adamant_tls_cert
 
 fn mcp_route_v2 4:
   (let ((m (@beacon_method $0))
@@ -27,7 +27,7 @@ fn mcp_route_v2 4:
     (sel (== m 6) (@beacon_reply_pack 204 19 0 h204)
       (sel (!= m 3) (@beacon_reply_pack 405 20 1 h405)
         (sel (< $1 1) (@beacon_reply_pack 400 24 1 h400)
-          (sel (> $1 25) (@beacon_reply_pack 400 24 1 h400)
+          (sel (> $1 26) (@beacon_reply_pack 400 24 1 h400)
             (sel (== $1 2) (@beacon_reply_pack 202 21 0 h204)
               (sel (<= $1 5) (@beacon_reply_pack 200 21 1 h200)
                 (sel (== $2 1)
