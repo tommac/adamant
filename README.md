@@ -17,6 +17,8 @@ Every policy, protocol decision, cryptographic round primitive, page-table invar
 
 ### Try the Open Public Adamant MCP Right Now (Zero Auth Token Needed)
 
+[![Adamant OS MCP connector](https://glama.ai/mcp/connectors/dev.baifai/adamant/badges/score.svg)](https://glama.ai/mcp/connectors/dev.baifai/adamant)
+
 Anyone can point an MCP client directly at the live bare-metal AWS Graviton instance at **`https://adamant.baifai.dev/mcp`** with **no API key or token**:
 
 ```bash
@@ -24,6 +26,8 @@ claude mcp add --transport http adamant https://adamant.baifai.dev/mcp
 ```
 
 Unauthenticated callers receive a clean 2-tool public knowledge and telemetry surface—**`adamant_about`** (`topic`: `overview`, `aws`, `architecture`, `security`, `protocols`), **`adamant_status`** (live Graviton `W^X` MMU PTEs, SMP cores, TLS 1.3 handshakes and SHA-256 Merkle root, with `instance_id` redacted), and 5 MCP resources (`adamant://overview`, `adamant://aws-quickstart`, `adamant://architecture`, `adamant://security-proofs`, `adamant://protocols`)—while all 21 OS mutation and private namespace tools remain locked behind Factotum `Bearer` capability seals.
+
+You can also inspect the live tool definitions, uptime, and quality score on **[Glama MCP Connectors (`dev.baifai/adamant`)](https://glama.ai/mcp/connectors/dev.baifai/adamant)**, verify the signed record in the **[Official MCP Registry (`dev.baifai/adamant`)](https://registry.modelcontextprotocol.io/v0.1/servers/dev.baifai%2Fadamant/versions/1.0.1)**, or test the server online in the **[Glama MCP Inspector](https://glama.ai/mcp/inspector)**.
 
 ---
 
