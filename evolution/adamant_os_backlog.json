@@ -1,0 +1,139 @@
+{
+  "backlog": [
+    {
+      "avg_projected_inst_savings": 20.0,
+      "category": "missing_combinator",
+      "distinct_identities": 1,
+      "lifecycle_status": "candidate_for_synthesis",
+      "proposed_gene_name": "backend.aarch64_linear_bytes_and_crypto_loops",
+      "receipt_count": 1,
+      "sample_node_ids": [
+        "chacha_qr_ab"
+      ]
+    },
+    {
+      "avg_projected_inst_savings": 20.0,
+      "category": "ssa_ergonomics",
+      "distinct_identities": 1,
+      "lifecycle_status": "candidate_for_synthesis",
+      "proposed_gene_name": "core.arch_sysreg_psci_and_mmio_caps",
+      "receipt_count": 1,
+      "sample_node_ids": [
+        "os_initial"
+      ]
+    },
+    {
+      "avg_projected_inst_savings": 20.0,
+      "category": "verification_scalability",
+      "distinct_identities": 1,
+      "lifecycle_status": "candidate_for_synthesis",
+      "proposed_gene_name": "tactic.acyclic_select_join_coalescing",
+      "receipt_count": 1,
+      "sample_node_ids": [
+        "beacon_route_public"
+      ]
+    },
+    {
+      "avg_projected_inst_savings": 10.0,
+      "category": "token_boilerplate",
+      "distinct_identities": 1,
+      "lifecycle_status": "candidate_for_synthesis",
+      "proposed_gene_name": "wire.binary_frame_and_hal_abi_manifest",
+      "receipt_count": 1,
+      "sample_node_ids": [
+        "acp_frame_decide"
+      ]
+    },
+    {
+      "avg_projected_inst_savings": 19.0,
+      "category": "ssa_ergonomics",
+      "distinct_identities": 1,
+      "lifecycle_status": "candidate_for_synthesis",
+      "proposed_gene_name": "wire.bitstruct_capabilities_and_ptes",
+      "receipt_count": 1,
+      "sample_node_ids": [
+        "mmu_pte_attr"
+      ]
+    },
+    {
+      "avg_projected_inst_savings": 14.0,
+      "category": "token_boilerplate",
+      "distinct_identities": 1,
+      "lifecycle_status": "candidate_for_synthesis",
+      "proposed_gene_name": "wire.compact_hex_b2i_and_implicit_do",
+      "receipt_count": 1,
+      "sample_node_ids": [
+        "tls13_record_decide"
+      ]
+    }
+  ],
+  "clusters": [
+    {
+      "avg_projected_inst_savings": 20.0,
+      "category": "missing_combinator",
+      "distinct_identities": 1,
+      "proposed_gene_name": "backend.aarch64_linear_bytes_and_crypto_loops",
+      "receipt_count": 1,
+      "sample_node_ids": [
+        "chacha_qr_ab"
+      ],
+      "trigger_synthesis_pr": false
+    },
+    {
+      "avg_projected_inst_savings": 20.0,
+      "category": "ssa_ergonomics",
+      "distinct_identities": 1,
+      "proposed_gene_name": "core.arch_sysreg_psci_and_mmio_caps",
+      "receipt_count": 1,
+      "sample_node_ids": [
+        "os_initial"
+      ],
+      "trigger_synthesis_pr": false
+    },
+    {
+      "avg_projected_inst_savings": 20.0,
+      "category": "verification_scalability",
+      "distinct_identities": 1,
+      "proposed_gene_name": "tactic.acyclic_select_join_coalescing",
+      "receipt_count": 1,
+      "sample_node_ids": [
+        "beacon_route_public"
+      ],
+      "trigger_synthesis_pr": false
+    },
+    {
+      "avg_projected_inst_savings": 10.0,
+      "category": "token_boilerplate",
+      "distinct_identities": 1,
+      "proposed_gene_name": "wire.binary_frame_and_hal_abi_manifest",
+      "receipt_count": 1,
+      "sample_node_ids": [
+        "acp_frame_decide"
+      ],
+      "trigger_synthesis_pr": false
+    },
+    {
+      "avg_projected_inst_savings": 19.0,
+      "category": "ssa_ergonomics",
+      "distinct_identities": 1,
+      "proposed_gene_name": "wire.bitstruct_capabilities_and_ptes",
+      "receipt_count": 1,
+      "sample_node_ids": [
+        "mmu_pte_attr"
+      ],
+      "trigger_synthesis_pr": false
+    },
+    {
+      "avg_projected_inst_savings": 14.0,
+      "category": "token_boilerplate",
+      "distinct_identities": 1,
+      "proposed_gene_name": "wire.compact_hex_b2i_and_implicit_do",
+      "receipt_count": 1,
+      "sample_node_ids": [
+        "tls13_record_decide"
+      ],
+      "trigger_synthesis_pr": false
+    }
+  ],
+  "rejected_by_population": 0
+}

@@ -30,7 +30,7 @@
       "implemented_in_signed_population": false,
       "observation": "During Iteration 3 (`attempt-3-tests`), RFC 8439 ChaCha20 and RFC 6234 SHA-256 test vectors required manual decimal conversion of 32-bit hex constants (`0x4581472e`, `0x5881c4bb`, `0x5d6aebcd`), and multi-assertion `let` blocks required an explicit `(do ...)` wrapper.",
       "proposal": "Support `0x[0-9a-fA-F_]+` and `0b[01_]+` integer literals in the `.bfc` compact lexer, and desugar `(let (<bindings>) e1 e2 ... en)` (`n >= 2`) to `(let (<bindings>) (do e1 e2 ... en))`.",
-      "acceptance_test": "Compile RFC 8439 §2.1.1 quarter-round assertions written directly with `0x11111111`, `0xea2a92f4`, and multi-expression `let` via `rebuilt.bf --cross-check` and pass `baifai run`."
+      "acceptance_test": "Compile RFC 8439 \u00a72.1.1 quarter-round assertions written directly with `0x11111111`, `0xea2a92f4`, and multi-expression `let` via `rebuilt.bf --cross-check` and pass `baifai run`."
     },
     {
       "iteration": 4,
@@ -49,6 +49,94 @@
       "observation": "During Iteration 5 (9-stage Unicorn `W^X` MMU verification + live AWS EC2 Graviton `t4g.nano` bare-metal UEFI qualification, `BOOTAA64.EFI` SHA-256 `cefe9678...`), Unicorn's 4-level `W^X` MMU caught a 64-bit/32-bit stack-slot overlap (`[sp, #88]` vs `[sp, #92]`) and two `.asciz` string-length immediate mismatches (`#13` vs `#11` on `\"deny_mask\"`) in the thin AArch64 HAL adapter before hardware deployment.",
       "proposal": "Allow BAIFAI `build-total` to emit an optional header-only AArch64 `.inc` ABI manifest declaring typed named stack-frame `.equ` offsets (8-byte aligned for 64-bit pointers/words) and compile-time `(sizeof_str ...)` byte-length constants for HAL boundary adapters.",
       "acceptance_test": "Assemble all `hal/arm64/*.S` files against generated `.equ` frame/string constants and confirm zero numeric `[sp, #literal]` offsets or hand-counted string lengths remain while producing an identical 113-function `code_sha256`."
+    }
+  ],
+  "baifai_evolution_receipt_id": "8c5474942e0c8eaf73aba38ead1445227b0b9bd18dc1212affa79a3071519fab",
+  "candidate_prelude_gene_dry_run": {
+    "slug": "prelude.cap_wx_seals",
+    "gene_id": "gene-a5fb93af47bb8865",
+    "content_sha256": "a5fb93af47bb8865420cf4ed3db62ac2961ca21af5db3cecb4f18865d885d044",
+    "valid": true,
+    "signed_population_modified": false
+  },
+  "baifai_gene_proposals": [
+    {
+      "priority": "URGENT_P0",
+      "node": "chacha_qr_ab",
+      "node_id": "fce6211c859b8e29eb888e59ef242c3069aaa420f5dc13ad9006994519508612",
+      "category": "missing_combinator",
+      "name": "backend.aarch64_linear_bytes_and_crypto_loops",
+      "operation": "bounded total for_range(0..N, state) loops and non-aliasing linear &bytes / &mut bytes[Len] buffer slices in the verified native AArch64 backend (Arm64.lean), with optional ARMv8 Crypto Extension intrinsics (sha256h, eor3) and pure scalar fallback",
+      "observation": "In Adamant OS 1.0 (19 BAIFAI modules, 113 proven functions, 128 Lean 4 theorems), single cryptographic steps like chacha_qr_ab (26 SSA rows), chacha_qr_cd (24 SSA rows), and sha256_maj (9 SSA rows) compiled and proved cleanly in BAIFAI, but the 4-argument scalar-only straight-line AArch64 backend forced the 20-round ChaCha20 block loop, 64/80-round SHA-256/512 loops, 255-step X25519/Ed25519 ladders, and 2 MiB SHA-256 Merkle CoW tree hashing into AArch64 assembly (contributing to 185,803 visible o200k_base HAL tokens vs 22,772 pure .bfc tokens, and ~35M emulated scalar instructions per Ed25519 signature).",
+      "acceptance": "Compile complete RFC 8439 ChaCha20-Poly1305 AEAD, RFC 6234 SHA-256/512, RFC 8032 Ed25519 signing, and 2 MiB Merkle CoW hashing 100% from .bfc to native AArch64 with zero crypto .S assembly, discharge loop termination and slice bounds under build-total and Arm64.lean, and pass live OpenSSL TLS 1.3 (:443) handshake and Ed25519 Factotum attestation on AWS Graviton.",
+      "current_instructions": 26,
+      "projected_instructions": 6,
+      "implemented_in_signed_population": false
+    },
+    {
+      "priority": "URGENT_P0",
+      "node": "acp_frame_decide",
+      "node_id": "eac5a0c9c8315af6526bac27726f396e791ba826523dfe3a6b3f316889cb5cdb",
+      "category": "token_boilerplate",
+      "name": "wire.binary_frame_and_hal_abi_manifest",
+      "operation": "native AArch64 little/big-endian fixed binary frame encoders/decoders (!codec -> AArch64) plus generated 8-byte-aligned HAL stack-frame .equ and compile-time sizeof_str .inc ABI manifests",
+      "observation": "While acp_frame_decide (14 SSA rows) proved 64-byte ADMNTACP binary Agent Capsule Protocol admission in pure BAIFAI, marshaling binary frames and 21 Plan 9 /mcp JSON-RPC tools in services_http_mcp.S (5,539 lines) required manual stack-slot offsets and hand-counted .asciz lengths, causing a 64-bit/32-bit stack-slot overlap ([sp, #88] vs [sp, #92], corrupting pointer 0x201c0025 to 0x1201c0025, caught by Unicorn 4-level W^X MMU) and two string-length immediate mismatches (#13 vs #11 on '\"deny_mask\"' and #10 vs #9 on 'sys:power').",
+      "acceptance": "Lower 64-byte ADMNTACP binary request/response codecs and IPv4/IPv6/TCP wire headers directly from totality-proven BAIFAI schemas to AArch64, emit typed 8-byte-aligned frame/string .inc constants for any HAL boundary glue so zero numeric [sp, #literal] or hand-counted string lengths remain, and pass live binary /_acp and CIDR firewall tests over TLS 1.3.",
+      "current_instructions": 14,
+      "projected_instructions": 4,
+      "implemented_in_signed_population": false
+    },
+    {
+      "priority": "URGENT_P1",
+      "node": "mmu_pte_attr",
+      "node_id": "66aa801a10bc1f8cfff8408bb60cc862d14aa5177133b72d3861db4ebaadc2c9",
+      "category": "ssa_ergonomics",
+      "name": "wire.bitstruct_capabilities_and_ptes",
+      "operation": "zero-cost compile-time bitstruct layout declarations ((bitstruct Name (field lo width) ...)) with static non-overlap and <=64-bit verification lowering deterministically to bits/putbits Flat-SSA primitives",
+      "observation": "Packing and verifying hardware ARMv8 4-level W^X page-table descriptors in mmu_pte_attr (25 SSA rows), CoW superblock metadata in cow_root_pack (27 SSA rows), executive state flags in sys_apply_config (55 SSA rows), and Plan 9 rfork Factotum capability seals in cap_pack (20 SSA rows) required manual numeric bit offsets ([0:16] rights, [16:24] kind, [24:40] scope_id, [40:56] epoch, [53] PXN, [54] UXN) across dozens of bits/putbits calls.",
+      "acceptance": "Express Arm64Pte, CapMeta, CowSuperMeta, and ExecState as bitstruct declarations, reject any overlapping or >64-bit field at compile time with E_BITSTRUCT_OVERLAP, lower valid declarations to identical content-addressed node_ids as manual bits/putbits, and preserve all 128 Lean 4 theorems and 8,222-page W^X MMU checks.",
+      "current_instructions": 25,
+      "projected_instructions": 6,
+      "implemented_in_signed_population": false
+    },
+    {
+      "priority": "URGENT_P1",
+      "node": "beacon_route_public",
+      "node_id": "698bdb5f22d9a79cabb6b812ff04ebf453eb9b7590a315d12645cc4a56213508",
+      "category": "verification_scalability",
+      "name": "tactic.acyclic_select_join_coalescing",
+      "operation": "abstract DBM zone join-coalescing after pure sel/case diamonds whose downstream SSA cone contains only proven total callees, bitwise packers, and ret (no partial div/rem/shift traps or relational ensures)",
+      "observation": "Retained failure target/attempts/attempt-2/adamant.bfc (16,025 visible o200k_base tokens) failed baifai build-total with E_TOTAL_UNPROVEN (MAX_DBM_PATHS = 512) on wide pure dispatchers (beacon_route_public at 32 SSA rows, admin_route_v2 at 25 SSA rows, agent_tool_req_rights at 28 SSA rows) even after helper calls were introduced, forcing manual sub-router decomposition to prove all 113 functions.",
+      "acceptance": "Prove unsplit attempt-2/adamant.bfc and a unified 25-tool Plan 9 agent_tool_decide router directly under build-total in <= 64 explored DBM paths, while still refuting an injected (/ 1 0) or violated ensures postcondition in any branch with E_COUNTEREXAMPLE.",
+      "current_instructions": 32,
+      "projected_instructions": 12,
+      "implemented_in_signed_population": false
+    },
+    {
+      "priority": "P1",
+      "node": "tls13_record_decide",
+      "node_id": "18d0740e13f2f4dbc4a4319a0f70cef38ac3a05bbe687aab0a5bee7cf606bd80",
+      "category": "token_boilerplate",
+      "name": "wire.compact_hex_b2i_and_implicit_do",
+      "operation": "native 0x[0-9a-fA-F_]+ (including unsigned 64-bit bit-pattern literals) and 0b[01_]+ integer literals, explicit (b2i <bool>) -> i64 lowering to (sel <bool> 1 0), and implicit (do ...) in multi-expression (let (<bindings>) e1 e2 ... en) blocks in .bfc",
+      "observation": "Two retained Adamant OS build failures stemmed directly from .bfc surface syntax friction: attempt-1 (15,997 visible tokens) hit E_BRANCH when combining bool predicates with 0/1 i64 arms in bit-flag expressions, and attempt-3-tests (18,934 visible tokens) hit E_COMPACT_SYNTAX on multi-assertion let blocks without (do ...) plus manual hex-to-decimal conversion errors on 32-bit RFC 8439 ChaCha20, RFC 6234 SHA-256, and ARM PSCI 0x84000009 constants.",
+      "acceptance": "Compile RFC 8439 section 2.1.1 quarter-round vectors, TLS 1.3 content-type guards (tls13_record_decide), and PSCI 0x84000009 selectors authored with 0x/0b literals, (b2i ...), and multi-expression let via self-build --cross-check, producing byte-identical .bf binaries to decimal/explicit-do source.",
+      "current_instructions": 28,
+      "projected_instructions": 14,
+      "implemented_in_signed_population": false
+    },
+    {
+      "priority": "P1",
+      "node": "os_initial",
+      "node_id": "be353aed02184451a833469e8f30d4cf70e77be9af801e5439dcb7e316099c65",
+      "category": "ssa_ergonomics",
+      "name": "core.arch_sysreg_psci_and_mmio_caps",
+      "operation": "linear hardware-capability tokens (ArchMmuCap, PsciCap, PciBarCap<Bytes>) gating AArch64 TTBR0_EL1/MAIR_EL1/SCTLR_EL1.WXN transitions, dc civac/tlbi barriers, HVC/SMC PSCI calls, and BAR-bounded PCIe NVMe/ENA MMIO doorbells",
+      "observation": "While os_initial (28 SSA rows) and mmu_wx_valid proved executive and PTE invariants in pure BAIFAI, bare-metal AWS Graviton hardware activation (D-cache clean across 10 MiB before disabling SCTLR_EL1.M to avoid EDK2 MAIR index mismatch, installing TTBR0_EL1 + WXN=1, firing PSCI SYSTEM_RESET 0x84000009 via HVC #0, and ringing Nitro ENA/NVMe BAR doorbells) still executes in unaudited privilege assembly.",
+      "acceptance": "Require a proven mmu_wx_valid witness token in BAIFAI's linear capability typechecker before lowering TTBR0_EL1 activation, statically reject out-of-range PCIe BAR offsets under build-total, and pass both 9-stage Unicorn W^X emulation and 2.65 s physical AWS Graviton t4g.nano PSCI hardware reboot.",
+      "current_instructions": 28,
+      "projected_instructions": 8,
+      "implemented_in_signed_population": false
     }
   ]
 }
