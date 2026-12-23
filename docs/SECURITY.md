@@ -77,9 +77,13 @@ verified BAIFAI primitives (`crypto/*.bfc`) and audited AArch64 assembly
    The P-256 private key is written **unencrypted** to the volume header
    (`+0xA0..0xBF`) so that a CA certificate survives reboot. Anyone who can read
    the NVMe volume, an EBS snapshot, or an image of it can recover the key.
-4. **Mandatory IMDSv2 & Loopback SSRF Prevention**: `bf_cap_egress_allowed` and
-   `bf_rfork_namespace(..., sandbox_worker=1)` strip `/net` and `/sys` from
-   worker capsules and block `169.254.0.0/16`, `127.0.0.0/8`, and `0.0.0.0/8`.
+4. **Metadata Egress Policy (not yet wired in)**: `bf_cap_egress_allowed`
+   denies `169.254.0.0/16`, `127.0.0.0/8`, and `0.0.0.0/8` to workers, and Lean
+   proves that property, but the image never calls the function. Do not count it
+   as a protection. Workers today are seven built-in integer handlers with no
+   network access. `bf_rfork_namespace(..., sandbox_worker=1)` is called and
+   strips `/net` and `/sys`. `tools/audit_reachability.py` lists every policy
+   function that the image does not call.
 5. **Stateful DDoS & CIDR Ingress Firewall**: `bf_fw_ingress_decide` and
    `bf_fw_bucket_refill` enforce SYN burst token-bucket rate limiting and live
    IPv4 CIDR blocklists at the ENA packet ingress boundary.

@@ -30,7 +30,7 @@
       "implemented_in_signed_population": false,
       "observation": "During Iteration 3 (`attempt-3-tests`), RFC 8439 ChaCha20 and RFC 6234 SHA-256 test vectors required manual decimal conversion of 32-bit hex constants (`0x4581472e`, `0x5881c4bb`, `0x5d6aebcd`), and multi-assertion `let` blocks required an explicit `(do ...)` wrapper.",
       "proposal": "Support `0x[0-9a-fA-F_]+` and `0b[01_]+` integer literals in the `.bfc` compact lexer, and desugar `(let (<bindings>) e1 e2 ... en)` (`n >= 2`) to `(let (<bindings>) (do e1 e2 ... en))`.",
-      "acceptance_test": "Compile RFC 8439 \u00a72.1.1 quarter-round assertions written directly with `0x11111111`, `0xea2a92f4`, and multi-expression `let` via `rebuilt.bf --cross-check` and pass `baifai run`."
+      "acceptance_test": "Compile RFC 8439 §2.1.1 quarter-round assertions written directly with `0x11111111`, `0xea2a92f4`, and multi-expression `let` via `rebuilt.bf --cross-check` and pass `baifai run`."
     },
     {
       "iteration": 4,
@@ -85,6 +85,15 @@
       "observation": "`agent_tool_decide` was proven total and correct, but the assembly REST router never called it. A delegated seal with zero rights could POST `/_adamant/config` and replace the root token, and `adamant_status` disclosed `instance_id` to delegated callers. The proof covered the decision function, not the fact that every privileged route consults it.",
       "proposal": "Make a privileged route result carry a linear `Authorized<Action>` witness that only an authorization decision can produce, and reject at compile time any route table entry or HAL export that reaches a privileged effect without consuming a matching witness.",
       "acceptance_test": "Compile a route table in which one privileged REST action omits the decision call and require a compile error naming that route. Add the call and require success. Then require the REST denial cases in `tools/check_emulation.py` to pass."
+    },
+    {
+      "iteration": 11,
+      "id": "BFC-UNUSED-PROOF-011",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "Twelve of 121 proven functions are never called by the image. One of them, `cap_egress_allowed`, has a Lean theorem and was documented as an active protection against cloud metadata access.",
+      "proposal": "Let a module mark a function as a required policy, and have the linker fail when no call from an image entry point reaches it. Report every other proven but unreachable function in the build manifest.",
+      "acceptance_test": "Mark `cap_egress_allowed` as required and require a link error that names it. Add a reachable call and require success. The manifest's unreachable list must match `tools/audit_reachability.py`."
     }
   ],
   "baifai_evolution_receipt_id": "8c5474942e0c8eaf73aba38ead1445227b0b9bd18dc1212affa79a3071519fab",

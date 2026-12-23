@@ -1,6 +1,6 @@
 {
   "qualified": true,
-  "verified_at_utc": "2026-12-23T03:43:28.234045+00:00",
+  "verified_at_utc": "2026-12-23T16:46:37.629610+00:00",
   "platform": "AWS EC2 Graviton (ARM64 Nitro Bare-Metal UEFI)",
   "region": "us-east-1",
   "instance_type": "t4g.nano",
@@ -13,13 +13,13 @@
     "tls_version": "TLSv1.3",
     "cipher": "TLS_CHACHA20_POLY1305_SHA256",
     "cipher_bits": 256,
-    "x509_ed25519_der_bytes": 289,
+    "x509_ed25519_der_bytes": 463,
     "hsts_verified": true
   },
   "hardware_mmu_and_smp": {
     "smp_cores_discovered": 2,
     "mmu_wx_active": true,
-    "mmu_ptes_verified": 8222,
+    "mmu_ptes_verified": 41005,
     "crypto_post_ok": true
   },
   "ai_zero_shell_security_checks": {
@@ -42,10 +42,11 @@
   },
   "arm_psci_hardware_reboot": {
     "method": "adamant_system_power(action='reboot') -> HVC #0 (0x84000009)",
-    "round_trip_recovery_seconds": 2.65,
+    "round_trip_recovery_seconds": 2.71,
     "post_reboot_status": {
       "os": "Adamant-OS",
       "version": "1.0.0",
+      "stability": "experimental",
       "server": "Beacon/2.0",
       "arch": "arm64",
       "boot": "uefi-bare-metal",
@@ -60,13 +61,14 @@
       "active_boot_slot": 1,
       "smp_cores": 2,
       "mmu_wx_active": true,
-      "mmu_ptes_verified": 8222,
+      "mmu_ptes_verified": 41005,
       "crypto_post_ok": true,
       "tls13_handshakes": 1,
+      "tls_cert_custom": false,
       "nvme_ready": true,
       "active_ring": 1,
       "generation": 6,
-      "merkle_root_sha256": "c036ce5fbd3d9aed17d8dea61cd165340380db91190a519478d3a6f067c6f2be",
+      "merkle_root_sha256": "b2249b00742a7380581b0f474270e237d5670d502a8f2bc161250dc91b2e5909",
       "files": 5,
       "kv_records": 1,
       "services": 1,
@@ -74,7 +76,7 @@
       "firewall_drops": 2,
       "fault_isolations": 0,
       "audit_entries": 13,
-      "audit_chain": "1e35bdee99dbc77f",
+      "audit_chain": "4a1d1b8e24d3c77f",
       "staged_dirty": false,
       "csp_strict": true,
       "cache_mode": 0,

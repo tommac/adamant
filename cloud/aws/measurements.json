@@ -1,0 +1,71 @@
+{
+  "measured_at_utc": "2026-12-23T16:53:51+00:00",
+  "platform": "AWS EC2 Graviton t4g.nano, us-east-1",
+  "ami_id": "ami-0ed392d195ef69058",
+  "efi_sha256": "c71fb228b25f9a924c95e4e89cd9580500b0a1f390879f1978f61f28644b792a",
+  "method": "client over public internet, new TCP and TLS 1.3 connection per request, sequential, interleaved; reboot time runs from the accepted power call to the first authenticated MCP status reply whose handshake counter has restarted",
+  "latency_ms": {
+    "tcp_connect_only": {
+      "n": 97,
+      "median": 12.9733,
+      "mean": 13.9701,
+      "stdev": 4.692,
+      "min": 10.9252,
+      "p95": 18.9361,
+      "max": 52.2999,
+      "failures": [
+        "TimeoutError",
+        "TimeoutError",
+        "TimeoutError"
+      ]
+    },
+    "acp_state_vec": {
+      "n": 98,
+      "median": 46.7906,
+      "mean": 47.6536,
+      "stdev": 3.8319,
+      "min": 41.857,
+      "p95": 55.6752,
+      "max": 65.4015,
+      "failures": [
+        "TimeoutError",
+        "TimeoutError"
+      ]
+    },
+    "mcp_adamant_status": {
+      "n": 99,
+      "median": 47.0589,
+      "mean": 52.6418,
+      "stdev": 48.8652,
+      "min": 40.0025,
+      "p95": 57.8036,
+      "max": 532.2242,
+      "failures": [
+        "TimeoutError"
+      ]
+    }
+  },
+  "reboot_recovery_seconds": {
+    "n": 9,
+    "median": 3.2372,
+    "mean": 3.4279,
+    "stdev": 1.3737,
+    "min": 1.7105,
+    "p95": 5.3045,
+    "max": 5.3045,
+    "trials": [
+      1.711,
+      2.124,
+      3.237,
+      3.155,
+      4.371,
+      5.304,
+      1.716,
+      4.906,
+      4.327
+    ],
+    "failures": [
+      "before reboot: ConnectionResetError"
+    ]
+  }
+}

@@ -33,6 +33,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "tools"))
+import audit_reachability  # noqa: E402
 import default_fs  # noqa: E402
 
 MASK64 = (1 << 64) - 1
@@ -560,7 +561,20 @@ def main() -> None:
     assert qual["qualified"] is True
     assert qual["c_bytes"] == 0 and qual["rust_bytes"] == 0 and qual["go_bytes"] == 0
     assert qual["ssh_port_22_open"] is False
-    assert qual["arm_psci_hardware_reboot"]["round_trip_recovery_seconds"] == 2.65
+    assert qual["arm_psci_hardware_reboot"]["round_trip_recovery_seconds"] == 2.71
+    assert qual["hardware_mmu_and_smp"]["mmu_ptes_verified"] == 41005
+
+    # 5. Recompute the measurement table and the list of functions the image never calls
+    meas = json.loads((ROOT / "cloud/aws/measurements.json").read_text())
+    boots = meas["reboot_recovery_seconds"]
+    assert boots["n"] == len(boots["trials"]) == 9 and len(boots["failures"]) == 1
+    assert sorted(boots["trials"])[4] == 3.237 and (min(boots["trials"]), max(boots["trials"])) == (1.711, 5.304)
+    lat = meas["latency_ms"]
+    assert [round(lat[k]["median"], 1) for k in ("tcp_connect_only", "acp_state_vec", "mcp_adamant_status")] == [13.0, 46.8, 47.1]
+    assert [len(lat[k]["failures"]) for k in ("tcp_connect_only", "acp_state_vec", "mcp_adamant_status")] == [3, 2, 1]
+    reach = audit_reachability.audit()
+    assert (reach["functions"], reach["reachable"], len(reach["never_called"])) == (121, 109, 12)
+    assert {"cap_attenuate", "cap_egress_allowed"} <= set(reach["never_called"])
 
     summary = {
         "status": "verified",
@@ -571,6 +585,8 @@ def main() -> None:
         "baifai_functions": len(procs),
         "aarch64_decoded_procedures_cross_checked": 13,
         "factory_merkle_root_sha256": cow_blob[0x80:0xA0].hex(),
+        "functions_never_called_by_image": reach["never_called"],
+        "graviton_reboot_median_seconds": boots["median"],
         "graviton_psci_reboot_seconds": qual["arm_psci_hardware_reboot"]["round_trip_recovery_seconds"],
     }
     print(json.dumps(summary, indent=2))
