@@ -30,7 +30,7 @@ OUT = ROOT / "target/wasm"
 KERNEL = """kernel/core kernel/capabilities kernel/supervisor kernel/plan9_ns fs/merkle_cow fs/snapshots
 db/kv_store crypto/sha2 crypto/x25519_ed25519 crypto/tls13 services/beacon/server services/runtime/app_vm
 services/mcp/control_plane""".split()
-HAL = "lib crypto text site hal http ui".split()
+HAL = "lib crypto text site hal ledger http ui".split()
 
 
 def run(cmd: list, **kw) -> str:

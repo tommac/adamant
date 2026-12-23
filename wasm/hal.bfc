@@ -250,15 +250,6 @@ fn svc_exec(Os Bytes I I)->(* Os I I I):
               (let ((t (@kv_tx o1 key (@dec res) 0 0))) (tup (.0 t) 200 res (.2 t)))
               (tup o1 200 res 0)))))))
 
-; --- hash-chained audit ledger -------------------------------------------------------
-fn audit(Os S I)->Os:
-  (let ((msg (@s $1)) (now (@r $0 264)) (n (@r $0 128))
-        (ch (@audit_chain_step (@r $0 136) (bor (shl now 16) (band $2 65535)) (@fnv msg)))
-        (at (w+ 45312 (w* (band n 63) 128)))
-        (e (@j (list Bytes (@st64 (w+ n 1)) (@st64 now) (@st64 ch) (@st32 $2) (@st32 (bytes_len msg)) msg b"00")))
-        (o1 (@w (@w $0 136 ch) 128 (w+ n 1))))
-    (@wstage (@wlive o1 (@put (.1 o1) at e)) (@put (.2 o1) at e)))
-
 ; --- dual-ring commit ------------------------------------------------------------------
 ; Commit staged to the inactive ring: (state, 1). The ring image is a value, so
 ; there is no torn write to read back here; the host stores it in one IndexedDB
@@ -325,11 +316,13 @@ fn snap_create(Os)->(* Os I):
           (o1 (@wlive $0 v)) (slot (@snap_find_free (@r o1 104))))
       (if (< slot 0) (tup o1 -1)
         (tup (@commit_os (@w (@wdisk o1 (w+ slot 2) v) 104 (@snap_mark_used (@r o1 104) slot))) slot))))
-; Restore bank $1 through a normal commit: (state, 1 on success).
+; Restore bank $1 through a normal commit: (state, 1 on success). The bank holds the audit log
+; of its own time, so the current log goes with it.
 fn snap_restore(Os I)->(* Os I):
   (let ((b (if (& (>= $1 0) (<= $1 7)) (@disk $0 (w+ $1 2)) b"")))
     (if (== (@snap_can_restore (@r $0 104) $1 (@vol_ok b)) 0) (tup $0 0)
-      (let ((o1 (@commit_os (@wstage $0 b)))) (tup (@restore_rt o1 (.1 o1)) 1))))
+      (let ((o1 (@commit_os (@early (@wstage $0 (@carry $0 b)) "mcp:adamant_snapshot_restore" 200))))
+        (tup (@late (@restore_rt o1 (.1 o1)) "mcp:adamant_snapshot_restore" 200) 1))))
 
 ; --- factory volume ----------------------------------------------------------------------
 fn fac_loop([Bytes] I Os)->Os ~ (clamp (- (list_len $0) $1) 0 4611686018427387904):

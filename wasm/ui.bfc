@@ -248,15 +248,14 @@ fn sn_rows(Os I Bytes)->Bytes ~ (clamp (- 8 $1) 0 8):
 fn snap_tab(Os)->Bytes:
   (@j (list Bytes (@s "<table><thead><tr><th class=\"n\">Slot</th><th class=\"n\">Files</th><th class=\"n\">KV</th><th>Root</th><th></th></tr></thead><tbody>") (@none (@sn_rows $0 0 b"") 5 "No snapshots. There are eight slots.")
     (@s "</tbody></table><div class=\"stack\"><h2>Freeze the live volume</h2><p>A snapshot takes the lowest free slot and stays readable at /dump/&lt;slot&gt;. Restoring one commits it as a new generation.</p>") (@btn "snap" "" b"" "Create snapshot" "primary") (@s "</div>")))
-; Newest first. Entries written after a restored snapshot are absent from its volume.
-fn au_rows(Bytes I I Bytes)->Bytes ~ (clamp (- 64 $2) 0 64):
-  (if (| (>= $2 64) (<= $1 0)) $3
-    (let ((o (w+ 45312 (w* (band (w- $1 1) 63) 128))))
-      (@au_rows $0 (- $1 1) (+ $2 1)
-        (if (!= (@ld64 $0 o) $1) $3
-          (@j (list Bytes $3 (@s "<tr><td class=\"n\">") (@dec $1) (@s "</td><td>") (@h (@rec_name $0 o 28)) (@s "</td><td class=\"n\">") (@dec (@ld32 $0 (w+ o 24))) (@s "</td><td><code>") (@hex64 (@ld64 $0 (w+ o 16))) (@s "</code></td></tr>")))))))
+; Newest first: walk oldest to newest and put each row in front.
+fn au_rows(Bytes I I Bytes)->Bytes ~ (clamp (- 64 $1) 0 64):
+  (let ((o (@log_next $0 $2)))
+    (if (| (>= $1 64) (< o 0)) $3
+      (@au_rows $0 (+ $1 1) o
+        (@j (list Bytes (@s "<tr><td class=\"n\">") (@dec (@ld64 $0 o)) (@s "</td><td>") (@h (@rec_name $0 o 28)) (@s "</td><td class=\"n\">") (@dec (@ld32 $0 (w+ o 24))) (@s "</td><td><code>") (@hex64 (@ld64 $0 (w+ o 16))) (@s "</code></td></tr>") $3)))))
 fn audit_tab(Os)->Bytes:
-  (@j (list Bytes (@s "<table><thead><tr><th class=\"n\">Entry</th><th>Event</th><th class=\"n\">Status</th><th>Chain hash</th></tr></thead><tbody>") (@au_rows (.1 $0) (@r $0 128) 0 b"") (@s "</tbody></table>")))
+  (@j (list Bytes (@s "<table><thead><tr><th class=\"n\">Entry</th><th>Event</th><th class=\"n\">Status</th><th>Chain hash</th></tr></thead><tbody>") (@au_rows (.1 $0) 0 -1 b"") (@s "</tbody></table>")))
 fn exb(I S)->Bytes:(@btn "example" "n" (@dec $0) $1 "quiet")
 fn mcp_tab(Os)->Bytes:
   (@j (list Bytes (@s "<div class=\"examples\">") (@exb 0 "List tools") (@exb 1 "Status") (@exb 2 "Mint capability") (@exb 3 "Sign") (@exb 4 "Walk /dump") (@exb 5 "Evaluate")

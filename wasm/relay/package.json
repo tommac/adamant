@@ -1,0 +1,15 @@
+{
+  "name": "adamant-os-relay",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "cf dev",
+    "check": "cf deploy --dry-run",
+    "test": "node test.mjs"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.2.3",
+    "cf": "^1.4.0",
+    "vite": "^8.4.5"
+  }
+}

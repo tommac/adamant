@@ -1,0 +1,23 @@
+<!doctype html>
+<!-- Source of src/poster.png, the social preview image. The bars are the 32 bytes of the
+     factory disk's Merkle root, drawn as the console draws them. Render at 1200 by 630. -->
+<meta charset="utf-8">
+<style>
+*{box-sizing:border-box;margin:0}
+body{width:1200px;height:630px;overflow:hidden;background:#07090e;color:#e6edf7;font-family:system-ui,-apple-system,sans-serif;position:relative}
+h1{position:absolute;left:64px;top:52px;font-size:150px;line-height:1;font-weight:700;letter-spacing:-.035em}
+p{position:absolute;left:67px;top:226px;font-size:46px;line-height:1.24;letter-spacing:-.015em;color:#a9b8d0}
+p b{color:#38bdf8;font-weight:600}
+#root{position:absolute;inset:auto 0 0 0;height:252px;padding:0 24px;display:grid;grid-template-columns:repeat(32,1fr);gap:7px;align-items:end}
+#root i{display:flex;flex-direction:column;align-items:center;font:500 19px/1 ui-monospace,Menlo,monospace;color:#8ea0bc}
+#root i::before{content:"";width:100%;height:calc(10px + var(--v)*.76px);background:#38bdf8;opacity:calc(.3 + var(--v)/365);margin-bottom:11px}
+#root i{padding-bottom:18px}
+</style>
+<h1>Adamant OS</h1>
+<p>An operating system in a browser tab.<br><b>Connect your AI agent to it.</b></p>
+<div id="root"></div>
+<script>
+for (const h of '956fb7547637fd429e29a4a279003a5cb73409492ec414bb1141d047f609dbb4'.match(/../g)) {
+  const i = document.createElement('i'); i.textContent = h; i.style.setProperty('--v', parseInt(h, 16)); document.querySelector('#root').append(i);
+}
+</script>

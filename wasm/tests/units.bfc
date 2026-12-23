@@ -49,7 +49,13 @@ fn h_reboot()->Bytes:
 fn h_snapkv()->Bytes:
   (let ((big (@zeros 5000)) (a (@kv_tx (@hnew) (@s "big") big 0 0)) (s1 (@snap_create (.0 a))) (b (@kv_tx (.0 s1) (@s "big") (@s "z") 0 0)) (rr (@snap_restore (.0 b) 0)) (k (@kv_find (.1 (.0 rr)) (@s "big"))))
     (if (& (& (== (.1 s1) 0) (== (.1 rr) 1)) (== (@rec_data (.1 (.0 rr)) k) big)) (@hdig (.0 rr)) b""))
+; Refusals use entries 48..63 only, a restored snapshot keeps the log, and seq never restarts.
+fn deny_n(Os I)->Os ~ (clamp $1 0 100):(if (<= $1 0) $0 (@deny_n (@refuse $0 (@s "x") 403) (- $1 1)))
+fn h_audit()->Bytes:
+  (let ((s1 (@snap_create (@audit (@hnew) "a" 200))) (o1 (@deny_n (@audit (.0 s1) "b" 200) 20)) (rr (@snap_restore o1 0)) (o2 (.0 rr)) (v (.1 o2)))
+    (if (& (& (== (.1 rr) 1) (== (@r o2 128) 24)) (& (& (== (@log_seq v 2) 3) (== (@log_seq v 3) 24)) (& (== (@log_seq v 48) 20) (== (@log_seq v 52) 8)))) (@hdig o2) b""))
 test t_factory eff (io.out): (let ((x (@h_factory))) (do (assert (== (bytes_len x) 64)) (emit x)))
 test t_commit eff (io.out): (let ((x (@h_commit))) (do (assert (== (bytes_len x) 64)) (emit x)))
 test t_reboot eff (io.out): (let ((x (@h_reboot))) (do (assert (== (bytes_len x) 64)) (emit x)))
 test t_snapkv eff (io.out): (let ((x (@h_snapkv))) (do (assert (== (bytes_len x) 64)) (emit x)))
+test t_audit eff (io.out): (let ((x (@h_audit))) (do (assert (== (bytes_len x) 64)) (emit x)))

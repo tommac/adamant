@@ -1,0 +1,20 @@
+; --- audit log as the ARM64 build keeps it ----------------------------------------------
+; For the byte-for-byte comparison only, in place of wasm/ledger.bfc. Known defects of this
+; version: a restored snapshot brings back its own log, refusals are not recorded, an entry
+; about a commit is written after that commit, and a full snapshot table is logged as 200.
+fn audit(Os S I)->Os:
+  (let ((msg (@s $1)) (now (@r $0 264)) (n (@r $0 128))
+        (ch (@audit_chain_step (@r $0 136) (bor (shl now 16) (band $2 65535)) (@fnv msg)))
+        (at (w+ 45312 (w* (band n 63) 128)))
+        (e (@j (list Bytes (@st64 (w+ n 1)) (@st64 now) (@st64 ch) (@st32 $2) (@st32 (bytes_len msg)) msg b"00")))
+        (o1 (@w (@w $0 136 ch) 128 (w+ n 1))))
+    (@wstage (@wlive o1 (@put (.1 o1) at e)) (@put (.2 o1) at e)))
+fn refuse(Os Bytes I)->Os:$0
+fn early(Os S I)->Os:$0
+fn late(Os S I)->Os:(@audit $0 $1 $2)
+fn carry(Os Bytes)->Bytes:$1
+fn snap_code(Os)->I:200
+fn log_scan(Bytes I)->I ~ (clamp (- 64 $1) 0 64):
+  (if (>= $1 64) -1
+    (if (== (@ld64 $0 (w+ 45312 (w* $1 128))) 0) (@log_scan $0 (+ $1 1)) (w+ 45312 (w* $1 128))))
+fn log_next(Bytes I)->I:(@log_scan $0 (if (< $1 0) 0 (+ (shr (w- $1 45312) 7) 1)))

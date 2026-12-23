@@ -1,0 +1,129 @@
+<style>
+body{display:flex;flex-direction:column}
+#os{flex:1 0 auto}
+#agent{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .75rem;padding:.5rem 1.25rem;border-bottom:1px solid var(--line);background:var(--well);font-size:12.5px;color:var(--muted)}
+#agent p{flex:1 1 20rem}
+#agent dl{flex:1 0 100%;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:.35rem .75rem;align-items:center;padding:.2rem 0 .4rem}
+#agent dl[hidden]{display:none}
+#agent code{overflow-wrap:anywhere;color:var(--fg)}
+#agent .on{color:var(--ok)}
+@media (max-width:30rem){#agent{padding-inline:1rem}#agent dl{grid-template-columns:minmax(0,1fr) auto}#agent dt{grid-column:1/-1}}
+</style>
+<section id="agent" aria-label="Agent connection">
+<p id="agent-status" role="status">This OS runs only in this tab. You can let an AI agent use it over MCP.</p>
+<button id="agent-toggle">Connect an agent</button>
+<dl id="agent-info" hidden>
+<dt>Claude Code</dt><dd><code id="agent-cmd"></code></dd><button data-copy="agent-cmd">Copy</button>
+<dt>MCP address</dt><dd><code id="agent-url"></code></dd><button data-copy="agent-url">Copy</button>
+<dt>Bearer token</dt><dd><code id="agent-token"></code></dd><button data-copy="agent-token">Copy</button>
+</dl>
+</section>
+<script>
+// Agent connection, added by the relay to the page it serves. It receives raw
+// HTTP requests over one WebSocket, gives them to the OS and returns its answers.
+'use strict';
+{
+  $('os').before($('agent'));
+  let sock = null, key = null, tries = 0, timer = 0, alive = 0, served = 0, queue = Promise.resolve();
+  const hex = b => [...b].map(x => x.toString(16).padStart(2, '0')).join('');
+  const say = (m, on) => { $('agent-status').textContent = m; $('agent-status').className = on ? 'on' : ''; };
+  const plain = (status, message) => new TextEncoder().encode(
+    `HTTP/1.1 ${status} Error\r\nContent-Type: application/json\r\n\r\n` + JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32000, message } }));
+
+  // What the visitor has typed but not sent must survive the redraw after a request.
+  async function redraw() {
+    const typed = [...document.querySelectorAll('#os :is(input,textarea)[id]')]
+      .filter(e => e.value !== e.defaultValue || e.checked !== e.defaultChecked).map(e => [e.id, e.value, e.checked]);
+    await ui('');
+    for (const [id, value, checked] of typed) if ($(id)) { $(id).value = value; $(id).checked = checked; }
+  }
+  async function answer(raw) {
+    if (state === null) return plain(503, 'Adamant OS is powered off in the browser tab.');
+    let out;
+    try {
+      const [p, n] = span(ex.os_handle(state, put(raw), 0n, ticks()));
+      const size = new DataView(ex.memory.buffer).getUint32(p, true);
+      out = new Uint8Array(ex.memory.buffer).slice(p + 4 + size, p + n);
+      state = ex.rt_compact(BigInt(p + 4) << 32n | BigInt(size));
+    } catch (e) {
+      state = ex.rt_compact(state);
+      return plain(500, 'The module trapped and the request was dropped: ' + e.message);
+    }
+    await redraw();   // also stores the disk after a commit, before the agent gets its answer
+    return out;
+  }
+  function label(raw) {
+    try { const m = JSON.parse(text(raw).split('\r\n\r\n').slice(1).join('\r\n\r\n')); return m.params?.name || m.method; } catch { return 'a request'; }
+  }
+
+  function replaced(s) {
+    if (sock !== s) return;
+    sock = null; s.close();
+    $('agent-toggle').textContent = 'Connect here instead';
+    say('Your agent is connected to another tab with this page.');
+  }
+
+  async function connect() {
+    clearTimeout(timer);
+    const id = hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key))).subarray(0, 16));
+    const url = `${location.origin}/os/${id}/mcp`, token = await load('iid');
+    $('agent-url').textContent = url;
+    $('agent-token').textContent = token;
+    $('agent-cmd').textContent = `claude mcp add --transport http adamant ${url} --header "Authorization: Bearer ${token}"`;
+    $('agent-info').hidden = false;
+    $('agent-toggle').textContent = 'Disconnect';
+    const s = sock = new WebSocket(`${location.origin.replace(/^http/, 'ws')}/os/${id}/tab`, ['adamant', key]);
+    s.binaryType = 'arraybuffer';
+    s.onopen = () => { tries = 0; alive = Date.now(); say('Ready for your agent. Keep this tab open. The token gives full control of this OS, so share it only with your agent.', true); };
+    s.onmessage = e => {
+      alive = Date.now();
+      if (e.data === 'replaced') return replaced(s);
+      if (typeof e.data === 'string') return;
+      const tag = new Uint8Array(e.data, 0, 8), raw = new Uint8Array(e.data, 8);
+      queue = queue.then(async () => {
+        const out = await answer(raw), frame = new Uint8Array(8 + out.length);
+        frame.set(tag); frame.set(out, 8);
+        if (s.readyState === 1) s.send(frame);
+        if (sock === s) say(`Agent connected. Requests answered: ${++served}. Last: ${label(raw)}.`, true);
+      });
+    };
+    s.onclose = e => {
+      if (sock !== s) return;
+      if (e.code === 4001) return replaced(s);
+      sock = null;
+      say('The connection was lost. Trying again…');
+      timer = setTimeout(connect, Math.min(30000, 1000 * 2 ** tries++));
+    };
+  }
+  setInterval(() => {
+    if (sock?.readyState !== 1) return;
+    if (Date.now() - alive > 150000) sock.close(); else sock.send('ping');
+  }, 30000);
+
+  $('agent-toggle').onclick = async () => {
+    if ($('agent-toggle').textContent === 'Disconnect') {
+      const s = sock;
+      clearTimeout(timer); sock = null; key = null; s?.close(1000);
+      await save('relay', '');
+      $('agent-info').hidden = true;
+      $('agent-toggle').textContent = 'Connect an agent';
+      return say('Disconnected. The old address no longer works.');
+    }
+    if (!key) await save('relay', key = hex(crypto.getRandomValues(new Uint8Array(32))));
+    say('Connecting…');
+    connect();
+  };
+  $('agent').addEventListener('click', async e => {
+    const id = e.target.dataset.copy;
+    if (!id) return;
+    try { await navigator.clipboard.writeText($(id).textContent); e.target.textContent = 'Copied'; }
+    catch { getSelection().selectAllChildren($(id)); e.target.textContent = 'Selected'; }
+    setTimeout(() => e.target.textContent = 'Copy', 1500);
+  });
+  // A page that was connected before a reload connects again to the same address.
+  (async () => {
+    while (state === null) await new Promise(r => setTimeout(r, 50));
+    if (key = await load('relay') || null) connect();
+  })();
+}
+</script>

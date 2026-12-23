@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Check the WebAssembly port.
 
-  check.py                       unit vectors and state digests, BAIFAI VM against wasm
+  check.py                       unit vectors and state digests, BAIFAI VM against wasm;
+                                 audit log rules over HTTP, MCP and ACP in wasm
   check.py --arm64 TREE          also replay recorded traffic of the emulated ARM64 build in TREE
 
 TREE is a checkout with a finished build (tools/build.py and tools/disk.py) of
@@ -48,12 +49,15 @@ def units() -> None:
         print(f"{'ok  ' if ok else 'FAIL'} {name:12} vm {t['steps']:>12,} steps  {want[:24]}")
     if bad:
         raise SystemExit(f"{bad} unit tests differ")
+    print("audit log", build.run(["node", build.HERE / "tests/audit.mjs", WORK / "units.wasm"]).strip())
 
 
 def arm64(tree: Path, seeds: list[int], jobs: int) -> None:
     text = WORK / "arm64_text.bfc"
     text.write_text(build.run([sys.executable, "-B", build.HERE / "sync_text.py", "--arm64-text"]), encoding="utf-8")
-    sources = [build.ROOT / f"{m}.bfc" for m in build.KERNEL] + [text if m == "text" else build.HERE / f"{m}.bfc" for m in build.HAL if m != "site"]
+    # The port keeps its audit log differently on purpose (ledger.bfc); everything else must match.
+    swap = {"text": text, "ledger": build.HERE / "tests/ledger_arm64.bfc"}
+    sources = [build.ROOT / f"{m}.bfc" for m in build.KERNEL] + [swap.get(m, build.HERE / f"{m}.bfc") for m in build.HAL if m != "site"]
     build.compile_module("arm64text", sources, WORK)
     todo = SLICES + [f"fuzz:{s}" for s in seeds]
     recs = [WORK / f"{n.replace(':', '-')}.json" for n in todo]
