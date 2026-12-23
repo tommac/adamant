@@ -1,0 +1,85 @@
+; ============================================================================
+; Adamant OS 1.0 — Dual-Root Copy-on-Write Merkle NVMe Filesystem Policy
+; ============================================================================
+; CoW Root Superblock Metadata Word:
+;   [0:15]  gen15        wrapping 15-bit transaction generation (1..32767)
+;   [15:16] valid        1 = committed after two-phase Merkle readback, 0 = staging
+;   [16:24] inode_count  active filesystem objects (0..255)
+;   [24:32] kv_count     active KV database records (0..255)
+;   [32:40] snap_mask8   8-bit active CoW snapshot slot mask
+;   [40:48] cfg_flags    bit0=csp_strict, bit1..2=cache_mode, bit3=auth_rotated, bit4=aead_encrypted
+;   [48:64] root_tag16   16-bit nonlinear integrity tag over bits [0:48]
+
+fn fnv64_step 2:
+  (w* (bxor $0 $1) 1099511628211)
+
+fn cow_root_tag 1:
+  (let ((a (bits $0 0 16))
+        (b (bits $0 16 16))
+        (c (bits $0 32 16))
+        (m (w* (bxor (w+ a 40503) (bxor (<< b 1) (<< c 3))) 73856093)))
+    (bits (bxor m (>>> m 16)) 0 16))
+
+fn cow_root_pack 4:
+  (let ((g (band $0 32767))
+        (cnts (band $1 65535))
+        (snaps (band $2 255))
+        (fl (band $3 511))
+        (valid (band fl 1))
+        (cfg (>>> fl 1))
+        (w0 (putbits g 15 1 valid))
+        (w1 (putbits w0 16 16 cnts))
+        (w2 (putbits w1 32 8 snaps))
+        (w3 (putbits w2 40 8 cfg)))
+    (putbits w3 48 16 (@cow_root_tag w3)))
+
+fn cow_root_valid 2:
+  (let ((v (bits $0 15 1))
+        (t (bits $0 48 16))
+        (exp (@cow_root_tag $0)))
+    (sel (== $1 1)
+      (sel (== v 1)
+        (sel (== t exp) 1 0)
+        0)
+      0))
+
+fn cow_next_gen 1:
+  (let ((nx (band (w+ (band $0 32767) 1) 32767)))
+    (sel (== nx 0) 1 nx))
+
+fn cow_target_ring 1:
+  (sel (== $0 1) 2 1)
+
+; Crash-consistent Dual-Ring Merkle Root Recovery:
+; $0 = meta_ring_a, $1 = merkle_sha256_ok_a (0/1), $2 = meta_ring_b, $3 = merkle_sha256_ok_b (0/1)
+; Returns: 0 = Factory Clean, 1 = Ring A active, 2 = Ring B active.
+fn cow_recover_root 4:
+  (let ((va (@cow_root_valid $0 $1))
+        (vb (@cow_root_valid $2 $3))
+        (ga (bits $0 0 15))
+        (gb (bits $2 0 15))
+        (diff (band (w- gb ga) 32767))
+        (b_newer (sel (> diff 0) (< diff 16384) false)))
+    (sel (== va 1)
+      (sel (== vb 1)
+        (sel b_newer 2 1)
+        1)
+      (sel (== vb 1) 2 0)))
+
+; Validate CoW inode create/update against path invariants, per-file cap, and tenant quota:
+; $0 = [0:16] path_len | [16:17] path_clean | [17:18] exists | [18:26] inode_count
+; $1 = new_file_bytes, $2 = arena_bytes_after, $3 = quota_max_bytes
+; Returns HTTP/POSIX-mapped status: 200 (overwrite), 201 (created), 400 (bad path), 413 (file >256 KiB), 507 (quota/inodes full)
+fn cow_inode_admit 4:
+  (let ((plen (bits $0 0 16))
+        (pclean (bits $0 16 1))
+        (exists (bits $0 17 1))
+        (icnt (bits $0 18 8))
+        (p_ok (sel (>= plen 2) (sel (<= plen 124) (== pclean 1) false) false))
+        (f_ok (sel (>= $1 0) (<= $1 262144) false))
+        (q_ok (sel (<= $2 $3) (sel (== exists 1) true (< icnt 255)) false)))
+    (sel p_ok
+      (sel f_ok
+        (sel q_ok (sel (== exists 1) 200 201) 507)
+        413)
+      400))

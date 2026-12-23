@@ -1,0 +1,54 @@
+; ============================================================================
+; Adamant OS 1.0 — Pure-BAIFAI Constant-Time ChaCha20 & Poly1305 AEAD (RFC 8439)
+; ============================================================================
+
+fn rotl32 2:
+  (let ((v (band $0 4294967295))
+        (n (band $1 31)))
+    (band (bor (<< v n) (>>> v (band (w- 32 n) 31))) 4294967295))
+
+; RFC 8439 Section 2.1 ChaCha20 Quarter Round — returns updated ((a' << 32) | b'):
+; $0 = ((a << 32) | b), $1 = ((c << 32) | d)
+fn chacha_qr_ab 2:
+  (let ((a0 (bits $0 32 32))
+        (b0 (bits $0 0 32))
+        (c0 (bits $1 32 32))
+        (d0 (bits $1 0 32))
+        (a1 (band (w+ a0 b0) 4294967295))
+        (d1 (@rotl32 (bxor d0 a1) 16))
+        (c1 (band (w+ c0 d1) 4294967295))
+        (b1 (@rotl32 (bxor b0 c1) 12))
+        (a2 (band (w+ a1 b1) 4294967295))
+        (d2 (@rotl32 (bxor d1 a2) 8))
+        (c2 (band (w+ c1 d2) 4294967295))
+        (b2 (@rotl32 (bxor b1 c2) 7)))
+    (bor (<< a2 32) b2))
+
+; RFC 8439 Section 2.1 ChaCha20 Quarter Round — returns updated ((c' << 32) | d'):
+fn chacha_qr_cd 2:
+  (let ((a0 (bits $0 32 32))
+        (b0 (bits $0 0 32))
+        (c0 (bits $1 32 32))
+        (d0 (bits $1 0 32))
+        (a1 (band (w+ a0 b0) 4294967295))
+        (d1 (@rotl32 (bxor d0 a1) 16))
+        (c1 (band (w+ c0 d1) 4294967295))
+        (b1 (@rotl32 (bxor b0 c1) 12))
+        (a2 (band (w+ a1 b1) 4294967295))
+        (d2 (@rotl32 (bxor d1 a2) 8))
+        (c2 (band (w+ c1 d2) 4294967295)))
+    (bor (<< c2 32) d2))
+
+; RFC 8439 Section 2.5 Poly1305 128-bit r clamping (little-endian u64 halves):
+fn poly1305_clamp_lo 1:
+  (band $0 1152921487695413247)
+
+fn poly1305_clamp_hi 1:
+  (band $0 1152921487695413244)
+
+; Poly1305 26-bit limb carry step & wrap-by-5 modular step (mod 2^130 - 5):
+fn poly1305_limb_lo26 1:
+  (band $0 67108863)
+
+fn poly1305_wrap5 2:
+  (w+ $0 (w* (>>> $1 26) 5))

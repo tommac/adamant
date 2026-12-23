@@ -1,0 +1,34 @@
+; ============================================================================
+; Adamant OS 1.0 — Embedded ACID Transactional Key-Value / Document Store
+; ============================================================================
+
+; Validate KV Put / Compare-And-Swap (CAS) mutation:
+; $0 = [0:16] key_len | [16:17] key_valid_chars | [17:18] exists | [18:26] cur_records
+; $1 = val_len (0..16384), $2 = cas_mode (0=ANY, 1=IF_VER_EQ, 2=IF_ABSENT), $3 = ver_match (0/1)
+; Returns: 200 (updated), 201 (inserted), 400 (bad key), 409 (CAS conflict), 413 (value >16 KiB), 507 (table full)
+fn kv_cas_ok 3:
+  (sel (== $0 0) 1
+  (sel (== $0 1) (sel (== $1 1) (sel (== $2 1) 1 0) 0)
+  (sel (== $0 2) (sel (== $1 0) 1 0) 0)))
+
+fn kv_validate_put 4:
+  (let ((klen (bits $0 0 16))
+        (kclean (bits $0 16 1))
+        (exists (bits $0 17 1))
+        (rcnt (bits $0 18 8))
+        (k_ok (sel (>= klen 1) (sel (<= klen 64) (== kclean 1) false) false))
+        (v_ok (sel (>= $1 0) (<= $1 16384) false))
+        (cas_ok (== (@kv_cas_ok $2 exists $3) 1))
+        (cap_ok (sel (== exists 1) true (< rcnt 255))))
+    (sel k_ok
+      (sel v_ok
+        (sel cas_ok
+          (sel cap_ok (sel (== exists 1) 200 201) 507)
+          409)
+        413)
+      400))
+
+; Monotonic 32-bit record version increment on commit:
+fn kv_next_version 1:
+  (let ((nv (band (w+ $0 1) 4294967295)))
+    (sel (== nv 0) 1 nv))

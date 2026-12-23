@@ -1,0 +1,31 @@
+; ============================================================================
+; Adamant OS 1.0 — O(1) Copy-on-Write Named Snapshot Manager (8 Snapshot Slots)
+; ============================================================================
+
+; Find lowest free snapshot slot (0..7), or -1 if all 8 snapshot slots are occupied:
+fn snap_find_free 1:
+  (let ((m (band $0 255)))
+    (sel (== (bits m 0 1) 0) 0
+    (sel (== (bits m 1 1) 0) 1
+    (sel (== (bits m 2 1) 0) 2
+    (sel (== (bits m 3 1) 0) 3
+    (sel (== (bits m 4 1) 0) 4
+    (sel (== (bits m 5 1) 0) 5
+    (sel (== (bits m 6 1) 0) 6
+    (sel (== (bits m 7 1) 0) 7 -1)))))))))
+
+fn snap_mark_used 2:
+  (sel (< $1 0) (band $0 255)
+    (sel (> $1 7) (band $0 255)
+      (bor (band $0 255) (<< 1 $1))))
+
+fn snap_mark_free 2:
+  (sel (< $1 0) (band $0 255)
+    (sel (> $1 7) (band $0 255)
+      (band (band $0 255) (bxor 255 (<< 1 $1)))))
+
+; Verify whether snapshot slot $1 (0..7) is live in mask $0 and passes Merkle digest check $2 (0/1):
+fn snap_can_restore 3:
+  (let ((in_range (sel (>= $1 0) (<= $1 7) false))
+        (bit_set (sel in_range (== (band (>>> $0 $1) 1) 1) false)))
+    (sel bit_set (sel (== $2 1) 1 0) 0))

@@ -1,0 +1,26 @@
+; ============================================================================
+; Adamant OS 1.0 — Constant-Time X25519 & Ed25519 Field Primitives (RFC 7748/8032)
+; ============================================================================
+
+; Branch-free constant-time conditional word select/swap:
+; Returns $1 when ($2 & 1) == 1, else $0 (zero data-dependent branches!).
+fn fe_ct_select 3:
+  (let ((mask (w- 0 (band $2 1))))
+    (bxor $0 (band mask (bxor $0 $1))))
+
+; RFC 7748 Section 5 X25519 256-bit scalar clamping (low and high 64-bit little-endian words):
+fn x25519_clamp_lo 1:
+  (band $0 -8)
+
+fn x25519_clamp_hi 1:
+  (bor (band $0 4611686018427387903) 4611686018427387904)
+
+; GF(2^255 - 19) 16-bit limb carry propagation & top-limb *38 reduction step:
+fn fe16_carry_val 2:
+  (band (w+ $0 $1) 65535)
+
+fn fe16_carry_out 2:
+  (>> (w+ $0 $1) 16)
+
+fn fe16_reduce38 2:
+  (w+ $0 (w* $1 38))

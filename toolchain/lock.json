@@ -1,0 +1,34 @@
+{
+  "os_name": "Adamant",
+  "os_version": "1.0.0",
+  "stack_name": "Beacon on Adamant",
+  "source_date_epoch": 0,
+  "baifai_guest_compiler": {
+    "path": "toolchain/rebuilt.bf",
+    "sha256": "4542965b0d9f24e64b836ee3ffa89f052a994f8381b8c882ae52fd8ca6906fe0",
+    "program_id": "f285962d7af953062aa85851f7383983b22979d6531cfa1579ecd629ea94c51b",
+    "bytes": 171823
+  },
+  "lean_proof_model": {
+    "toolchain": "leanprover/lean4:v4.37.1",
+    "path": "proof/Arm64.lean",
+    "sha256": "18380f840a47e2172317d2ec380657c3295f43af0e05a87ef6c1672dc26b83ac"
+  },
+  "boot_self_reassembler": {
+    "path": "kernel/emitter.bfc",
+    "sha256": "d466667e9d3f1400d86d79bd5e89014ddf016deaf9304af18abf02dc792217d3"
+  },
+  "target_purity_policy": {
+    "allowed_target_languages": [
+      "BAIFAI (.bfc -> .bf -> AArch64)",
+      "AArch64 Hardware Assembly (.S / .inc)"
+    ],
+    "max_c_bytes": 0,
+    "max_rust_bytes": 0,
+    "max_go_bytes": 0,
+    "require_strict_totality": true,
+    "require_guest_cross_check": true,
+    "require_lean4_translation_proof": true,
+    "require_dual_boot_self_reassembly": true
+  }
+}

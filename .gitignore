@@ -1,0 +1,8 @@
+target/
+.baifai/
+__pycache__/
+*.pyc
+.DS_Store
+*.key
+*.pem
+*.secret

@@ -1,0 +1,195 @@
+; ============================================================================
+; Adamant OS 1.0 — Comprehensive Kernel, Security, CoW FS, KV & RFC Crypto Tests
+; ============================================================================
+
+test mmu_strict_wx_theorem:
+  (do
+    ; All 7 architectural region PTE templates MUST satisfy hardware W^X!
+    (assert (== (@mmu_wx_valid (@mmu_pte_attr 0)) 1))
+    (assert (== (@mmu_wx_valid (@mmu_pte_attr 1)) 1))
+    (assert (== (@mmu_wx_valid (@mmu_pte_attr 2)) 1))
+    (assert (== (@mmu_wx_valid (@mmu_pte_attr 3)) 1))
+    (assert (== (@mmu_wx_valid (@mmu_pte_attr 4)) 1))
+    (assert (== (@mmu_wx_valid (@mmu_pte_attr 5)) 1))
+    (assert (== (@mmu_wx_valid (@mmu_pte_attr 6)) 1))
+    ; Injecting RW + Executable (clearing PXN on KERNEL_DATA_RWNX) MUST be rejected!
+    (assert (== (@mmu_wx_valid 1799) 0))
+    ; EL0 executable without PXN=1 (allowing EL1 execution of user pages) MUST be rejected!
+    (assert (== (@mmu_wx_valid 1991) 0)))
+
+test exceptions_and_psci:
+  (do
+    ; EL0 SVC (EC=21) -> syscall (1); EL0 Data Abort (EC=36) -> isolate worker (2); EL1 fault -> halt (7)
+    (assert (== (@exc_classify 21 1 0) 1))
+    (assert (== (@exc_classify 36 1 0) 2))
+    (assert (== (@exc_classify 36 0 0) 7))
+    ; Timer IRQ 30 -> preempt (3); ACPI power IRQ 36 -> PSCI off (4); ACPI reset IRQ 37 -> PSCI reset (5)
+    (assert (== (@exc_classify 64 1 30) 3))
+    (assert (== (@exc_classify 64 0 36) 4))
+    (assert (== (@exc_classify 64 0 37) 5))
+    ; ARM PSCI 1.0 function IDs (0x84000008 = 2214592520, 0x84000009 = 2214592521)
+    (assert (== (@psci_fn_id 2) 2214592520))
+    (assert (== (@psci_fn_id 3) 2214592521)))
+
+test capabilities_and_ssrf_isolation:
+  (let ((c (@cap_pack 15 1 65535 7))
+        (mac (@cap_compute_mac c 123456789 987654321))
+        (att (@cap_attenuate c 3 42)))
+    (do
+      (assert (== (@cap_verify c mac mac 7) 1))
+      ; Wrong epoch (revoked) or tampered MAC -> 0
+      (assert (== (@cap_verify c mac mac 8) 0))
+      (assert (== (@cap_verify c (bxor mac 1) mac 7) 0))
+      ; Attenuated child grants READ|WRITE (3) on scope 42, denies COMMIT (8) and scope 99!
+      (assert (== (@cap_has_right att 1 42 3) 1))
+      (assert (== (@cap_has_right att 1 42 8) 0))
+      (assert (== (@cap_has_right att 1 99 1) 0))
+      ; Mandatory SSRF guard: EL0 blocked from 169.254.169.254 (2852039166) and 127.0.0.1 (2130706433)!
+      (assert (== (@cap_egress_allowed 2852039166 1 1) 0))
+      (assert (== (@cap_egress_allowed 2130706433 1 1) 0))
+      (assert (== (@cap_egress_allowed 134744072 1 1) 1))
+      (assert (== (@cap_egress_allowed 2852039166 0 0) 1))))
+
+test scheduler_supervisor_and_ab_boot:
+  (do
+    (assert (== (@sched_pick 5 0) 1))
+    (assert (== (@sched_pick 5 1) 4))
+    (assert (== (@sched_should_preempt 9 10 1) 1))
+    (assert (== (@sched_should_preempt 9 10 0) 0))
+    ; Supervisor rolls back to previous verified .bf generation when max_restarts exceeded
+    (assert (== (@sup_fault_policy 0 3 1) 1))
+    (assert (== (@sup_fault_policy 3 3 1) 2))
+    (assert (== (@sup_fault_policy 3 3 0) 3))
+    ; Signed A/B boot slot selection: Slot B v2 with sig_valid=1 & tries=3 beats Slot A v1
+    (let ((slot_a (bor 1 (bor (<< 1 20) (<< 1 21))))
+          (slot_b (bor 2 (bor (<< 3 16) (<< 1 21))))
+          (unsigned_b (bor 2 (<< 3 16))))
+      (do
+        (assert (== (@ab_select_slot slot_a slot_b) 2))
+        (assert (== (@ab_select_slot slot_a unsigned_b) 1)))))
+
+test merkle_cow_snapshots_and_kv_cas:
+  (let ((ra (@cow_root_pack 10 1028 1 3))
+        (rb_torn (@cow_root_pack 11 1029 1 2))
+        (rb_good (@cow_root_pack 11 1029 3 3)))
+    (do
+      ; Torn Ring B (valid=0) falls back to Ring A; committed Ring B wins; corrupted Merkle fails!
+      (assert (== (@cow_recover_root ra 1 rb_torn 1) 1))
+      (assert (== (@cow_recover_root ra 1 rb_good 1) 2))
+      (assert (== (@cow_recover_root ra 1 rb_good 0) 1))
+      ; Snapshot slots
+      (assert (== (@snap_find_free 3) 2))
+      (assert (== (@snap_can_restore 3 1 1) 1))
+      (assert (== (@snap_can_restore 3 1 0) 0))
+      ; KV ACID Compare-And-Swap
+      (assert (== (@kv_validate_put (bor 8 (bor (<< 1 16) (<< 1 17))) 128 1 1) 200))
+      (assert (== (@kv_validate_put (bor 8 (bor (<< 1 16) (<< 1 17))) 128 1 0) 409))
+      (assert (== (@kv_validate_put (bor 8 (bor (<< 1 16) (<< 1 17))) 128 2 0) 409))))
+
+test rfc8439_chacha20_poly1305_and_rfc6234_sha256:
+  (do
+    ; Exact IETF RFC 8439 Section 2.1.1 ChaCha20 Quarter-Round Test Vector:
+    ; a = 0x11111111 (286331153), b = 0x01020304 (16909060) -> ab = 1229782937977881348
+    ; c = 0x9b8d6f43 (2609737539), d = 0x01234567 (19088743) -> cd = 11208737333223425383 (-7238006740486126233)
+    ; Expected: a' = 0xea2a92f4 (3928658676), b' = 0xcb1cf8ce (3407673550)
+    ;           c' = 0x4581472e (1166100270), d' = 0x5881c4bb (1484899515)
+    (let ((ab_in (bor (<< 286331153 32) 16909060))
+          (cd_in (bor (<< 2609737539 32) 19088743))
+          (ab_out (@chacha_qr_ab ab_in cd_in))
+          (cd_out (@chacha_qr_cd ab_in cd_in)))
+      (do
+        (assert (== (bits ab_out 32 32) 3928658676))
+        (assert (== (bits ab_out 0 32)  3407673550))
+        (assert (== (bits cd_out 32 32) 1166100270))
+        (assert (== (bits cd_out 0 32)  1484899515))))
+    ; Exact IETF RFC 6234 SHA-256 Round 0 Compression Vector for message "abc":
+    ; H0..H7 initial: a=0x6a09e667(1779033703), b=0xbb67ae85(3144134277), c=0x3c6ef372(1013904242)
+    ; e=0x510e527f(1359893119), f=0x9b05688c(2600822924), g=0x1f83d9ab(528734635), h=0x5be0cd19(1541459225)
+    ; W[0] = 0x61626380 (1633837952), K[0] = 0x428a2f98 (1116352408) -> kw0 = 2750190360
+    (let ((ab0 (bor (<< 1779033703 32) 3144134277))
+          (ef0 (bor (<< 1359893119 32) 2600822924))
+          (gh0 (bor (<< 528734635 32) 1541459225))
+          (t1 (@sha256_t1 ef0 gh0 2750190360))
+          (t2 (@sha256_t2 ab0 1013904242))
+          (new_a (band (w+ t1 t2) 4294967295)))
+      (assert (== new_a 1567288269)))
+    ; X25519 RFC 7748 clamping & constant-time swap
+    (assert (== (@fe_ct_select 111 222 0) 111))
+    (assert (== (@fe_ct_select 111 222 1) 222))
+    (assert (== (band (@x25519_clamp_lo 255) 7) 0)))
+
+test tls13_firewall_app_vm_and_mcp_v2:
+  (do
+    ; TLS 1.3 handshake & record rules
+    (assert (== (@tls13_record_decide 22 769 512 0) 1))
+    (assert (== (@tls13_record_decide 23 771 1024 2) 4))
+    (assert (== (@tls13_record_decide 23 771 20000 2) 0))
+    (assert (== (@tls13_client_hello_check 1 1 1) 1))
+    (assert (== (@tls13_client_hello_check 1 1 0) 109))
+    ; Firewall rate limiting & CIDR block
+    (assert (== (@fw_ingress_decide 1 443 4 10) 1))
+    (assert (== (@fw_ingress_decide 1 443 4 0) 2))
+    (assert (== (@fw_ingress_decide 1 22 0 10) 0))
+    ; Proof-carrying .bf microservice admission & execution
+    (assert (== (@app_admit_module 1 1 1 0) 200))
+    (assert (== (@app_admit_module 1 1 0 0) 422))
+    (assert (== (@app_exec_node 2 0 41) 42))
+    ; HSTS header bit 7 (128) set on TLS :443 responses!
+    (let ((r_tls (@beacon_route_public 1 33 0))
+          (r_mcp_unauth (@mcp_route_v2 3 17 0 1))
+          (r_mcp_authed (@mcp_route_v2 3 17 1 1)))
+      (do
+        (assert (== (bits r_tls 0 16) 200))
+        (assert (== (bits (bits r_tls 25 8) 7 1) 1))
+        (assert (== (bits r_mcp_unauth 0 16) 401))
+        (assert (== (bits r_mcp_authed 0 16) 200)))))
+
+test plan9_9front_namespaces_factotum_venti_and_plumber:
+  (let ((worker_ns (@rfork_namespace 255 255 1)))
+    (do
+      ; rfork(RFNAMEG) sandboxed worker strips /net (bit 4=16) and /sys (bit 7=128) -> mask 111!
+      (assert (== worker_ns 111))
+      ; Unmounted /net (ns_kind=5) and /sys (ns_kind=8) return 404 (unnameable!) to worker
+      (assert (== (@ns_walk_decide 5 1 worker_ns 1) 404))
+      (assert (== (@ns_walk_decide 8 2 worker_ns 1) 404))
+      ; Mounted /kv (ns_kind=2) is accessible when capability-authenticated
+      (assert (== (@ns_walk_decide 2 1 worker_ns 1) 200))
+      ; Venti /dump/* (ns_kind=3) allows authenticated time-travel reads (200) and forbids writes (405)!
+      (assert (== (@ns_walk_decide 3 1 255 1) 200))
+      (assert (== (@ns_walk_decide 3 2 255 1) 405))
+      (assert (== (@venti_dump_walk 3 1 1) 200))
+      (assert (== (@venti_dump_walk 3 1 0) 500))
+      (assert (== (@venti_dump_walk 3 5 1) 404))
+      ; Factotum zero-key-exposure invariant: raw secret export (op 3 in ns_walk, op 4 in factotum) is ALWAYS 403!
+      (assert (== (@ns_walk_decide 4 3 255 1) 403))
+      (assert (== (@factotum_decide 4 1 32) 403))
+      (assert (== (@factotum_decide 1 0 0) 200))
+      (assert (== (@factotum_decide 2 1 64) 200))
+      (assert (== (@factotum_decide 2 0 64) 401))
+      ; Plumber semantic routing to /srv/<port>
+      (assert (== (@plumb_route_decide 5 2 1 0) 200))
+      (assert (== (@plumb_route_decide 5 2 0 0) 403))
+      (assert (== (@plumb_route_decide 5 1 1 0) 404))
+      ; Per-agent attenuated capability + rfork namespace gate (zero-shell AI security):
+      ; Web-only agent (ns_mask=1, rights=READ|WRITE|COMMIT=11):
+      ;   - adamant_put_file (8) -> 200
+      ;   - adamant_commit (11) -> 200
+      ;   - adamant_kv_put (16) -> 404 (unnameable: /kv not in agent's rfork universe!)
+      ;   - adamant_system_power (20) -> 404 (unnameable: /sys not in agent's universe!)
+      (assert (== (@agent_tool_decide 8 1 11 1) 200))
+      (assert (== (@agent_tool_decide 11 1 11 1) 200))
+      (assert (== (@agent_tool_decide 16 1 11 1) 404))
+      (assert (== (@agent_tool_decide 20 1 11 1) 404))
+      ; Read-only DB inspector agent (ns_mask=2 [/kv], rights=READ=1):
+      ;   - adamant_kv_scan (25) -> 200
+      ;   - adamant_kv_put (16) -> 403 (mounted, but WRITE right denied!)
+      (assert (== (@agent_tool_decide 25 2 1 1) 200))
+      (assert (== (@agent_tool_decide 16 2 1 1) 403))
+      ; Binary machine-to-machine ACP frame verifier & DB server functions:
+      (assert (== (@acp_frame_decide 1 1 0 0) 200))
+      (assert (== (@acp_frame_decide 1 3 0 64) 401))
+      (assert (== (@acp_frame_decide 1 3 1 64) 200))
+      (assert (== (@acp_frame_decide 0 1 1 0) 400))
+      (assert (== (@app_exec_node 6 95 40) 95))
+      (assert (== (@app_exec_node 7 30 100) 70))
+      (assert (== (@app_exec_node 7 150 100) 100))))

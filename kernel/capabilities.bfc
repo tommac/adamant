@@ -1,0 +1,70 @@
+; ============================================================================
+; Adamant OS 1.0 — 128-Bit Object-Capability Security Engine (Zero Ambient Root)
+; ============================================================================
+; Capability Metadata Word ($0):
+;   [0:16]  rights_mask   bitmask of permitted operations (READ=1, WRITE=2, EXEC=4, COMMIT=8, BIND=16, CONNECT=32, ADMIN=64, UPGRADE=128)
+;   [16:24] kind          1=FS_SUBTREE 2=NET_BIND 3=NET_EGRESS 4=KV_TABLE 5=SERVICE_SLOT 6=SNAPSHOT 7=TLS_CERT 8=OS_UPGRADE
+;   [24:40] scope_id      resource scope (port, table id, slot id; 65535 = wildcard)
+;   [40:56] epoch_gen     revocation epoch generation
+;   [56:57] valid         1 = active capability
+
+fn cap_pack 4:
+  (let ((w0 (band $0 65535))
+        (w1 (putbits w0 16 8 (band $1 255)))
+        (w2 (putbits w1 24 16 (band $2 65535)))
+        (w3 (putbits w2 40 16 (band $3 65535))))
+    (putbits w3 56 1 1))
+
+; Nonlinear 64-bit keyed capability seal MAC (Sip-inspired ARX + SplitMix64 finalizer):
+; $0 = cap_meta, $1 = secret_k0, $2 = secret_k1
+fn cap_compute_mac 3:
+  (let ((v0 (bxor $0 $1))
+        (v1 (w* (bxor v0 (>>> v0 30)) -4658895280553007687))
+        (v2 (bxor (w+ v1 $2) (>>> v1 27)))
+        (v3 (w* v2 -7723592293110705685)))
+    (bxor v3 (>>> v3 31)))
+
+; Constant-time verification of capability seal, validity bit, and revocation epoch:
+; $0 = cap_meta, $1 = presented_mac, $2 = expected_mac, $3 = required_epoch
+fn cap_verify 4:
+  (let ((valid (bits $0 56 1))
+        (ep (bits $0 40 16))
+        (mac_diff (bxor $1 $2)))
+    (sel (== valid 1)
+      (sel (== ep (band $3 65535))
+        (sel (== mac_diff 0) 1 0)
+        0)
+      0))
+
+; Check whether verified capability $0 grants (kind=$1, scope=$2, required_rights=$3):
+fn cap_has_right 4:
+  (let ((rights (bits $0 0 16))
+        (kind (bits $0 16 8))
+        (scope (bits $0 24 16))
+        (req_r (band $3 65535))
+        (scope_ok (sel (== scope 65535) true (== scope (band $2 65535))))
+        (rights_ok (== (band rights req_r) req_r)))
+    (sel (== kind (band $1 255))
+      (sel scope_ok (sel rights_ok 1 0) 0)
+      0))
+
+; Monotonic capability attenuation (child can NEVER gain rights or widen non-wildcard scope):
+; $0 = parent_meta, $1 = requested_rights_mask, $2 = narrowed_scope
+fn cap_attenuate 3:
+  (let ((p_rights (bits $0 0 16))
+        (p_scope (bits $0 24 16))
+        (c_rights (band p_rights (band $1 65535)))
+        (c_scope (sel (== p_scope 65535) (band $2 65535) p_scope)))
+    (putbits (putbits $0 0 16 c_rights) 24 16 c_scope))
+
+; Mandatory Egress SSRF & Cloud Metadata Isolation Guard:
+; $0 = dst_ipv4_be32, $1 = from_el0 (0=kernel, 1=EL0 worker), $2 = cap_egress_ok (0/1)
+; Unconditionally blocks EL0 workers from AWS IMDSv2 169.254.0.0/16 (0xA9FE....),
+; loopback 127.0.0.0/8 (0x7F......), and 0.0.0.0/8 regardless of capability!
+fn cap_egress_allowed 3:
+  (let ((hi16 (bits $0 16 16))
+        (hi8  (bits $0 24 8))
+        (is_imds_link (== hi16 43518))
+        (is_loop_zero (sel (== hi8 127) true (== hi8 0)))
+        (el0_safe (sel is_imds_link 0 (sel is_loop_zero 0 $2))))
+    (sel (== $1 0) 1 el0_safe))

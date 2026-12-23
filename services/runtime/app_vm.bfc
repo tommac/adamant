@@ -1,0 +1,44 @@
+; ============================================================================
+; Adamant OS 1.0 — Proof-Carrying .bf Microservice Admission & EL0 Fuel Sandbox
+; ============================================================================
+
+; Mandatory Proof-Carrying Code Admission Gate:
+; $0 = bf2_header_valid (0/1)
+; $1 = signature_or_owner_cap_ok (0/1)
+; $2 = all_functions_proven_total (0/1)
+; $3 = has_forbidden_host_effect (0/1)
+; Returns: 200 = ADMIT_SERVICE, 400 = BAD_CONTAINER, 401 = BAD_SIGNATURE, 422 = UNPROVEN_OR_EFFECT_DENIED
+fn app_admit_module 4:
+  (sel (== $0 0) 400
+    (sel (== $1 0) 401
+      (sel (== $2 0) 422
+        (sel (== $3 1) 422 200))))
+
+; Deterministic per-request execution fuel check:
+; $0 = steps_executed, $1 = step_budget
+; Returns: 1 = CONTINUE, 0 = FUEL_EXHAUSTED_ABORT
+fn app_fuel_ok 2:
+  (sel (>= $0 0)
+    (sel (< $0 $1) 1 0)
+    0)
+
+; Evaluate a verified pure BAIFAI microservice / DB handler node over request input & KV state:
+; $0 = handler_op:
+;   1 = ECHO_ADD         (req_param + kv_current_val, persisted)
+;   2 = COUNTER_INC      (kv_current_val + 1, persisted)
+;   3 = HASH_CHALLENGE   (64-bit keyed PRF mix, read-only)
+;   4 = MULTIPLY_QUOTE   (req_param * kv_current_val, read-only)
+;   5 = CLAMP_SCORE      (clamp req_param to [0, kv_current_val], read-only)
+;   6 = DB_MAX_WATERMARK (max(req_param, kv_current_val), persisted monotonic watermark)
+;   7 = DB_DEBIT_FLOOR   (atomic balance/inventory debit if kv_current_val >= req_param, persisted)
+; $1 = req_param, $2 = kv_current_val
+fn app_exec_node 3:
+  (let ((h_mix (bxor (w* (bxor $1 $2) 1099511628211) -3750763034362895579))
+        (debit_ok (sel (>= $1 0) (<= $1 $2) false)))
+    (sel (== $0 1) (w+ $1 $2)
+    (sel (== $0 2) (w+ $2 1)
+    (sel (== $0 3) (band h_mix 9223372036854775807)
+    (sel (== $0 4) (w* $1 $2)
+    (sel (== $0 5) (sel (< $1 0) 0 (sel (> $1 $2) $2 $1))
+    (sel (== $0 6) (sel (> $1 $2) $1 $2)
+    (sel (== $0 7) (sel debit_ok (w- $2 $1) $2) $2))))))))

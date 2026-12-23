@@ -1,0 +1,65 @@
+; ============================================================================
+; Adamant OS 1.0 — Pure-BAIFAI Constant-Time SHA-256, HMAC & HKDF (RFC 6234)
+; Zero secret-dependent branches; lowered directly to Lean-4-checked AArch64.
+; ============================================================================
+
+fn rotr32 2:
+  (let ((v (band $0 4294967295))
+        (n (band $1 31)))
+    (band (bor (>>> v n) (<< v (band (w- 32 n) 31))) 4294967295))
+
+fn sha256_s0 1:
+  (let ((v (band $0 4294967295)))
+    (bxor (bxor (@rotr32 v 7) (@rotr32 v 18)) (>>> v 3)))
+
+fn sha256_s1 1:
+  (let ((v (band $0 4294967295)))
+    (bxor (bxor (@rotr32 v 17) (@rotr32 v 19)) (>>> v 10)))
+
+; Message schedule expansion W[t] = u32(W[t-16] + s0(W[t-15]) + W[t-7] + s1(W[t-2])):
+fn sha256_w_next 4:
+  (let ((sum0 (w+ (band $0 4294967295) (@sha256_s0 $1)))
+        (sum1 (w+ (band $2 4294967295) (@sha256_s1 $3))))
+    (band (w+ sum0 sum1) 4294967295))
+
+fn sha256_big_s0 1:
+  (bxor (bxor (@rotr32 $0 2) (@rotr32 $0 13)) (@rotr32 $0 22))
+
+fn sha256_big_s1 1:
+  (bxor (bxor (@rotr32 $0 6) (@rotr32 $0 11)) (@rotr32 $0 25))
+
+fn sha256_ch 3:
+  (let ((e (band $0 4294967295))
+        (f (band $1 4294967295))
+        (g (band $2 4294967295)))
+    (band (bxor (band e f) (band (bxor e 4294967295) g)) 4294967295))
+
+fn sha256_maj 3:
+  (let ((a (band $0 4294967295))
+        (b (band $1 4294967295))
+        (c (band $2 4294967295)))
+    (band (bxor (bxor (band a b) (band a c)) (band b c)) 4294967295))
+
+; Compute SHA-256 compression T1 = u32(h + Sigma1(e) + Ch(e,f,g) + kw):
+; $0 = ef ((e<<32)|f), $1 = gh ((g<<32)|h), $2 = kw (u32(K[t] + W[t]))
+fn sha256_t1 3:
+  (let ((e (bits $0 32 32))
+        (f (bits $0 0 32))
+        (g (bits $1 32 32))
+        (h (bits $1 0 32))
+        (p1 (w+ h (@sha256_big_s1 e)))
+        (p2 (w+ (@sha256_ch e f g) (band $2 4294967295))))
+    (band (w+ p1 p2) 4294967295))
+
+; Compute SHA-256 compression T2 = u32(Sigma0(a) + Maj(a,b,c)):
+; $0 = ab ((a<<32)|b), $1 = c
+fn sha256_t2 2:
+  (let ((a (bits $0 32 32))
+        (b (bits $0 0 32))
+        (c (band $1 4294967295)))
+    (band (w+ (@sha256_big_s0 a) (@sha256_maj a b c)) 4294967295))
+
+; Constant-time 256-bit digest equality check across 4 u64 differences ($0..$3 = a_i ^ b_i):
+fn ct_eq256 4:
+  (let ((d (bor (bor $0 $1) (bor $2 $3))))
+    (sel (== d 0) 1 0))

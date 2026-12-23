@@ -1,0 +1,54 @@
+{
+  "schema_version": "baifai.evolution.feedback.v1",
+  "project": "Adamant OS 1.0",
+  "target_architecture": "aarch64-uefi-bare-metal",
+  "signed_population_modified": false,
+  "active_guest_compiler_sha256": "4542965b0d9f24e64b836ee3ffa89f052a994f8381b8c882ae52fd8ca6906fe0",
+  "entries": [
+    {
+      "iteration": 1,
+      "id": "BFC-BRANCH-BOOL-001",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "During Iteration 1 of the Adamant OS BAIFAI kernel (`attempt-1`), `sel` arms mixing boolean relational predicates and `0`/`1` `i64` constants triggered `E_BRANCH` until normalized explicitly to `i64` or `bool`.",
+      "proposal": "Add an optional explicit primitive `(b2i <bool>) -> i64` in `.bfc` compact syntax (lowering to `(sel <bool> 1 0)`) so bitfield packing and boolean predicate composition stay concise without implicit type coercion ambiguity.",
+      "acceptance_test": "Compile `fn flag_bit 1: (<< (b2i (== $0 443)) 7)` via `self-build --cross-check` and confirm `build-total` emits identical Flat-SSA to `(<< (sel (== $0 443) 1 0) 7)`."
+    },
+    {
+      "iteration": 2,
+      "id": "BFC-DBM-JOIN-002",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "During Iteration 2 (`attempt-2`), wide pure `sel` routers (`beacon_route_public`, `admin_route_v2`) exceeded `MAX_DBM_PATHS = 512` in the Tier-1 DBM zone prover until factored into smaller sub-routers (`113/113` functions proven).",
+      "proposal": "Perform abstract DBM zone join-coalescing after pure `sel` SSA instructions whose outputs only flow into `ret` or bitwise bitfield packers (`putbits`, `bor`, `band`), keeping path count `O(branches)` rather than `O(2^k)`.",
+      "acceptance_test": "Run `baifai build-total` on a single 25-tool `mcp_dispatch` function and verify `status == 'proven'` with `explored_paths <= 64`."
+    },
+    {
+      "iteration": 3,
+      "id": "BFC-HEX-LETDO-003",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "During Iteration 3 (`attempt-3-tests`), RFC 8439 ChaCha20 and RFC 6234 SHA-256 test vectors required manual decimal conversion of 32-bit hex constants (`0x4581472e`, `0x5881c4bb`, `0x5d6aebcd`), and multi-assertion `let` blocks required an explicit `(do ...)` wrapper.",
+      "proposal": "Support `0x[0-9a-fA-F_]+` and `0b[01_]+` integer literals in the `.bfc` compact lexer, and desugar `(let (<bindings>) e1 e2 ... en)` (`n >= 2`) to `(let (<bindings>) (do e1 e2 ... en))`.",
+      "acceptance_test": "Compile RFC 8439 §2.1.1 quarter-round assertions written directly with `0x11111111`, `0xea2a92f4`, and multi-expression `let` via `rebuilt.bf --cross-check` and pass `baifai run`."
+    },
+    {
+      "iteration": 4,
+      "id": "BFC-STRUCT-CAP-004",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "During Iteration 4 (Zero-Shell Plan 9/9front `plan9_ns.bfc` + Factotum capability seal & binary `ACP` frame integration, `113/113` proven, `128` Lean 4 theorems), bit-sliced 64-bit capability words (`[0:16] rights`, `[16:24] kind`, `[24:40] scope_id`, `[40:56] epoch`, `[56:57] valid`) used manual numeric offsets across `bits`/`putbits` calls.",
+      "proposal": "Introduce compile-time zero-cost `bitstruct` layout declarations in `.bfc` (`bitstruct CapMeta { rights: 0..16, kind: 16..24, scope: 24..40, epoch: 40..56, valid: 56..57 }`) that lower deterministically to existing `bits`/`putbits` Flat-SSA primitives with static non-overlap verification.",
+      "acceptance_test": "Verify a `bitstruct` with overlapping bit slices fails at compile time with `E_BITSTRUCT_OVERLAP`, while a valid `CapMeta` lowers to identical content-addressed `node_id`s as manual `bits`/`putbits`."
+    },
+    {
+      "iteration": 5,
+      "id": "BFC-HAL-STACK-ABI-005",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "During Iteration 5 (9-stage Unicorn `W^X` MMU verification + live AWS EC2 Graviton `t4g.nano` bare-metal UEFI qualification, `BOOTAA64.EFI` SHA-256 `cefe9678...`), Unicorn's 4-level `W^X` MMU caught a 64-bit/32-bit stack-slot overlap (`[sp, #88]` vs `[sp, #92]`) and two `.asciz` string-length immediate mismatches (`#13` vs `#11` on `\"deny_mask\"`) in the thin AArch64 HAL adapter before hardware deployment.",
+      "proposal": "Allow BAIFAI `build-total` to emit an optional header-only AArch64 `.inc` ABI manifest declaring typed named stack-frame `.equ` offsets (8-byte aligned for 64-bit pointers/words) and compile-time `(sizeof_str ...)` byte-length constants for HAL boundary adapters.",
+      "acceptance_test": "Assemble all `hal/arm64/*.S` files against generated `.equ` frame/string constants and confirm zero numeric `[sp, #literal]` offsets or hand-counted string lengths remain while producing an identical 113-function `code_sha256`."
+    }
+  ]
+}

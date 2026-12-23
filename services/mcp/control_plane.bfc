@@ -1,0 +1,111 @@
+; ============================================================================
+; Adamant OS 1.0 — 21-Tool Zero-Shell AI MCP Portal, ACP & Hash-Chained Audit
+; ============================================================================
+; MCP rpc_tool_id codes:
+;   1 = initialize               2 = notifications/initialized
+;   3 = ping                     4 = tools/list
+;   5 = adamant_status           6 = adamant_list_files
+;   7 = adamant_get_file         8 = adamant_put_file
+;   9 = adamant_delete_file     10 = adamant_configure
+;  11 = adamant_commit          12 = adamant_rollback
+;  13 = adamant_snapshot_create 14 = adamant_snapshot_restore
+;  15 = adamant_kv_get          16 = adamant_kv_put
+;  17 = adamant_service_deploy  18 = adamant_firewall_rule
+;  19 = adamant_audit_logs      20 = adamant_system_power
+;  21 = adamant_ns_walk         22 = adamant_factotum
+;  23 = adamant_rcpu_eval       24 = adamant_plumb
+;  25 = adamant_kv_scan
+
+fn mcp_route_v2 4:
+  (let ((m (@beacon_method $0))
+        (is_tls (band $3 1))
+        (h200 (@beacon_headers 200 1 1 is_tls))
+        (h204 (@beacon_headers 204 1 1 is_tls))
+        (h400 (@beacon_headers 400 1 1 is_tls))
+        (h401 (@beacon_headers 401 1 1 is_tls))
+        (h405 (@beacon_headers 405 1 1 is_tls)))
+    (sel (== m 6) (@beacon_reply_pack 204 19 0 h204)
+      (sel (!= m 3) (@beacon_reply_pack 405 20 1 h405)
+        (sel (< $1 1) (@beacon_reply_pack 400 24 1 h400)
+          (sel (> $1 25) (@beacon_reply_pack 400 24 1 h400)
+            (sel (== $1 2) (@beacon_reply_pack 202 21 0 h204)
+              (sel (<= $1 5) (@beacon_reply_pack 200 21 1 h200)
+                (sel (== $2 1)
+                  (@beacon_reply_pack 200 22 1 h200)
+                  (@beacon_reply_pack 401 23 1 h401)))))))))
+
+fn admin_route_file 3:
+  (let ((h200 (@beacon_headers 200 1 1 $2))
+        (h405 (@beacon_headers 405 1 1 $2))
+        (is_read (sel (== $0 1) 1 (sel (== $0 2) 1 0))))
+    (sel (== $0 4) (@beacon_reply_pack 200 13 1 h200)
+    (sel (== $0 5) (@beacon_reply_pack 200 14 1 h200)
+    (sel (== is_read 1) (@beacon_reply_pack 200 15 $1 h200)
+      (@beacon_reply_pack 405 30 1 h405)))))
+
+fn admin_route_ext 3:
+  (let ((h200 (@beacon_headers 200 1 1 $2))
+        (h404 (@beacon_headers 404 1 1 $2))
+        (h405 (@beacon_headers 405 1 1 $2)))
+    (sel (== $0 7)
+      (sel (== $1 4) (@beacon_reply_pack 200 25 1 h200)
+      (sel (== $1 1) (@beacon_reply_pack 200 26 1 h200)
+        (@beacon_reply_pack 405 30 1 h405)))
+    (sel (== $0 8)
+      (sel (== $1 4) (@beacon_reply_pack 200 27 1 h200) (@beacon_reply_pack 405 30 1 h405))
+    (sel (== $0 9)
+      (sel (== $1 3) (@beacon_reply_pack 200 28 1 h200) (@beacon_reply_pack 405 30 1 h405))
+      (@beacon_reply_pack 404 3 1 h404)))))
+
+fn admin_route_authed 4:
+  (let ((h200 (@beacon_headers 200 1 1 $3))
+        (h405 (@beacon_headers 405 1 1 $3))
+        (is_read (sel (== $1 1) 1 (sel (== $1 2) 1 0)))
+        (post_act (sel (== $0 4) 16 (sel (== $0 5) 17 18))))
+    (sel (== $0 2)
+      (sel (== is_read 1) (@beacon_reply_pack 200 12 $2 h200) (@beacon_reply_pack 405 30 1 h405))
+    (sel (== $0 3) (@admin_route_file $1 $2 $3)
+    (sel (sel (>= $0 4) (<= $0 6) false)
+      (sel (== $1 3) (@beacon_reply_pack 200 post_act 1 h200) (@beacon_reply_pack 405 30 1 h405))
+      (@admin_route_ext $0 $1 $3)))))
+
+; REST Control Plane (`/_adamant/*`):
+fn admin_route_v2 4:
+  (let ((m (@beacon_method $1))
+        (send_b (sel (== m 2) 0 1))
+        (is_tls (band $3 1))
+        (is_read (sel (== m 1) 1 (sel (== m 2) 1 0)))
+        (h200 (@beacon_headers 200 1 1 is_tls))
+        (h204 (@beacon_headers 204 1 1 is_tls))
+        (h401 (@beacon_headers 401 1 1 is_tls))
+        (h405 (@beacon_headers 405 1 1 is_tls)))
+    (sel (== m 6) (@beacon_reply_pack 204 19 0 h204)
+      (sel (== $0 1)
+        (sel (== is_read 1) (@beacon_reply_pack 200 10 send_b h200) (@beacon_reply_pack 405 30 1 h405))
+        (sel (== $2 0) (@beacon_reply_pack 401 11 1 h401)
+          (@admin_route_authed $0 m send_b is_tls)))))
+
+; Update OS Executive State on security/cache/TLS/firewall/token configuration:
+; $0 = state, $1 = mask (bit0=csp, bit1=cache, bit2=rot_tok, bit3=fw, bit4=disk_enc), $2 = vals
+fn sys_apply_config 3:
+  (let ((s1 (sel (== (bits $1 0 1) 1) (putbits $0 57 1 (bits $2 0 1)) $0))
+        (s2 (sel (== (bits $1 1 1) 1) (putbits s1 58 2 (bits $2 1 2)) s1))
+        (s3 (sel (== (bits $1 2 1) 1) (putbits s2 20 4 3) s2))
+        (s4 (sel (== (bits $1 3 1) 1) (putbits s3 60 1 (bits $2 3 1)) s3))
+        (s5 (sel (== (bits $1 4 1) 1) (putbits s4 62 1 (bits $2 4 1)) s4)))
+    (sel (> (band $1 31) 0) (putbits s5 56 1 1) s5))
+
+; Update OS Executive State on atomic Merkle CoW commit:
+fn sys_commit_state 3:
+  (let ((ok (== (band $1 3) 3))
+        (cur_g (bits $0 32 15))
+        (nxt_g (@cow_next_gen cur_g)))
+    (sel ok
+      (putbits (putbits (putbits $0 32 16 nxt_g) 48 8 (band $2 255)) 56 1 0)
+      $0))
+
+; Tamper-evident hash-chained security audit ledger step:
+; $0 = prev_chain_hash64, $1 = packed_ts_and_event, $2 = actor_digest64
+fn audit_chain_step 3:
+  (let ((h1 (@fnv64_step $0 $1)))
+    (@fnv64_step h1 $2))

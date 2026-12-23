@@ -1,0 +1,91 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Adamant OS 1.0 — Zero-Shell AI-Native Bare-Metal ARM64 Operating System & Beacon TLS 1.3 Server
+  (100% Pure BAIFAI, 0B C, 0B Rust, No SSH/Shell; operated over TLS 1.3 /mcp & binary /_acp).
+
+Parameters:
+  AdamantAmiId:
+    Type: AWS::EC2::Image::Id
+    Description: Registered Adamant OS 1.0 ARM64 UEFI AMI ID.
+  InstanceType:
+    Type: String
+    Default: t4g.nano
+    AllowedValues:
+      - t4g.nano
+      - t4g.micro
+      - t4g.small
+      - t4g.medium
+      - c7g.medium
+      - c7g.large
+      - c8g.medium
+      - c8g.large
+    Description: AWS Graviton ARM64 Nitro instance size.
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: Target VPC ID.
+  SubnetId:
+    Type: AWS::EC2::Subnet::Id
+    Description: Public Subnet ID for the Adamant OS instance.
+  AgentControlCidr:
+    Type: String
+    Default: 0.0.0.0/0
+    Description: Allowed CIDR block for TLS 1.3 HTTPS (:443) and HTTP (:80). Note port 22 SSH does not exist.
+
+Resources:
+  AdamantSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Adamant OS Zero-Shell TLS 1.3 HTTPS/MCP/ACP (:443) and Beacon HTTP (:80)
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: !Ref AgentControlCidr
+          Description: Native TLS 1.3 Beacon HTTPS, 21-Tool /mcp, and Binary /_acp
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: !Ref AgentControlCidr
+          Description: Beacon Public HTTP and ACME HTTP-01
+      Tags:
+        - Key: Project
+          Value: Adamant-OS
+
+  AdamantInstance:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref AdamantAmiId
+      InstanceType: !Ref InstanceType
+      NetworkInterfaces:
+        - AssociatePublicIpAddress: true
+          DeviceIndex: "0"
+          SubnetId: !Ref SubnetId
+          GroupSet:
+            - !Ref AdamantSecurityGroup
+      MetadataOptions:
+        HttpEndpoint: enabled
+        HttpTokens: required
+        HttpPutResponseHopLimit: 1
+      Tags:
+        - Key: Name
+          Value: !Sub "${AWS::StackName}-adamant-os"
+        - Key: Project
+          Value: Adamant-OS
+
+Outputs:
+  InstanceId:
+    Description: EC2 Instance ID (initial bootstrap capability token before Factotum rotation/minting)
+    Value: !Ref AdamantInstance
+  PublicHttpsUrl:
+    Description: Native TLS 1.3 Public Web & API Endpoint
+    Value: !Sub "https://${AdamantInstance.PublicIp}/"
+  AgentMcpPortal:
+    Description: Zero-Shell 21-Tool Plan 9 / 9front AI Agent MCP Endpoint
+    Value: !Sub "https://${AdamantInstance.PublicIp}/mcp"
+  AgentBinaryAcpEndpoint:
+    Description: 64-Byte Binary Machine-to-Machine ACP State-Vector Endpoint
+    Value: !Sub "https://${AdamantInstance.PublicIp}/_acp"
+  DiscoveryManifest:
+    Description: Autonomous Agent Auto-Discovery Manifest
+    Value: !Sub "https://${AdamantInstance.PublicIp}/.well-known/adamant.json"

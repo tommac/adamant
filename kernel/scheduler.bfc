@@ -1,0 +1,38 @@
+; ============================================================================
+; Adamant OS 1.0 — Preemptive Multi-Core SMP Quota Scheduler (16 Service Slots)
+; ============================================================================
+
+; Starvation-free O(1) rotating round-robin selection across 16 ready service slots:
+; $0 = ready_mask16 (0..65535), $1 = cursor (0..15)
+; Returns one-hot selected slot bit (0 if idle).
+fn sched_pick 2:
+  (let ((r (band $0 65535))
+        (c (band $1 15))
+        (dup (bor r (<< r 16)))
+        (rot (>>> dup c))
+        (low (band rot (w- 0 rot)))
+        (back (<< low c)))
+    (band (bor back (>>> back 16)) 65535))
+
+; Advance fairness cursor modulo 16:
+fn sched_next_cursor 1:
+  (band (w+ $0 1) 15)
+
+; Timer tick preemption check:
+; $0 = ticks_used_in_slice, $1 = quantum_limit, $2 = running_el0 (0/1)
+; Returns 1 if preemption required on this GICv3 timer tick, 0 otherwise.
+fn sched_should_preempt 3:
+  (let ((next_ticks (w+ $0 1)))
+    (sel (== $2 1)
+      (sel (>= next_ticks $1) 1 0)
+      0))
+
+; Per-service resource quota admission gate (RAM pages & open sockets):
+; $0 = cur_pages, $1 = req_pages, $2 = max_pages, $3 = open_sockets_packed (cur<<16 | max)
+fn sched_quota_admit 4:
+  (let ((tot_pages (w+ $0 $1))
+        (cur_s (bits $3 16 16))
+        (max_s (bits $3 0 16))
+        (mem_ok (sel (>= $1 0) (<= tot_pages $2) false))
+        (sock_ok (<= cur_s max_s)))
+    (sel mem_ok (sel sock_ok 1 0) 0))

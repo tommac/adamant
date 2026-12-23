@@ -1,0 +1,145 @@
+; ============================================================================
+; Adamant OS 1.0 — Dual-Stack IPv4/IPv6, ARP/NDP, DHCPv4 & TCP (:80 / :443)
+; ============================================================================
+
+;RFC 1071 Ones'-Complement Checksum Step & Fold:
+fn csum_add 2:
+  (let ((lo (band $1 65535))
+        (hi (bits $1 16 16)))
+    (w+ (w+ $0 hi) lo))
+
+fn csum_final 1:
+  (let ((s1 (w+ (band $0 65535) (>>> $0 16)))
+        (s2 (w+ (band s1 65535) (>>> s1 16))))
+    (band (bxor s2 65535) 65535))
+
+; Ethernet Frame Dispatcher: 1=ARP (0x0806), 2=IPv4 (0x0800), 3=IPv6 (0x86DD), 0=DROP
+fn eth_classify 2:
+  (sel (< $1 14) 0
+    (sel (> $1 9014) 0
+      (sel (== $0 2054) 1
+      (sel (== $0 2048) 2
+      (sel (== $0 34525) 3 0)))))
+
+fn arp_decide 3:
+  (let ((op (band $0 65535))
+        (for_us (sel (> $2 0) (== $1 $2) false)))
+    (sel for_us
+      (sel (== op 1) 1 (sel (== op 2) 2 0))
+      (sel (== op 2) 2 0)))
+
+fn ip4_dst_ok 2:
+  (let ((d (band $0 4294967295))
+        (o (band $1 4294967295)))
+    (sel (== d 4294967295) 1
+      (sel (== o 0) 1
+        (sel (== d o) 1 0))))
+
+fn ip4_classify 4:
+  (let ((ver (bits $0 20 4))
+        (ihl (bits $0 16 4))
+        (tot (bits $0 0 16))
+        (hdr_b (<< ihl 2))
+        (proto (bits $1 0 8))
+        (csum_ok (bits $1 8 1))
+        (dok (@ip4_dst_ok $2 $3))
+        (p_out (sel (== proto 1) 1 (sel (== proto 6) 6 (sel (== proto 17) 17 0)))))
+    (sel (== ver 4)
+      (sel (>= ihl 5)
+        (sel (>= tot hdr_b)
+          (sel (== csum_ok 1) (sel (== dok 1) p_out 0) 0)
+          0)
+        0)
+      0))
+
+; Native IPv6 Packet Classifier (RFC 8200):
+; $0 = version (4 bits), $1 = payload_len, $2 = next_hdr (6=TCP, 17=UDP, 58=ICMPv6), $3 = dst_for_us (0/1)
+; Returns: 6=TCP6, 17=UDP6, 58=ICMPv6 (Echo + NDP Neighbor Solicitation), 0=DROP
+fn ip6_classify 4:
+  (let ((p_out (sel (== $2 6) 6 (sel (== $2 17) 17 (sel (== $2 58) 58 0)))))
+    (sel (== $0 6)
+      (sel (<= $1 65535)
+        (sel (== $3 1) p_out 0)
+        0)
+      0))
+
+fn icmp_decide 2:
+  (sel (== $0 2048)
+    (sel (<= $1 1472) 1 0)
+    0)
+
+; ICMPv6 Dispatcher: 128 (0x8000) = Echo Request -> 1; 135 (0x8700) = Neighbor Solicitation (NDP) -> 2; else 0
+fn icmp6_decide 2:
+  (sel (== $0 32768) (sel (<= $1 1232) 1 0)
+  (sel (== $0 34560) (sel (>= $1 16) 2 0) 0))
+
+fn dhcp_decide 4:
+  (let ((xid_eq (== (band $2 4294967295) (band $3 4294967295))))
+    (sel xid_eq
+      (sel (== $0 1)
+        (sel (== $1 2) 2 (sel (== $1 5) 3 0))
+        (sel (== $0 2) (sel (== $1 5) 3 0) 0))
+      0))
+
+fn tcp_seq_eq 2:
+  (sel (== (band $0 4294967295) (band $1 4294967295)) 1 0)
+
+fn tcp_seq_old 2:
+  (let ((diff (band (w- (band $1 4294967295) (band $0 4294967295)) 4294967295)))
+    (sel (> diff 0) (sel (< diff 2147483648) 1 0) 0))
+
+fn tcp_est_data 3:
+  (let ((is_fin (bits $0 0 1))
+        (has_data (> $2 0))
+        (act (sel has_data 4 (sel (== is_fin 1) 5 0)))
+        (nst (sel has_data 3 (sel (== is_fin 1) 0 2))))
+    (sel (== $1 1) (bor nst (<< act 8)) (bor 2 (<< 3 8))))
+
+fn tcp_active_step 4:
+  (let ((st (bits $0 0 8))
+        (fl (bits $0 8 8))
+        (is_rst (bits fl 2 1))
+        (is_syn (bits fl 1 1))
+        (is_fin (bits fl 0 1))
+        (is_ack (bits fl 4 1))
+        (pack_synrcvd (sel (== is_ack 1) (@tcp_est_data fl $1 $3) 1))
+        (pack_estab (@tcp_est_data fl $1 $3))
+        (pack_closing (sel (== is_fin 1) (<< 3 8) (sel (== is_ack 1) 0 3))))
+    (sel (== is_rst 1) 0
+      (sel (== is_syn 1) (sel (== $2 1) (bor st (<< 3 8)) (<< 1 8))
+        (sel (== st 1) pack_synrcvd
+          (sel (== st 2) pack_estab pack_closing)))))
+
+; Dual-Port (:80 HTTP & :443 TLS 1.3 HTTPS) Server TCP State Machine:
+fn tcp_server_decide 4:
+  (let ((st (bits $0 0 8))
+        (fl (bits $0 8 8))
+        (pok (bits $0 16 1))
+        (is_rst (bits fl 2 1))
+        (is_syn (bits fl 1 1))
+        (in_order (@tcp_seq_eq $1 $2))
+        (is_old (@tcp_seq_old $1 $2))
+        (pack_listen (sel (== is_rst 1) 0
+                     (sel (== is_syn 1) (bor 1 (<< 2 8)) (<< 1 8))))
+        (pack_active (@tcp_active_step $0 in_order is_old $3)))
+    (sel (== pok 0) (sel (== is_rst 1) 0 (<< 1 8))
+      (sel (== st 0) pack_listen pack_active)))
+
+fn tcp_imds_decide 4:
+  (let ((st (bits $0 0 8))
+        (fl (bits $0 8 8))
+        (is_rst (bits fl 2 1))
+        (is_syn (bits fl 1 1))
+        (is_fin (bits fl 0 1))
+        (is_ack (bits fl 4 1))
+        (in_order (@tcp_seq_eq $1 $2)))
+    (sel (== is_rst 1) (<< 4 8)
+      (sel (== st 1)
+        (sel (== is_syn 1) (sel (== is_ack 1) (bor 2 (<< 1 8)) st) st)
+        (sel (== st 2)
+          (sel (== in_order 1)
+            (sel (> $3 0)
+              (bor (sel (== is_fin 1) 0 2) (<< (sel (== is_fin 1) 3 2) 8))
+              (sel (== is_fin 1) (<< 3 8) 2))
+            2)
+          0))))

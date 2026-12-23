@@ -1,0 +1,28 @@
+; ============================================================================
+; Adamant OS 1.0 — Stateful Token-Bucket DDoS & CIDR Ingress Firewall
+; ============================================================================
+
+; Replenish token-bucket counter up to burst_cap:
+; $0 = cur_tokens, $1 = add_tokens, $2 = burst_cap
+fn fw_bucket_refill 3:
+  (let ((sum (w+ $0 $1)))
+    (sel (> sum $2) $2 (sel (< sum 0) 0 sum)))
+
+; Evaluate incoming packet against firewall rules & SYN rate limiter:
+; $0 = fw_enabled (0/1)
+; $1 = dport (80 or 443 exposed by default)
+; $2 = flags: bit0=cidr_denied, bit1=cidr_whitelisted, bit2=is_tcp_syn
+; $3 = syn_bucket_tokens (remaining SYN tokens in current window)
+; Returns: 1 = ACCEPT, 0 = DROP_SILENT, 2 = DROP_RATE_LIMITED
+fn fw_ingress_decide 4:
+  (let ((denied (bits $2 0 1))
+        (whitelisted (bits $2 1 1))
+        (is_syn (bits $2 2 1))
+        (port_open (sel (== $1 80) true (== $1 443)))
+        (syn_ok (sel (== is_syn 1) (> $3 0) true))
+        (rate_res (sel syn_ok 1 2)))
+    (sel (== $0 0) 1
+      (sel (== denied 1) 0
+        (sel port_open
+          (sel (== whitelisted 1) 1 rate_res)
+          0))))

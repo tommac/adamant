@@ -1,0 +1,162 @@
+; ============================================================================
+; Adamant OS 1.0 — 2027 Plan 9 / 9front Architecture Engine
+; Implements Per-Worker Private Namespaces (rfork RFNAMEG), Unified Synthetic
+; Namespace Walk (/web, /kv, /dump, /factotum, /net, /srv, /plumb, /sys),
+; Factotum Zero-Key-Exposure Signing Enclave, Venti Content-Addressed /dump
+; Time-Travel Immutability, and Plumber Semantic Event Routing.
+; ============================================================================
+; Synthetic Namespace Root IDs (ns_kind 1..8, mapped to bit (ns_kind - 1) in 8-bit ns_mask):
+;   1 (bit 0 =   1) : /web       Live CoW public web asset tree
+;   2 (bit 1 =   2) : /kv        Transactional key-value / tuple tree
+;   3 (bit 2 =   4) : /dump      Venti SHA-256 content-addressed immutable time-travel snapshots (/dump/0..7/*)
+;   4 (bit 3 =   8) : /factotum  Zero-knowledge Ed25519/X25519 key & attestation broker (private keys NEVER readable!)
+;   5 (bit 4 =  16) : /net       Synthetic network stack (/net/ipifc, /net/tcp, /net/firewall/ctl)
+;   6 (bit 5 =  32) : /srv       9front-style service bulletin board (/srv/<worker>/ctl, stats, invoke)
+;   7 (bit 6 =  64) : /plumb     Semantic message & event router (/plumb/rules, /plumb/send)
+;   8 (bit 7 = 128) : /sys       Executive introspection & power control (/sys/status, /sys/mmu, /sys/audit, /sys/ctl)
+
+; Monotonic rfork(RFNAMEG) Private Namespace Derivation:
+; $0 = parent_ns_mask (0..255)
+; $1 = requested_bind_mask (0..255)
+; $2 = sandbox_worker (1 = strip /net [bit 4] and /sys [bit 7] unconditionally; 0 = supervisor)
+; Guarantees a child worker can NEVER widen its parent's namespace or see /net (IMDS) or /sys/ctl!
+fn rfork_namespace 3:
+  (let ((inherited (band (band $0 255) (band $1 255)))
+        (sandboxed (band inherited 111)))
+    (sel (== $2 1) sandboxed inherited))
+
+; Unified Plan 9 Synthetic Namespace Walk & Access Gate:
+; $0 = ns_kind (1..8)
+; $1 = op_mode (1 = WALK_READ, 2 = WRITE_CTL, 3 = EXPORT_RAW_SECRET)
+; $2 = caller_ns_mask (8-bit private namespace table of calling process/session)
+; $3 = has_cap_auth (0/1)
+; Returns HTTP/9P-mapped status:
+;   200 = PERMIT
+;   401 = CAPABILITY_REQUIRED
+;   403 = FORBIDDEN_BY_ENCLAVE (e.g. attempting to read raw private keys from /factotum!)
+;   404 = NOT_IN_NAMESPACE (unmounted tree is unnameable — invisible to sandboxed caller!)
+;   405 = IMMUTABLE_VENTI_DUMP (writing to /dump/* historical content-addressed tree is impossible!)
+fn ns_walk_decide 4:
+  (let ((valid_ns (sel (>= $0 1) (<= $0 8) false))
+        (bit_idx (w- $0 1))
+        (mounted (sel valid_ns (== (band (>>> $2 bit_idx) 1) 1) false))
+        (pub_ok (sel (== $0 1) (== $1 1) false)))
+    (sel (== $1 3) 403
+      (sel mounted
+        (sel (== $0 3)
+          (sel (== $1 1)
+            (sel (== $3 1) 200 401)
+            405)
+          (sel pub_ok 200
+            (sel (== $3 1) 200 401)))
+        404)))
+
+; Venti + Fossil `/dump/<slot>/...` Content-Addressed Time-Travel Verifier:
+; $0 = active_snap_mask (8-bit)
+; $1 = slot_id (0..7)
+; $2 = venti_sha256_ok (0/1 — SHA-256 content address matches superblock score)
+; Returns: 200 = MOUNT_READONLY_OK, 404 = SNAPSHOT_UNALLOCATED, 500 = VENTI_SCORE_MISMATCH
+fn venti_dump_walk 3:
+  (let ((in_range (sel (>= $1 0) (<= $1 7) false))
+        (present (sel in_range (== (band (>>> $0 $1) 1) 1) false)))
+    (sel present
+      (sel (== $2 1) 200 500)
+      404))
+
+; Factotum Zero-Key-Exposure Cryptographic Enclave Policy (`/factotum/*`):
+; $0 = factotum_op (1 = READ_PUBKEYS, 2 = SIGN_ED25519, 3 = ROTATE_EPHEMERAL, 4 = READ_RAW_PRIVKEY)
+; $1 = has_factotum_cap (0/1)
+; $2 = payload_bytes (0..512 for signing)
+; Returns: 200 = ALLOW, 400 = BAD_CHALLENGE_LEN, 401 = CAP_REQUIRED, 403 = KEY_EXTRACTION_IMPOSSIBLE
+fn factotum_decide 3:
+  (let ((len_ok (sel (>= $2 1) (<= $2 512) false)))
+    (sel (== $0 4) 403
+      (sel (== $0 1) 200
+        (sel (== $1 0) 401
+          (sel (== $0 2)
+            (sel len_ok 200 400)
+            (sel (== $0 3) 200 400))))))
+
+; Plan 9 Plumber Semantic Event Router (`/plumb/send` -> `/srv/<port>`):
+; $0 = active_srv_mask (16-bit mask of live services in /srv)
+; $1 = dst_port (0..15)
+; $2 = target_ns_has_plumb (0/1 — service opted into /plumb in its private namespace)
+; $3 = queue_depth (0..64)
+; Returns: 200 = DELIVER_TO_SRV, 403 = SRV_NAMESPACE_ISOLATED, 404 = NO_SUCH_PORT, 429 = BACKPRESSURE_FULL
+fn plumb_route_decide 4:
+  (let ((port_valid (sel (>= $1 0) (<= $1 15) false))
+        (port_live (sel port_valid (== (band (>>> $0 $1) 1) 1) false)))
+    (sel port_live
+      (sel (== $2 1)
+        (sel (< $3 64) 200 429)
+        403)
+      404))
+
+; Map MCP tool ID (6..25) to required Plan 9 Synthetic Namespace bitmask (8-bit):
+;   /web=1, /kv=2, /dump=4, /factotum=8, /net=16, /srv=32, /plumb=64, /sys=128
+fn agent_tool_ns_mask 1:
+  (sel (<= $0 9) 1
+  (sel (== $0 10) 128
+  (sel (<= $0 12) 163
+  (sel (<= $0 14) 4
+  (sel (<= $0 16) 2
+  (sel (== $0 17) 32
+  (sel (== $0 18) 16
+  (sel (<= $0 20) 128
+  (sel (== $0 22) 8
+  (sel (== $0 23) 32
+  (sel (== $0 24) 64
+  (sel (== $0 25) 2 255))))))))))))
+
+; Map MCP tool ID (6..25) to required Capability Rights bitmask:
+;   READ=1, WRITE=2, EXEC=4, COMMIT=8, ADMIN=64, UPGRADE=128
+fn agent_tool_req_rights 1:
+  (sel (<= $0 7) 1
+  (sel (<= $0 9) 2
+  (sel (== $0 10) 64
+  (sel (<= $0 12) 8
+  (sel (== $0 13) 8
+  (sel (== $0 14) 72
+  (sel (== $0 15) 1
+  (sel (== $0 16) 2
+  (sel (== $0 17) 4
+  (sel (== $0 18) 64
+  (sel (== $0 19) 1
+  (sel (== $0 20) 128
+  (sel (== $0 23) 4
+  (sel (== $0 24) 2 1))))))))))))))
+
+; Per-Agent Capability & rfork Private Namespace Gate for Zero-Shell AI Control:
+; $0 = rpc_tool_id (1..25)
+; $1 = caller_ns_mask (0..255 from Factotum capability seal)
+; $2 = caller_rights (0..65535 from Factotum capability seal)
+; $3 = authed (0/1)
+; Returns: 200 = ALLOW, 401 = UNAUTH, 403 = INSUFFICIENT_RIGHTS, 404 = UNNAMEABLE_IN_AGENT_NS
+fn agent_tool_decide 4:
+  (let ((req_ns (@agent_tool_ns_mask $0))
+        (req_r (@agent_tool_req_rights $0))
+        (ns_ok (!= (band $1 req_ns) 0))
+        (r_ok (== (band $2 req_r) req_r)))
+    (sel (<= $0 5) 200
+      (sel (== $3 0) 401
+        (sel (== $0 21) 200
+          (sel ns_ok
+            (sel r_ok 200 403)
+            404)))))
+
+; Native Binary Machine-to-Machine ACP Frame Verifier (`POST /_acp` — zero human text):
+; $0 = magic_ok (1 if 64-bit header == "ADMNTACP")
+; $1 = opcode (1=STATE_VEC, 2=KV_GET, 3=KV_PUT_CAS, 4=RCPU_EVAL, 5=FACTOTUM_SIGN, 6=COMMIT_MERKLE)
+; $2 = cap_ok (0/1)
+; $3 = payload_len (0..65536)
+; Returns: 200 = EXECUTE_BINARY_FRAME, 400 = MALFORMED_FRAME, 401 = CAP_SEAL_INVALID, 413 = PAYLOAD_TOO_LARGE
+fn acp_frame_decide 4:
+  (let ((op_ok (sel (>= $1 1) (<= $1 6) false))
+        (len_ok (sel (>= $3 0) (<= $3 16384) false)))
+    (sel (== $0 0) 400
+      (sel op_ok
+        (sel len_ok
+          (sel (== $1 1) 200
+            (sel (== $2 1) 200 401))
+          413)
+        400)))

@@ -1,0 +1,98 @@
+; ============================================================================
+; Adamant OS 1.0 — Beacon v2 HTTP/HTTPS (:80 & :443), HSTS, ACME & Observability
+; ============================================================================
+
+fn beacon_method 1:
+  (sel (< $0 1) 0 (sel (> $0 6) 0 $0))
+
+; Constant-time 128-bit Bearer / Capability Token Verification:
+fn beacon_auth 4:
+  (let ((ready (band $0 1))
+        (present (bits $0 1 1))
+        (diff (bor $1 $2)))
+    (sel (== ready 1)
+      (sel (== present 1)
+        (sel (== diff 0) (sel (> $3 0) 1 0) 0)
+        0)
+      0))
+
+fn beacon_conditional 2:
+  (sel (== $0 1) (sel (== $1 1) 1 0) 0)
+
+fn beacon_mime 1:
+  (sel (< $0 1) 0 (sel (> $0 15) 0 $0))
+
+; Security & Caching Header Bitmask:
+;   bit0 = X-Content-Type-Options: nosniff
+;   bit1 = Referrer-Policy
+;   bit2 = X-Frame-Options: DENY
+;   bit3 = Cross-Origin-Opener-Policy: same-origin
+;   bit4 = Content-Security-Policy (strict)
+;   bit5 = Cache-Control: no-store (admin / MCP / API / metrics)
+;   bit6 = CORS headers
+;   bit7 = Strict-Transport-Security (HSTS on TLS 1.3 :443!)
+fn beacon_headers 4:
+  (let ((csp (sel (== $1 1) 16 0))
+        (adm (sel (== $2 1) 32 0))
+        (hsts (sel (== $3 1) 128 0))
+        (base (bor (bor 15 csp) (bor adm hsts))))
+    (sel (== $0 200) (bor base 64)
+    (sel (== $0 201) (bor base 96)
+    (sel (== $0 204) (bor base 96)
+    (sel (== $0 301) base
+    (sel (== $0 304) base (bor base 96)))))))
+
+; Pack Beacon HTTP Reply Decision Word:
+;   [0:16]  http_status
+;   [16:24] action_code
+;   [24:25] send_body
+;   [25:33] header_mask8
+fn beacon_reply_pack 4:
+  (let ((w0 (band $0 65535))
+        (w1 (putbits w0 16 8 (band $1 255)))
+        (w2 (putbits w1 24 1 (band $2 1))))
+    (putbits w2 25 8 (band $3 255)))
+
+fn beacon_disc_reply 3:
+  (let ((h200 (@beacon_headers 200 1 0 $2))
+        (h_api (@beacon_headers 200 1 1 $2)))
+    (sel (== $0 1) (@beacon_reply_pack 200 4 $1 h200)
+    (sel (== $0 2) (@beacon_reply_pack 200 5 $1 h200)
+    (sel (== $0 3) (@beacon_reply_pack 200 6 $1 h_api)
+      (@beacon_reply_pack 200 7 $1 h200)))))
+
+fn beacon_static_hit 2:
+  (let ((exact (bits $0 0 1))
+        (dir_hit (bits $0 1 1))
+        (is_404 (bits $0 2 1))
+        (etag_eq (bits $0 4 1))
+        (is_tls (bits $0 5 1))
+        (not_mod (@beacon_conditional exact etag_eq))
+        (h200 (@beacon_headers 200 1 0 is_tls))
+        (h301 (@beacon_headers 301 1 0 is_tls))
+        (h304 (@beacon_headers 304 1 0 is_tls))
+        (h404 (@beacon_headers 404 1 0 is_tls)))
+    (sel (== exact 1)
+      (sel (== is_404 1)
+        (@beacon_reply_pack 404 3 $1 h404)
+        (sel (== not_mod 1)
+          (@beacon_reply_pack 304 1 0 h304)
+          (@beacon_reply_pack 200 1 $1 h200)))
+      (sel (== dir_hit 1)
+        (@beacon_reply_pack 301 2 0 h301)
+        (@beacon_reply_pack 404 3 $1 h404))))
+
+; Static, Discovery, ACME, Metrics (/metrics), & Dynamic Service (/api/*) Router:
+fn beacon_route_public 3:
+  (let ((m (@beacon_method $0))
+        (send_b (sel (== m 2) 0 1))
+        (is_tls (bits $1 5 1))
+        (is_read (sel (== m 1) 1 (sel (== m 2) 1 0)))
+        (is_api_m (sel (== m 1) 1 (sel (== m 3) 1 0)))
+        (h_api (@beacon_headers 200 1 1 is_tls))
+        (h405 (@beacon_headers 405 1 1 is_tls))
+        (r_body (sel (> $2 0) (@beacon_disc_reply $2 send_b is_tls) (@beacon_static_hit $1 send_b))))
+    (sel (== m 6) (@beacon_reply_pack 204 19 0 (@beacon_headers 204 1 1 is_tls))
+      (sel (== $2 5)
+        (sel (== is_api_m 1) (@beacon_reply_pack 200 8 send_b h_api) (@beacon_reply_pack 405 30 0 h405))
+        (sel (== is_read 1) r_body (@beacon_reply_pack 405 30 0 h405)))))

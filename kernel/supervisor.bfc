@@ -1,0 +1,67 @@
+; ============================================================================
+; Adamant OS 1.0 — Service Supervisor, Cron Scheduler & Signed A/B Boot Manager
+; ============================================================================
+
+; Supervisor crash/trap recovery policy for an EL0 BAIFAI worker slot:
+; $0 = consecutive_faults, $1 = max_restarts, $2 = has_verified_prev_gen (0/1)
+; Returns:
+;   1 = RESTART_WITH_BACKOFF
+;   2 = ROLLBACK_TO_PREV_GEN (automatic blue/green recovery!)
+;   3 = QUARANTINE_DISABLE
+fn sup_fault_policy 3:
+  (let ((nf (w+ $0 1)))
+    (sel (<= nf $1) 1
+      (sel (== $2 1) 2 3)))
+
+; Bounded exponential restart backoff in milliseconds (100ms .. 3200ms):
+; $0 = consecutive_faults (0..32)
+fn sup_backoff_ms 1:
+  (let ((sh (sel (< $0 0) 0 (sel (> $0 5) 5 $0))))
+    (<< 100 sh))
+
+; Interval Cron Job Trigger:
+; $0 = now_unix_sec, $1 = last_fire_sec, $2 = interval_sec, $3 = enabled (0/1)
+fn cron_should_fire 4:
+  (let ((elapsed (w- $0 $1)))
+    (sel (== $3 1)
+      (sel (> $2 0)
+        (sel (>= elapsed $2) 1 0)
+        0)
+      0))
+
+; Signed A/B Boot Slot Metadata Word:
+;   [0:16]  version16
+;   [16:20] tries_left (0..15)
+;   [20:21] healthy    (1 = confirmed post-boot)
+;   [21:22] sig_valid  (1 = Ed25519 signature verified)
+fn ab_slot_bootable 1:
+  (let ((tries (bits $0 16 4))
+        (healthy (bits $0 20 1))
+        (sig_ok (bits $0 21 1)))
+    (sel (== sig_ok 1)
+      (sel (== healthy 1) 1 (sel (> tries 0) 1 0))
+      0))
+
+; Select active boot slot (1 = Slot A, 2 = Slot B, 0 = Halt/Recovery):
+; $0 = slot_a_meta, $1 = slot_b_meta
+fn ab_select_slot 2:
+  (let ((ok_a (@ab_slot_bootable $0))
+        (ok_b (@ab_slot_bootable $1))
+        (ver_a (bits $0 0 16))
+        (ver_b (bits $1 0 16))
+        (b_newer (> ver_b ver_a)))
+    (sel (== ok_a 1)
+      (sel (== ok_b 1)
+        (sel b_newer 2 1)
+        1)
+      (sel (== ok_b 1) 2 0)))
+
+; Decrement trial boot counter on unconfirmed slot or mark healthy on boot POST pass:
+; $0 = slot_meta, $1 = mark_healthy (0 = pre-boot trial decrement, 1 = post-boot confirm!)
+fn ab_slot_step 2:
+  (let ((tries (bits $0 16 4))
+        (healthy (bits $0 20 1))
+        (dec_t (sel (> tries 0) (w- tries 1) 0))
+        (pre_boot (sel (== healthy 1) $0 (putbits $0 16 4 dec_t)))
+        (confirmed (putbits (putbits $0 20 1 1) 16 4 0)))
+    (sel (== $1 1) confirmed pre_boot))

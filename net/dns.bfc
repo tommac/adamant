@@ -1,0 +1,21 @@
+; ============================================================================
+; Adamant OS 1.0 — Outbound Stub DNS Response Validator (RFC 1035)
+; ============================================================================
+
+; Validate 12-byte DNS reply header before parsing A/AAAA resource records:
+; $0 = expected_txid16, $1 = reply_txid16, $2 = dns_flags16, $3 = ancount16
+; dns_flags16: bit15=QR (must be 1), bits[3:0]=RCODE (0=NOERROR, 3=NXDOMAIN)
+; Returns: 1 = VALID_ANSWER, 3 = NXDOMAIN, 0 = SPOOF_OR_MALFORMED
+fn dns_validate_reply 4:
+  (let ((id_ok (== (band $0 65535) (band $1 65535)))
+        (qr (bits $2 15 1))
+        (tc (bits $2 9 1))
+        (rcode (band $2 15)))
+    (sel id_ok
+      (sel (== qr 1)
+        (sel (== tc 0)
+          (sel (== rcode 0) (sel (> $3 0) 1 0)
+          (sel (== rcode 3) 3 0))
+          0)
+        0)
+      0))

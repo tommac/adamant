@@ -1,0 +1,105 @@
+; ============================================================================
+; Adamant OS 1.0 — Core Executive, Hardware MMU W^X Policy, GICv3/Exceptions & PSCI
+; Pure, acyclic, totality-proven BAIFAI lowered to Lean-4-checked AArch64.
+; ============================================================================
+; 64-bit Executive State word (x21):
+;   [0:8]   boot_stage   0=REBUILD 1=MMU_WX 2=IRQ_GIC 3=SMP 4=NVME_COW 5=ENA 6=CRYPTO 7=TLS13 8=IMDS 9=LIVE
+;   [8:16]  health_mask  bit0=gen2 bit1=mmu_wx bit2=irq bit3=nvme bit4=ena bit5=crypto_post bit6=tls13 bit7=imds
+;   [16:20] sched_cursor 4-bit fairness cursor (0..15)
+;   [20:24] auth_mode    0=NONE 1=IMDS_IID 2=USER_DATA 3=ROTATED_ED25519
+;   [24:28] active_slot  1=Slot A, 2=Slot B (signed A/B boot partition)
+;   [28:32] smp_online   online Graviton CPU core count (1..15)
+;   [32:48] cow_gen      16-bit Merkle CoW superblock generation
+;   [48:56] file_count   active filesystem inode count (0..255)
+;   [56:57] staged_dirty uncommitted CoW transaction dirty bit
+;   [57:58] csp_strict   strict Content-Security-Policy + HSTS enabled
+;   [58:60] cache_mode   0=max-age=300 1=max-age=3600 2=no-cache 3=immutable
+;   [60:61] fw_enabled   stateful DDoS/ingress firewall active
+;   [61:62] tls_enabled  native TLS 1.3 (:443) active
+;   [62:63] disk_enc     AEAD at-rest block encryption active
+
+fn os_initial 0:
+  (let ((s0 (putbits 0 8 8 1))
+        (s1 (putbits s0 24 4 1))
+        (s2 (putbits s1 28 4 1))
+        (s3 (putbits s2 48 8 4))
+        (s4 (putbits s3 57 1 1))
+        (s5 (putbits s4 60 1 1)))
+    (putbits s5 61 1 1))
+
+; ARMv8-A 4 KiB Page Descriptor Attribute Policy:
+; $0 = region_kind:
+;   0 = GUARD_UNMAPPED (0)
+;   1 = KERNEL_TEXT_ROX  (Valid|Page=3 | AttrNormal=4 | SH_ISH=0x300 | AF=0x400 | AP_EL1_RO=0x80 | UXN=(1<<54))
+;   2 = KERNEL_RODATA_RO (KERNEL_TEXT_ROX | PXN=(1<<53))
+;   3 = KERNEL_DATA_RWNX (Valid|Page=3 | AttrNormal=4 | SH_ISH=0x300 | AF=0x400 | AP_EL1_RW=0x00 | PXN | UXN)
+;   4 = DEVICE_MMIO_NX   (Valid|Page=3 | AttrDevice=0 | AF=0x400 | AP_EL1_RW=0x00 | PXN | UXN)
+;   5 = EL0_CODE_ROX     (Valid|Page=3 | AttrNormal=4 | SH_ISH=0x300 | AF=0x400 | AP_ALL_RO=0xC0 | PXN=(1<<53))
+;   6 = EL0_DATA_RWNX    (Valid|Page=3 | AttrNormal=4 | SH_ISH=0x300 | AF=0x400 | AP_ALL_RW=0x40 | PXN | UXN)
+fn mmu_pte_attr 1:
+  (let ((pxn (<< 1 53))
+        (uxn (<< 1 54))
+        (xn_both (bor pxn uxn))
+        (norm_base 1799)
+        (dev_base 1027)
+        (k_rox (bor (bor norm_base 128) uxn))
+        (k_ro  (bor (bor norm_base 128) xn_both))
+        (k_rw  (bor norm_base xn_both))
+        (dev   (bor dev_base xn_both))
+        (u_rox (bor (bor norm_base 192) pxn))
+        (u_rw  (bor (bor norm_base 64) xn_both)))
+    (sel (== $0 1) k_rox
+    (sel (== $0 2) k_ro
+    (sel (== $0 3) k_rw
+    (sel (== $0 4) dev
+    (sel (== $0 5) u_rox
+    (sel (== $0 6) u_rw 0)))))))
+
+; Hardware W^X Invariant Checker:
+; Returns 1 iff descriptor $0 is unmapped OR never simultaneously writable and executable
+; (at neither EL1 nor EL0: if AP[2]==0 [bit 7 == 0 => writable], BOTH PXN [bit 53] and UXN [bit 54] MUST be 1;
+;  furthermore EL0 executable [UXN==0] must also set PXN==1 so EL1 never executes EL0 pages!).
+fn mmu_wx_valid 1:
+  (let ((mapped (== (band $0 3) 3))
+        (writable (== (bits $0 7 1) 0))
+        (pxn (bits $0 53 1))
+        (uxn (bits $0 54 1))
+        (no_exec (band pxn uxn))
+        (wx_ok (sel writable (sel (== no_exec 1) 1 0) 1))
+        (priv_ok (sel (== uxn 0) (sel (== pxn 1) 1 0) 1)))
+    (sel mapped (sel (== wx_ok 1) priv_ok 0) 1))
+
+; Classify ARMv8 ESR_EL1 Exception Class & GICv3 Interrupt IDs:
+; $0 = esr_ec (0..63, or 64 when entry is asynchronous IRQ), $1 = from_el0 (0/1), $2 = irq_id
+; Returns action:
+;   1 = SVC_CAP_SYSCALL
+;   2 = EL0_FAULT_ISOLATE (kill/restart faulting EL0 worker without kernel panic)
+;   3 = TIMER_PREEMPT     (ARM physical/virtual generic timer tick 27 or 30)
+;   4 = ACPI_POWER_OFF    (graceful NVMe CoW flush + PSCI SYSTEM_OFF)
+;   5 = ACPI_SYSTEM_RESET (graceful NVMe CoW flush + PSCI SYSTEM_RESET)
+;   6 = IO_DEVICE_IRQ     (ENA/NVMe/UART interrupt)
+;   7 = KERNEL_PANIC_HALT
+fn exc_classify 3:
+  (let ((is_irq (== $0 64))
+        (is_svc (sel (== $0 21) (== $1 1) false))
+        (is_tmr (sel (== $2 30) true (== $2 27)))
+        (irq_act (sel is_tmr 3
+                 (sel (== $2 36) 4
+                 (sel (== $2 37) 5 6))))
+        (sync_act (sel is_svc 1 (sel (== $1 1) 2 7))))
+    (sel is_irq irq_act sync_act))
+
+; ARM DEN0022D PSCI 1.0 SMC64/HVC64 Function Identifiers:
+; $0: 1=PSCI_VERSION, 2=SYSTEM_OFF, 3=SYSTEM_RESET, 4=CPU_ON_64
+fn psci_fn_id 1:
+  (sel (== $0 1) 2214592512
+  (sel (== $0 2) 2214592520
+  (sel (== $0 3) 2214592521
+  (sel (== $0 4) 3288334339 0))))
+
+; Advance boot stage and set health bit:
+; $0 = state, $1 = stage (1..9), $2 = health_bit_mask (0 or power-of-two 1..128), $3 = ok (0/1)
+fn os_boot_advance 4:
+  (let ((h (bits $0 8 8))
+        (nh (sel (== $3 1) (bor h (band $2 255)) h)))
+    (putbits (putbits $0 0 8 (band $1 255)) 8 8 nh))

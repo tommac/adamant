@@ -1,0 +1,37 @@
+name: Verify Adamant OS Purity & Proofs
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  static-purity-and-pinned-digests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify Zero-C / Zero-Rust / Zero-Go Target Source & Pinned Toolchain Digests
+        run: |
+          python3 - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+
+          root = Path(".")
+          lock = json.loads((root / "toolchain/lock.json").read_text())
+
+          for key, sub in [
+              ("baifai_guest_compiler", lock["baifai_guest_compiler"]),
+              ("lean_proof_model", lock["lean_proof_model"]),
+              ("boot_self_reassembler", lock["boot_self_reassembler"]),
+          ]:
+              p = root / sub["path"]
+              got = hashlib.sha256(p.read_bytes()).hexdigest()
+              assert got == sub["sha256"], f"{key} SHA-256 mismatch: {got} != {sub['sha256']}"
+
+          forbidden = list(root.rglob("*.c")) + list(root.rglob("*.rs")) + list(root.rglob("*.go"))
+          assert not forbidden, f"Forbidden target source files detected: {forbidden}"
+          print("Verified pinned BAIFAI/Lean4 digests and 0 C / 0 Rust / 0 Go source tree.")
+          PY

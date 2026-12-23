@@ -1,0 +1,33 @@
+; One native word per record. $0 = opcode:6 | operand:26, $1 = current word index.
+; BL uses an absolute target index in this kernel, so the result is relocatable.
+; Register conventions and opcodes are shared with backend.py. Unknown op -> UDF.
+fn emit 2:
+ (let ((op (bits $0 26 6))
+       (arg (band $0 67108863))
+       (frame (<< (band arg 4095) 10))
+       (stack (bor (<< (bits arg 5 12) 10) (band arg 31)))
+       (imm (band arg 8388607))
+       (delta (band (w- arg $1) 67108863))
+       (cond (<< (bxor (band arg 15) 1) 12))
+       (alu (sel (== op 14) 2315911465
+            (sel (== op 15) 2852782377
+            (sel (== op 16) 3389653289
+            (sel (== op 17) 2332688681
+            (sel (== op 18) 3406430505
+            (sel (== op 19) 2601155881
+            (sel (== op 20) 2596938025
+            (sel (== op 21) 2596940073
+            (sel (== op 22) 2596939049 0))))))))))
+       (flow (sel (== op 7) (bor 2483027968 delta)
+             (sel (== op 8) 2852127721
+             (sel (== op 9) 4043309375
+             (sel (== op 10) 2592805193
+             (sel (== op 11) 3943301439
+             (sel (== op 12) (bor 2594113513 cond)
+             (sel (== op 13) 3596551104 alu)))))))))
+   (sel (== op 1) (bor 3506439167 frame)
+   (sel (== op 2) (bor 2432697343 frame)
+   (sel (== op 3) (bor 4177527776 stack)
+   (sel (== op 4) (bor 4181722080 stack)
+   (sel (== op 5) (bor 3531603968 imm)
+   (sel (== op 6) (bor 4068474880 imm) flow)))))))
