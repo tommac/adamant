@@ -1,5 +1,7 @@
 # Adamant OS 1.0
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-tommac-adamant-113217bd/badge.svg)](https://www.tensorblock.co/mcp/servers/github-tommac-adamant-113217bd)
+
 **Zero-Shell AI-Native Bare-Metal Cloud Operating System & Beacon TLS 1.3 Server**  
 *100% Pure BAIFAI + Audited AArch64 Hardware HAL &bull; `0` Bytes C &bull; `0` Bytes Rust &bull; `0` Bytes Go &bull; `0` Bytes Linux*
 
