@@ -3,7 +3,7 @@
 Enforces:
   1. 100% pure BAIFAI self-hosted compilation via `toolchain/rebuilt.bf` (`--cross-check`)
   2. Strict Totality Gate (`build-total`: every function proven total, `validate.guest_digest` checked)
-  3. 8/8 BAIFAI kernel, RFC crypto, Plan 9/9front namespace, & Factotum capability test suites
+  3. 8/8 BAIFAI kernel, RFC crypto, namespace, & Factotum capability test suites
   4. Independent AArch64 translation validation (`proof/validate.py`)
   5. Lean 4 (`leanprover/lean4:v4.37.1`) machine-code equivalence proofs + `#print axioms` audit (`proof/prove.py`)
   6. Zero-C / Zero-Rust / Zero-Go ELF64 symbol & section purity (`tools/pe_efi.py`)

@@ -81,7 +81,7 @@ Outputs:
     Description: Native TLS 1.3 Public Web & API Endpoint
     Value: !Sub "https://${AdamantInstance.PublicIp}/"
   AgentMcpPortal:
-    Description: Zero-Shell 22-Tool Plan 9 / 9front AI Agent MCP Endpoint
+    Description: Zero-Shell 22-Tool AI Agent MCP Endpoint
     Value: !Sub "https://${AdamantInstance.PublicIp}/mcp"
   AgentBinaryAcpEndpoint:
     Description: 64-Byte Binary Machine-to-Machine ACP State-Vector Endpoint

@@ -45,7 +45,7 @@ fn status_expose_iid 1:
 ; Classify open public MCP knowledge-base topic / resource URI (c0, c1, c3 lowercase ASCII):
 ;   1 = overview & links ("overview", "")
 ;   2 = AWS Graviton quickstart ("aws", "quickstart", "launch")
-;   3 = Plan 9 / 9front zero-shell architecture ("architecture", "plan9")
+;   3 = zero-shell namespace architecture ("architecture", "plan9")
 ;   4 = Lean 4 proofs, W^X MMU & Let's Encrypt security ("security", "proofs")
 ;   5 = 64-byte binary ACP & 23-tool MCP protocols ("protocols", "mcp", "acp")
 fn about_topic_select 3:

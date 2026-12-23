@@ -1275,7 +1275,7 @@ check_http_bearer:
     mov  w3, w22                // tok_len
     invoke beacon_auth
     cbz  w0, 8f
-    mov  w1, #255               // root maintenance agent owns all 8 Plan 9 trees
+    mov  w1, #255               // root maintenance agent owns all 8 synthetic trees
     mov  w2, #65535             // all capability rights
     b    9f
 
@@ -2007,7 +2007,7 @@ format_factotum_pub_json:
     ldp  x29, x30, [sp], #32
     ret
 
-// Format 9front /srv service bulletin board JSON at x0 -> returns updated x0
+// Format /srv service bulletin board JSON at x0 -> returns updated x0
 format_srv_list_json:
     stp  x29, x30, [sp, #-48]!
     stp  x22, x23, [sp, #16]
@@ -4761,11 +4761,11 @@ beacon_handle_http:
     b    570f
 
 // ============================================================================
-// 2027 Plan 9 / 9front AI-Native Tools (21..25):
+// Namespace AI-Native Tools (21..25):
 //   21 = adamant_ns_walk   (Unified Synthetic Namespace + Venti /dump/<0..7>/*)
 //   22 = adamant_factotum  (Zero-Key-Exposure Ed25519 Enclave & Cap Minting)
-//   23 = adamant_rcpu_eval (9front rcpu Proof-Carrying .bf Compute Capsule)
-//   24 = adamant_plumb     (Plan 9 Plumber Semantic Event Router -> /srv/<port>)
+//   23 = adamant_rcpu_eval (rcpu-style Proof-Carrying .bf Compute Capsule)
+//   24 = adamant_plumb     (Plumber-style Semantic Event Router -> /srv/<port>)
 //   25 = adamant_kv_scan   (ACID KV Prefix / Table Scanner)
 // ============================================================================
 
@@ -5310,7 +5310,7 @@ beacon_handle_http:
     bl   buf_puts
     b    570f
 
-5610:// Tool 23: adamant_rcpu_eval (9front rcpu Proof-Carrying .bf Compute Capsule inside rfork sandbox)
+5610:// Tool 23: adamant_rcpu_eval (rcpu-style Proof-Carrying .bf Compute Capsule inside rfork sandbox)
     mov  x0, x26
     mov  w1, w27
     addr x2, str_jkey_proven
@@ -7693,22 +7693,22 @@ str_mcp_init_res:
 
 str_mcp_pub_tools_res:
     .ascii "{\"tools\":["
-    .ascii "{\"name\":\"adamant_about\",\"description\":\"Open public knowledge base for Adamant OS (no auth token required). Query overview, step-by-step AWS Graviton instance launch instructions, Plan 9 Factotum/rfork/Venti architecture, BAIFAI + Lean 4 verification scope, and binary ACP / 23-tool MCP protocols.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"topic\":{\"type\":\"string\",\"description\":\"Topic to read: overview, aws, architecture, security, or protocols\"}}}},"
+    .ascii "{\"name\":\"adamant_about\",\"description\":\"Open public knowledge base for Adamant OS (no auth token required). Query overview, step-by-step AWS Graviton instance launch instructions, Factotum/rfork/Venti namespace architecture, BAIFAI + Lean 4 verification scope, and binary ACP / 23-tool MCP protocols.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"topic\":{\"type\":\"string\",\"description\":\"Topic to read: overview, aws, architecture, security, or protocols\"}}}},"
     .asciz "{\"name\":\"adamant_status\",\"description\":\"Open public live hardware telemetry (no auth token required). Inspect this bare-metal AWS Graviton node's ARMv8 4-level W^X MMU PTE count, SMP cores, Native TLS 1.3 handshake counter, 0B C / 0B Rust purity, and 256-bit SHA-256 NVMe Merkle root.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}}]}"
 
 str_mcp_res_list:
     .ascii "{\"resources\":["
     .ascii "{\"uri\":\"adamant://overview\",\"name\":\"Adamant OS Overview & Links\",\"description\":\"What Adamant OS is, 0B C / 0B Rust BAIFAI architecture, live links and open GitHub repo.\",\"mimeType\":\"application/json\"},"
     .ascii "{\"uri\":\"adamant://aws-quickstart\",\"name\":\"Start an Adamant Instance on AWS\",\"description\":\"One-command deploy_ec2.py launch, CloudFormation stack, zero-key-export Let's Encrypt HTTPS and MCP agent setup.\",\"mimeType\":\"application/json\"},"
-    .ascii "{\"uri\":\"adamant://architecture\",\"name\":\"Plan 9 & 9front Zero-Shell Architecture\",\"description\":\"Factotum enclave (403), rfork capability seals (404), Merkle CoW FS/KV DB, Venti /dump (405) and .bf capsules (422).\",\"mimeType\":\"application/json\"},"
+    .ascii "{\"uri\":\"adamant://architecture\",\"name\":\"Zero-Shell Namespace Architecture\",\"description\":\"Factotum enclave (403), rfork capability seals (404), Merkle CoW FS/KV DB, Venti /dump (405) and .bf capsules (422).\",\"mimeType\":\"application/json\"},"
     .ascii "{\"uri\":\"adamant://security-proofs\",\"name\":\"Lean 4 Proofs, W^X MMU & Native TLS 1.3\",\"description\":\"117 totality-proven BAIFAI functions, 132 Lean 4 theorems, 8,227+ W^X PTEs, Unicorn emulation and Graviton hardware scope.\",\"mimeType\":\"application/json\"},"
-    .asciz "{\"uri\":\"adamant://protocols\",\"name\":\"Binary ACP & 23-Tool MCP Control Planes\",\"description\":\"64-byte ADMNTACP binary frame layout (POST /_acp) and full 23-tool Plan 9 MCP tool catalog (POST /mcp).\",\"mimeType\":\"application/json\"}]}"
+    .asciz "{\"uri\":\"adamant://protocols\",\"name\":\"Binary ACP & 23-Tool MCP Control Planes\",\"description\":\"64-byte ADMNTACP binary frame layout (POST /_acp) and full 23-tool MCP tool catalog (POST /mcp).\",\"mimeType\":\"application/json\"}]}"
 
 str_about_overview:
     .ascii "{\"topic\":\"overview\",\"project\":\"Adamant OS 1.0\",\"tagline\":\"Zero-shell bare-metal ARM64 cloud operating system and Native TLS 1.3 Beacon runtime written in BAIFAI for AWS Graviton (By AI, For AI)\","
     .ascii "\"purity\":{\"c_bytes\":0,\"rust_bytes\":0,\"go_bytes\":0,\"linux_bytes\":0,\"shell\":null,\"ssh_port_22\":false},"
     .ascii "\"links\":{\"project_page\":\"https://baifai.dev/adamant/\",\"github\":\"https://github.com/tommac/adamant\",\"release\":\"https://github.com/tommac/adamant/releases/tag/v1.0.0\",\"live_graviton_node\":\"https://adamant.baifai.dev/\",\"open_mcp\":\"https://adamant.baifai.dev/mcp\",\"baifai_language\":\"https://baifai.dev/\"},"
-    .ascii "\"summary\":\"Adamant removes sshd (:22), /bin/sh and POSIX userland. Humans consume websites, APIs and ACID KV database capsules served by Beacon over Native TLS 1.3 (:443), while authorized AI agents operate, monitor and self-heal the machine through 64-byte binary ADMNTACP frames (/_acp) and a 23-tool Plan 9 synthetic namespace MCP portal (/mcp).\","
+    .ascii "\"summary\":\"Adamant removes sshd (:22), /bin/sh and POSIX userland. Humans consume websites, APIs and ACID KV database capsules served by Beacon over Native TLS 1.3 (:443), while authorized AI agents operate, monitor and self-heal the machine through 64-byte binary ADMNTACP frames (/_acp) and a 23-tool synthetic namespace MCP portal (/mcp).\","
     .asciz "\"available_topics\":[\"overview\",\"aws\",\"architecture\",\"security\",\"protocols\"],\"tip\":\"Call adamant_about with topic='aws' for 1-command AWS Graviton launch instructions, or call adamant_status for live bare-metal Graviton hardware telemetry.\"}"
 
 str_about_aws:
@@ -7720,13 +7720,14 @@ str_about_aws:
     .asciz "\"connect_operator_agent\":\"Mint a scoped /web sub-agent seal: python3 tools/adamantctl.py --endpoint https://os.example.com --token <INSTANCE_ID> factotum mint_cap --ns-mask 1 --rights 11 — then run: claude mcp add --transport http my-adamant https://os.example.com/mcp --header 'Authorization: Bearer cap_<META>_<MAC>'\"}"
 
 str_about_arch:
-    .ascii "{\"topic\":\"architecture\",\"title\":\"Plan 9 & 9front Concepts Reimagined for Autonomous AI Agents\","
+    .ascii "{\"topic\":\"architecture\",\"title\":\"Ideas Adapted from Plan 9 and 9front for Autonomous AI Agents\","
+    .ascii "\"notice\":\"Independent project: not affiliated with or endorsed by the Plan 9 Foundation or 9front, and not a compatible implementation (no 9P). Plan 9 is a registered trademark of the Plan 9 Foundation.\","
     .ascii "\"synthetic_namespaces\":[\"/web (bit 0: Merkle CoW static & dynamic routes)\",\"/kv (bit 1: ACID Compare-And-Swap 409 KV database)\",\"/dump (bit 2: 8 Venti immutable 405 time-travel snapshots /dump/0..7/*)\",\"/factotum (bit 3: hardware-seeded P-256, Ed25519 & X25519 key enclave; raw secret export proven 403)\",\"/net (bit 4: polling Nitro ENA dual-stack IPv4/IPv6 + CIDR/SYN token-bucket firewall)\",\"/srv (bit 5: proof-carrying .bf dynamic /api/* capsules requiring proven_total=true or 422)\",\"/plumb (bit 6: typed semantic event routing to /srv ports)\",\"/sys (bit 7: 4-level W^X MMU telemetry, hash-chained audit ledger & ~3s ARM PSCI HVC #0 hardware reboot)\"],"
-    .asciz "\"rfork_capability_seals\":\"Admin agents mint attenuated bearer seals cap_<meta16hex>_<mac16hex> sealed by 256-bit keyed SHA-256 MAC over (epoch, role, rights, ns_mask). Unmounted trees do not even exist in a sub-agent's namespace (404 Not Found rather than 403), and incrementing the Factotum epoch revokes all delegated seals in O(1).\"}"
+    .asciz "\"rfork_capability_seals\":\"Admin agents mint attenuated bearer seals cap_<meta16hex>_<mac16hex> authenticated by a 64-bit keyed mixing tag over (epoch, role, rights, ns_mask); the tag (cap_compute_mac, two xor-shift-multiply rounds under a 128-bit RAM key) is a fast structural guard, not a cryptographic MAC. Unmounted trees do not even exist in a sub-agent's namespace (404 Not Found rather than 403), and incrementing the Factotum epoch revokes all delegated seals in O(1).\"}"
 
 str_about_security:
     .ascii "{\"topic\":\"security\",\"title\":\"3-Tier Verification Scope & Zero-Key-Export Native TLS 1.3\","
-    .ascii "\"tier_1_formal_proofs\":\"117/117 pure BAIFAI functions across 19 .bfc modules compiled by self-hosted rebuilt.bf (4542965b...), passing baifai build-total (max_stack_bytes=976), 8/8 guest test suites, and 132 Lean 4 (v4.37.1) machine-code equivalence theorems against Arm64.lean. Covers straight-line i64/bool executive decisions, W^X PTE validators, Plan 9 capability/namespace gates, ACP/HTTP/TLS/ACME policy, KV CAS logic and single-round crypto steps; UEFI/MMU entry, multi-round Montgomery P-256/Ed25519/X25519/SHA-256/ChaCha20 loops and polling ENA/NVMe drivers (hal/arm64/*.S) are audited assembly outside the Lean theorem scope.\","
+    .ascii "\"tier_1_formal_proofs\":\"117/117 pure BAIFAI functions across 19 .bfc modules compiled by self-hosted rebuilt.bf (4542965b...), passing baifai build-total (max_stack_bytes=976), 8/8 guest test suites, and 132 Lean 4 (v4.37.1) machine-code equivalence theorems against Arm64.lean. Covers straight-line i64/bool executive decisions, W^X PTE validators, capability/namespace gates, ACP/HTTP/TLS/ACME policy, KV CAS logic and single-round crypto steps; UEFI/MMU entry, multi-round Montgomery P-256/Ed25519/X25519/SHA-256/ChaCha20 loops and polling ENA/NVMe drivers (hal/arm64/*.S) are audited assembly outside the Lean theorem scope.\","
     .ascii "\"tier_2_unicorn_wx_emulation\":\"9/9 full-system Unicorn ARM64 stages enforcing 4-level W^X page tables (RO+X Gen2 code, RW+NX data, unmapped Gen1 & 4 KiB stack/worker guard pages, SCTLR_EL1.WXN=1), OpenSSL TLS 1.3 P-256 + strict CERT_REQUIRED CA chain persistence across cold NVMe reboot, worker fault isolation, IPv6 NDP/ICMPv6 and PSCI reset.\","
     .asciz "\"tier_3_physical_graviton_silicon\":\"Qualified live on bare-metal UEFI AWS EC2 Graviton t4g.nano (us-east-1) at https://adamant.baifai.dev/ with a 4-certificate Let's Encrypt ECDSA-P256 chain (zero private-key export) and 2.65s-3.18s live ARM PSCI hardware reboot recovery.\"}"
 
@@ -7737,7 +7738,7 @@ str_about_protocols:
 
 str_mcp_tools_res:
     .ascii "{\"tools\":["
-    .ascii "{\"name\":\"adamant_about\",\"description\":\"Open public knowledge base for Adamant OS (no auth token required). Query overview, AWS Graviton launch instructions, Plan 9 architecture, Lean 4 verification scope, and ACP/MCP protocols.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"topic\":{\"type\":\"string\"}}}},"
+    .ascii "{\"name\":\"adamant_about\",\"description\":\"Open public knowledge base for Adamant OS (no auth token required). Query overview, AWS Graviton launch instructions, namespace architecture, Lean 4 verification scope, and ACP/MCP protocols.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"topic\":{\"type\":\"string\"}}}},"
     .ascii "{\"name\":\"adamant_status\",\"description\":\"Inspect Adamant OS MMU W^X, TLS 1.3, Merkle CoW FS, KV, services, firewall, and audit health.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}},"
     .ascii "{\"name\":\"adamant_list_files\",\"description\":\"List all committed website files, ETags, sizes, and SHA-256 Merkle root.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}},"
     .ascii "{\"name\":\"adamant_get_file\",\"description\":\"Read a file from live or staged Merkle CoW volume.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"source\":{\"type\":\"string\"}},\"required\":[\"path\"]}},"
@@ -7754,10 +7755,10 @@ str_mcp_tools_res:
     .ascii "{\"name\":\"adamant_firewall_rule\",\"description\":\"Update stateful token-bucket SYN rate limit and CIDR ingress block policy.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"deny_ipv4\":{\"type\":\"integer\"},\"deny_mask\":{\"type\":\"integer\"},\"syn_burst_cap\":{\"type\":\"integer\"}}}},"
     .ascii "{\"name\":\"adamant_audit_logs\",\"description\":\"Retrieve tamper-evident hash-chained security audit ledger entries.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}},"
     .ascii "{\"name\":\"adamant_system_power\",\"description\":\"Flush Merkle CoW NVMe state and execute instant ARM PSCI reboot/shutdown or stage signed A/B OS upgrade.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\"},\"version\":{\"type\":\"integer\"},\"sig_valid\":{\"type\":\"boolean\"}},\"required\":[\"action\"]}},"
-    .ascii "{\"name\":\"adamant_ns_walk\",\"description\":\"Walk Plan 9 synthetic namespace (/web, /kv, /dump/<0..7>/* Venti time-travel, /factotum/pub, /net, /srv, /plumb, /sys) under caller rfork mask.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"op\":{\"type\":\"string\"}},\"required\":[\"path\"]}},"
+    .ascii "{\"name\":\"adamant_ns_walk\",\"description\":\"Walk the synthetic namespace (/web, /kv, /dump/<0..7>/* Venti time-travel, /factotum/pub, /net, /srv, /plumb, /sys) under caller rfork mask.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"op\":{\"type\":\"string\"}},\"required\":[\"path\"]}},"
     .ascii "{\"name\":\"adamant_factotum\",\"description\":\"Zero-key-exposure cryptographic enclave: read Ed25519/X25519/P-256 public keys, sign challenges with Ed25519 or CSRs with ECDSA-P256 in RAM, mint attenuated per-agent rfork capability seals, or revoke all seals in O(1).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"op\":{\"type\":\"string\"},\"challenge\":{\"type\":\"string\"},\"data_hex\":{\"type\":\"string\"},\"ns_mask\":{\"type\":\"integer\"},\"rights\":{\"type\":\"integer\"}},\"required\":[\"op\"]}},"
-    .ascii "{\"name\":\"adamant_rcpu_eval\",\"description\":\"9front rcpu for AI: execute a totality-verified pure-BAIFAI compute/DB capsule inside an rfork private namespace with MMU fault isolation.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"handler_op\":{\"type\":\"integer\"},\"param\":{\"type\":\"integer\"},\"kv_key\":{\"type\":\"string\"},\"ns_mask\":{\"type\":\"integer\"},\"proven_total\":{\"type\":\"boolean\"}},\"required\":[\"proven_total\"]}},"
-    .ascii "{\"name\":\"adamant_plumb\",\"description\":\"Plan 9 plumber: route a typed semantic event directly to a live /srv/<dst_port> BAIFAI worker capsule.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"dst_port\":{\"type\":\"integer\"},\"param\":{\"type\":\"integer\"}},\"required\":[\"dst_port\"]}},"
+    .ascii "{\"name\":\"adamant_rcpu_eval\",\"description\":\"rcpu-style capsule evaluation: execute a totality-verified pure-BAIFAI compute/DB capsule inside an rfork private namespace with MMU fault isolation.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"handler_op\":{\"type\":\"integer\"},\"param\":{\"type\":\"integer\"},\"kv_key\":{\"type\":\"string\"},\"ns_mask\":{\"type\":\"integer\"},\"proven_total\":{\"type\":\"boolean\"}},\"required\":[\"proven_total\"]}},"
+    .ascii "{\"name\":\"adamant_plumb\",\"description\":\"Plumber-style router: route a typed semantic event directly to a live /srv/<dst_port> BAIFAI worker capsule.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"dst_port\":{\"type\":\"integer\"},\"param\":{\"type\":\"integer\"}},\"required\":[\"dst_port\"]}},"
     .ascii "{\"name\":\"adamant_kv_scan\",\"description\":\"Scan tuples and 32-bit CAS versions across the ACID Key-Value database with optional key prefix filter.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"prefix\":{\"type\":\"string\"}}}},"
     .asciz "{\"name\":\"adamant_tls_cert\",\"description\":\"Hot-load and persist a public CA / Let's Encrypt X.509v3 TLS 1.3 certificate chain bound to Factotum's non-exportable P-256 enclave key.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"cert_list_hex\":{\"type\":\"string\"},\"cert_count\":{\"type\":\"integer\"},\"cert_alg\":{\"type\":\"integer\"},\"commit\":{\"type\":\"boolean\"}},\"required\":[\"cert_list_hex\",\"cert_count\"]}}]}"
 

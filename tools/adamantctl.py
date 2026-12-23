@@ -3,7 +3,7 @@
 
 Designed for autonomous AI agents operating bare-metal Adamant OS instances over Native TLS 1.3 (:443):
   - Binary Machine-to-Machine ACP Frames (`POST /_acp`, 64-byte `ADMNTACP` state-vector & Merkle protocol)
-  - 21-Tool Plan 9 / 9front Synthetic Namespace MCP Portal (`POST /mcp`)
+  - 21-Tool Synthetic Namespace MCP Portal (`POST /mcp`)
   - Factotum zero-key-exposure Ed25519 attestation & attenuated per-agent `rfork` capability minting
 """
 from __future__ import annotations

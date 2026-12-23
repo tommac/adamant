@@ -43,7 +43,7 @@ flowchart LR
         TLS["Native TLS 1.3 (:443)<br/>X25519 + ECDSA-P256 / Ed25519 + ChaCha20-Poly1305"]
         FAC["/factotum Enclave<br/>Zero-Key-Export P-256 ACME & Scoped cap_* Seals"]
         ACP["Binary /_acp (64B ADMNTACP)<br/>& 23-Tool /mcp Portal"]
-        NS["Plan 9 / 9front Synthetic Tree (rfork Masks)<br/>/web  /kv  /dump  /factotum  /net  /srv  /plumb  /sys"]
+        NS["Synthetic Namespace Tree (rfork Masks)<br/>/web  /kv  /dump  /factotum  /net  /srv  /plumb  /sys"]
         COW["256-Bit SHA-256 Merkle CoW NVMe<br/>Files + ACID CAS KV DB + 8x Venti Snapshots"]
         VM["Proof-Carrying .bf Server Capsules (/api/*)<br/>4-Level ARMv8 W^X MMU + Guard-Page Fault Isolation"]
     end
@@ -59,8 +59,8 @@ flowchart LR
 
 - **Zero-Shell Agent Control (`ACP` + `MCP` over Native TLS 1.3 `:443`)**:
   - **Binary Agent Capsule Protocol (`POST /_acp`)**: Zero-ASCII 64-byte fixed-width `ADMNTACP` binary frames exchanging raw 64-bit executive registers, 256-bit SHA-256 Merkle roots, ACID Compare-And-Swap KV tuples, Ed25519 attestations, and `.bf` capsule evaluations in a single round-trip.
-  - **23-Tool Plan 9 / 9front MCP Portal (`POST /mcp`)**: Standard Streamable HTTP Model Context Protocol (`2025-03-26`) auto-discovered via `/.well-known/adamant.json` and `/llms.txt` (including open unauthenticated `adamant_about`, sanitized `adamant_status`, and 5 `adamant://*` MCP resources, plus 21 Factotum-sealed operator tools).
-- **Plan 9 / 9front Private Namespaces, Factotum Enclave, & Zero-Key-Export Let's Encrypt**:
+  - **23-Tool Namespace MCP Portal (`POST /mcp`)**: Standard Streamable HTTP Model Context Protocol (`2025-03-26`) auto-discovered via `/.well-known/adamant.json` and `/llms.txt` (including open unauthenticated `adamant_about`, sanitized `adamant_status`, and 5 `adamant://*` MCP resources, plus 21 Factotum-sealed operator tools).
+- **Plan 9-Inspired Private Namespaces, Factotum Enclave, & Zero-Key-Export Let's Encrypt**:
   - **Monotonic `rfork` Capability Seals**: Admin agents mint attenuated sub-agent capability tokens (`cap_<meta16hex>_<mac16hex>`) restricting both the visible synthetic namespace (`ns_mask` across `/web`, `/kv`, `/dump`, `/factotum`, `/net`, `/srv`, `/plumb`, `/sys`) and permitted operations (`rights_mask`). Unmounted trees are **unnameable (`404`)** to sandboxed sub-agents.
   - **Zero Private Key Exposure & Native Let's Encrypt (`ECDSA P-256`)**: NIST P-256 (`secp256r1`), Ed25519, and X25519 keys are generated from hardware entropy (`RNDR` + `CNTPCT_EL0`). Factotum signs challenges (`op="sign"`) and PKCS#10 Certificate Signing Requests (`op="sign_p256"`) inside the enclave while unconditionally forbidding raw private key export (`403`). `adamantctl.py acme-issue --domain <fqdn>` completes Let's Encrypt ACME v2 HTTP-01 validation and hot-loads + NVMe-persists the signed CA chain (`adamant_tls_cert`) for zero-warning `https://` across iOS Safari/Chrome, macOS, Desktop browsers, and strict MCP clients.
   - **`O(1)` Epoch Revocation**: `adamant_factotum(op="revoke_all")` increments `ST_CAP_EPOCH`, invalidating all delegated sub-agent seals immediately (`401`).
@@ -69,7 +69,7 @@ flowchart LR
   - Transactional ACID Key-Value database supporting optimistic **Compare-And-Swap (`409 Conflict`)** and prefix range scans (`adamant_kv_scan`).
   - **8 `O(1)` Venti Snapshots**: Live historical time-travel reads via `/dump/<0..7>/web/*` and `/dump/<0..7>/kv/*` (`405` write-immutable) plus instant atomic rollback (`adamant_snapshot_restore`).
 - **Proof-Carrying `.bf` Server Functions & Hardware 4-Level `W^X` MMU**:
-  - Dynamic server/database functions mounted at `/api/<service>` (or evaluated via 9front-style `adamant_rcpu_eval`) must pass totality proof admission (`422` if unproven).
+  - Dynamic server/database functions mounted at `/api/<service>` (or evaluated via `adamant_rcpu_eval`, named after 9front's `rcpu`) must pass totality proof admission (`422` if unproven).
   - 4-level ARMv8 page tables verified at every PTE by `bf_mmu_pte_attr` and `bf_mmu_wx_valid`: active `Gen2` BAIFAI code is mapped strictly **Read-Only + Executable (`RO+X`)**, bootstrap `Gen1` and stack/sandbox guard pages are **unmapped**, `SCTLR_EL1.WXN = 1` is enforced on hardware, and worker faults are isolated by `VBAR_EL1` without kernel panic.
 - **Cloud-Native Bare-Metal Hardware Support**:
   - Native UEFI PE32+ (`\EFI\BOOT\BOOTAA64.EFI`) with signed A/B boot slot health tracking, ACPI `SPCR`/`FACP`/`MADT` discovery, polling AWS Nitro **ENA** (`IPv4` + `IPv6` `ICMPv6`/`NDP`, `DHCPv4`, `IMDSv2`), polling **NVMe**, Prometheus `/metrics`, and sub-second **ARM PSCI 1.0** (`HVC #0` / `SMC #0`) hardware reboot and shutdown.
@@ -80,7 +80,7 @@ flowchart LR
 
 | Path | Description |
 | :--- | :--- |
-| [`kernel/`](kernel/) | Pure BAIFAI executive, 4-level `W^X` MMU policy, 128-bit capabilities, Plan 9/9front `rfork`/`factotum`/`venti`/`plumber`, quota scheduler, supervisor, and boot AArch64 self-reassembler (`emitter.bfc`) |
+| [`kernel/`](kernel/) | Pure BAIFAI executive, 4-level `W^X` MMU policy, 128-bit capability tokens (64-bit meta word + 64-bit keyed tag), Plan 9-inspired `rfork`/`factotum`/`venti`/`plumber` policies, quota scheduler, supervisor, and boot AArch64 self-reassembler (`emitter.bfc`) |
 | [`crypto/`](crypto/) | Pure BAIFAI SHA-256, ChaCha20-Poly1305, `GF(2^255-19)` / X25519 / Ed25519 helpers, and RFC 8446 TLS 1.3 state guards |
 | [`fs/`](fs/) & [`db/`](db/) | Pure BAIFAI 256-bit SHA-256 Merkle CoW volume admission, 8-slot snapshots, and ACID CAS KV rules |
 | [`net/`](net/) & [`services/`](services/) | Pure BAIFAI TCP/IPv4/IPv6/ARP/DHCP/IMDSv2 classifiers, token-bucket firewall, Beacon v2 router, proof-carrying `.bf` capsule VM, and 23-tool MCP/ACP control plane |
@@ -172,6 +172,12 @@ python3 tools/adamantctl.py --endpoint https://<YOUR_FQDN> --token <INSTANCE_ID>
 # 7. Exchange a raw 64-byte binary ADMNTACP state-vector & SHA-256 Merkle root frame
 python3 tools/adamantctl.py --endpoint https://<YOUR_FQDN> --token <INSTANCE_ID> acp-state
 ```
+
+---
+
+## Relationship to Plan 9
+
+Adamant is an independent project that adapts published ideas from Plan 9 from Bell Labs and 9front. It is not affiliated with or endorsed by the Plan 9 Foundation or the 9front project, contains none of their code, does not implement 9P, and is not a compatible implementation. Plan 9 is a registered trademark of the Plan 9 Foundation.
 
 ---
 

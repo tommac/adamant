@@ -55,7 +55,9 @@ verified BAIFAI primitives (`crypto/*.bfc`) and audited AArch64 assembly
    - Monotonically narrows `ns_mask` (`parent_ns & req_ns`) and `rights_mask`
      (`parent_rights & req_rights`).
    - Verified in constant time by `bf_cap_compute_mac` + `bf_cap_verify` using a
-     128-bit hardware-seeded RAM master key (`ST_CAP_K0`, `ST_CAP_K1`).
+     128-bit hardware-seeded RAM master key (`ST_CAP_K0`, `ST_CAP_K1`). The tag
+     is a 64-bit keyed mix (two xor-shift-multiply rounds): a fast structural
+     guard, not a cryptographic MAC.
    - Unmounted trees return **`404` (`unnameable_in_agent_rfork_namespace`)**;
      missing operation rights return **`403`**.
    - **Instant `O(1)` Revocation**: `adamant_factotum(op="revoke_all")`

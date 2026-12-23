@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Full ARM64 Hardware Emulation, 4-Level MMU W^X Enforcement, Live OpenSSL 3.6.2 TLS 1.3,
-Binary ACP, & Plan 9 / 9front Security Verification Suite for Adamant OS 1.0 (`BOOTAA64.EFI`).
+Binary ACP, & Namespace Security Verification Suite for Adamant OS 1.0 (`BOOTAA64.EFI`).
 """
 from __future__ import annotations
 
@@ -1261,6 +1261,12 @@ def main() -> None:
     )
     rr_parsed = json.loads(json.loads(b_rread)["result"]["contents"][0]["text"])
     require(rr_parsed["topic"] == "architecture", f"unauthenticated resources/read failed: {rr_parsed}")
+    require(
+        "SHA-256 MAC" not in rr_parsed["rfork_capability_seals"]
+        and "not a cryptographic MAC" in rr_parsed["rfork_capability_seals"]
+        and "not affiliated" in rr_parsed["notice"],
+        f"architecture resource must describe the seal tag accurately and carry the non-affiliation notice: {rr_parsed}",
+    )
 
     # 5. Native Binary Machine-to-Machine ACP (`POST /_acp` — zero human text!)
     def acp_call(opcode: int, flags: int = 0, arg0: int = 0, arg1: int = 0, payload: bytes = b"", use_tls: bool = False) -> tuple[int, int, int, bytes, bytes]:
@@ -1295,8 +1301,8 @@ def main() -> None:
     acp_sst, _, _, _, acp_sig64 = acp_call(5, payload=acp_chal)
     require(acp_sst == 200 and len(acp_sig64) == 64, "ACP FACTOTUM_SIGN failed")
 
-    # 6. Plan 9 / 9front Factotum Enclave, Ed25519 OpenSSL Verification, Attenuated Sub-Agent Caps & O(1) Revocation!
-    print("[EMU 5/9] Verifying Plan 9 Factotum Ed25519 OpenSSL signature, 403 key isolation, & rfork capabilities...", flush=True)
+    # 6. Factotum Enclave, Ed25519 OpenSSL Verification, Attenuated Sub-Agent Caps & O(1) Revocation!
+    print("[EMU 5/9] Verifying Factotum Ed25519 OpenSSL signature, 403 key isolation, & rfork capabilities...", flush=True)
     # Run authenticated MCP Factotum call over Native TLS 1.3 (:443)!
     _, f_pub = mcp_tool("adamant_factotum", {"op": "pubkeys"}, use_tls=True)
     ed_pub_bytes = bytes.fromhex(f_pub["data"]["ed25519_pub"])
@@ -1462,7 +1468,7 @@ def main() -> None:
     _, pl_res = mcp_tool("adamant_plumb", {"dst_port": 0, "param": 15})
     require(not pl_res["isError"] and pl_res["data"]["result"] == 60, f"Plumber delivery failed: {pl_res}")
 
-    # 9front rcpu capsule evaluation (`rfork` strips /net & /sys -> rfork_ns_mask == 111!)
+    # rcpu capsule evaluation (`rfork` strips /net & /sys -> rfork_ns_mask == 111!)
     _, rcpu_res = mcp_tool("adamant_rcpu_eval", {"handler_op": 1, "param": 40, "kv_key": "db/stock", "proven_total": True})
     require(
         not rcpu_res["isError"] and rcpu_res["data"]["rfork_ns_mask"] == 111 and rcpu_res["data"]["result"] == 100,

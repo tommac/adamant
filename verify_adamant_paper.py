@@ -14,7 +14,7 @@ Runs offline on Python 3.10+ with zero external PyPI packages (< 3 seconds):
      machine model across exhaustive & boundary 64-bit test vectors, verifying
      100% bit-exact agreement with the `OSInvariants.lean` specifications of:
        - `mmu_pte_attr` & `mmu_wx_valid` (4-level ARMv8 W^X & EL1/EL0 PXN/UXN)
-       - `rfork_namespace`, `ns_walk_decide` & `factotum_decide` (Plan 9 enclave)
+       - `rfork_namespace`, `ns_walk_decide` & `factotum_decide` (namespace and Factotum policy)
        - `cap_verify`, `cap_attenuate` & `cap_egress_allowed` (capabilities/IMDSv2)
        - `cow_root_tag`, `cow_root_valid` & `cow_recover_root` (Merkle CoW rings)
        - `app_admit_module` (proof-carrying `.bf` server capsule admission)
@@ -467,7 +467,7 @@ def main() -> None:
                     exp = spec_mmu_wx_valid(d)
                     assert got == exp, (hex(d), got, exp)
 
-    # 3b. Plan 9 `rfork_namespace`, `ns_walk_decide`, and `factotum_decide`
+    # 3b. `rfork_namespace`, `ns_walk_decide`, and `factotum_decide`
     for _ in range(300):
         p_ns, r_ns, sb = rng.getrandbits(10), rng.getrandbits(10), rng.choice([0, 1, 2])
         got = eval_arm64_proc(procs, fn_offsets["rfork_namespace"], [p_ns, r_ns, sb])

@@ -15,7 +15,8 @@ fn cap_pack 4:
         (w3 (putbits w2 40 16 (band $3 65535))))
     (putbits w3 56 1 1))
 
-; Nonlinear 64-bit keyed capability seal MAC (Sip-inspired ARX + SplitMix64 finalizer):
+; 64-bit keyed capability seal tag (two xor-shift-multiply rounds with the SplitMix64 constants).
+; A fast structural/session guard, not a cryptographic MAC:
 ; $0 = cap_meta, $1 = secret_k0, $2 = secret_k1
 fn cap_compute_mac 3:
   (let ((v0 (bxor $0 $1))

@@ -7,7 +7,7 @@ through two complementary machine interfaces:
 1. **Auto-Discovery**: `GET https://<host>/.well-known/adamant.json` (and `/llms.txt`)
 2. **Binary Machine-to-Machine ACP (`POST https://<host>/_acp`)**: Fixed 64-byte
    binary state-vector & SHA-256 Merkle root frames (`0` bytes of JSON/ASCII).
-3. **22-Tool Plan 9 / 9front MCP Portal (`POST https://<host>/mcp`)**: Standard
+3. **22-Tool Namespace MCP Portal (`POST https://<host>/mcp`)**: Standard
    Streamable HTTP Model Context Protocol (`2025-03-26`) for zero-client-code
    agent onboarding.
 
@@ -23,7 +23,7 @@ through two complementary machine interfaces:
 | `+0x08` | `u32` | `opcode` | `1=STATE_VEC`, `2=KV_GET_BIN`, `3=KV_PUT_CAS_BIN`, `4=RCPU_EVAL_BIN`, `5=FACTOTUM_SIGN_BIN`, `6=COMMIT_MERKLE` |
 | `+0x0C` | `u32` | `flags` | `bit 0`: auto-commit to NVMe; `bits [2:1]`: `cas_mode` (`0=any`, `1=if_ver_eq`, `2=if_absent`) |
 | `+0x10` | `u64` | `cap_meta` | Inline Factotum capability metadata word (or `0` when using HTTP `Bearer` header) |
-| `+0x18` | `u64` | `cap_mac` | Inline Factotum capability 64-bit MAC |
+| `+0x18` | `u64` | `cap_mac` | Inline Factotum capability 64-bit keyed seal tag |
 | `+0x20` | `u64` | `arg0` | `key_len` (opcode `3`) or `handler_op` (`1..7`, opcode `4`) |
 | `+0x28` | `u64` | `arg1` | `expected_version` (opcode `3`) or `req_param` (opcode `4`) |
 | `+0x30` | `u64` | `reserved0` | `0` |
@@ -42,7 +42,7 @@ through two complementary machine interfaces:
 
 ---
 
-## 2. 22-Tool Plan 9 / 9front MCP Portal (`POST /mcp`)
+## 2. 22-Tool Namespace MCP Portal (`POST /mcp`)
 
 | Tool | Required `rfork` Namespace | Required Right | Purpose |
 | :--- | :--- | :--- | :--- |

@@ -1,9 +1,11 @@
 ; ============================================================================
-; Adamant OS 1.0 — 2027 Plan 9 / 9front Architecture Engine
+; Adamant OS 1.0 — Namespace, Factotum, /dump & Plumber Policy Engine
 ; Implements Per-Worker Private Namespaces (rfork RFNAMEG), Unified Synthetic
 ; Namespace Walk (/web, /kv, /dump, /factotum, /net, /srv, /plumb, /sys),
 ; Factotum Zero-Key-Exposure Signing Enclave, Venti Content-Addressed /dump
 ; Time-Travel Immutability, and Plumber Semantic Event Routing.
+; Ideas adapted from Plan 9 and 9front. Independent code: no 9P, and no
+; affiliation with either project.
 ; ============================================================================
 ; Synthetic Namespace Root IDs (ns_kind 1..8, mapped to bit (ns_kind - 1) in 8-bit ns_mask):
 ;   1 (bit 0 =   1) : /web       Live CoW public web asset tree
@@ -25,12 +27,12 @@ fn rfork_namespace 3:
         (sandboxed (band inherited 111)))
     (sel (== $2 1) sandboxed inherited))
 
-; Unified Plan 9 Synthetic Namespace Walk & Access Gate:
+; Unified Synthetic Namespace Walk & Access Gate:
 ; $0 = ns_kind (1..8)
 ; $1 = op_mode (1 = WALK_READ, 2 = WRITE_CTL, 3 = EXPORT_RAW_SECRET)
 ; $2 = caller_ns_mask (8-bit private namespace table of calling process/session)
 ; $3 = has_cap_auth (0/1)
-; Returns HTTP/9P-mapped status:
+; Returns HTTP status:
 ;   200 = PERMIT
 ;   401 = CAPABILITY_REQUIRED
 ;   403 = FORBIDDEN_BY_ENCLAVE (e.g. attempting to read raw private keys from /factotum!)
@@ -80,7 +82,7 @@ fn factotum_decide 3:
               (sel csr_ok 200 400)
               (sel (== $0 3) 200 400)))))))
 
-; Plan 9 Plumber Semantic Event Router (`/plumb/send` -> `/srv/<port>`):
+; Plumber-Style Semantic Event Router (`/plumb/send` -> `/srv/<port>`):
 ; $0 = active_srv_mask (16-bit mask of live services in /srv)
 ; $1 = dst_port (0..15)
 ; $2 = target_ns_has_plumb (0/1 — service opted into /plumb in its private namespace)
@@ -95,7 +97,7 @@ fn plumb_route_decide 4:
         403)
       404))
 
-; Map MCP tool ID (6..25) to required Plan 9 Synthetic Namespace bitmask (8-bit):
+; Map MCP tool ID (6..25) to required Synthetic Namespace bitmask (8-bit):
 ;   /web=1, /kv=2, /dump=4, /factotum=8, /net=16, /srv=32, /plumb=64, /sys=128
 fn agent_tool_ns_mask 1:
   (sel (<= $0 9) 1

@@ -25,17 +25,24 @@ machine over capability-sealed TLS 1.3 channels.
 
 ---
 
-## 2. Structural Synthesis: Plan 9 / 9front Reimagined Without Human Text
+## 2. Structural Synthesis: Ideas Adapted from Plan 9 and 9front
 
 Adamant adapts four foundational concepts from Bell Labs Plan 9 and 9front,
 re-engineered for machine-to-machine operation:
 
-| Plan 9 / 9front Origin | Adamant OS 1.0 Realization |
+| Plan 9 / 9front Idea | Adamant OS 1.0 Adaptation |
 | :--- | :--- |
 | **Per-process private namespaces (`rfork RFNAMEG`)** | Every delegated agent capability seal (`cap_<meta16hex>_<mac16hex>`) carries an attenuated 8-bit `ns_mask`. Subsystems outside that mask do not return "permission denied"—they are **unnameable (`404`)** in that agent's universe. |
 | **Unified synthetic file trees (`9P`)** | Eight typed kernel trees (`/web`, `/kv`, `/dump`, `/factotum`, `/net`, `/srv`, `/plumb`, `/sys`) exposed deterministically over TLS 1.3 (`adamant_ns_walk` and binary `/_acp`). |
 | **`factotum` zero-key-exposure enclave** | Ephemeral Ed25519 and X25519 keys live exclusively in protected RAM. Agents request signatures (`/factotum/sign` or `ACP` opcode `5`) and mint/revoke attenuated sub-agent capability seals; raw private key extraction is proven unreachable (`403`). |
 | **Venti + Fossil content-addressed `/dump` & `rcpu`** | Dual-ring NVMe storage is sealed by a **256-bit SHA-256 Merkle Root**. Up to 8 `O(1)` Copy-on-Write snapshots are browsable live at `/dump/<0..7>/*` (`405` immutable), and `rcpu` executes totality-proven `.bf` compute/database capsules inside `rfork` sandboxes. |
+
+These are adaptations of published ideas, not compatible implementations:
+Adamant does not speak 9P, and its `rfork`, `factotum`, Venti-style `/dump`,
+plumber and `rcpu` features share the originals' intent rather than their
+interfaces. Adamant is not affiliated with or endorsed by the Plan 9 Foundation
+or the 9front project and contains none of their code. Plan 9 is a registered
+trademark of the Plan 9 Foundation.
 
 ---
 
@@ -84,6 +91,8 @@ under a single **256-bit SHA-256 Merkle Root** (`+0x80..0x9F`):
    accumulators, watermarks, inventory floor debits, and keyed PRFs). Modules
    without totality proof verification are rejected at admission (`422`), and
    runtime guard-page faults are isolated by `VBAR_EL1` without crashing the OS.
-4. **Hash-Chained Security Audit Ring (`64 x 128B`)**: Tamper-evident
-   cryptographic event chain stepped via `bf_audit_chain_step` on every boot,
-   mutation, capability mint/revocation, and power transition.
+4. **Hash-Chained Security Audit Ring (`64 x 128B`)**: Event chain stepped
+   via `bf_audit_chain_step` (64-bit FNV-1a chaining) on every boot, mutation,
+   capability mint/revocation, and power transition. The chain detects
+   accidental corruption and reordering; it is not cryptographic tamper
+   evidence.
