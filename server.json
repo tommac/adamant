@@ -1,0 +1,27 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "dev.baifai/adamant",
+  "title": "Adamant OS",
+  "description": "Zero-shell bare-metal ARM64 BAIFAI cloud OS docs, AWS launch guide & live Graviton telemetry.",
+  "websiteUrl": "https://baifai.dev/adamant/",
+  "repository": {
+    "url": "https://github.com/tommac/adamant",
+    "source": "github"
+  },
+  "version": "1.0.1",
+  "icons": [
+    {
+      "src": "https://raw.githubusercontent.com/tommac/adamant/main/docs/adamant-400.png",
+      "mimeType": "image/png",
+      "sizes": [
+        "400x400"
+      ]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://adamant.baifai.dev/mcp"
+    }
+  ]
+}
