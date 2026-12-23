@@ -3,7 +3,7 @@
 **Zero-Shell AI-Native Bare-Metal Cloud Operating System & Beacon TLS 1.3 Server**  
 *100% Pure BAIFAI + Audited AArch64 Hardware HAL &bull; `0` Bytes C &bull; `0` Bytes Rust &bull; `0` Bytes Go &bull; `0` Bytes Linux*
 
-**[TL;DR (`TLDR.md`)](TLDR.md)** &bull; **[Architecture](docs/ARCHITECTURE.md)** &bull; **[Security & Proofs](docs/SECURITY.md)** &bull; **[AI Agent Protocol (`ACP` & `MCP`)](docs/AI_AGENT_PROTOCOL.md)** &bull; **[AWS CloudFormation](cloud/aws/marketplace/cloudformation.yaml)**
+**[Project Page (`baifai.dev/adamant`)](https://baifai.dev/adamant/)** &bull; **[Live Graviton Node (`adamant.baifai.dev`)](https://adamant.baifai.dev/)** &bull; **[v1.0.0 Release](https://github.com/tommac/adamant/releases/tag/v1.0.0)** &bull; **[TL;DR (`TLDR.md`)](TLDR.md)** &bull; **[Architecture](docs/ARCHITECTURE.md)** &bull; **[Security & Proofs](docs/SECURITY.md)** &bull; **[AI Agent Protocol (`ACP` & `MCP`)](docs/AI_AGENT_PROTOCOL.md)** &bull; **[AWS CloudFormation](cloud/aws/marketplace/cloudformation.yaml)**
 
 ---
 
@@ -69,7 +69,7 @@ flowchart LR
 | [`kernel/`](kernel/) | Pure BAIFAI executive, 4-level `W^X` MMU policy, 128-bit capabilities, Plan 9/9front `rfork`/`factotum`/`venti`/`plumber`, quota scheduler, supervisor, and boot AArch64 self-reassembler (`emitter.bfc`) |
 | [`crypto/`](crypto/) | Pure BAIFAI SHA-256, ChaCha20-Poly1305, `GF(2^255-19)` / X25519 / Ed25519 helpers, and RFC 8446 TLS 1.3 state guards |
 | [`fs/`](fs/) & [`db/`](db/) | Pure BAIFAI 256-bit SHA-256 Merkle CoW volume admission, 8-slot snapshots, and ACID CAS KV rules |
-| [`net/`](net/) & [`services/`](services/) | Pure BAIFAI TCP/IPv4/IPv6/ARP/DHCP/IMDSv2 classifiers, token-bucket firewall, Beacon v2 router, proof-carrying `.bf` capsule VM, and 21-tool MCP/ACP control plane |
+| [`net/`](net/) & [`services/`](services/) | Pure BAIFAI TCP/IPv4/IPv6/ARP/DHCP/IMDSv2 classifiers, token-bucket firewall, Beacon v2 router, proof-carrying `.bf` capsule VM, and 22-tool MCP/ACP control plane |
 | [`hal/arm64/`](hal/arm64/) | Bare-metal ARM64 UEFI boot handoff, 4-level MMU builder, `VBAR_EL1` & PSCI vectors, RFC 8446 TLS 1.3 runtime, AWS Nitro ENA & NVMe drivers, and HTTP/MCP/ACP engine |
 | [`proof/`](proof/) | Independent AArch64 machine-code decoder (`validate.py`) and Lean 4 (`v4.37.1`) equivalence theorem generator (`prove.py`, `Arm64.lean`) |
 | [`tools/`](tools/) | Self-hosted build pipeline (`build.py`), `fsck_msdos`-verified GPT+FAT32+Merkle image builder (`disk.py`), Unicorn ARM64 + live OpenSSL 3.6.2 TLS 1.3 test harness (`check_emulation.py`), and zero-dependency Agent SDK (`adamantctl.py`) |
@@ -98,41 +98,65 @@ This runs:
 
 ---
 
-## Operating an Adamant Instance on AWS Graviton
+## Start an Adamant Instance on AWS Graviton
 
-### 1. Register an ARM64 UEFI AMI & Qualify on EC2 Graviton (`t4g.nano`)
+You only need **Python 3.10+** and the **AWS CLI v2** (`aws configure` with EC2 and EBS Direct `ebs:StartSnapshot` / `ebs:PutSnapshotBlock` / `ebs:CompleteSnapshot` permissions). You do **not** need Rust, Clang, or Lean 4 installed just to launch an instance: if `target/adamant/BOOTAA64.EFI` is not built locally, `deploy_ec2.py` downloads the verified [`v1.0.0` release](https://github.com/tommac/adamant/releases/tag/v1.0.0) and checks its SHA-256 (`2949a8f514ff46e62f5bfacc5cb7f5f90998d1d43e9bf6196d1b59a5105ddad6`) and `0B C / 0B Rust` manifest before registering your AMI.
+
+### Option A — One-Command CLI Launch (`t4g.nano`, ~60 seconds)
 ```bash
-make aws-ami REGION=us-east-1
-make aws-qualify REGION=us-east-1
+git clone https://github.com/tommac/adamant.git
+cd adamant
+python3 cloud/aws/deploy_ec2.py --region us-east-1 launch --instance-type t4g.nano
+```
+This uploads the 1 GiB sparse GPT+UEFI+Merkle image via AWS EBS Direct APIs, registers an ARM64 UEFI AMI in your account, creates the zero-SSH security group `adamant-os-sg` (**only TCP `:443`, TCP `:80`, and `ICMP`; port `:22` does not exist**), boots `t4g.nano` with `IMDSv2` required (`HttpTokens=required`), waits for Native TLS 1.3 `:443`, and prints your `https://<PUBLIC_IP>/mcp` endpoint and bootstrap token (`<INSTANCE_ID>`).
+
+### Option B — AWS CloudFormation Stack (`cloudformation.yaml`)
+Once you have registered an AMI (`python3 cloud/aws/deploy_ec2.py --region us-east-1 register-ami`), deploy reproducible stacks via [`cloud/aws/marketplace/cloudformation.yaml`](cloud/aws/marketplace/cloudformation.yaml):
+```bash
+aws cloudformation create-stack \
+  --region us-east-1 \
+  --stack-name my-adamant-os \
+  --template-body file://cloud/aws/marketplace/cloudformation.yaml \
+  --parameters \
+    ParameterKey=AdamantAmiId,ParameterValue=ami-xxxxxxxxxxxxxxxxx \
+    ParameterKey=InstanceType,ParameterValue=t4g.nano \
+    ParameterKey=VpcId,ParameterValue=vpc-xxxxxxxxxxxxxxxxx \
+    ParameterKey=SubnetId,ParameterValue=subnet-xxxxxxxxxxxxxxxxx
 ```
 
-### 2. Connect Any AI Agent Over Native TLS 1.3 (`:443`)
-No SSH keys or bastion hosts are used. On first boot, the instance's root bootstrap credential is its hardware IMDSv2 `instance-id` (or `ADAMANT_TOKEN=<secret>` passed via EC2 User-Data).
+### Connect Any AI Agent & Optional Custom-Domain Let's Encrypt HTTPS
+No SSH keys or bastion hosts exist. On first boot, the instance's root bootstrap credential is its hardware IMDSv2 `instance-id` (`i-...`):
 
 ```bash
 # 1. Auto-discover machine capabilities & TLS 1.3 endpoints
 python3 tools/adamantctl.py --endpoint https://<PUBLIC_IP> discover
 
-# 2. Mint an attenuated Web-Deployer Sub-Agent Capability Seal (/web only, READ|WRITE|COMMIT)
-python3 tools/adamantctl.py --endpoint https://<PUBLIC_IP> --token <INSTANCE_ID> \
-  factotum mint_cap --ns-mask 1 --rights 11
+# 2. Or add directly to Claude Code / any Streamable HTTP MCP agent
+# (Use --domain + acme-issue below first for strict system-CA HTTPS without self-signed IP warnings)
+claude mcp add --transport http adamant https://<YOUR_FQDN>/mcp \
+  --header "Authorization: Bearer <INSTANCE_ID_OR_CAP_TOKEN>"
 
-# 3. Deploy a website directory using ONLY the scoped sub-agent capability seal
-python3 tools/adamantctl.py --endpoint https://<PUBLIC_IP> --token cap_<META>_<MAC> \
-  site-sync ./my-site
-
-# 4. Deploy a proof-carrying pure-BAIFAI database server function at /api/inventory
-python3 tools/adamantctl.py --endpoint https://<PUBLIC_IP> --token <INSTANCE_ID> \
-  kv-put db/inventory 500 --commit
-python3 tools/adamantctl.py --endpoint https://<PUBLIC_IP> --token <INSTANCE_ID> \
-  service-deploy /api/inventory --op 7 --kv-key db/inventory --commit
-
-# 5. Exchange a raw 64-byte binary ADMNTACP state-vector & SHA-256 Merkle root frame
-python3 tools/adamantctl.py --endpoint https://<PUBLIC_IP> --token <INSTANCE_ID> acp-state
-
-# 6. Provision & persist a zero-key-export Let's Encrypt ECDSA-P256 TLS 1.3 certificate chain
+# 3. Point a DNS A record (<YOUR_FQDN> -> <PUBLIC_IP>) and issue a zero-key-export
+# Let's Encrypt ECDSA-P256 certificate chain (Factotum signs CSR in-enclave; persisted to NVMe)
 python3 tools/adamantctl.py --endpoint https://<PUBLIC_IP> --token <INSTANCE_ID> \
   acme-issue --domain <YOUR_FQDN>
+
+# 4. Mint an attenuated Web-Deployer Sub-Agent Capability Seal (/web only, READ|WRITE|COMMIT)
+python3 tools/adamantctl.py --endpoint https://<YOUR_FQDN> --token <INSTANCE_ID> \
+  factotum mint_cap --ns-mask 1 --rights 11
+
+# 5. Deploy a website directory using ONLY the scoped sub-agent capability seal
+python3 tools/adamantctl.py --endpoint https://<YOUR_FQDN> --token cap_<META>_<MAC> \
+  site-sync ./my-site
+
+# 6. Deploy a proof-carrying pure-BAIFAI database server function at /api/inventory
+python3 tools/adamantctl.py --endpoint https://<YOUR_FQDN> --token <INSTANCE_ID> \
+  kv-put db/inventory 500 --commit
+python3 tools/adamantctl.py --endpoint https://<YOUR_FQDN> --token <INSTANCE_ID> \
+  service-deploy /api/inventory --op 7 --kv-key db/inventory --commit
+
+# 7. Exchange a raw 64-byte binary ADMNTACP state-vector & SHA-256 Merkle root frame
+python3 tools/adamantctl.py --endpoint https://<YOUR_FQDN> --token <INSTANCE_ID> acp-state
 ```
 
 ---

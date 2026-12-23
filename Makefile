@@ -1,7 +1,7 @@
 PYTHON ?= $(shell [ -x target/venv/bin/python ] && echo target/venv/bin/python || echo python3)
 REGION ?= us-east-1
 
-.PHONY: all build disk emulate verify marketplace-check aws-ami aws-qualify clean
+.PHONY: all build disk emulate verify marketplace-check aws-ami aws-launch aws-qualify clean
 
 all: build disk emulate marketplace-check
 
@@ -19,8 +19,11 @@ marketplace-check: disk
 
 verify: all
 
-aws-ami: disk
+aws-ami:
 	$(PYTHON) cloud/aws/deploy_ec2.py --region $(REGION) register-ami
+
+aws-launch:
+	$(PYTHON) cloud/aws/deploy_ec2.py --region $(REGION) launch
 
 aws-qualify:
 	$(PYTHON) cloud/aws/deploy_ec2.py --region $(REGION) verify-live

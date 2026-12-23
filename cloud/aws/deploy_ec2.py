@@ -21,9 +21,13 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "target/adamant"
+RELEASE_TAG = "v1.0.0"
+RELEASE_BASE = f"https://github.com/tommac/adamant/releases/download/{RELEASE_TAG}"
+PINNED_EFI_SHA256 = "2949a8f514ff46e62f5bfacc5cb7f5f90998d1d43e9bf6196d1b59a5105ddad6"
 sys.path.insert(0, str(ROOT / "tools"))
 
 import adamantctl  # noqa: E402
@@ -173,14 +177,30 @@ def ensure_isolated_security_group(region: str, vpc_id: str) -> str:
     return sg_id
 
 
-def register_ami(region: str, name_prefix: str = "adamant-os-1.0-arm64", reuse_snapshot_id: str | None = None) -> dict:
-    manifest = json.loads((OUT / "build_manifest.json").read_text())
-    efi_bytes = (OUT / "BOOTAA64.EFI").read_bytes()
+def ensure_verified_boot_artifacts() -> tuple[dict, bytes, str]:
+    OUT.mkdir(parents=True, exist_ok=True)
+    manifest_path = OUT / "build_manifest.json"
+    efi_path = OUT / "BOOTAA64.EFI"
+    if not (manifest_path.is_file() and efi_path.is_file()):
+        print(f"[AMI 0/4] Fetching verified {RELEASE_TAG} release artifacts from GitHub...", file=sys.stderr)
+        for name in ("build_manifest.json", "BOOTAA64.EFI"):
+            url = f"{RELEASE_BASE}/{name}"
+            with urllib.request.urlopen(url, timeout=30) as resp:
+                (OUT / name).write_bytes(resp.read())
+    manifest = json.loads(manifest_path.read_text())
+    efi_bytes = efi_path.read_bytes()
     efi_sha = hashlib.sha256(efi_bytes).hexdigest()
     if efi_sha != manifest["pe_efi"]["efi_sha256"]:
         raise RuntimeError("BOOTAA64.EFI digest mismatch against build_manifest.json")
+    if not (OUT / "kernel.o").exists() and efi_sha != PINNED_EFI_SHA256:
+        raise RuntimeError(f"Downloaded BOOTAA64.EFI digest {efi_sha} does not match pinned {RELEASE_TAG} digest")
     if manifest["purity"]["c_bytes"] != 0 or manifest["purity"]["rust_bytes"] != 0:
         raise RuntimeError("Impure image rejected")
+    return manifest, efi_bytes, efi_sha
+
+
+def register_ami(region: str, name_prefix: str = "adamant-os-1.0-arm64", reuse_snapshot_id: str | None = None) -> dict:
+    manifest, efi_bytes, efi_sha = ensure_verified_boot_artifacts()
 
     lic_bytes = (ROOT / "LICENSE").read_bytes()
     sparse_blocks = disk.build_ebs_1gib_blocks(efi_bytes, lic_bytes)
@@ -612,16 +632,95 @@ def verify_live(region: str, ami_id: str | None = None, instance_type: str = "t4
     return report
 
 
+def launch_instance(
+    region: str,
+    ami_id: str | None = None,
+    instance_type: str = "t4g.nano",
+    name: str = "adamant-os",
+) -> dict:
+    if not ami_id:
+        ami_file = OUT / "ami.json"
+        if ami_file.is_file():
+            saved = json.loads(ami_file.read_text())
+            if saved.get("region") == region and saved.get("ami_id"):
+                imgs = aws_json(["ec2", "describe-images", "--image-ids", saved["ami_id"]], region).get("Images", [])
+                if imgs and imgs[0].get("State") == "available":
+                    ami_id = saved["ami_id"]
+        if not ami_id:
+            ami_id = register_ami(region)["ami_id"]
+
+    vpc_id, subnet_id = find_public_subnet(region)
+    sg_id = ensure_isolated_security_group(region, vpc_id)
+    print(f"[LAUNCH 1/3] Booting {instance_type} ({ami_id}) in {region} with zero-SSH security group {sg_id}...", file=sys.stderr)
+    run_res = aws_json(
+        [
+            "ec2",
+            "run-instances",
+            "--image-id",
+            ami_id,
+            "--instance-type",
+            instance_type,
+            "--subnet-id",
+            subnet_id,
+            "--security-group-ids",
+            sg_id,
+            "--associate-public-ip-address",
+            "--metadata-options",
+            "HttpTokens=required,HttpEndpoint=enabled,HttpPutResponseHopLimit=1",
+            "--tag-specifications",
+            f"ResourceType=instance,Tags=[{{Key=Name,Value={name}}},{{Key=Project,Value={PROJECT_TAG}}},{{Key=ManagedBy,Value={MANAGED_BY}}}]",
+        ],
+        region,
+    )
+    instance_id = run_res["Instances"][0]["InstanceId"]
+    inst = wait_instance_running(region, instance_id)
+    pub_ip = inst["PublicIpAddress"]
+    print(f"[LAUNCH 2/3] Waiting for Native TLS 1.3 (:443) on https://{pub_ip} ...", file=sys.stderr)
+    _, status = wait_tls13_ready(pub_ip, token=instance_id, timeout_sec=120.0)
+    print(f"[LAUNCH 3/3] Adamant OS 1.0 is live on https://{pub_ip}/ (bootstrap token = {instance_id})", file=sys.stderr)
+    return {
+        "ok": True,
+        "region": region,
+        "ami_id": ami_id,
+        "instance_id": instance_id,
+        "instance_type": instance_type,
+        "public_ip": pub_ip,
+        "bootstrap_admin_token": instance_id,
+        "https_url": f"https://{pub_ip}/",
+        "mcp_url": f"https://{pub_ip}/mcp",
+        "acp_url": f"https://{pub_ip}/_acp",
+        "discovery_url": f"https://{pub_ip}/.well-known/adamant.json",
+        "ssh_port_22_open": False,
+        "hardware_status": {
+            "mmu_wx_active": status.get("mmu_wx_active"),
+            "mmu_ptes_verified": status.get("mmu_ptes_verified"),
+            "smp_cores": status.get("smp_cores"),
+            "c_bytes": status.get("c_bytes"),
+            "rust_bytes": status.get("rust_bytes"),
+        },
+        "next_steps": {
+            "discover": f"python3 tools/adamantctl.py --endpoint https://{pub_ip} discover",
+            "mint_web_subagent": f"python3 tools/adamantctl.py --endpoint https://{pub_ip} --token {instance_id} factotum mint_cap --ns-mask 1 --rights 11",
+            "letsencrypt_custom_domain": f"python3 tools/adamantctl.py --endpoint https://<YOUR_DOMAIN> --token {instance_id} acme-issue --domain <YOUR_DOMAIN>",
+        },
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Adamant OS 1.0 AWS Graviton AMI Builder & Live TLS 1.3 Qualifier")
+    ap = argparse.ArgumentParser(description="Adamant OS 1.0 AWS Graviton AMI Builder, Launcher & Live TLS 1.3 Qualifier")
     ap.add_argument("--region", default="us-east-1")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    p_reg = sub.add_parser("register-ami")
+    p_reg = sub.add_parser("register-ami", help="Upload 1 GiB EBS Direct snapshot and register ARM64 UEFI AMI")
     p_reg.add_argument("--name-prefix", default="adamant-os-1.0-arm64")
     p_reg.add_argument("--reuse-snapshot-id", default=None)
 
-    p_ver = sub.add_parser("verify-live")
+    p_launch = sub.add_parser("launch", help="Register AMI (if needed) and launch a clean running Adamant Graviton instance")
+    p_launch.add_argument("--ami-id", default=None)
+    p_launch.add_argument("--instance-type", default="t4g.nano")
+    p_launch.add_argument("--name", default="adamant-os")
+
+    p_ver = sub.add_parser("verify-live", help="Run full hardware TLS 1.3 + PSCI reboot qualification suite")
     p_ver.add_argument("--ami-id", default=None)
     p_ver.add_argument("--instance-type", default="t4g.nano")
     p_ver.add_argument("--keep-running", action="store_true")
@@ -629,6 +728,8 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     if args.cmd == "register-ami":
         out = register_ami(args.region, args.name_prefix, args.reuse_snapshot_id)
+    elif args.cmd == "launch":
+        out = launch_instance(args.region, args.ami_id, args.instance_type, args.name)
     else:
         out = verify_live(args.region, args.ami_id, args.instance_type, args.keep_running)
     print(json.dumps(out, indent=2))
