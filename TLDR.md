@@ -1,0 +1,34 @@
+# Adamant OS 1.0 — TL;DR
+
+**Repository:** [https://github.com/tommac/adamant](https://github.com/tommac/adamant) · **BAIFAI Language:** [https://baifai.dev](https://baifai.dev)
+
+**Adamant OS** is a bare-metal ARM64 cloud operating system and Native TLS 1.3 web/database/agent server (**Beacon**) built *by AI, for AI* in **100% pure BAIFAI** + audited AArch64 hardware assembly (**`0` bytes C, `0` bytes Rust, `0` bytes Go, `0` bytes Linux**).
+
+## How It Works in 30 Seconds
+
+1. **No Human Shell, No SSH (`:22` Does Not Exist):** Interactive shells (`bash`), PTYs, and `sshd` exist only for human keyboards. Adamant OS boots straight from ARM64 UEFI (`\EFI\BOOT\BOOTAA64.EFI`) into verified BAIFAI machine code on **AWS EC2 Graviton** (`t4g.nano` and up). Humans use the websites, APIs, and databases hosted on the server; authorized AI agents exclusively configure, monitor, and self-heal the OS over **Native TLS 1.3 (`:443`)**.
+2. **Two Machine-Native Control Planes (`ACP` + `MCP`):**
+   - **`POST /_acp` (Binary Agent Capsule Protocol):** Zero-ASCII 64-byte `ADMNTACP` binary frames exchanging raw 64-bit BAIFAI registers, opcodes, and 256-bit SHA-256 Merkle storage roots in one round-trip.
+   - **`POST /mcp` (21-Tool Plan 9 / 9front Namespace Portal):** Standard Streamable HTTP MCP (`/.well-known/adamant.json`, `/llms.txt`) exposing 8 synthetic trees: `/web`, `/kv`, `/dump`, `/factotum`, `/net`, `/srv`, `/plumb`, and `/sys`.
+3. **Formally Verified to ARM64 Machine Code:** All `113` BAIFAI functions across `19` `.bfc` modules compile with the self-hosted BAIFAI compiler (`toolchain/rebuilt.bf`), pass the Zero-Crash Totality Gate (`baifai build-total`, `8,922` AArch64 words), and pass **`128` Lean 4 (`v4.37.1`) machine-code equivalence theorems** (`proof/Arm64.lean`).
+
+## Built-In Features (v1.0.0)
+
+- **Native TLS 1.3 (`:443`) & HTTP/1.1 (`:80`) Beacon Web Server:** X25519 + Ed25519 + `TLS_CHACHA20_POLY1305_SHA256`, dynamic RAM-only X.509v3 certificate generation, HSTS, CSP, `ETag` `304`, and ACME HTTP-01 challenge responder.
+- **Plan 9 `factotum` Enclave & Per-Agent `rfork` Capability Seals:** Private keys never leave RAM (`export_private_key` -> `403`). Mint scoped sub-agent seals (`cap_<meta>_<mac>`) restricted to specific namespace bits (e.g. a web-publishing agent sees `/web`, while `/kv` and `/sys` return `404`), with `O(1)` epoch revocation.
+- **256-Bit SHA-256 Merkle Copy-on-Write FS + Venti `/dump` Time-Travel:** Power-fail-atomic dual A/B NVMe rings with readback SHA-256 Merkle verification and 8 immutable (`405`) Venti snapshots browsable live at `/dump/<0..7>/*` across reboots.
+- **ACID Key-Value Database & Proof-Carrying `.bf` Server Capsules:** Optimistic Compare-And-Swap (`409 Conflict`), prefix scans, Plumber port routing, `9front` `rcpu` isolated evaluation, and dynamic `/api/*` endpoints requiring `proven_total = true` (`422` otherwise).
+- **Hardware 4-Level ARMv8 `W^X` MMU & Bare-Metal Cloud Drivers:** `8,222` verified PTEs (`Gen2` `RO+X`, `Gen1` and stack/worker guard pages unmapped, `SCTLR_EL1.WXN = 1`, `VBAR_EL1` worker fault isolation), dual-stack IPv4/IPv6 polling AWS Nitro **ENA** + **IMDSv2**, polling **EBS NVMe**, token-bucket SYN/CIDR firewall, Prometheus `/metrics`, and `2.65 s` **ARM PSCI** (`HVC #0`) hardware reboot.
+
+## Boot Your Own AWS Graviton Instance
+
+```sh
+# Build & verify locally (BAIFAI build-total + Lean 4 + 9-stage Unicorn W^X emulation)
+make verify
+
+# Register a 1 GiB ARM64 UEFI AMI in your AWS account & qualify live on EC2 t4g.nano
+python3 cloud/aws/deploy_ec2.py --region us-east-1 register-ami
+python3 cloud/aws/deploy_ec2.py --region us-east-1 verify-live --keep-running
+```
+
+Or launch an existing shared/public Adamant OS AMI in 1 click with [`cloud/aws/marketplace/cloudformation.yaml`](cloud/aws/marketplace/cloudformation.yaml).
