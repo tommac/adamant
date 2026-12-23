@@ -3,7 +3,7 @@
 **Zero-Shell AI-Native Bare-Metal Cloud Operating System & Beacon TLS 1.3 Server**  
 *100% Pure BAIFAI + Audited AArch64 Hardware HAL &bull; `0` Bytes C &bull; `0` Bytes Rust &bull; `0` Bytes Go &bull; `0` Bytes Linux*
 
-**[Project Page (`baifai.dev/adamant`)](https://baifai.dev/adamant/)** &bull; **[Live Graviton Node (`adamant.baifai.dev`)](https://adamant.baifai.dev/)** &bull; **[v1.0.1 Release](https://github.com/tommac/adamant/releases/tag/v1.0.1)** &bull; **[TL;DR (`TLDR.md`)](TLDR.md)** &bull; **[Architecture](docs/ARCHITECTURE.md)** &bull; **[Security & Proofs](docs/SECURITY.md)** &bull; **[AI Agent Protocol (`ACP` & `MCP`)](docs/AI_AGENT_PROTOCOL.md)** &bull; **[AWS CloudFormation](cloud/aws/marketplace/cloudformation.yaml)**
+**[Published in certXiv (`certxiv:2612.00177v1`, `TCB-0`)](https://certxiv.org/abs/certxiv:2612.00177v1)** &bull; **[Zenodo Archive (`10.5281/zenodo.25556956`)](https://doi.org/10.5281/zenodo.25556956)** &bull; **[Project Page (`baifai.dev/adamant`)](https://baifai.dev/adamant/)** &bull; **[Live Graviton Node (`adamant.baifai.dev`)](https://adamant.baifai.dev/)** &bull; **[v1.0.1 Release](https://github.com/tommac/adamant/releases/tag/v1.0.1)** &bull; **[TL;DR (`TLDR.md`)](TLDR.md)** &bull; **[Architecture](docs/ARCHITECTURE.md)** &bull; **[Security & Proofs](docs/SECURITY.md)** &bull; **[AI Agent Protocol (`ACP` & `MCP`)](docs/AI_AGENT_PROTOCOL.md)** &bull; **[AWS CloudFormation](cloud/aws/marketplace/cloudformation.yaml)**
 
 ---
 
@@ -13,7 +13,7 @@
 
 There is **no shell (`/bin/sh`), no pseudo-terminal (`PTY`), no `POSIX` userland, and no `SSH` daemon (`TCP :22`)**. Public human workloads—websites, single-page applications, and transactional database-backed server functions—are served directly from bare-metal hardware by **Beacon** over **Native RFC 8446 TLS 1.3 (`:443`)** and **HTTP (`:80`)**, while authorized AI agents exclusively deploy, observe, and self-heal the machine over capability-sealed TLS 1.3 channels.
 
-Every policy, protocol decision, cryptographic round primitive, page-table invariant, and storage state transition is compiled by the self-hosted **BAIFAI** compiler (`toolchain/rebuilt.bf`, `--cross-check`) under the **Zero-Crash Totality Proof Gate** (`117/117` functions proven total) and verified across **132 kernel-checked Lean 4 (`v4.37.1`) AArch64 machine-code equivalence theorems**.
+Every policy, protocol decision, cryptographic round primitive, page-table invariant, and storage state transition is compiled by the self-hosted **BAIFAI** compiler (`toolchain/rebuilt.bf`, `--cross-check`) under the **Zero-Crash Totality Proof Gate** (`117/117` functions proven total) and verified across **146 kernel-checked Lean 4 (`v4.37.1`) theorems** (`132` AArch64 machine-code equivalence theorems + `14` `BitVec 64` OS security and crash-recovery theorems; see the primary technical white paper **[Published in certXiv (`certxiv:2612.00177v1`)](https://certxiv.org/abs/certxiv:2612.00177v1)** and [`paper/adamant_whitepaper.pdf`](paper/adamant_whitepaper.pdf)).
 
 ### Try the Open Public Adamant MCP Right Now (Zero Auth Token Needed)
 

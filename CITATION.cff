@@ -1,0 +1,36 @@
+cff-version: 1.2.0
+message: "If you cite Adamant OS, please cite the primary certXiv journal edition below."
+title: "Adamant OS: A Zero-Shell, Zero-Proxy Agent-Native Bare-Metal Cloud Operating System with Capability-Attenuated Namespaces, Merkle Copy-on-Write Storage, and Lean 4 AArch64 Executive Equivalence"
+type: software
+authors:
+  - family-names: Maciejewski
+    given-names: Tom
+    affiliation: "certXiv Editorial & Verification Lab"
+    email: tom@certXiv.org
+repository-code: "https://github.com/tommac/adamant"
+url: "https://certxiv.org/abs/certxiv:2612.00177v1"
+identifiers:
+  - type: url
+    value: "https://certxiv.org/abs/certxiv:2612.00177v1"
+    description: "Primary publication record in certXiv (TCB-0 Kernel-Verified)"
+  - type: doi
+    value: "10.5281/zenodo.25556956"
+    description: "Secondary archival deposit on Zenodo"
+license: MIT
+version: "1.0.1"
+date-released: "2026-12-23"
+preferred-citation:
+  type: article
+  authors:
+    - family-names: Maciejewski
+      given-names: Tom
+      affiliation: "certXiv Editorial & Verification Lab"
+      email: tom@certXiv.org
+  title: "Adamant OS: A Zero-Shell, Zero-Proxy Agent-Native Bare-Metal Cloud Operating System with Capability-Attenuated Namespaces, Merkle Copy-on-Write Storage, and Lean 4 AArch64 Executive Equivalence"
+  journal: "certXiv: Journal of Certified and Reproducible Science"
+  volume: 1
+  issue: 12
+  year: 2026
+  month: 12
+  url: "https://certxiv.org/abs/certxiv:2612.00177v1"
+  doi: "10.5281/zenodo.25556956"
