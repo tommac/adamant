@@ -1,0 +1,345 @@
+; ============================================================================
+; Adamant OS for WebAssembly: multi-round crypto loops in BAIFAI.
+; Replaces hal/arm64/crypto_runtime.S (hashing, X25519, Ed25519, P-256).
+; Each SHA-256 round and each GF(2^255-19) carry step calls the same kernel
+; functions the ARM64 image calls (crypto/sha2.bfc, crypto/x25519_ed25519.bfc).
+; Scalar multiplication here is not constant time: a browser tab offers no
+; timing isolation to begin with.
+; ============================================================================
+
+type H4 = (* I I I I)
+type H8 = (* I I I I I I I I)
+type Fe = [I]
+type Pj = (* [I] [I] [I])
+type Pe = (* [I] [I] [I] [I])
+
+fn li([I] I)->I:(match (list_get $0 $1) ((_) 0) ((x) x))
+fn pk(I I)->I:(bor (shl $0 32) (band $1 4294967295))
+fn hi(I)->I:(ushr $0 32)
+fn add2(I I)->I:(@pk (w+ (@hi $0) (@hi $1)) (w+ $0 $1))
+
+; --- SHA-256 ---------------------------------------------------------------
+; Two rounds per step. $1..$4 = ab cd ef gh, $5..$12 = W[t..t+15] packed in pairs.
+fn sha_r(I I I I I I I I I I I I I)->H4 ~ (clamp (- 32 $0) 0 32):
+  (if (>= $0 32) (tup $1 $2 $3 $4)
+    (let ((k (@be64 b"428a2f9871374491b5c0fbcfe9b5dba53956c25b59f111f1923f82a4ab1c5ed5d807aa9812835b01243185be550c7dc372be5d7480deb1fe9bdc06a7c19bf174e49b69c1efbe47860fc19dc6240ca1cc2de92c6f4a7484aa5cb0a9dc76f988da983e5152a831c66db00327c8bf597fc7c6e00bf3d5a7914706ca63511429296727b70a852e1b21384d2c6dfc53380d13650a7354766a0abb81c2c92e92722c85a2bfe8a1a81a664bc24b8b70c76c51a3d192e819d6990624f40e3585106aa07019a4c1161e376c082748774c34b0bcb5391c0cb34ed8aa4a5b9cca4f682e6ff3748f82ee78a5636f84c878148cc7020890befffaa4506cebbef9a3f7c67178f2" (w* $0 8)))
+          (t1 (@sha256_t1 $3 $4 (w+ (@hi k) (@hi $5))))
+          (t2 (@sha256_t2 $1 (@hi $2)))
+          (ab (@pk (w+ t1 t2) (@hi $1)))
+          (cd (@pk $1 (@hi $2)))
+          (ef (@pk (w+ $2 t1) (@hi $3)))
+          (gh (@pk $3 (@hi $4)))
+          (u1 (@sha256_t1 ef gh (w+ (band k 4294967295) (band $5 4294967295))))
+          (u2 (@sha256_t2 ab (@hi cd)))
+          (wa (@sha256_w_next (@hi $5) $5 $9 (@hi $12)))
+          (wb (@sha256_w_next $5 (@hi $6) (@hi $10) $12)))
+      (@sha_r (+ $0 1)
+        (@pk (w+ u1 u2) (@hi ab)) (@pk ab (@hi cd))
+        (@pk (w+ cd u1) (@hi ef)) (@pk ef (@hi gh))
+        $6 $7 $8 $9 $10 $11 $12 (@pk wa wb))))
+
+fn sha_block(H4 Bytes I)->H4:
+  (let ((r (@sha_r 0 (.0 $0) (.1 $0) (.2 $0) (.3 $0)
+             (@be64 $1 $2) (@be64 $1 (w+ $2 8)) (@be64 $1 (w+ $2 16)) (@be64 $1 (w+ $2 24))
+             (@be64 $1 (w+ $2 32)) (@be64 $1 (w+ $2 40)) (@be64 $1 (w+ $2 48)) (@be64 $1 (w+ $2 56)))))
+    (tup (@add2 (.0 $0) (.0 r)) (@add2 (.1 $0) (.1 r)) (@add2 (.2 $0) (.2 r)) (@add2 (.3 $0) (.3 r))))
+
+fn sha_run(H4 Bytes I I)->H4 ~ (clamp (- $3 $2) 0 4611686018427387904):
+  (if (>= $2 $3) $0
+    (@sha_run (@sha_block $0 $1 (w* $2 64)) $1 (+ $2 1) $3))
+fn sha_blocks(H4 Bytes I I)->H4 ~ (clamp (- $3 $2) 0 4611686018427387904):
+  (if (<= (w- $3 $2) 32) (@sha_run $0 $1 $2 $3)
+    (let ((m (w+ $2 (ushr (w- $3 $2) 1))))
+      (@sha_blocks (@sha_blocks $0 $1 $2 m) $1 m $3)))
+
+fn sha256(Bytes)->Bytes:
+  (let ((n (bytes_len $0))
+        (full (ushr n 6))
+        (rem (@from $0 (w* full 64)))
+        (padn (sel (< (bytes_len rem) 56) 56 120))
+        (tail (bytes_concat (@fit (bytes_concat rem b"80") padn) (@sb64 (w* n 8))))
+        (h0 (tup 7640891576010911365 4354685563439150394 5840696474761259148 2270897967128956185))
+        (h1 (@sha_blocks h0 $0 0 full))
+        (h (@sha_blocks h1 tail 0 (ushr (bytes_len tail) 6))))
+    (bytes_concat (bytes_concat (@sb64 (.0 h)) (@sb64 (.1 h))) (bytes_concat (@sb64 (.2 h)) (@sb64 (.3 h)))))
+
+fn xorpad(Bytes I I)->Bytes ~ (clamp (- 8 $1) 0 8):
+  (if (>= $1 8) b""
+    (bytes_concat (@st64 (bxor (@ld64 $0 (w* $1 8)) $2)) (@xorpad $0 (+ $1 1) $2)))
+fn hmac(Bytes Bytes)->Bytes:
+  (let ((k (@fit (if (> (bytes_len $0) 64) (@sha256 $0) $0) 64))
+        (inner (@sha256 (bytes_concat (@xorpad k 0 3906369333256140342) $1))))
+    (@sha256 (bytes_concat (@xorpad k 0 6655295901103053916) inner)))
+
+; --- SHA-512 ---------------------------------------------------------------
+fn ror64(I I)->I:(bor (ushr $0 $1) (shl $0 (w- 64 $1)))
+; $1..$8 = a..h, $9..$24 = W[t..t+15].
+fn sha5_r(I I I I I I I I I I I I I I I I I I I I I I I I I)->H8 ~ (clamp (- 80 $0) 0 80):
+  (if (>= $0 80) (tup $1 $2 $3 $4 $5 $6 $7 $8)
+    (let ((k (@be64 b"428a2f98d728ae227137449123ef65cdb5c0fbcfec4d3b2fe9b5dba58189dbbc3956c25bf348b53859f111f1b605d019923f82a4af194f9bab1c5ed5da6d8118d807aa98a303024212835b0145706fbe243185be4ee4b28c550c7dc3d5ffb4e272be5d74f27b896f80deb1fe3b1696b19bdc06a725c71235c19bf174cf692694e49b69c19ef14ad2efbe4786384f25e30fc19dc68b8cd5b5240ca1cc77ac9c652de92c6f592b02754a7484aa6ea6e4835cb0a9dcbd41fbd476f988da831153b5983e5152ee66dfaba831c66d2db43210b00327c898fb213fbf597fc7beef0ee4c6e00bf33da88fc2d5a79147930aa72506ca6351e003826f142929670a0e6e7027b70a8546d22ffc2e1b21385c26c9264d2c6dfc5ac42aed53380d139d95b3df650a73548baf63de766a0abb3c77b2a881c2c92e47edaee692722c851482353ba2bfe8a14cf10364a81a664bbc423001c24b8b70d0f89791c76c51a30654be30d192e819d6ef5218d69906245565a910f40e35855771202a106aa07032bbd1b819a4c116b8d2d0c81e376c085141ab532748774cdf8eeb9934b0bcb5e19b48a8391c0cb3c5c95a634ed8aa4ae3418acb5b9cca4f7763e373682e6ff3d6b2b8a3748f82ee5defb2fc78a5636f43172f6084c87814a1f0ab728cc702081a6439ec90befffa23631e28a4506cebde82bde9bef9a3f7b2c67915c67178f2e372532bca273eceea26619cd186b8c721c0c207eada7dd6cde0eb1ef57d4f7fee6ed17806f067aa72176fba0a637dc5a2c898a6113f9804bef90dae1b710b35131c471b28db77f523047d8432caab7b40c724933c9ebe0a15c9bebc431d67c49c100d4c4cc5d4becb3e42b6597f299cfc657e2a5fcb6fab3ad6faec6c44198c4a475817" (w* $0 8)))
+          (s1 (bxor (bxor (@ror64 $5 14) (@ror64 $5 18)) (@ror64 $5 41)))
+          (ch (bxor (band $5 $6) (band (bxor $5 -1) $7)))
+          (t1 (w+ (w+ (w+ $8 s1) (w+ ch k)) $9))
+          (s0 (bxor (bxor (@ror64 $1 28) (@ror64 $1 34)) (@ror64 $1 39)))
+          (mj (bxor (bxor (band $1 $2) (band $1 $3)) (band $2 $3)))
+          (g0 (bxor (bxor (@ror64 $10 1) (@ror64 $10 8)) (ushr $10 7)))
+          (g1 (bxor (bxor (@ror64 $23 19) (@ror64 $23 61)) (ushr $23 6))))
+      (@sha5_r (+ $0 1) (w+ t1 (w+ s0 mj)) $1 $2 $3 (w+ $4 t1) $5 $6 $7
+        $10 $11 $12 $13 $14 $15 $16 $17 $18 $19 $20 $21 $22 $23 $24
+        (w+ (w+ $9 g0) (w+ $18 g1)))))
+fn sha5_block(H8 Bytes I)->H8:
+  (let ((r (@sha5_r 0 (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0)
+             (@be64 $1 $2) (@be64 $1 (w+ $2 8)) (@be64 $1 (w+ $2 16)) (@be64 $1 (w+ $2 24))
+             (@be64 $1 (w+ $2 32)) (@be64 $1 (w+ $2 40)) (@be64 $1 (w+ $2 48)) (@be64 $1 (w+ $2 56))
+             (@be64 $1 (w+ $2 64)) (@be64 $1 (w+ $2 72)) (@be64 $1 (w+ $2 80)) (@be64 $1 (w+ $2 88))
+             (@be64 $1 (w+ $2 96)) (@be64 $1 (w+ $2 104)) (@be64 $1 (w+ $2 112)) (@be64 $1 (w+ $2 120)))))
+    (tup (w+ (.0 $0) (.0 r)) (w+ (.1 $0) (.1 r)) (w+ (.2 $0) (.2 r)) (w+ (.3 $0) (.3 r))
+         (w+ (.4 $0) (.4 r)) (w+ (.5 $0) (.5 r)) (w+ (.6 $0) (.6 r)) (w+ (.7 $0) (.7 r))))
+fn sha5_run(H8 Bytes I I)->H8 ~ (clamp (- $3 $2) 0 4611686018427387904):
+  (if (>= $2 $3) $0
+    (@sha5_run (@sha5_block $0 $1 (w* $2 128)) $1 (+ $2 1) $3))
+fn sha512(Bytes)->Bytes:
+  (let ((n (bytes_len $0))
+        (rem (band n 127))
+        (padn (sel (< rem 112) (w- 120 rem) (w- 248 rem)))
+        (m (bytes_concat (@fit (bytes_concat $0 b"80") (w+ n padn)) (@sb64 (w* n 8))))
+        (h (@sha5_run (tup 7640891576956012808 -4942790177534073029 4354685564936845355 -6534734903238641935
+                           5840696475078001361 -7276294671716946913 2270897969802886507 6620516959819538809)
+                      m 0 (ushr (bytes_len m) 7))))
+    (@j (list Bytes (@sb64 (.0 h)) (@sb64 (.1 h)) (@sb64 (.2 h)) (@sb64 (.3 h))
+                    (@sb64 (.4 h)) (@sb64 (.5 h)) (@sb64 (.6 h)) (@sb64 (.7 h)))))
+
+; --- 256-bit limbs: 16 x 16 bits, little-endian ------------------------------
+fn limbs(Bytes I [I])->[I] ~ (clamp (- 16 $1) 0 16):
+  (if (>= $1 16) $2 (@limbs $0 (+ $1 1) (list_push $2 (@ld16 $0 (w* $1 2)))))
+fn unlimbs([I] I Bytes)->Bytes ~ (clamp (- 16 $1) 0 16):
+  (if (>= $1 16) $2 (@unlimbs $0 (+ $1 1) (bytes_concat $2 (@st16 (@li $0 $1)))))
+fn rev(Bytes I Bytes)->Bytes ~ (clamp $1 0 4611686018427387904):
+  (if (<= $1 0) $2 (@rev $0 (- $1 1) (bytes_concat $2 (@b1 (@at $0 (w- $1 1))))))
+fn rev32(Bytes)->Bytes:(@rev $0 32 b"")
+fn is0([I] I)->B ~ (clamp (- 16 $1) 0 16):
+  (if (>= $1 16) true (if (!= (@li $0 $1) 0) false (@is0 $0 (+ $1 1))))
+fn bit(Bytes I)->I:(band (ushr (@at $0 (ushr $1 3)) (band $1 7)) 1)
+
+; --- Montgomery arithmetic modulo any odd 256-bit m --------------------------
+; $0 - $1 limbwise: (difference mod 2^256, borrow out).
+fn sub_l([I] [I] I I [I])->(* [I] I) ~ (clamp (- 16 $2) 0 16):
+  (if (>= $2 16) (tup $4 $3)
+    (let ((v (w- (w- (@li $0 $2) (@li $1 $2)) $3)))
+      (@sub_l $0 $1 (+ $2 1) (band (ushr v 16) 1) (list_push $4 (band v 65535)))))
+; Reduce a 17-limb value below 2m to below m.
+fn csub([I] [I])->[I]:
+  (let ((d (@sub_l $0 $1 0 0 (list_new I))))
+    (if (>= (@li $0 16) (.1 d)) (.0 d) $0))
+fn mm_row([I] [I] [I] I I I I [I])->[I] ~ (clamp (- 17 $5) 0 17):
+  (if (>= $5 16)
+    (let ((v (w+ (@li $0 16) $6))) (list_push (list_push $7 (band v 65535)) (ushr v 16)))
+    (let ((v (w+ (w+ (@li $0 $5) $6) (w+ (w* $3 (@li $1 $5)) (w* $4 (@li $2 $5))))))
+      (@mm_row $0 $1 $2 $3 $4 (+ $5 1) (ushr v 16)
+        (if (== $5 0) $7 (list_push $7 (band v 65535))))))
+fn mm_l([I] [I] [I] I I [I])->[I] ~ (clamp (- 16 $4) 0 16):
+  (if (>= $4 16) $5
+    (let ((ai (@li $0 $4))
+          (mi (band (w* (w+ (@li $5 0) (w* ai (@li $1 0))) $3) 65535)))
+      (@mm_l $0 $1 $2 $3 (+ $4 1) (@mm_row $5 $1 $2 ai mi 0 0 (list_new I)))))
+; a * b / 2^256 mod m, with $3 = -1/m mod 2^16.
+fn mm([I] [I] [I] I)->[I]:(@csub (@mm_l $0 $1 $2 $3 0 (list_new I)) $2)
+fn add_l([I] [I] I I [I])->[I] ~ (clamp (- 17 $2) 0 17):
+  (if (>= $2 16) (list_push $4 $3)
+    (let ((v (w+ (w+ (@li $0 $2) (@li $1 $2)) $3)))
+      (@add_l $0 $1 (+ $2 1) (ushr v 16) (list_push $4 (band v 65535)))))
+fn madd([I] [I] [I])->[I]:(@csub (@add_l $0 $1 0 0 (list_new I)) $2)
+fn msub([I] [I] [I])->[I]:
+  (let ((d (@sub_l $0 $1 0 0 (list_new I))))
+    (if (== (.1 d) 0) (.0 d) (@add_l (.0 d) $2 0 0 (list_new I))))
+fn one16()->[I]:(@limbs b"01" 0 (list_new I))
+fn mpow_l([I] Bytes [I] I I [I])->[I] ~ (clamp (+ $4 1) 0 256):
+  (if (< $4 0) $5
+    (let ((q (@mm $5 $5 $2 $3)))
+      (@mpow_l $0 $1 $2 $3 (- $4 1) (if (== (@bit $1 $4) 1) (@mm q $0 $2 $3) q))))
+
+; --- NIST P-256 --------------------------------------------------------------
+fn p_m()->[I]:(@limbs b"ffffffffffffffffffffffff00000000000000000000000001000000ffffffff" 0 (list_new I))
+fn p_one()->[I]:(@limbs b"010000000000000000000000fffffffffffffffffffffffffeffffff00000000" 0 (list_new I))
+fn n_m()->[I]:(@limbs b"512563fcc2cab9f3849e17a7adfae6bcffffffffffffffff00000000ffffffff" 0 (list_new I))
+fn n_r2()->[I]:(@limbs b"a2ee79be954c2483a66fbd499c79994659ec6b2b39b245282056d9f3942de166" 0 (list_new I))
+fn n_one()->[I]:(@limbs b"afda9c033d35460c7b61e858520519430000000000000000ffffffff00000000" 0 (list_new I))
+
+fn pj_dbl(Pj [I])->Pj:
+  (let ((x (.0 $0)) (y (.1 $0)) (z (.2 $0)) (m $1)
+        (dl (@mm z z m 1)) (gm (@mm y y m 1)) (bt (@mm x gm m 1))
+        (a1 (@mm (@msub x dl m) (@madd x dl m) m 1))
+        (al (@madd (@madd a1 a1 m) a1 m))
+        (b2 (@madd bt bt m)) (b4 (@madd b2 b2 m)) (b8 (@madd b4 b4 m))
+        (x3 (@msub (@mm al al m 1) b8 m))
+        (yz (@madd y z m))
+        (z3 (@msub (@msub (@mm yz yz m 1) gm m) dl m))
+        (g2 (@mm gm gm m 1)) (g4 (@madd g2 g2 m)) (g8 (@madd g4 g4 m)))
+    (tup x3 (@msub (@mm al (@msub b4 x3 m) m 1) (@madd g8 g8 m) m) z3))
+fn p_gx()->[I]:(@limbs b"3c14a918d430e77901b6ed5ffc95ba75102562772b73fb79c65537a5765f9018" 0 (list_new I))
+fn p_gy()->[I]:(@limbs b"0a5695ce5753f2dd5ce419bae4b84a8b25f321dd8886e8d2855d882518ff7185" 0 (list_new I))
+; Add the generator (affine, Montgomery form) to a Jacobian point.
+fn pj_addg(Pj [I] [I] [I] [I])->Pj:
+  (if (@is0 (.2 $0) 0) (tup $1 $2 $3)
+    (let ((x (.0 $0)) (y (.1 $0)) (z (.2 $0)) (m $4)
+          (zz (@mm z z m 1))
+          (h (@msub (@mm $1 zz m 1) x m))
+          (r (@msub (@mm $2 (@mm z zz m 1) m 1) y m)))
+      (if (@is0 h 0)
+        (if (@is0 r 0) (@pj_dbl $0 m) (tup $3 $3 (list_new I)))
+        (let ((hh (@mm h h m 1)) (h3 (@mm h hh m 1)) (v (@mm x hh m 1))
+              (x3 (@msub (@msub (@mm r r m 1) h3 m) (@madd v v m) m)))
+          (tup x3 (@msub (@mm r (@msub v x3 m) m 1) (@mm y h3 m 1) m) (@mm z h m 1))))))
+fn pj_mulg(Bytes I Pj [I] [I] [I] [I])->Pj ~ (clamp (+ $1 1) 0 256):
+  (if (< $1 0) $2
+    (let ((d (@pj_dbl $2 $6)))
+      (@pj_mulg $0 (- $1 1) (if (== (@bit $0 $1) 1) (@pj_addg d $3 $4 $5 $6) d) $3 $4 $5 $6)))
+; [k]G for a little-endian scalar: affine (x, y) as plain limbs.
+fn p_affine(Bytes)->(* [I] [I]):
+  (let ((m (@p_m)) (o (@p_one))
+        (q (@pj_mulg $0 255 (tup o o (list_new I)) (@p_gx) (@p_gy) o m))
+        (zi (@mpow_l (.2 q) b"fdffffffffffffffffffffff00000000000000000000000001000000ffffffff" m 1 255 o))
+        (z2 (@mm zi zi m 1)))
+    (tup (@mm (@mm (.0 q) z2 m 1) (@one16) m 1)
+         (@mm (@mm (.1 q) (@mm zi z2 m 1) m 1) (@one16) m 1)))
+fn p256_pub(Bytes)->Bytes:
+  (let ((a (@p_affine (@rev32 $0))))
+    (@j (list Bytes b"04" (@rev32 (@unlimbs (.0 a) 0 b"")) (@rev32 (@unlimbs (.1 a) 0 b"")))))
+; Big-endian 32 bytes reduced once modulo the group order, big-endian.
+fn n_reduce(Bytes)->Bytes:
+  (@rev32 (@unlimbs (@csub (@limbs (@rev32 $0) 0 (list_new I)) (@n_m)) 0 b""))
+fn der_int(Bytes I)->Bytes ~ (clamp (- 32 $1) 0 32):
+  (let ((b (@at $0 $1)))
+    (if (& (== b 0) (< $1 31)) (@der_int $0 (+ $1 1))
+      (let ((body (@from $0 $1)) (v (if (>= b 128) (bytes_concat b"00" body) body)))
+        (@j (list Bytes b"02" (@b1 (bytes_len v)) v)))))
+; RFC 6979 nonce chain: $0 = K, $1 = V. Yields the first candidate in [1, n-1].
+fn k_loop(Bytes Bytes I)->Bytes ~ (clamp (- 64 $2) 0 64):
+  (let ((v (@hmac $0 $1)))
+    (if (| (>= $2 63) (& (== (@n_reduce v) v) (!= v (@zeros 32)))) v
+      (let ((k (@hmac $0 (bytes_concat v b"00")))) (@k_loop k (@hmac k v) (+ $2 1)))))
+; ECDSA-P256-SHA256, DER, low-S. $0 = private scalar (BE32), $1 = message.
+fn p256_sign(Bytes Bytes)->Bytes:
+  (let ((h (@n_reduce (@sha256 $1)))
+        (xh (bytes_concat $0 h))
+        (v0 b"0101010101010101010101010101010101010101010101010101010101010101")
+        (k1 (@hmac (@zeros 32) (@j (list Bytes v0 b"00" xh))))
+        (v1 (@hmac k1 v0))
+        (k2 (@hmac k1 (@j (list Bytes v1 b"01" xh))))
+        (k (@rev32 (@k_loop k2 (@hmac k2 v1) 0)))
+        (m (@n_m)) (r2 (@n_r2))
+        (r (@csub (.0 (@p_affine k)) m))
+        (km (@mm (@limbs k 0 (list_new I)) r2 m 48207))
+        (ki (@mpow_l km b"4f2563fcc2cab9f3849e17a7adfae6bcffffffffffffffff00000000ffffffff" m 48207 255 (@n_one)))
+        (dm (@mm (@limbs (@rev32 $0) 0 (list_new I)) r2 m 48207))
+        (rd (@mm r dm m 48207))
+        (sum (@madd (@limbs (@rev32 h) 0 (list_new I)) rd m))
+        (s0 (@mm sum ki m 48207))
+        (neg (@msub (list_new I) s0 m))
+        (lo (.1 (@sub_l neg s0 0 0 (list_new I))))
+        (sv (if (== lo 1) neg s0))
+        (rs (bytes_concat (@der_int (@rev32 (@unlimbs r 0 b"")) 0) (@der_int (@rev32 (@unlimbs sv 0 b"")) 0))))
+    (@j (list Bytes b"30" (@b1 (bytes_len rs)) rs)))
+
+; --- GF(2^255 - 19), kernel fe16_* steps --------------------------------------
+fn car_l([I] I I [I])->[I] ~ (clamp (- 16 $1) 0 16):
+  (if (>= $1 16)
+    (match (list_set $3 0 (@fe16_reduce38 (@li $3 0) $2)) ((_) $3) ((x) x))
+    (let ((v (@li $0 $1)))
+      (@car_l $0 (+ $1 1) (@fe16_carry_out v $2) (list_push $3 (@fe16_carry_val v $2)))))
+fn car([I])->[I]:(@car_l $0 0 0 (list_new I))
+fn conv([I] [I] I I I I)->I ~ (clamp (+ (- $4 $3) 1) 0 4611686018427387904):
+  (if (> $3 $4) $5
+    (@conv $0 $1 $2 (+ $3 1) $4 (w+ $5 (w* (@li $0 $3) (@li $1 (w- $2 $3))))))
+fn fm_l([I] [I] I [I])->[I] ~ (clamp (- 16 $2) 0 16):
+  (if (>= $2 16) $3
+    (@fm_l $0 $1 (+ $2 1)
+      (list_push $3 (@fe16_reduce38 (@conv $0 $1 $2 0 $2 0) (@conv $0 $1 (w+ $2 16) (w+ $2 1) 15 0)))))
+fn fm([I] [I])->[I]:(@car (@car (@fm_l $0 $1 0 (list_new I))))
+fn fa_l([I] [I] I I [I])->[I] ~ (clamp (- 16 $3) 0 16):
+  (if (>= $3 16) $4
+    (@fa_l $0 $1 $2 (+ $3 1) (list_push $4 (w+ (@li $0 $3) (w* $2 (@li $1 $3))))))
+fn fa([I] [I])->[I]:(@fa_l $0 $1 1 0 (list_new I))
+fn fs([I] [I])->[I]:(@fa_l $0 $1 -1 0 (list_new I))
+fn fsel([I] [I] I I [I])->[I] ~ (clamp (- 16 $3) 0 16):
+  (if (>= $3 16) $4
+    (@fsel $0 $1 $2 (+ $3 1) (list_push $4 (@fe_ct_select (@li $0 $3) (@li $1 $3) $2))))
+fn fc([I] [I] I)->[I]:(@fsel $0 $1 $2 0 (list_new I))
+fn finv_l([I] [I] I)->[I] ~ (clamp (+ $2 1) 0 254):
+  (if (< $2 0) $1
+    (let ((q (@fm $1 $1)))
+      (@finv_l $0 (if (| (== $2 2) (== $2 4)) q (@fm q $0)) (- $2 1))))
+fn finv([I])->[I]:(@finv_l $0 $0 253)
+; t - p limbwise: (difference, borrow).
+fn fpsub([I] I I [I])->(* [I] I) ~ (clamp (- 16 $1) 0 16):
+  (if (>= $1 16) (tup $3 $2)
+    (let ((pl (sel (== $1 0) 65517 (sel (== $1 15) 32767 65535)))
+          (v (w- (w- (@li $0 $1) pl) $2)))
+      (@fpsub $0 (+ $1 1) (band (shr v 16) 1) (list_push $3 (band v 65535)))))
+fn fred([I])->[I]:
+  (let ((d (@fpsub $0 0 0 (list_new I)))) (@fc $0 (.0 d) (w- 1 (.1 d))))
+fn fpack([I])->Bytes:(@unlimbs (@fred (@fred (@car (@car (@car $0))))) 0 b"")
+
+; --- X25519 ladder over base point 9 -------------------------------------------
+fn clamp25519(Bytes)->Bytes:
+  (@j (list Bytes (@st64 (@x25519_clamp_lo (@ld64 $0 0))) (@sl $0 8 24) (@st64 (@x25519_clamp_hi (@ld64 $0 24)))))
+fn x_l(Bytes I [I] [I] [I] [I] [I])->[I] ~ (clamp (+ $1 1) 0 255):
+  (if (< $1 0) (@fm $3 (@finv $5))
+    (let ((r (@bit $0 $1))
+          (a (@fc $3 $4 r)) (b (@fc $4 $3 r)) (c (@fc $5 $6 r)) (d (@fc $6 $5 r))
+          (e (@fa a c)) (a1 (@fs a c)) (c1 (@fa b d)) (b1 (@fs b d))
+          (d1 (@fm e e)) (f (@fm a1 a1)) (a2 (@fm c1 a1)) (c2 (@fm b1 e))
+          (e2 (@fa a2 c2)) (a3 (@fs a2 c2)) (b2 (@fm a3 a3)) (c3 (@fs d1 f))
+          (a4 (@fa (@fm c3 (@limbs b"41db01" 0 (list_new I))) d1))
+          (c4 (@fm c3 a4)) (a5 (@fm d1 f)) (d2 (@fm b2 $2)) (b3 (@fm e2 e2)))
+      (@x_l $0 (- $1 1) $2 (@fc a5 b3 r) (@fc b3 a5 r) (@fc c4 d2 r) (@fc d2 c4 r))))
+fn x25519_base(Bytes)->Bytes:
+  (let ((x (@limbs b"09" 0 (list_new I))) (o (@one16)) (z (@limbs b"" 0 (list_new I))))
+    (@fpack (@x_l (@clamp25519 $0) 254 x o x z o)))
+
+; --- Ed25519 -------------------------------------------------------------------
+fn pe_add(Pe Pe [I])->Pe:
+  (let ((a (@fm (@fs (.1 $0) (.0 $0)) (@fs (.1 $1) (.0 $1))))
+        (b (@fm (@fa (.0 $0) (.1 $0)) (@fa (.0 $1) (.1 $1))))
+        (c (@fm (@fm (.3 $0) (.3 $1)) $2))
+        (d0 (@fm (.2 $0) (.2 $1))) (d (@fa d0 d0))
+        (e (@fs b a)) (f (@fs d c)) (g (@fa d c)) (h (@fa b a)))
+    (tup (@fm e f) (@fm h g) (@fm g f) (@fm e h)))
+fn pe_sel(Pe Pe I)->Pe:
+  (tup (@fc (.0 $0) (.0 $1) $2) (@fc (.1 $0) (.1 $1) $2) (@fc (.2 $0) (.2 $1) $2) (@fc (.3 $0) (.3 $1) $2))
+fn pe_mul(Bytes I Pe Pe [I])->Pe ~ (clamp (+ $1 1) 0 256):
+  (if (< $1 0) $2
+    (let ((r (@bit $0 $1))
+          (p (@pe_sel $2 $3 r)) (q (@pe_sel $3 $2 r))
+          (q2 (@pe_add q p $4)) (p2 (@pe_add p p $4)))
+      (@pe_mul $0 (- $1 1) (@pe_sel p2 q2 r) (@pe_sel q2 p2 r) $4)))
+fn ed_base(Bytes)->Bytes:
+  (let ((o (@one16)) (z (@limbs b"" 0 (list_new I)))
+        (bx (@limbs b"1ad5258f602d56c9b2a7259560c72c695cdcd6fd31e2a4c0fe536ecdd3366921" 0 (list_new I)))
+        (by (@limbs b"5866666666666666666666666666666666666666666666666666666666666666" 0 (list_new I)))
+        (bt (@limbs b"a3ddb7a5b38ade6df5525177809ff0207de3ab648e4eea6665768bd70f5f8767" 0 (list_new I)))
+        (d2 (@limbs b"59f1b226949bd6eb56b183829a14e00030d1f3eef2808e19e7fcdf56dcd90624" 0 (list_new I)))
+        (r (@pe_mul $0 255 (tup z o o z) (tup bx by o bt) d2))
+        (zi (@finv (.2 r)))
+        (y (@fpack (@fm (.1 r) zi)))
+        (x (@fpack (@fm (.0 r) zi))))
+    (bytes_concat (@sl y 0 31) (@b1 (bxor (@at y 31) (shl (band (@at x 0) 1) 7)))))
+fn l_m()->[I]:(@limbs b"edd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010" 0 (list_new I))
+fn l_r2()->[I]:(@limbs b"010f9c44e31106a447938568a71b0ed065bef517d273ecce3d9a307c1b419903" 0 (list_new I))
+; 64-byte little-endian value mod L, in Montgomery form.
+fn l_wide(Bytes [I] [I])->[I]:
+  (let ((lo (@mm (@limbs $0 0 (list_new I)) $2 $1 32283))
+        (h1 (@mm (@limbs (@from $0 32) 0 (list_new I)) $2 $1 32283)))
+    (@madd lo (@mm h1 $2 $1 32283) $1))
+; Expanded secret: clamped scalar || prefix.
+fn ed_expand(Bytes)->Bytes:
+  (let ((h (@sha512 $0))) (bytes_concat (@clamp25519 (@sl h 0 32)) (@sl h 32 64)))
+fn ed_sign(Bytes Bytes Bytes)->Bytes:
+  (let ((m (@l_m)) (r2 (@l_r2))
+        (rm (@l_wide (@sha512 (bytes_concat (@sl $0 32 64) $2)) m r2))
+        (rb (@unlimbs (@mm rm (@one16) m 32283) 0 b""))
+        (rp (@ed_base rb))
+        (km (@l_wide (@sha512 (@j (list Bytes rp $1 $2))) m r2))
+        (am (@mm (@limbs $0 0 (list_new I)) r2 m 32283))
+        (sm (@madd rm (@mm km am m 32283) m)))
+    (bytes_concat rp (@unlimbs (@mm sm (@one16) m 32283) 0 b"")))

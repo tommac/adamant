@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+"""Build Adamant OS for WebAssembly with the BAIFAI toolchain.
+
+  1. text.bfc and site.bfc must match the ARM64 sources (sync_text.py --check).
+  2. The pinned guest compiler, written in BAIFAI, compiles the kernel modules
+     and the wasm HAL; its output is cross-checked by the native host.
+  3. native/wasm/wasm_aot.bfc from the BAIFAI repository, also guest-compiled,
+     emits the WebAssembly module. No C, Rust, LLVM or Emscripten is involved.
+  4. loader.html and the module are joined into one page.
+
+Python only moves files and checks results here.
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+BAIFAI = Path(os.environ.get("BAIFAI_ROOT", ROOT.parent / "baifai"))
+OUT = ROOT / "target/wasm"
+# The boot-time self-reassembler, scheduler, NIC, firewall, DNS and the TLS record
+# cipher drive hardware a browser tab does not have.
+KERNEL = """kernel/core kernel/capabilities kernel/supervisor kernel/plan9_ns fs/merkle_cow fs/snapshots
+db/kv_store crypto/sha2 crypto/x25519_ed25519 crypto/tls13 services/beacon/server services/runtime/app_vm
+services/mcp/control_plane""".split()
+HAL = "lib crypto text site hal http ui".split()
+
+
+def run(cmd: list, **kw) -> str:
+    r = subprocess.run([str(c) for c in cmd], text=True, capture_output=True, **kw)
+    if r.returncode:
+        raise SystemExit(f"failed: {' '.join(map(str, cmd))}\n{(r.stdout + r.stderr)[-3000:]}")
+    return r.stdout
+
+
+def sha(p: Path) -> str:
+    return hashlib.sha256(p.read_bytes()).hexdigest()
+
+
+def compile_module(name: str, sources: list[Path], out: Path, unsupported_ok: bool = False) -> dict:
+    """Guest-compile `sources` into out/name.bf and lower that to out/name.wasm."""
+    guest = ROOT / "toolchain/rebuilt.bf"
+    pinned = json.loads((ROOT / "toolchain/lock.json").read_text())["baifai_guest_compiler"]["sha256"]
+    if sha(guest) != pinned:
+        raise SystemExit("toolchain/rebuilt.bf does not match toolchain/lock.json")
+    host = os.environ.get("BAIFAI_BIN", BAIFAI / "target/release/baifai")
+    out.mkdir(parents=True, exist_ok=True)
+    bfc, bf, wasm = (out / f"{name}.{e}" for e in ("bfc", "bf", "wasm"))
+    bfc.write_text("!bf2 adamant_wasm\n" + "\n".join(p.read_text(encoding="utf-8") for p in sources), encoding="utf-8")
+    rep = json.loads(run([host, "--json", "self-build", "--compiler", guest, "--cross-check", bfc, bf]))
+    if not (rep.get("success") and rep.get("cross_checked")) or rep.get("partial"):
+        raise SystemExit(f"guest build of {name} failed its cross-check: {json.dumps(rep)[:2000]}")
+    cmd = [sys.executable, "-B", BAIFAI / "native/wasm/build.py", bf, "-o", wasm, "--work", out / f"work.{name}"]
+    low = json.loads(run(cmd + (["--allow-unsupported"] if unsupported_ok else []), cwd=BAIFAI))
+    return {"nodes": rep.get("nodes"), "guest_compiler_sha256": pinned, "cross_checked": True, "lowering": low,
+            "bf_sha256": sha(bf), "wasm_sha256": sha(wasm), "wasm_bytes": wasm.stat().st_size}
+
+
+def main() -> None:
+    run([sys.executable, "-B", HERE / "sync_text.py", "--check"])
+    sources = [ROOT / f"{m}.bfc" for m in KERNEL] + [HERE / f"{m}.bfc" for m in HAL]
+    rep = compile_module("adamant", sources, OUT)
+    page = (HERE / "loader.html").read_text(encoding="utf-8")
+    if page.count("@@WASM@@") != 1:
+        raise SystemExit("loader.html must contain the module placeholder exactly once")
+    b64 = base64.b64encode((OUT / "adamant.wasm").read_bytes()).decode()
+    (OUT / "index.html").write_text(page.replace("@@WASM@@", b64), encoding="utf-8")
+    loader = re.search(r"<script>\n(.*?)</script>", page, re.S).group(1)
+    rep |= {"sources": {str(p.relative_to(ROOT)): sha(p) for p in sources},
+            "page_sha256": sha(OUT / "index.html"), "page_bytes": (OUT / "index.html").stat().st_size,
+            "loader_js_bytes": len(loader.encode()), "total_proven": False}
+    (OUT / "manifest.json").write_text(json.dumps(rep, indent=2) + "\n")
+    print(json.dumps({k: rep[k] for k in ("nodes", "wasm_bytes", "wasm_sha256", "page_bytes", "loader_js_bytes")}, indent=2))
+    print(f"open {OUT / 'index.html'}")
+
+
+if __name__ == "__main__":
+    main()

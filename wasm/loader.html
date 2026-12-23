@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Adamant OS in WebAssembly</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1l6 5-6 9-6-9z' fill='%2338bdf8'/%3E%3C/svg%3E">
+<style id="css">html{background:#07090e;color:#e6edf7}</style>
+</head>
+<body>
+<p id="fault" role="alert" hidden></p>
+<div id="os"><noscript>Adamant OS needs JavaScript to start its WebAssembly module.</noscript></div>
+<script type="application/octet-stream" id="wasm">@@WASM@@</script>
+<script>
+// Host loader. The module imports nothing: this file starts it, copies bytes,
+// stores the disk, supplies time and entropy, and puts returned HTML on screen.
+'use strict';
+const $ = id => document.getElementById(id), LEN = 0xffffffffn, PTR = 0x7fffffffn;
+let ex, state = null, commits = 0n, started = 0, db = null;
+
+const span = h => { h = BigInt.asUintN(64, h); return [Number(h >> 32n & PTR), Number(h & LEN)]; };
+const read = h => { const [p, n] = span(h); return new Uint8Array(ex.memory.buffer).slice(p, p + n); };
+const text = b => new TextDecoder().decode(b);
+const put = v => {
+  const b = typeof v === 'string' ? new TextEncoder().encode(v) : v, h = ex.rt_alloc_bytes(BigInt(b.length));
+  new Uint8Array(ex.memory.buffer).set(b, span(h)[0]);
+  return h;
+};
+const ticks = () => BigInt(Math.floor((performance.now() - started) * 1000));
+const fault = m => { $('fault').textContent = m; $('fault').hidden = !m; };
+
+// Disk and instance id live in IndexedDB; without it the disk lasts until reload.
+const open = () => new Promise((ok, no) => {
+  const q = indexedDB.open('adamant-os', 1);
+  q.onupgradeneeded = () => q.result.createObjectStore('host');
+  q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error);
+});
+const mem = {};
+const store = (mode, run) => new Promise((ok, no) => {
+  const t = db.transaction('host', mode), q = run(t.objectStore('host'));
+  t.oncomplete = () => ok(q.result); t.onerror = t.onabort = () => no(t.error);
+});
+const load = async k => db ? store('readonly', s => s.get(k)) : mem[k];
+const save = async (k, v) => db ? store('readwrite', s => s.put(v, k)) : void (mem[k] = v);
+
+function morph(a, b) {
+  if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName) return a.replaceWith(b);
+  if (a.nodeType === 3) { if (a.data !== b.data) a.data = b.data; return; }
+  for (const { name } of [...a.attributes]) if (!b.hasAttribute(name)) a.removeAttribute(name);
+  for (const { name, value } of b.attributes) if (a.getAttribute(name) !== value) a.setAttribute(name, value);
+  // Read form values first: appending below moves nodes out of b.
+  const { value, checked } = b, old = [...a.childNodes], next = [...b.childNodes];
+  next.forEach((n, i) => old[i] ? morph(old[i], n) : a.append(n));
+  old.slice(next.length).forEach(n => n.remove());
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(a.nodeName)) { a.value = value; a.checked = checked; }
+}
+function show(html) {
+  const next = document.createElement('div');
+  next.id = 'os'; next.innerHTML = html;
+  morph($('os'), next);
+}
+
+async function ui(fields) {
+  if (state === null) return;
+  let out;
+  try { out = ex.os_ui(state, put(fields), ticks()); }
+  catch (e) { state = ex.rt_compact(state); return fault('The module trapped and the request was dropped: ' + e.message); }
+  const [p, n] = span(out), size = new DataView(ex.memory.buffer).getUint32(p, true);
+  const html = text(new Uint8Array(ex.memory.buffer).slice(p + 4 + size, p + n));
+  state = ex.rt_compact(BigInt(p + 4) << 32n | BigInt(size));
+  const now = ex.os_reg(state, 200n), power = ex.os_reg(state, 256n);
+  show(html);
+  try { if (now !== commits) { commits = now; await save('disk', read(ex.os_disk(state))); state = ex.rt_compact(state); } fault(''); }
+  catch (e) { fault('This browser refused to store the disk, so the last commit will not survive a reload: ' + e.message); }
+  if (power === 2n) state = null;
+  if (power === 3n) await boot();
+}
+async function boot() {
+  let iid = await load('iid');
+  if (!iid) await save('iid', iid = 'i-' + [...crypto.getRandomValues(new Uint8Array(9))].map(b => b.toString(16).padStart(2, '0')).join('').slice(1));
+  const disk = await load('disk') || new Uint8Array(0);
+  started = performance.now(); commits = 0n;
+  state = ex.rt_compact(ex.os_boot(put(disk), put(crypto.getRandomValues(new Uint8Array(48))), put(iid), 0n));
+  await ui('');
+}
+
+document.addEventListener('submit', e => {
+  e.preventDefault();
+  ui(new URLSearchParams(new FormData(e.target, e.submitter)).toString());
+});
+document.addEventListener('click', async e => {
+  const host = e.target.closest?.('[data-host]')?.dataset.host;
+  if (host === 'boot') boot();
+  if (host === 'erase' && confirm('Erase both rings and all snapshots stored in this browser?')) { await save('disk', new Uint8Array(0)); boot(); }
+});
+// Links inside the served page go back to the OS; the page itself runs no scripts.
+document.addEventListener('load', e => {
+  if (e.target.id !== 'page') return;
+  const d = e.target.contentDocument;
+  d.addEventListener('submit', x => x.preventDefault());
+  d.addEventListener('click', x => {
+    const href = x.target.closest?.('a[href]')?.getAttribute('href');
+    if (href == null || href.startsWith('#')) return;
+    x.preventDefault();
+    if (/^https?:\/\//.test(href)) window.open(href, '_blank', 'noopener');
+    else ui('do=go&path=' + encodeURIComponent(new URL(href, 'http://os' + $('url').value).pathname));
+  });
+}, true);
+
+(async () => {
+  const code = Uint8Array.from(atob($('wasm').textContent), c => c.charCodeAt(0));
+  ex = (await WebAssembly.instantiate(code)).instance.exports;
+  $('css').textContent = text(read(ex.os_css()));
+  try { db = await open(); } catch { fault('This browser blocks storage here. The disk will last until you reload.'); }
+  await boot();
+})();
+</script>
+</body>
+</html>

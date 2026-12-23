@@ -1,0 +1,55 @@
+; Known-answer and state tests for the wasm HAL. check.py runs them on the BAIFAI VM and in wasm.
+test t_lib:
+  (do (assert (== (@dec -1) (@s "18446744073709551615"))) (assert (== (@dec 0) (@s "0"))) (assert (== (@dec 1200) (@s "1200")))
+      (assert (== (@hex64 -2) (@s "fffffffffffffffe")))
+      (assert (== (.1 (@unhex (@s "00fFa5"))) b"00ffa5")) (assert (== (.0 (@unhex (@s "0g"))) -1))
+      (assert (== (@esc (@s "a\"b\\\n")) (@s "a\\\"b\\\\\\n")))
+      (assert (== (@find (@s "hello") (@s "lo") 0) 3)) (assert (== (@find (@s "hello") (@s "x") 0) -1))
+      (assert (== (@put b"0102" 4 b"ff") b"01020000ff")) (assert (== (@put b"01020304" 1 b"ff") b"01ff0304"))
+      (assert (== (@fnv (@s "a")) -5808556873153909620)) (assert (== (@u64 (@s "123x")) 123)))
+test t_sha:
+  (do (assert (== (@hexb (@sha256 (@s "abc"))) (@s "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")))
+      (assert (== (@hexb (@sha256 b"")) (@s "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")))
+      (assert (== (@hexb (@sha256 (@zeros 5000))) (@s "7ca5bd879f393d9dd05b14f38add9c0fc6b67928f7f2d261b2e47a32ee8219e3")))
+      (assert (== (@hexb (@hmac (@s "Jefe") (@s "what do ya want for nothing?"))) (@s "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843")))
+      (assert (== (@hexb (@sha512 (@s "abc"))) (@s "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"))))
+test t_x25519:
+  (assert (== (@hexb (@x25519_base b"77076d0a7318a57d3c16c17251b26645df4c2f92ebc0992ac177fba51db92c2a")) (@s "f8a9535a2d2ff605e8e144d54f4ef5c62313a2055dbb21fddd3fd9c299eb015d")))
+test t_ed25519:
+  (let ((sk b"c5aa8df43f9f837bedb7442f31dcb7b166d38535076f094b85ce3a2e0b4458f7")
+        (x (@ed_expand sk)) (pk (@ed_base (@sl x 0 32))))
+    (do (assert (== (@hexb pk) (@s "fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025")))
+        (assert (== (@hexb (@ed_sign x pk b"af82")) (@s "6291d657deec24024827e69c3abe01a30ce548a284743a445e3680d7db5ac3ac18ff9b538d16f290ae67f760984dc6594a7c15e9716ed28dc027beceea1ec40a")))))
+test t_ecdsa:
+  (let ((d b"c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721"))
+    (do (assert (== (@hexb (@p256_pub d)) (@s "0460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb67903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299")))
+        (assert (== (@hexb (@p256_sign d (@s "sample"))) (@s "3045022100efd48b2aacb6a8fd1140dd9cd45e81d69d2c877b56aaf991c34d0ea84eaf371602200834e36ad29a83bf2bc9385e491d6099c8fdf9d1ed67aa7ea5f51f93782857a9")))))
+
+; HAL checks that need no emulator. Each h_* function returns the SHA-256 of the
+; whole machine state, or nothing when a condition fails, so the BAIFAI VM and
+; the wasm build can be compared by value.
+fn hreq(S S S)->Bytes:
+  (@j (list Bytes (@s $0) b"20" (@s $1) (@s " HTTP/1.1\r\nHost: a\r\nAuthorization: Bearer i-0test\r\nContent-Length: ") (@dec (bytes_len (@s $2))) b"0d0a0d0a" (@s $2)))
+fn hgo(Os S S S)->Rp:(@exchange $0 (@hreq $1 $2 $3) 0)
+fn hst(Rp)->I:(@u64 (@sl (.1 $0) 9 12))
+fn hnew()->Os:(@boot (@banks 0 (list_new Bytes)) (@s "entropy-for-tests-only-0123456789") (@s "i-0test") 5)
+fn hdig(Os)->Bytes:(@hexb (@sha256 (@pack $0)))
+fn h_factory()->Bytes:
+  (let ((v (@factory))) (if (& (== (@vol_ok v) 1) (== (bytes_len v) (w+ 61696 (@ld64 v 16)))) (@hexb (@sl v 128 160)) b""))
+fn h_commit()->Bytes:
+  (let ((a (@hgo (@hnew) "GET" "/" "")) (b (@hgo (.0 a) "PUT" "/_adamant/site/x.txt" "hello")) (c (@hgo (.0 b) "GET" "/x.txt" "")) (d (@hgo (.0 c) "POST" "/_adamant/commit" "")) (e (@hgo (.0 d) "GET" "/x.txt" "")))
+    (if (& (& (== (@hst a) 200) (== (@hst b) 201)) (& (== (@hst c) 404) (& (== (@hst d) 200) (== (@hst e) 200)))) (@hdig (.0 e)) b""))
+; A power cycle keeps committed files; a flipped byte makes boot fall back to the factory volume.
+fn h_reboot()->Bytes:
+  (let ((d (@hgo (.0 (@hgo (@hnew) "PUT" "/_adamant/site/x.txt" "hello")) "POST" "/_adamant/commit" ""))
+        (o2 (@boot (@disk_banks (@disk_image (.0 d))) (@s "other-entropy-0123456789-0123456789") (@s "i-0test") 9)) (e (@hgo o2 "GET" "/x.txt" ""))
+        (bad (@put (.1 (.0 d)) 61700 b"ff")) (o3 (@boot (list Bytes bad) (@s "e") (@s "i-0test") 9)))
+    (if (& (& (== (@hst e) 200) (== (@r o2 96) 1)) (& (== (@vol_ok bad) 0) (== (@r o3 96) 0))) (@hdig (.0 e)) b""))
+; A snapshot holds KV writes that were never committed.
+fn h_snapkv()->Bytes:
+  (let ((big (@zeros 5000)) (a (@kv_tx (@hnew) (@s "big") big 0 0)) (s1 (@snap_create (.0 a))) (b (@kv_tx (.0 s1) (@s "big") (@s "z") 0 0)) (rr (@snap_restore (.0 b) 0)) (k (@kv_find (.1 (.0 rr)) (@s "big"))))
+    (if (& (& (== (.1 s1) 0) (== (.1 rr) 1)) (== (@rec_data (.1 (.0 rr)) k) big)) (@hdig (.0 rr)) b""))
+test t_factory eff (io.out): (let ((x (@h_factory))) (do (assert (== (bytes_len x) 64)) (emit x)))
+test t_commit eff (io.out): (let ((x (@h_commit))) (do (assert (== (bytes_len x) 64)) (emit x)))
+test t_reboot eff (io.out): (let ((x (@h_reboot))) (do (assert (== (bytes_len x) 64)) (emit x)))
+test t_snapkv eff (io.out): (let ((x (@h_snapkv))) (do (assert (== (bytes_len x) 64)) (emit x)))

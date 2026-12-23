@@ -1,0 +1,294 @@
+; ============================================================================
+; Adamant OS for WebAssembly: the operator console.
+; An HTTP and MCP client written in BAIFAI. Every button builds a request, sends
+; it through the same exchange() that os_handle() uses, and renders the result.
+; The loader only passes form fields in and puts the returned HTML on screen.
+; ============================================================================
+
+; --- session: fourteen length-prefixed fields in the UI slot of the state ------
+;   0 tab   1 path   2 page document   3 request   4 response   5 notice   6 token
+;   7 MCP body   8 edited path   9 edited content   10 page status   11 MCP auth ("0" = none)
+fn sess_new(Os)->Bytes:
+  (@sess_pack (list Bytes (@s "files") (@s "/") b"" b"" b"" b"" (@rb $0 56 (@r $0 48)) (@mcp_example 0) b"" b"" b"" (@s "1")) 0 b"" b"")
+fn sess_pack([Bytes] I Bytes Bytes)->Bytes ~ (clamp (- 12 $1) 0 12):
+  (if (>= $1 12) (bytes_concat $2 $3)
+    (@sess_pack $0 (+ $1 1) (bytes_concat $2 (@st32 (bytes_len (@li_b $0 $1)))) (bytes_concat $3 (@li_b $0 $1))))
+fn sess_cut(Bytes I I [Bytes])->[Bytes] ~ (clamp (- 12 $1) 0 12):
+  (if (>= $1 12) $3
+    (let ((n (@ld32 $0 (w* $1 4)))) (@sess_cut $0 (+ $1 1) (w+ $2 n) (list_push $3 (@sl $0 $2 (w+ $2 n))))))
+fn g(Os I)->Bytes:(@li_b (@sess_cut (.6 $0) 0 48 (list_new Bytes)) $1)
+fn p(Os I Bytes)->Os:
+  (match (list_set (@sess_cut (.6 $0) 0 48 (list_new Bytes)) $1 $2) ((_) $0) ((l) (@wsess $0 (@sess_pack l 0 b"" b""))))
+
+; --- text helpers ------------------------------------------------------------------
+fn ent(I)->Bytes:
+  (case $0 (38 (@s "&amp;")) (60 (@s "&lt;")) (62 (@s "&gt;")) (34 (@s "&quot;")) (39 (@s "&#39;")) (_ b""))
+fn h_run(Bytes I I Bytes)->Bytes ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
+  (if (>= $1 (bytes_len $0)) (bytes_concat $3 (@from $0 $2))
+    (let ((e (@ent (@at $0 $1))))
+      (if (== (bytes_len e) 0) (@h_run $0 (+ $1 1) $2 $3)
+        (@h_run $0 (+ $1 1) (w+ $1 1) (bytes_concat (bytes_concat $3 (@sl $0 $2 $1)) e)))))
+fn h(Bytes)->Bytes:(@h_run $0 0 0 b"")
+fn unurl(Bytes I Bytes)->Bytes ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
+  (if (>= $1 (bytes_len $0)) $2
+    (case (@at $0 $1)
+      (43 (@unurl $0 (+ $1 1) (bytes_concat $2 b"20")))
+      (37 (@unurl $0 (+ $1 3) (bytes_concat $2 (@b1 (bor (shl (@nib2 (@at $0 (w+ $1 1))) 4) (@nib2 (@at $0 (w+ $1 2))))))))
+      (_ (@unurl $0 (+ $1 1) (bytes_concat $2 (@b1 (@at $0 $1)))))))
+; Value of field $1 in an urlencoded event that starts with '&'.
+fn fv(Bytes S)->Bytes:
+  (let ((k (@j (list Bytes b"26" (@s $1) b"3d"))) (i (@find $0 k 0)))
+    (if (< i 0) b""
+      (let ((a (w+ i (bytes_len k))) (e (@find $0 b"26" a)))
+        (@unurl (@sl $0 a (if (< e 0) (bytes_len $0) e)) 0 b""))))
+fn cut(Bytes I)->Bytes:
+  (if (<= (bytes_len $0) $1) $0 (@j (list Bytes (@sl $0 0 $1) (@s "\n... ") (@dec (w- (bytes_len $0) $1)) (@s " more bytes"))))
+fn b64c(I)->Bytes:
+  (let ((i (band $0 63))) (@sl (@s "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/") i (w+ i 1)))
+fn b64(Bytes I Bytes)->Bytes ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
+  (let ((left (w- (bytes_len $0) $1)))
+    (if (<= left 0) $2
+      (let ((v (bor (bor (shl (@at $0 $1) 16) (shl (@at $0 (w+ $1 1)) 8)) (@at $0 (w+ $1 2)))))
+        (@b64 $0 (+ $1 3)
+          (@j (list Bytes $2 (@b64c (shr v 18)) (@b64c (shr v 12))
+            (if (< left 2) (@s "=") (@b64c (shr v 6))) (if (< left 3) (@s "=") (@b64c v))))))))
+
+; --- the web pane --------------------------------------------------------------------
+; A frame document cannot fetch from the OS, so same-origin styles and images are
+; embedded from the live volume before the page is shown.
+fn data_uri(Bytes I)->Bytes:
+  (@j (list Bytes (@s "data:") (@mime_text (@ld32 $0 (w+ $1 4))) (@s ";base64,") (@b64 (@rec_data $0 $1) 0 b"")))
+fn inl_css(Os Bytes I Bytes)->Bytes ~ (clamp (- (bytes_len $1) $2) 0 4611686018427387904):
+  (let ((k (@s "<link rel=\"stylesheet\" href=\"")) (i (@find $1 k $2)))
+    (if (< i 0) (bytes_concat $3 (@from $1 $2))
+      (let ((a (w+ i (bytes_len k))) (q (@find $1 b"22" a)) (e (if (< q 0) -1 (@find $1 b"3e" q))))
+        (if (< e 0) (bytes_concat $3 (@from $1 $2))
+          (let ((o (@ino_find (.1 $0) (@sl $1 a q))))
+            (@inl_css $0 $1 (+ e 1)
+              (@j (list Bytes $3 (@sl $1 $2 i)
+                (if (< o 0) (@sl $1 i (w+ e 1))
+                  (@j (list Bytes (@s "<style>") (@rec_data (.1 $0) o) (@s "</style>"))))))))))))
+fn inl_src(Os Bytes I Bytes)->Bytes ~ (clamp (- (bytes_len $1) $2) 0 4611686018427387904):
+  (let ((k (@s " src=\"/")) (i (@find $1 k $2)))
+    (if (< i 0) (bytes_concat $3 (@from $1 $2))
+      (let ((a (w+ i 6)) (q (@find $1 b"22" a)))
+        (if (< q 0) (bytes_concat $3 (@from $1 $2))
+          (let ((o (@ino_find (.1 $0) (@sl $1 a q))))
+            (@inl_src $0 $1 (+ q 0)
+              (@j (list Bytes $3 (@sl $1 $2 a) (if (< o 0) (@sl $1 a q) (@data_uri (.1 $0) o))))))))))
+fn hdr_val(Bytes S)->Bytes:
+  (let ((e (@find $0 b"0d0a0d0a" 0)) (k (@j (list Bytes b"0d0a" (@s $1) (@s ": ")))) (i (@find $0 k 0)))
+    (if (| (< i 0) (> i e)) b"" (let ((a (w+ i (bytes_len k)))) (@sl $0 a (@find $0 b"0d0a" a)))))
+fn resp_body(Bytes)->Bytes:(let ((e (@find $0 b"0d0a0d0a" 0))) (if (< e 0) b"" (@from $0 (w+ e 4))))
+fn resp_st(Bytes)->I:(@u64 (@sl $0 9 12))
+fn plain_doc(Bytes)->Bytes:
+  (@j (list Bytes (@s "<!doctype html><meta charset=\"utf-8\"><style>html{color-scheme:dark}body{margin:0;padding:1rem;background:#07090e;color:#cbd5e1;font:13px/1.5 ui-monospace,Menlo,monospace}pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}img{max-width:100%}</style>") $0))
+fn page_doc(Os Bytes)->Bytes:
+  (let ((ct (@hdr_val $1 "Content-Type")) (b (@resp_body $1)))
+    (if (@has ct 0 (@s "text/html")) (@inl_src $0 (@inl_css $0 b 0 b"") 0 b"")
+      (if (@has ct 0 (@s "image/"))
+        (@plain_doc (@j (list Bytes (@s "<img alt=\"\" src=\"data:") ct (@s ";base64,") (@b64 b 0 b"") (@s "\">"))))
+        (@plain_doc (@j (list Bytes (@s "<pre>") (@h (if (> (bytes_len b) 0) b (@s "(empty body)"))) (@s "</pre>")))))))
+fn raw(S Bytes Bytes Bytes)->Bytes:
+  (@j (list Bytes (@s $0) b"20" $1 (@s " HTTP/1.1\r\nHost: adamant.local\r\n")
+    (@opt (> (bytes_len $3) 0) (@j (list Bytes (@s "Authorization: Bearer ") $3 b"0d0a")))
+    (@opt (| (> (bytes_len $2) 0) (!= (@at (@s $0) 0) 71)) (@j (list Bytes (@s "Content-Length: ") (@dec (bytes_len $2)) b"0d0a")))
+    b"0d0a" $2))
+; Load path $1 into the web pane, following one redirect. $2 = 1 records the exchange.
+fn nav(Os Bytes I)->Os:
+  (let ((q (@raw "GET" $1 b"" b"")) (x (@exchange $0 q 0)) (loc (@hdr_val (.1 x) "Location")))
+    (if (& (== (@resp_st (.1 x)) 301) (== (@at loc 0) 47))
+      (let ((q2 (@raw "GET" loc b"" b"")) (y (@exchange (.0 x) q2 0))) (@nav_done (.0 y) loc q2 (.1 y) $2))
+      (@nav_done (.0 x) $1 q (.1 x) $2)))
+fn nav_done(Os Bytes Bytes Bytes I)->Os:
+  (let ((o (@p (@p (@p $0 1 $1) 2 (@page_doc $0 $3)) 10 (@sl $3 9 12))))
+    (if (== $4 1) (@p (@p o 3 $2) 4 $3) o))
+
+; --- actions ----------------------------------------------------------------------------
+; Send one request, keep it for the wire view, set the notice, refresh the web pane.
+fn send(Os Bytes)->Os:
+  (let ((x (@exchange $0 $1 0)) (rs (.1 x)) (st (@resp_st rs)) (b (@resp_body rs))
+        (bad (| (>= st 400) (>= (@find b (@s "\"isError\":true") 0) 0)))
+        (er (@find b (@s "error") 0))
+        (msg (if bad (@j (list Bytes (@s "!Refused: HTTP ") (@sl rs 9 12) (@opt (>= er 0) (bytes_concat (@s ", ") (@err_word b er)))))
+               (@j (list Bytes (@s "+Done: HTTP ") (@sl rs 9 12)))))
+        (o (@p (@p (@p (.0 x) 3 $1) 4 rs) 5 msg)))
+    (if (!= (@r o 256) 0) o (@nav o (@g o 1) 0)))
+; The error name after "error":, or the message of a JSON-RPC error object.
+fn err_word(Bytes I)->Bytes:
+  (let ((m (@find $0 (@s "\"message\":") $1)) (c (@find $0 b"3a" (if (< m 0) $1 m))) (a (@skip_q $0 (w+ c 1)))) (@sl $0 a (@word_end $0 a 0)))
+fn skip_q(Bytes I)->I ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
+  (if (>= $1 (bytes_len $0)) $1 (let ((c (@at $0 $1))) (if (| (== c 34) (| (== c 92) (== c 32))) (@skip_q $0 (+ $1 1)) $1)))
+fn word_end(Bytes I I)->I ~ (clamp (- 90 $2) 0 90):
+  (if (| (>= $1 (bytes_len $0)) (>= $2 90)) $1
+    (let ((c (@at $0 $1))) (if (| (== c 34) (| (== c 92) (== c 125))) $1 (@word_end $0 (+ $1 1) (+ $2 1)))))
+fn rest(Os S Bytes Bytes)->Os:(@send $0 (@raw $1 $2 $3 (@g $0 6)))
+fn call(Os S Bytes)->Os:
+  (@rest $0 "POST" (@s "/mcp")
+    (@j (list Bytes (@s "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"adamant_") (@s $1) (@s "\",\"arguments\":{") $2 (@s "}}}"))))
+fn js(S Bytes)->Bytes:(@j (list Bytes b"22" (@s $0) (@s "\":\"") (@esc $1) b"22"))
+fn ji(S Bytes)->Bytes:(@j (list Bytes b"22" (@s $0) (@s "\":") (@dec (@u64 $1))))
+fn c()->Bytes:(@s ",")
+fn is(Bytes S)->B:(== $0 (@s $1))
+fn act(Os Bytes)->Os:
+  (let ((a (@fv $1 "do")) (path (@fv $1 "path")) (key (@fv $1 "key")))
+    (if (@is a "go") (@nav $0 (if (== (@at path 0) 47) path (bytes_concat (@s "/") path)) 1)
+    (if (@is a "tab") (@p $0 0 (@fv $1 "t"))
+    (if (@is a "put") (@rest (@p (@p $0 8 path) 9 (@fv $1 "content")) "PUT" (bytes_concat (@s "/_adamant/site") path) (@fv $1 "content"))
+    (if (@is a "edit") (let ((o (@ino_find (.2 $0) path))) (if (< o 0) $0 (@p (@p $0 8 path) 9 (@rec_data (.2 $0) o))))
+    (if (@is a "del") (@rest $0 "DELETE" (bytes_concat (@s "/_adamant/site") path) b"")
+    (if (@is a "commit") (@rest $0 "POST" (@s "/_adamant/commit") b"")
+    (if (@is a "rollback") (@rest $0 "POST" (@s "/_adamant/rollback") b"")
+    (if (@is a "kv")
+      (let ((ver (@fv $1 "ver")))
+        (@call $0 "kv_put" (@j (list Bytes (@js "key" key) (@c) (@js "value" (@fv $1 "value"))
+          (@opt (> (bytes_len ver) 0) (@j (list Bytes (@s ",\"cas_mode\":1,") (@ji "expected_version" ver))))))))
+    (if (@is a "deploy")
+      (@call $0 "service_deploy" (@j (list Bytes (@js "route" (bytes_concat (@s "/api/") (@fv $1 "route"))) (@c) (@ji "handler_op" (@fv $1 "op")) (@c)
+        (@js "kv_key" key) (@s ",\"proven_total\":") (@tf (if (@is (@fv $1 "proven") "1") 1 0)))))
+    (if (@is a "run") (@rest $0 "GET" (@j (list Bytes path (@s "?param=") (@dec (@u64 (@fv $1 "param"))) (@opt (@is (@fv $1 "fault") "1") (@s "&fault=1")))) b"")
+    (if (@is a "snap") (@call $0 "snapshot_create" b"")
+    (if (@is a "restore") (@call $0 "snapshot_restore" (@ji "slot" (@fv $1 "slot")))
+    (if (@is a "example") (@p $0 7 (@mcp_example (@u64 (@fv $1 "n"))))
+    (if (@is a "mcp")
+      (let ((b (@fv $1 "body")) (au (@fv $1 "auth")) (tk (@fv $1 "token")) (o (@p (@p (@p $0 7 b) 11 au) 6 (if (> (bytes_len tk) 0) tk (@g $0 6)))))
+        (@send o (@raw "POST" (@s "/mcp") b (if (@is au "0") b"" (@g o 6)))))
+    (if (@is a "off") (@rest $0 "POST" (@s "/_adamant/power") (@s "{\"action\":\"shutdown\"}"))
+    (if (@is a "reboot") (@rest $0 "POST" (@s "/_adamant/power") (@s "{\"action\":\"reboot\"}"))
+      $0)))))))))))))))))
+fn mcp_example(I)->Bytes:
+  (case $0
+    (1 (@s "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"adamant_status\",\"arguments\":{}}}"))
+    (2 (@s "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"adamant_factotum\",\"arguments\":{\"op\":\"mint_cap\",\"ns_mask\":3,\"rights\":1}}}"))
+    (3 (@s "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"adamant_factotum\",\"arguments\":{\"op\":\"sign\",\"challenge\":\"hello from a browser tab\"}}}"))
+    (4 (@s "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\",\"params\":{\"name\":\"adamant_ns_walk\",\"arguments\":{\"path\":\"/dump/0/www/index.html\"}}}"))
+    (5 (@s "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"tools/call\",\"params\":{\"name\":\"adamant_rcpu_eval\",\"arguments\":{\"proven_total\":true,\"handler_op\":4,\"param\":6,\"kv_key\":\"answer\"}}}"))
+    (_ (@s "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{}}")))
+
+; --- rendering -------------------------------------------------------------------------------
+fn stat(S Bytes)->Bytes:(@j (list Bytes (@s "<div><dt>") (@s $0) (@s "</dt><dd>") $1 (@s "</dd></div>")))
+; The 32 root bytes as bars, so a changed volume is visible at a glance.
+fn bars(Bytes I Bytes)->Bytes ~ (clamp (- 32 $1) 0 32):
+  (if (>= $1 32) $2
+    (@bars $0 (+ $1 1) (@j (list Bytes $2 (@s "<i style=\"--v:") (@dec (@at $0 $1)) (@s "\"></i>")))))
+; A one-button form: action, extra hidden field, label, class.
+fn btn(S S Bytes S S)->Bytes:
+  (@j (list Bytes (@s "<form><input type=\"hidden\" name=\"do\" value=\"") (@s $0) (@s "\">")
+    (@opt (!= $1 "") (@j (list Bytes (@s "<input type=\"hidden\" name=\"") (@s $1) (@s "\" value=\"") (@h $2) (@s "\">"))))
+    (@s "<button class=\"") (@s $4) (@s "\">") (@s $3) (@s "</button></form>")))
+fn top(Os)->Bytes:
+  (let ((x (@x21 $0)) (root (@sl (.1 $0) 128 160)) (d (== (bits x 56 1) 1)))
+    (@j (list Bytes
+      (@s "<header><div class=\"id\"><h1>Adamant OS</h1><p>WebAssembly port. Kernel, HTTP server, storage, crypto and this console are compiled by BAIFAI.</p></div><dl>")
+      (@stat "Generation" (@dec (bits x 32 15))) (@stat "Active ring" (@dec (@r $0 96))) (@stat "Files" (@dec (bits x 48 8)))
+      (@stat "KV" (@dec (@r $0 112))) (@stat "Services" (@dec (@r $0 120))) (@stat "Audit" (@dec (@r $0 128))) (@stat "Requests" (@dec (@r $0 176)))
+      (@s "</dl><div class=\"power\">") (@btn "reboot" "" b"" "Reboot" "quiet") (@btn "off" "" b"" "Shut down" "quiet") (@s "</div>")
+      (@s "<div class=\"root\"><span>Merkle root</span><div class=\"bars\" aria-hidden=\"true\">") (@bars root 0 b"") (@s "</div><code>") (@hexb root) (@s "</code></div>")
+      (@s "<div class=\"state ") (if d (@s "dirty\"><span>Staged changes are not live yet.</span>") (@s "\"><span>Staged and live volumes match.</span>"))
+      (@opt d (bytes_concat (@btn "commit" "" b"" "Commit" "primary") (@btn "rollback" "" b"" "Roll back" ""))) (@s "</div></header>"))))
+fn web_pane(Os)->Bytes:
+  (@j (list Bytes
+    (@s "<section class=\"web\" aria-label=\"Website\"><form class=\"bar\"><input type=\"hidden\" name=\"do\" value=\"go\"><label for=\"url\">adamant.local</label><input id=\"url\" name=\"path\" autocomplete=\"off\" spellcheck=\"false\" value=\"")
+    (@h (@g $0 1)) (@s "\"><button>Go</button><output class=\"code c") (@sl (@g $0 10) 0 1) (@s "\">") (@g $0 10)
+    (@s "</output></form><iframe id=\"page\" title=\"Page served by Beacon\" sandbox=\"allow-same-origin\" srcdoc=\"") (@h (@g $0 2)) (@s "\"></iframe></section>")))
+fn wire(Os)->Bytes:
+  (@j (list Bytes (@s "<section class=\"wire\" aria-label=\"Last exchange\"><div><h2>Request</h2><pre tabindex=\"0\">") (@h (@cut (@g $0 3) 4000))
+    (@s "</pre></div><div><h2>Response</h2><pre tabindex=\"0\">") (@h (@cut (@g $0 4) 12000)) (@s "</pre></div></section>")))
+fn tab(Os S S)->Bytes:
+  (let ((on (@is (@g $0 0) $1)))
+    (@j (list Bytes (@s "<form><input type=\"hidden\" name=\"do\" value=\"tab\"><button name=\"t\" value=\"") (@s $1) (@s "\"") (@opt on (@s " aria-current=\"page\"")) (@s ">") (@s $2) (@s "</button></form>"))))
+
+fn f_row(Os I)->Bytes:
+  (let ((v (.2 $0)) (n (@rec_name v $1 24)) (o (@ino_find (.1 $0) n)))
+    (@j (list Bytes (@s "<tr><td>") (@j (list Bytes (@s "<form><input type=\"hidden\" name=\"do\" value=\"go\"><button class=\"link\" name=\"path\" value=\"") (@h n) (@s "\">") (@h n) (@s "</button></form>")))
+      (@s "</td><td class=\"n\">") (@dec (@ld32 v (w+ $1 12)))
+      (@s "</td><td>") (if (< o 0) (@s "<b>new</b>") (if (== (@ld64 v (w+ $1 16)) (@ld64 (.1 $0) (w+ o 16))) (@s "live") (@s "<b>changed</b>")))
+      (@s "</td><td class=\"acts\">") (@btn "edit" "path" n "Edit" "quiet") (@btn "del" "path" n "Delete" "quiet") (@s "</td></tr>"))))
+fn f_rows(Os I Bytes)->Bytes ~ (clamp (- 128 $1) 0 128):
+  (if (>= $1 128) $2
+    (let ((o (w+ 256 (w* $1 192)))) (@f_rows $0 (+ $1 1) (if (== (@ld32 (.2 $0) o) 0) $2 (bytes_concat $2 (@f_row $0 o))))))
+fn gone_rows(Os I Bytes)->Bytes ~ (clamp (- 128 $1) 0 128):
+  (if (>= $1 128) $2
+    (let ((o (w+ 256 (w* $1 192))) (v (.1 $0)) (n (@rec_name v o 24)))
+      (@gone_rows $0 (+ $1 1)
+        (if (| (== (@ld32 v o) 0) (>= (@ino_find (.2 $0) n) 0)) $2
+          (@j (list Bytes $2 (@s "<tr class=\"gone\"><td>") (@h n) (@s "</td><td class=\"n\">") (@dec (@ld32 v (w+ o 12))) (@s "</td><td><b>deleted</b></td><td></td></tr>")))))))
+fn files_tab(Os)->Bytes:
+  (@j (list Bytes (@s "<table><thead><tr><th>Path</th><th class=\"n\">Bytes</th><th>State</th><th></th></tr></thead><tbody>") (@f_rows $0 0 b"") (@gone_rows $0 0 b"")
+    (@s "</tbody></table><form class=\"stack\"><input type=\"hidden\" name=\"do\" value=\"put\"><h2>Write a file</h2><label for=\"fp\">Path</label><input id=\"fp\" name=\"path\" required placeholder=\"/hello.html\" spellcheck=\"false\" autocomplete=\"off\" value=\"") (@h (@g $0 8))
+    (@s "\"><label for=\"fc\">Content</label><textarea id=\"fc\" name=\"content\" rows=\"9\" spellcheck=\"false\">\n") (@h (@g $0 9)) (@s "</textarea><button class=\"primary\">Stage file</button></form>")))
+fn kv_rows(Bytes I Bytes)->Bytes ~ (clamp (- 64 $1) 0 64):
+  (if (>= $1 64) $2
+    (let ((o (w+ 24832 (w* $1 256))))
+      (@kv_rows $0 (+ $1 1) (if (== (@ld32 $0 o) 0) $2
+        (@j (list Bytes $2 (@s "<tr><td><code>") (@h (@rec_name $0 o 16)) (@s "</code></td><td class=\"n\">") (@dec (@ld32 $0 (w+ o 4))) (@s "</td><td class=\"v\">") (@h (@cut (@rec_data $0 o) 160)) (@s "</td></tr>")))))))
+fn none(Bytes I S)->Bytes:(if (> (bytes_len $0) 0) $0 (@j (list Bytes (@s "<tr><td class=\"none\" colspan=\"") (@dec $1) (@s "\">") (@s $2) (@s "</td></tr>"))))
+fn kv_tab(Os)->Bytes:
+  (@j (list Bytes (@s "<table><thead><tr><th>Key</th><th class=\"n\">Version</th><th>Value</th></tr></thead><tbody>") (@none (@kv_rows (.1 $0) 0 b"") 3 "No records yet. A write is live at once and durable after a commit.")
+    (@s "</tbody></table><form class=\"stack\"><input type=\"hidden\" name=\"do\" value=\"kv\"><h2>Write a record</h2><label for=\"kk\">Key</label><input id=\"kk\" name=\"key\" required spellcheck=\"false\" autocomplete=\"off\" placeholder=\"answer\"><label for=\"kv\">Value</label><input id=\"kv\" name=\"value\" autocomplete=\"off\" placeholder=\"7\"><label for=\"kx\">Only if the version is (optional)</label><input id=\"kx\" name=\"ver\" inputmode=\"numeric\" pattern=\"[0-9]*\" autocomplete=\"off\"><button class=\"primary\">Write record</button></form>")))
+fn op_name(I)->Bytes:
+  (case $0 (1 (@s "add param to value")) (2 (@s "count calls")) (3 (@s "mix hash")) (4 (@s "multiply")) (5 (@s "clamp param to value")) (6 (@s "keep maximum")) (7 (@s "debit if covered")) (_ (@s "read")))
+fn sv_rows(Bytes I Bytes)->Bytes ~ (clamp (- 16 $1) 0 16):
+  (if (>= $1 16) $2
+    (let ((o (w+ 41216 (w* $1 256))) (n (@rec_name $0 o 20)))
+      (@sv_rows $0 (+ $1 1) (if (== (@ld32 $0 o) 0) $2
+        (@j (list Bytes $2 (@s "<tr><td><code>") (@h n) (@s "</code></td><td>") (@op_name (@ld32 $0 (w+ o 4))) (@s "</td><td class=\"n\">") (@dec (@ld64 $0 (w+ o 8))) (@s "</td><td class=\"n\">") (@dec (@ld32 $0 (w+ o 16)))
+          (@s "</td><td class=\"acts\"><form><input type=\"hidden\" name=\"do\" value=\"run\"><input type=\"hidden\" name=\"path\" value=\"") (@h n) (@s "\"><input name=\"param\" aria-label=\"param\" value=\"1\" inputmode=\"numeric\"><button>Call</button><button class=\"quiet\" name=\"fault\" value=\"1\">Fault</button></form></td></tr>")))))))
+fn opts(I Bytes)->Bytes ~ (clamp (- 8 $0) 0 8):
+  (if (>= $0 8) $1 (@opts (+ $0 1) (@j (list Bytes $1 (@s "<option value=\"") (@dec $0) (@s "\">") (@op_name $0) (@s "</option>")))))
+fn srv_tab(Os)->Bytes:
+  (@j (list Bytes (@s "<table><thead><tr><th>Route</th><th>Handler</th><th class=\"n\">Calls</th><th class=\"n\">Faults</th><th></th></tr></thead><tbody>") (@none (@sv_rows (.1 $0) 0 b"") 5 "No services deployed.")
+    (@s "</tbody></table><form class=\"stack\"><input type=\"hidden\" name=\"do\" value=\"deploy\"><h2>Deploy a service</h2><label for=\"sr\">Route, after /api/</label><input id=\"sr\" name=\"route\" required spellcheck=\"false\" autocomplete=\"off\" placeholder=\"counter\"><label for=\"so\">Handler</label><select id=\"so\" name=\"op\">") (@opts 1 b"")
+    (@s "</select><label for=\"sk\">State key in KV (optional)</label><input id=\"sk\" name=\"key\" spellcheck=\"false\" autocomplete=\"off\" placeholder=\"hits\"><label class=\"check\"><input type=\"checkbox\" name=\"proven\" value=\"1\" checked> Declare the module proven total</label><button class=\"primary\">Deploy</button></form>")))
+fn sn_rows(Os I Bytes)->Bytes ~ (clamp (- 8 $1) 0 8):
+  (if (>= $1 8) $2
+    (@sn_rows $0 (+ $1 1) (if (== (band (shr (@r $0 104) $1) 1) 0) $2
+      (let ((b (@disk $0 (w+ $1 2))))
+        (@j (list Bytes $2 (@s "<tr><td class=\"n\">") (@dec $1) (@s "</td><td class=\"n\">") (@dec (@ino_count b)) (@s "</td><td class=\"n\">") (@dec (@kv_count b)) (@s "</td><td><code>") (@hexb (@sl b 128 136)) (@s "</code></td><td class=\"acts\">") (@btn "restore" "slot" (@dec $1) "Restore" "quiet") (@s "</td></tr>")))))))
+fn snap_tab(Os)->Bytes:
+  (@j (list Bytes (@s "<table><thead><tr><th class=\"n\">Slot</th><th class=\"n\">Files</th><th class=\"n\">KV</th><th>Root</th><th></th></tr></thead><tbody>") (@none (@sn_rows $0 0 b"") 5 "No snapshots. There are eight slots.")
+    (@s "</tbody></table><div class=\"stack\"><h2>Freeze the live volume</h2><p>A snapshot takes the lowest free slot and stays readable at /dump/&lt;slot&gt;. Restoring one commits it as a new generation.</p>") (@btn "snap" "" b"" "Create snapshot" "primary") (@s "</div>")))
+; Newest first. Entries written after a restored snapshot are absent from its volume.
+fn au_rows(Bytes I I Bytes)->Bytes ~ (clamp (- 64 $2) 0 64):
+  (if (| (>= $2 64) (<= $1 0)) $3
+    (let ((o (w+ 45312 (w* (band (w- $1 1) 63) 128))))
+      (@au_rows $0 (- $1 1) (+ $2 1)
+        (if (!= (@ld64 $0 o) $1) $3
+          (@j (list Bytes $3 (@s "<tr><td class=\"n\">") (@dec $1) (@s "</td><td>") (@h (@rec_name $0 o 28)) (@s "</td><td class=\"n\">") (@dec (@ld32 $0 (w+ o 24))) (@s "</td><td><code>") (@hex64 (@ld64 $0 (w+ o 16))) (@s "</code></td></tr>")))))))
+fn audit_tab(Os)->Bytes:
+  (@j (list Bytes (@s "<table><thead><tr><th class=\"n\">Entry</th><th>Event</th><th class=\"n\">Status</th><th>Chain hash</th></tr></thead><tbody>") (@au_rows (.1 $0) (@r $0 128) 0 b"") (@s "</tbody></table>")))
+fn exb(I S)->Bytes:(@btn "example" "n" (@dec $0) $1 "quiet")
+fn mcp_tab(Os)->Bytes:
+  (@j (list Bytes (@s "<div class=\"examples\">") (@exb 0 "List tools") (@exb 1 "Status") (@exb 2 "Mint capability") (@exb 3 "Sign") (@exb 4 "Walk /dump") (@exb 5 "Evaluate")
+    (@s "</div><form class=\"stack\"><input type=\"hidden\" name=\"do\" value=\"mcp\"><label for=\"mb\">JSON-RPC body</label><textarea id=\"mb\" name=\"body\" rows=\"8\" spellcheck=\"false\">\n") (@h (@g $0 7))
+    (@s "</textarea><label for=\"ma\">Authorization</label><select id=\"ma\" name=\"auth\"><option value=\"1\">Bearer token below</option><option value=\"0\"") (@opt (@is (@g $0 11) "0") (@s " selected"))
+    (@s ">None</option></select><label for=\"mt\">Token used by this console</label><input id=\"mt\" name=\"token\" spellcheck=\"false\" autocomplete=\"off\" value=\"") (@h (@g $0 6))
+    (@s "\"><button class=\"primary\">Send to /mcp</button></form>")))
+fn boot_tab(Os)->Bytes:
+  (@j (list Bytes (@s "<pre class=\"uart\">") (@h (.5 $0)) (@s "</pre><dl class=\"keys\"><dt>Ed25519</dt><dd><code>") (@hexb (@rb $0 352 32)) (@s "</code></dd><dt>X25519</dt><dd><code>") (@hexb (@rb $0 320 32))
+    (@s "</code></dd><dt>P-256</dt><dd><code>") (@hexb (@rb $0 480 65)) (@s "</code></dd></dl><div class=\"stack\"><h2>Disk</h2><p>Both rings and all snapshots are kept in this browser. Erasing them boots the factory volume.</p><button data-host=\"erase\">Erase disk</button></div>")))
+fn panel(Os)->Bytes:
+  (let ((t (@g $0 0)))
+    (if (@is t "kv") (@kv_tab $0)
+    (if (@is t "srv") (@srv_tab $0)
+    (if (@is t "snap") (@snap_tab $0)
+    (if (@is t "audit") (@audit_tab $0)
+    (if (@is t "mcp") (@mcp_tab $0)
+    (if (@is t "boot") (@boot_tab $0) (@files_tab $0))))))))
+fn notice(Bytes)->Bytes:
+  (if (== (bytes_len $0) 0) (@s "<p class=\"notice\" role=\"status\"></p>")
+    (@j (list Bytes (@s "<p role=\"status\" class=\"notice ") (if (== (@at $0 0) 33) (@s "bad") (@s "good")) (@s "\">") (@h (@from $0 1)) (@s "</p>"))))
+fn view(Os)->Bytes:
+  (if (== (@r $0 256) 2)
+    (@s "<main class=\"off\"><h1>Adamant OS is powered off</h1><p>The last commit is on disk. Memory has been cleared.</p><button class=\"primary\" data-host=\"boot\">Power on</button></main>")
+    (@j (list Bytes (@top $0) (@s "<main>") (@web_pane $0) (@s "<section class=\"ctl\" aria-label=\"Console\"><nav>")
+      (@tab $0 "files" "Files") (@tab $0 "kv" "KV") (@tab $0 "srv" "Services") (@tab $0 "snap" "Snapshots") (@tab $0 "audit" "Audit") (@tab $0 "mcp" "MCP") (@tab $0 "boot" "Boot log")
+      (@s "</nav>") (@notice (@g $0 5)) (@s "<div class=\"panel\">") (@panel $0) (@s "</div></section></main>") (@wire $0))))
+
+; --- UI entry point: state, urlencoded form fields, ticks -> u32 length, state, HTML ---------------
+fn os_ui(Bytes Bytes I)->Bytes:
+  (let ((o0 (@w (@unpack $0) 264 $2)) (new (== (bytes_len (.6 o0)) 0))
+        (o1 (if new (@nav (@wsess o0 (@sess_new o0)) (@s "/") 1) o0))
+        (o2 (if (== (bytes_len $1) 0) o1 (@act (@p o1 5 b"") (bytes_concat b"26" $1)))))
+    (@out (tup o2 (@view o2))))
+fn os_css()->Bytes:(@ui_css)

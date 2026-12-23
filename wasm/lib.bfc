@@ -1,0 +1,207 @@
+; ============================================================================
+; Adamant OS for WebAssembly: byte, integer and text primitives.
+; Replaces the buf_*, find_*, parse_* and mem_* loops of hal/arm64/*.S.
+; Loops that can run over whole files split their range in half first, so the
+; same code also runs on the BAIFAI VM, where recursion depth is limited.
+; ============================================================================
+
+fn s(S)->Bytes:(str_to_bytes $0)
+
+fn cats_loop([Bytes] I Bytes)->Bytes ~ (clamp (- (list_len $0) $1) 0 4611686018427387904):
+  (match (list_get $0 $1)
+    ((_) $2)
+    ((x) (@cats_loop $0 (+ $1 1) (bytes_concat $2 x))))
+
+fn j([Bytes])->Bytes:(@cats_loop $0 0 b"")
+
+fn b1(I)->Bytes:
+  (let ((i (band $0 255)))
+    (match (bytes_slice b"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff" i (+ i 1))
+      ((_) b"")
+      ((x) x)))
+
+fn sl(Bytes I I)->Bytes:
+  (match (bytes_slice $0 $1 $2) ((_) b"") ((x) x))
+
+fn from(Bytes I)->Bytes:(@sl $0 $1 (bytes_len $0))
+
+fn at(Bytes I)->I:
+  (match (byte_at $0 $1) ((_) 0) ((x) x))
+
+fn ld16(Bytes I)->I:(bor (@at $0 $1) (shl (@at $0 (w+ $1 1)) 8))
+fn ld32(Bytes I)->I:(bor (@ld16 $0 $1) (shl (@ld16 $0 (w+ $1 2)) 16))
+fn ld64(Bytes I)->I:(bor (@ld32 $0 $1) (shl (@ld32 $0 (w+ $1 4)) 32))
+fn be16(Bytes I)->I:(bor (shl (@at $0 $1) 8) (@at $0 (w+ $1 1)))
+fn be32(Bytes I)->I:(bor (shl (@be16 $0 $1) 16) (@be16 $0 (w+ $1 2)))
+fn be64(Bytes I)->I:(bor (shl (@be32 $0 $1) 32) (@be32 $0 (w+ $1 4)))
+
+fn st16(I)->Bytes:(bytes_concat (@b1 $0) (@b1 (ushr $0 8)))
+fn st32(I)->Bytes:(bytes_concat (@st16 $0) (@st16 (ushr $0 16)))
+fn st64(I)->Bytes:(bytes_concat (@st32 $0) (@st32 (ushr $0 32)))
+fn sb16(I)->Bytes:(bytes_concat (@b1 (ushr $0 8)) (@b1 $0))
+fn sb32(I)->Bytes:(bytes_concat (@sb16 (ushr $0 16)) (@sb16 $0))
+fn sb64(I)->Bytes:(bytes_concat (@sb32 (ushr $0 32)) (@sb32 $0))
+
+fn zeros(I)->Bytes ~ (clamp $0 0 4611686018427387904):
+  (if (<= $0 0) b""
+    (if (== $0 1) b"00"
+      (let ((h (@zeros (ushr $0 1)))
+            (d (bytes_concat h h)))
+        (if (== (band $0 1) 1) (bytes_concat d b"00") d))))
+
+fn al8(I)->I:(band (w+ $0 7) -8)
+
+; Fit a buffer to exactly $1 bytes: cut the tail or extend with zeros.
+fn fit(Bytes I)->Bytes:
+  (let ((n (bytes_len $0)))
+    (if (>= n $1) (@sl $0 0 $1) (bytes_concat $0 (@zeros (w- $1 n)))))
+
+; Store $2 at offset $1, extending the buffer with zeros when it is too short.
+fn put(Bytes I Bytes)->Bytes:
+  (let ((e (w+ $1 (bytes_len $2)))
+        (head (bytes_concat (@fit $0 $1) $2)))
+    (if (>= e (bytes_len $0)) head (bytes_concat head (@from $0 e))))
+
+fn put32(Bytes I I)->Bytes:(@put $0 $1 (@st32 $2))
+fn put64(Bytes I I)->Bytes:(@put $0 $1 (@st64 $2))
+
+; --- text output -----------------------------------------------------------
+
+; Unsigned 64-bit decimal, as buf_put_u64 prints it.
+fn dec_loop(I Bytes I)->Bytes ~ (clamp (- 21 $2) 0 21):
+  (let ((q (sel (>= $0 0) (/ $0 10) (/ (ushr $0 1) 5)))
+        (r (w- $0 (w* q 10)))
+        (out (bytes_concat (@b1 (w+ 48 r)) $1)))
+    (if (| (== q 0) (>= $2 20)) out (@dec_loop q out (+ $2 1))))
+fn dec(I)->Bytes:(@dec_loop $0 b"" 0)
+
+fn hexd(I)->Bytes:
+  (let ((n (band $0 15))) (@b1 (w+ n (sel (< n 10) 48 87))))
+fn hex8(I)->Bytes:(bytes_concat (@hexd (ushr $0 4)) (@hexd $0))
+fn hex16(I)->Bytes:(bytes_concat (@hex8 (ushr $0 8)) (@hex8 $0))
+fn hex32(I)->Bytes:(bytes_concat (@hex16 (ushr $0 16)) (@hex16 $0))
+fn hex64(I)->Bytes:(bytes_concat (@hex32 (ushr $0 32)) (@hex32 $0))
+
+fn hex_r(Bytes I I)->Bytes ~ (clamp (- $2 $1) 0 4611686018427387904):
+  (let ((n (w- $2 $1)))
+    (if (<= n 0) b""
+      (if (== n 1) (@hex8 (@at $0 $1))
+        (let ((m (w+ $1 (ushr n 1))))
+          (bytes_concat (@hex_r $0 $1 m) (@hex_r $0 m $2))))))
+fn hexb(Bytes)->Bytes:(@hex_r $0 0 (bytes_len $0))
+
+fn nib(I)->I:
+  (if (& (>= $0 48) (<= $0 57)) (w- $0 48)
+    (let ((c (bor $0 32)))
+      (if (& (>= c 97) (<= c 102)) (w- c 87) -1)))
+
+; 16 hex characters at $1: (1, value), or (0, 0) when malformed.
+fn hexval_loop(Bytes I I I)->(* I I) ~ (clamp (- 16 $2) 0 16):
+  (if (>= $2 16) (tup 1 $3)
+    (let ((d (@nib (@at $0 (w+ $1 $2)))))
+      (if (< d 0) (tup 0 0)
+        (@hexval_loop $0 $1 (+ $2 1) (bor (shl $3 4) d)))))
+fn hexval(Bytes I)->(* I I):(@hexval_loop $0 $1 0 0)
+
+; Hex text to bytes: (length, bytes), length -1 when odd, empty or malformed.
+fn unhex_r(Bytes I I)->Bytes ~ (clamp (- $2 $1) 0 4611686018427387904):
+  (let ((n (w- $2 $1)))
+    (if (<= n 0) b""
+      (if (== n 1)
+        (let ((a (@nib (@at $0 (w* $1 2)))) (b (@nib (@at $0 (w+ (w* $1 2) 1)))))
+          (if (| (< a 0) (< b 0)) b"" (@b1 (bor (shl a 4) b))))
+        (let ((m (w+ $1 (ushr n 1))))
+          (bytes_concat (@unhex_r $0 $1 m) (@unhex_r $0 m $2))))))
+fn unhex(Bytes)->(* I Bytes):
+  (let ((n (bytes_len $0))
+        (out (@unhex_r $0 0 (ushr n 1))))
+    (if (& (& (> n 0) (== (band n 1) 0)) (== (bytes_len out) (ushr n 1)))
+      (tup (bytes_len out) out)
+      (tup -1 b"")))
+
+; JSON string escaping as buf_put_json_escaped: other control bytes -> space.
+fn esc1(I)->Bytes:
+  (case $0
+    (34 (@s "\\\"")) (92 (@s "\\\\")) (10 (@s "\\n")) (13 (@s "\\r")) (9 (@s "\\t"))
+    (_ (@s " ")))
+fn is_esc(I)->B:(| (< $0 32) (| (== $0 34) (== $0 92)))
+fn esc_run(Bytes I I I Bytes)->Bytes ~ (clamp (- $2 $1) 0 4611686018427387904):
+  (if (>= $1 $2) (bytes_concat $4 (@sl $0 $3 $2))
+    (let ((c (@at $0 $1)))
+      (if (@is_esc c)
+        (@esc_run $0 (+ $1 1) $2 (+ $1 1) (bytes_concat (bytes_concat $4 (@sl $0 $3 $1)) (@esc1 c)))
+        (@esc_run $0 (+ $1 1) $2 $3 $4))))
+fn esc_r(Bytes I I)->Bytes ~ (clamp (- $2 $1) 0 4611686018427387904):
+  (if (<= (w- $2 $1) 512) (@esc_run $0 $1 $2 $1 b"")
+    (let ((m (w+ $1 (ushr (w- $2 $1) 1))))
+      (bytes_concat (@esc_r $0 $1 m) (@esc_r $0 m $2))))
+fn esc(Bytes)->Bytes:(@esc_r $0 0 (bytes_len $0))
+
+fn tf(I)->Bytes:(if (== $0 1) (@s "true") (@s "false"))
+
+; --- scanning --------------------------------------------------------------
+
+fn has(Bytes I Bytes)->B:
+  (match (bytes_slice $0 $1 (w+ $1 (bytes_len $2)))
+    ((_) false)
+    ((x) (== x $2)))
+
+; First index >= $2 where needle $1 starts, or -1.
+fn find(Bytes Bytes I)->I ~ (clamp (- (+ (bytes_len $0) 1) $2) 0 4611686018427387904):
+  (if (> (w+ $2 (bytes_len $1)) (bytes_len $0)) -1
+    (if (@has $0 $2 $1) $2
+      (@find $0 $1 (+ $2 1))))
+
+fn lower_r(Bytes I I)->Bytes ~ (clamp (- $2 $1) 0 4611686018427387904):
+  (let ((n (w- $2 $1)))
+    (if (<= n 0) b""
+      (if (== n 1)
+        (let ((c (@at $0 $1)))
+          (@b1 (sel (& (>= c 65) (<= c 90)) (w+ c 32) c)))
+        (let ((m (w+ $1 (ushr n 1))))
+          (bytes_concat (@lower_r $0 $1 m) (@lower_r $0 m $2))))))
+fn lower(Bytes)->Bytes:(@lower_r $0 0 (bytes_len $0))
+
+; First index >= $1 (below $2) whose byte is above 32, i.e. skip blanks.
+fn skip_ws(Bytes I I)->I ~ (clamp (- $2 $1) 0 4611686018427387904):
+  (if (>= $1 $2) $1
+    (if (> (@at $0 $1) 32) $1 (@skip_ws $0 (+ $1 1) $2)))
+
+; First index >= $1 (below $2) whose byte is 32 or lower, i.e. end of a token.
+fn tok_end(Bytes I I)->I ~ (clamp (- $2 $1) 0 4611686018427387904):
+  (if (>= $1 $2) $1
+    (if (<= (@at $0 $1) 32) $1 (@tok_end $0 (+ $1 1) $2)))
+
+; Decimal digits from $1 up to $2, wrapping like parse_u64_dec: (value, end).
+fn num(Bytes I I I)->(* I I) ~ (clamp (- $2 $1) 0 4611686018427387904):
+  (if (>= $1 $2) (tup $3 $1)
+    (let ((c (@at $0 $1)))
+      (if (| (< c 48) (> c 57)) (tup $3 $1)
+        (@num $0 (+ $1 1) $2 (w+ (w* $3 10) (w- c 48))))))
+fn u64(Bytes)->I:(.0 (@num $0 0 (bytes_len $0) 0))
+
+; Every byte in 33..126 and none of the bytes in the exclusion set $2.
+fn printable(Bytes I Bytes)->B ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
+  (if (>= $1 (bytes_len $0)) true
+    (let ((c (@at $0 $1)))
+      (if (| (< c 33) (> c 126)) false
+        (if (>= (@find $2 (@b1 c) 0) 0) false
+          (@printable $0 (+ $1 1) $2)))))
+
+; FNV-1a/64 over a range, one kernel fnv64_step per byte.
+fn fnv_run(Bytes I I I)->I ~ (clamp (- $2 $1) 0 4611686018427387904):
+  (if (>= $1 $2) $3
+    (@fnv_run $0 (+ $1 1) $2 (@fnv64_step $3 (@at $0 $1))))
+fn fnv_r(Bytes I I I)->I ~ (clamp (- $2 $1) 0 4611686018427387904):
+  (if (<= (w- $2 $1) 512) (@fnv_run $0 $1 $2 $3)
+    (let ((m (w+ $1 (ushr (w- $2 $1) 1))))
+      (@fnv_r $0 m $2 (@fnv_r $0 $1 m $3))))
+fn fnv(Bytes)->I:(@fnv_r $0 0 (bytes_len $0) -3750763034362895579)
+
+; 128-bit owner token fingerprint (hash_token_128): (lo, hi).
+fn tok128_loop(Bytes I I I)->(* I I) ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
+  (if (>= $1 (bytes_len $0)) (tup $2 $3)
+    (let ((c (@at $0 $1)))
+      (@tok128_loop $0 (+ $1 1) (@fnv64_step $2 c) (@fnv64_step $3 (bxor c 165)))))
+fn tok128(Bytes)->(* I I):
+  (@tok128_loop $0 0 -3750763034362895579 (bxor -3750763034362895579 21845))
