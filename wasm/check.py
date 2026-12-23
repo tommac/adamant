@@ -6,7 +6,7 @@
 
 TREE is a checkout with a finished build (tools/build.py and tools/disk.py) of
 the same sources. Recording needs the `unicorn` package; run this script with
-an interpreter that has it. Each recording is limited to about a minute.
+an interpreter that has it. Fuzz scenarios have no end and are recorded for 25 seconds each.
 """
 from __future__ import annotations
 
@@ -59,7 +59,7 @@ def arm64(tree: Path, seeds: list[int], jobs: int) -> None:
     recs = [WORK / f"{n.replace(':', '-')}.json" for n in todo]
     t0 = time.time()
     with ThreadPoolExecutor(jobs) as pool:
-        list(pool.map(lambda x: build.run([sys.executable, "-B", build.HERE / "tests/record_arm64.py", tree, x[0], x[1], 50]), zip(todo, recs)))
+        list(pool.map(lambda x: build.run([sys.executable, "-B", build.HERE / "tests/record_arm64.py", tree, x[0], x[1], 25 if x[0].startswith("fuzz") else 90]), zip(todo, recs)))
     cut = [r.stem for r in recs if not json.loads(r.read_text())["done"]]
     print(f"recorded {len(recs)} scenarios in {time.time() - t0:.0f} s; stopped by the time limit: {', '.join(cut) or 'none'}")
     r = subprocess.run(["node", build.HERE / "tests/replay.mjs", WORK / "arm64text.wasm", *recs], text=True, capture_output=True)

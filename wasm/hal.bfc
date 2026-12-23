@@ -317,14 +317,14 @@ fn set_p256(Os Bytes)->Os:(@wb (@wb $0 448 $1) 480 (@p256_pub $1))
 ; --- snapshots -------------------------------------------------------------------------
 ; Freeze live into the lowest free bank and commit the new mask: (state, slot or -1).
 ; The extent is recomputed first, so the bank's root also covers KV writes made
-; since the last commit.
+; since the last commit. Live keeps that root even when all eight banks are taken.
 fn snap_create(Os)->(* Os I):
-  (let ((slot (@snap_find_free (@r $0 104))))
-    (if (| (< slot 0) (! (@vol_shape (.1 $0)))) (tup $0 -1)
-      (let ((ab (band (w+ (@used (.1 $0)) 511) -512))
-            (h (@put64 (@grow (.1 $0) (w+ 61696 ab)) 16 ab)) (v (@put h 128 (@vol_root h)))
-            (o1 (@wdisk (@wlive $0 v) (w+ slot 2) v)))
-        (tup (@commit_os (@w o1 104 (@snap_mark_used (@r o1 104) slot))) slot))))
+  (if (! (@vol_shape (.1 $0))) (tup $0 -1)
+    (let ((ab (band (w+ (@used (.1 $0)) 511) -512))
+          (h (@put64 (@grow (.1 $0) (w+ 61696 ab)) 16 ab)) (v (@put h 128 (@vol_root h)))
+          (o1 (@wlive $0 v)) (slot (@snap_find_free (@r o1 104))))
+      (if (< slot 0) (tup o1 -1)
+        (tup (@commit_os (@w (@wdisk o1 (w+ slot 2) v) 104 (@snap_mark_used (@r o1 104) slot))) slot))))
 ; Restore bank $1 through a normal commit: (state, 1 on success).
 fn snap_restore(Os I)->(* Os I):
   (let ((b (if (& (>= $1 0) (<= $1 7)) (@disk $0 (w+ $1 2)) b"")))

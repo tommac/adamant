@@ -66,7 +66,7 @@ through two complementary machine interfaces:
 | `adamant_snapshot_restore`| `/dump` (`bit 2`) | `COMMIT\|ADMIN` | Atomically roll back files, KV DB, and services to snapshot `<slot>` |
 | `adamant_commit` | `/web\|/kv\|/srv\|/sys`| `COMMIT` (`8`) | Two-phase NVMe commit with 256-bit SHA-256 Merkle readback verification |
 | `adamant_rollback` | `/web\|/kv\|/srv\|/sys`| `COMMIT` (`8`) | Revert staged mutations to live committed Merkle root |
-| `adamant_configure` | `/sys` (`bit 7`) | `ADMIN` (`64`) | Configure CSP, cache policy, firewall, ACME HTTP-01, or rotate root token |
+| `adamant_configure` | `/sys` (`bit 7`) | `ADMIN` (`64`) | Configure CSP, cache policy, firewall or ACME HTTP-01. `rotate_token` is accepted from the root token only (`403` for any delegated seal) |
 | `adamant_firewall_rule` | `/net` (`bit 4`) | `ADMIN` (`64`) | Update live IPv4 CIDR blocklist and SYN burst token bucket |
 | `adamant_audit_logs` | `/sys` (`bit 7`) | `READ` (`1`) | Read hash-chained security audit ring |
 | `adamant_system_power` | `/sys` (`bit 7`) | `UPGRADE` (`128`)| Flush NVMe CoW state and trigger instant ARM PSCI `reboot`/`shutdown` or signed A/B upgrade |

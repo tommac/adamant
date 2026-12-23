@@ -1452,6 +1452,21 @@ def main() -> None:
     got, reply = rest("GET", "/_adamant/status")
     require(got == 200 and INSTANCE_ID in reply, "root REST status must still work and show instance_id")
 
+    # Only the root token may replace the root token, even when a delegated seal holds every right.
+    _, all_res = mcp_tool("adamant_factotum", {"op": "mint_cap", "ns_mask": 255, "rights": 65535})
+    all_cap = all_res["data"]["token"]
+    for path in ("/_adamant/config", "/_baifai/config"):
+        got, reply = rest("POST", path, '{"cache_mode":3,"rotate_token":"delegated-takeover"}', all_cap)
+        require(got == 403, f"POST {path} let a delegated seal rotate the root token: {got} {reply[:200]}")
+    _, rot_del = mcp_tool("adamant_configure", {"cache_mode": 3, "rotate_token": "delegated-takeover"}, token=all_cap)
+    require(rot_del["isError"] and rot_del["data"]["status"] == 403, f"delegated adamant_configure rotated the root token: {rot_del}")
+    got, _ = rest("GET", "/_adamant/status", token="delegated-takeover")
+    require(got == 401, f"the refused root token was accepted: {got}")
+    got, reply = rest("GET", "/_adamant/status")
+    require(got == 200 and '"cache_mode":3' not in reply, "a refused rotation still changed the root token or cache_mode")
+    got, _ = rest("POST", "/_adamant/config", "{}", all_cap)
+    require(got == 200, f"a delegated ADMIN seal must keep the other config fields: {got}")
+
     # Mint Read-Only DB Inspector Agent Seal (ns_mask=2 [/kv], rights=1 [READ])
     _, db_ro_res = mcp_tool("adamant_factotum", {"op": "mint_cap", "ns_mask": 2, "rights": 1})
     db_ro_cap = db_ro_res["data"]["token"]

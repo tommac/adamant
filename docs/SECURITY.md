@@ -71,6 +71,9 @@ verified BAIFAI primitives (`crypto/*.bfc`) and audited AArch64 assembly
      shown only to the root token. Release `v1.0.1` and earlier lacked the REST
      check and the redaction, so a delegated seal with no rights could replace
      the root token. `tools/check_emulation.py` now tests these denials.
+   - **Only the root token replaces the root token**: a delegated seal that sends
+     `rotate_token` gets **`403`**, even with `ADMIN` on `/sys`, and no field of
+     that request is applied.
 3. **Private Key Handling**: `bf_ns_walk_decide` (`op_mode = 3`) and
    `bf_factotum_decide` (`factotum_op = 4`) unconditionally return **`403`** for
    API requests to export raw private key material. This covers the API only.

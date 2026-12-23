@@ -2458,6 +2458,7 @@ beacon_handle_acp_binary:
     ret
 
 // Apply JSON configuration body (x0=body, w1=len): csp_strict, cache_mode, rotate_token, firewall_enabled, acme_token, acme_key_auth
+// Only the root token may replace the root token. A delegated seal that sends rotate_token gets w0 = -1 and nothing is applied.
 apply_config_body:
     sub  sp, sp, #304
     stp  x29, x30, [sp, #0]
@@ -2468,7 +2469,21 @@ apply_config_body:
     mov  w24, #0                // mask
     mov  w25, #0                // vals
 
+    ldr  w9, [x19, #ST_CALLER_ROOT]
+    cbnz w9, 5f
     mov  x0, x22
+    mov  w1, w23
+    addr x2, str_jkey_rot
+    mov  w3, #14
+    add  x4, sp, #48
+    mov  w5, #96
+    bl   json_extract_str
+    cmn  x0, #1
+    b.eq 5f
+    mov  w0, #-1
+    b    6f
+
+5:  mov  x0, x22
     mov  w1, w23
     addr x2, str_jkey_csp
     mov  w3, #12
@@ -2553,7 +2568,7 @@ apply_config_body:
     invoke sys_apply_config
     mov  x21, x0
     mov  w0, w24
-    ldp  x24, x25, [sp, #32]
+6:  ldp  x24, x25, [sp, #32]
     ldp  x22, x23, [sp, #16]
     ldp  x29, x30, [sp, #0]
     add  sp, sp, #304
@@ -3622,6 +3637,8 @@ beacon_handle_http:
 450:mov  x0, x26
     mov  w1, w27
     bl   apply_config_body
+    cmn  w0, #1
+    b.eq 451f                   // rotate_token from a delegated seal
     addr x0, str_aud_rest_cfg
     mov  w1, #11
     mov  w2, #200
@@ -3630,6 +3647,11 @@ beacon_handle_http:
     mov  w1, #0
     bl   format_status_json
     b    492f
+
+451:mov  x9, #403
+    bfi  x23, x9, #0, #16
+    addr x1, str_err_cap_403
+    b    490f
 
 455:addr x0, str_aud_rest_cmt
     mov  w1, #11
@@ -4387,6 +4409,8 @@ beacon_handle_http:
     mov  x0, x26
     mov  w1, w27
     bl   apply_config_body
+    cmn  w0, #1
+    b.eq 562f                   // rotate_token from a delegated seal
     addr x0, str_aud_mcp_cfg
     mov  w1, #21
     mov  w2, #200
