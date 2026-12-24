@@ -8,9 +8,9 @@ name: Verify Adamant OS
 #   lean      the committed proofs, with an audit of their axioms.
 #   image     build, both suites on Unicorn, release gate.
 #
-# `lean` and `image` FAIL until toolchain/lock.json holds reviewed digests for linux-x86_64: `ci_check.py pins` names each
-# one. They must not be made to pass by taking an unlisted program. Until then these checks run only where the listed tools
-# are, on an Apple silicon Mac, with `make verify`.
+# `lean` runs the Lean that toolchain/lock.json names for linux-x86_64. `image` FAILS until the lock holds reviewed digests of
+# the other tools too: `ci_check.py pins` names each one. It must not be made to pass by taking an unlisted program. Until
+# then the image is checked only where the listed tools are, on an Apple silicon Mac, with `make verify`.
 #
 # Never here: the suites on a real EL1 virtual CPU (they need Apple's hypervisor), and anything under cloud/ against AWS.
 

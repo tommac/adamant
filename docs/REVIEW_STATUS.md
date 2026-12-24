@@ -10,7 +10,7 @@ EL1) and Unicorn. Release 1.1.1 has not run on real hardware. The image of 1.1.0
 | | Findings |
 | :-- | :-- |
 | Fixed | 52 |
-| Partly fixed | 2: H-14, the handwritten assembly is not proven; M-24, continuous integration does not run Lean or build the image yet |
+| Partly fixed | 2: H-14, the handwritten assembly is not proven; M-24, continuous integration does not build the image yet |
 
 "Fixed" means that the attack in the review fails and a test keeps it that way. Several fixes have a remaining limit. It is in
 the last column, and the ones that need a decision or hardware are listed again at the end.
@@ -69,7 +69,7 @@ Tests named `test_x` are files in `tests/security/`; each test starts with the n
 | M-21 | A build without proofs is marked as a development build and refused by every release tool. Missing or empty test lists fail. | `test_release_gate.py`, `test_build_toolchain.py` | |
 | M-22 | Links, devices, races and names beyond the limits are refused. | `test_site_files.py`, `test_build_inputs.py` | |
 | M-23 | CIDR, VPC and subnet are required. Groups are compared rule by rule. The machine is claimed before it is opened to the public. | `test_deploy_aws.py`, `test_marketplace.py` | Tested against a fake AWS account. |
-| M-24 | **Partly.** Actions by commit, read-only token, digests taken from the base branch. | `test_repo_config.py` | **Lean and the compiler do not run there yet:** the jobs `lean` and `image` fail on purpose until digests of the Linux tools are entered. The workflow first ran on `c5ff56a`: `sources` and `python` passed, `lean` and `image` failed as intended. |
+| M-24 | **Partly.** Actions by commit, read-only token, digests taken from the base branch. | `test_repo_config.py` | **The image is not built there yet:** the job `image` fails on purpose until digests of BAIFAI, clang, rust-lld, rust-objcopy and Unicorn for Linux are entered. Lean is pinned since 24 December 2026: archive, program and libraries. The job `lean` has not run with these digests yet; its steps up to the start of Lean were tried on a Mac. The workflow first ran on `c5ff56a`: `sources` and `python` passed, `lean` and `image` failed as intended. |
 | M-25 | Tokens come from files or stdin. Snapshot and AMI carry the image digest and are compared block by block. | `test_deploy_aws.py`, `test_marketplace.py` | Tags are not signatures. |
 | M-26 | A handler stops after 1,024 instructions. A failed page-table allocation stops the boot. | `test_arch` | One CPU only. Several CPUs would need state per CPU first. |
 
@@ -209,7 +209,7 @@ The review asks for more than emulation. These points are open:
 2. **Existing machines.** Format 1 volumes are not migrated. Export site and records, install the new image, claim it, import, and
    replace the certificate. Treat old snapshots and backups as containing keys.
 3. **Publish**, then change `RELEASE_TAG` and `PINNED_EFI_SHA256` together (H-17).
-4. **CI.** Enter the digests of the Linux tools, and require review of `.github/` and `toolchain/` (M-24).
+4. **CI.** Look at the first run of the job `lean`, enter the digests of the other Linux tools, and require review of `.github/` and `toolchain/` (M-24).
 5. **H-14.** Prove the remaining assembly, or keep saying that it is trusted.
 
 Timing measurements on Graviton, and a review of the cryptography by somebody who did not write it, have not been done.

@@ -69,6 +69,12 @@ class Tools(unittest.TestCase):
             with self.assertRaises(toolchain.ToolchainError):
                 self.find("clang", self.good, lock=lock)
 
+    def test_a_platform_that_lists_only_lean_builds_nothing(self) -> None:
+        with mock.patch.object(toolchain, "host", return_value="linux-x86_64"):
+            for name in set(toolchain.TOOLS) - {"lean"}:
+                with self.subTest(name=name), self.assertRaisesRegex(toolchain.ToolchainError, "none is listed for this platform"):
+                    toolchain.find(name)
+
     def test_the_flag_marks_the_tool(self):
         other = self.program("other", "2.0")
         tool = self.find("clang", other, unpinned=True)
@@ -121,7 +127,8 @@ class Tools(unittest.TestCase):
         for host, tools in toolchain.load_lock()["host_tools"].items():
             if host == "note":
                 continue
-            self.assertEqual(set(tools), set(toolchain.TOOLS), host)
+            # One platform only checks the committed proofs, in CI. Any other lists every tool, so that no half of one builds an image.
+            self.assertEqual(set(tools), {"lean"} if host == "linux-x86_64" else set(toolchain.TOOLS), host)
             for name, pin in tools.items():
                 self.assertTrue(pin["version"] and pin["sha256"], name)
                 for digest in [*pin["sha256"], *([pin["libraries_sha256"]] if name == "lean" else [])]:
