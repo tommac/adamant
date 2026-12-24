@@ -137,7 +137,9 @@ This runs:
 
 ## Start an Adamant Instance on AWS Graviton
 
-> **Security notice.** Do not expose release `v1.0.1` or earlier to anyone you do not trust. It takes the EC2 instance id as root token, accepts credentials over plain HTTP, keeps the TLS private key readable on the disk, trusts whatever volume it finds there, and its REST routes let any seal replace the root token. This source fixes these points and the others of a security review (see [`docs/SECURITY.md`](docs/SECURITY.md)). It has been tested in emulation, **not yet on AWS hardware**.
+> **Security notice.** **Stop every machine that runs release `v1.0.0`.** It tells anyone who asks its EC2 instance id, and that id is its root token unless you replaced it. Treat its token, its data and its TLS key as disclosed. Both old releases call themselves 1.0.0: `GET /_adamant/health` shows an instance id on `v1.0.0` and `redacted` on `v1.0.1`.
+>
+> Do not expose release `v1.0.1` either. It also takes the instance id as root token, accepts credentials over plain HTTP, keeps the TLS private key readable on the disk, trusts whatever volume it finds there, and its REST routes let any seal replace the root token. This source fixes these points and the others of a security review (see [`docs/SECURITY.md`](docs/SECURITY.md)). It has been tested in emulation, **not yet on AWS hardware**.
 >
 > **Upgrading.** Volumes of `v1.0.1` and earlier are not read. Export your files and key-value data first. Their TLS key was on the disk in clear, so issue a new certificate and revoke the old one.
 >

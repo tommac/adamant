@@ -3,7 +3,7 @@
 
   deploy_ec2.py register-ami [--allow-local-build] [--reuse-snapshot-id snap-...]
   deploy_ec2.py launch       --admin-cidr 203.0.113.7/32 --vpc-id vpc-... --subnet-id subnet-... [--public-web]
-  deploy_ec2.py verify-live  --admin-cidr ... --vpc-id ... --subnet-id ...
+  deploy_ec2.py verify-live  --admin-cidr ... --vpc-id ... --subnet-id ... [--allow-local-build]
 
 What it holds to:
   - The image is the pinned release (the digest is in this file, never fetched), or with --allow-local-build an image that
@@ -551,13 +551,13 @@ def qualify_after_reboot(cli: adamantctl.AdamantAgentClient, checks: Checks) -> 
 
 def verify_live(
     region: str, *, admin_cidrs: list[str], vpc_id: str, subnet_id: str, ami_id: str | None = None, efi_sha256: str | None = None,
-    instance_type: str = "t4g.nano", keep_running: bool = False,
+    instance_type: str = "t4g.nano", keep_running: bool = False, allow_local_build: bool = False,
 ) -> dict:
     """Start a temporary instance, claim it, check it over the pinned connection, reboot it, check again, terminate it."""
     networks = policy.admin_networks(admin_cidrs)
     check_network(region, vpc_id, subnet_id)
-    chosen = choose_ami(region, ami_id, efi_sha256)
-    policy.need(chosen, "no AMI registered by this checkout in this region: run register-ami, or give --ami-id and --efi-sha256")
+    chosen = choose_ami(region, ami_id, efi_sha256, current_efi(allow_local_build))
+    policy.need(chosen, "no AMI of the current image registered by this checkout in this region: run register-ami, or give --ami-id and --efi-sha256")
     ami_id, efi_sha256 = chosen
     group = ensure_admin_group(region, vpc_id, networks)
     print(f"[QUALIFY 1/5] Starting {instance_type} from {ami_id}...", file=sys.stderr)
@@ -698,9 +698,9 @@ def main(argv: list[str] | None = None) -> int:
     p_launch.add_argument("--name", default="adamant-os")
     p_launch.add_argument("--public-web", action="store_true", help="open ports 80 and 443 to everybody once the machine has an owner")
     p_launch.add_argument("--token-out", type=Path, default=None, help="where to store the owner token (default: ~/.config/adamant/tokens/)")
-    for p in (p_reg, p_launch):
-        p.add_argument("--allow-local-build", action="store_true", help="use the image built in this checkout; it has to pass tools/release_gate.py")
     p_ver = sub.add_parser("verify-live", help="qualify a temporary instance and terminate it")
+    for p in (p_reg, p_launch, p_ver):
+        p.add_argument("--allow-local-build", action="store_true", help="use the image built in this checkout; it has to pass tools/release_gate.py")
     p_ver.add_argument("--keep-running", action="store_true")
     for p in (p_launch, p_ver):
         p.add_argument("--admin-cidr", action="append", required=True, metavar="CIDR", help="a network that may connect; repeat for more. Not the world")
@@ -719,7 +719,7 @@ def main(argv: list[str] | None = None) -> int:
             if a.cmd == "launch":
                 result = launch_instance(a.region, **where, name=a.name, public_web=a.public_web, allow_local_build=a.allow_local_build, token_out=a.token_out)
             else:
-                result = verify_live(a.region, **where, keep_running=a.keep_running)
+                result = verify_live(a.region, **where, keep_running=a.keep_running, allow_local_build=a.allow_local_build)
     except (RuntimeError, ValueError, OSError) as exc:
         print(f"deploy_ec2: {exc}", file=sys.stderr)
         return 1

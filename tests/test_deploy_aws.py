@@ -680,6 +680,16 @@ class Qualify(Base):
         self.assertEqual({i["State"]["Name"] for i in self.aws.instances.values()}, {"terminated"})
         self.assertEqual(adamantctl.PinStore().load(), {})
 
+    def test_an_image_from_before_the_last_rebuild_is_not_the_one_qualified(self) -> None:
+        self.quiet(deploy.register_ami, "us-east-1")
+        rebuilt = self.out / "BOOTAA64.EFI"
+        rebuilt.write_bytes(rebuilt.read_bytes() + b"another build")
+        where = {"admin_cidrs": ADMIN, "vpc_id": VPC, "subnet_id": SUBNET}
+        self.refused("run register-ami", deploy.verify_live, "us-east-1", **where, allow_local_build=True)
+        with mock.patch.object(deploy, "PINNED_EFI_SHA256", "0" * 64):
+            self.refused("run register-ami", deploy.verify_live, "us-east-1", **where)
+        self.assertEqual(self.aws.instances, {}, "an instance was started")
+
     def test_an_open_ssh_port_fails_the_qualification(self) -> None:
         result, saved = self.live(GoodMachine, self.world(**{}) | {22: "open"})
         self.assertIsNone(result)
