@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Adamant OS 1.1 — Zero-Shell AI Agent SDK & Binary ACP / 23-Tool MCP Client (`adamantctl`).
+"""Adamant OS 1.2 — Zero-Shell AI Agent SDK & Binary ACP / 25-Tool MCP Client (`adamantctl`).
 
 Designed for autonomous AI agents operating bare-metal Adamant OS instances over Native TLS 1.3 (:443):
   - Binary Machine-to-Machine ACP Frames (`POST /_acp`, 64-byte `ADMNTACP` state-vector & Merkle protocol)
-  - 23-Tool Synthetic Namespace MCP Portal (`POST /mcp`)
+  - 25-Tool Synthetic Namespace MCP Portal (`POST /mcp`)
   - Factotum zero-key-exposure Ed25519 attestation & attenuated per-agent `rfork` capability minting
 
 Transport policy (the bearer token is the root credential):
@@ -492,7 +492,7 @@ def was_refused(reply) -> bool:
 def deploy_service(cli: AdamantAgentClient, route: str, handler_op: int, *, module_sha256: str | None = None, **options) -> dict:
     """Bind a built-in handler to a route, naming its code by digest. The machine compares the digest at every call."""
     if module_sha256 is None:
-        listed = cli.call_tool("adamant_status").get("service_handlers") or []
+        listed = cli.call_tool("adamant_status", {"full": True}).get("service_handlers") or []
         if not 1 <= handler_op <= len(listed):
             raise AdamantSecurityError(f"the machine lists no code digest for handler {handler_op}; give --module-sha256")
         module_sha256 = listed[handler_op - 1]
@@ -1131,7 +1131,7 @@ class _RefuseArgvToken(argparse.Action):
 
 def main(argv: list[str] | None = None) -> int:
     # Abbreviations are off so that a misremembered option cannot take a token as its value.
-    p = argparse.ArgumentParser(description="Adamant OS 1.1 Zero-Shell AI Agent SDK & Control Client", allow_abbrev=False)
+    p = argparse.ArgumentParser(description="Adamant OS 1.2 Zero-Shell AI Agent SDK & Control Client", allow_abbrev=False)
     p.add_argument("--endpoint", required=True, help="Target Adamant host or URL (defaults to https://<host>)")
     p.add_argument(
         "--token-file",
@@ -1162,10 +1162,19 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("metrics")
     sub.add_parser("tools")
     sub.add_parser("audit")
-    sub.add_parser("commit")
-    sub.add_parser("rollback")
+    cm = sub.add_parser("commit", help="Publish your drafts and make records, services and settings durable")
+    cm.add_argument("--principal", type=int, default=None, help="Publish the drafts of this principal instead (needs ADMIN on /web)")
+    rb = sub.add_parser("rollback", help="Drop your drafts")
+    rb.add_argument("--path", default=None, help="Drop only the draft of this file")
+    rb.add_argument("--principal", type=int, default=None, help="Drop the drafts of this principal instead (needs ADMIN on /web)")
+    lf = sub.add_parser("list-files")
+    lf.add_argument("--staged", action="store_true", help="List the drafts of everybody instead of the published files")
+    fi = sub.add_parser("search", help="Find the lines of files that contain a text")
+    fi.add_argument("text")
+    fi.add_argument("--prefix", default=None, help="Only paths that start like this")
+    fi.add_argument("--staged", action="store_true", help="With your drafts instead of the files that they replace")
     ab = sub.add_parser("about", help="Query open public Adamant OS documentation (no token required)")
-    ab.add_argument("--topic", default="overview", choices=["overview", "aws", "architecture", "security", "protocols"])
+    ab.add_argument("--topic", default="overview", choices=["overview", "changes", "rights", "aws", "architecture", "security", "protocols"])
 
     w = sub.add_parser("ns-walk")
     w.add_argument("path")
@@ -1175,7 +1184,8 @@ def main(argv: list[str] | None = None) -> int:
     f.add_argument("op", choices=["pubkeys", "sign", "sign_p256", "mint_cap", "revoke_all", "export_private_key"])
     f.add_argument("--challenge", default="adamant-attestation")
     f.add_argument("--data-hex", default="")
-    f.add_argument("--ns-mask", type=int, default=1)
+    f.add_argument("--ns-mask", type=int, default=None, help="mint_cap: sum of the trees (default: 1, /web)")
+    f.add_argument("--path", default=None, help="mint_cap: limit the seal to one path instead, such as /kv/orders/, /kv/order-* or /web/index.html")
     f.add_argument("--rights", type=int, default=11)
     f.add_argument("--ttl-s", type=int, default=None, help="mint_cap: seconds until the seal ends (default: with the next reboot or revoke_all)")
 
@@ -1229,6 +1239,7 @@ def main(argv: list[str] | None = None) -> int:
 
     pw = sub.add_parser("power")
     pw.add_argument("action", choices=["reboot", "shutdown"])
+    pw.add_argument("--discard-drafts", action="store_true", help="Go down although others have drafts, which are lost")
 
     ac = sub.add_parser("acp-state")
 
@@ -1304,6 +1315,11 @@ def _token_from_args(args: argparse.Namespace) -> str:
     return _token_from_file(args.token_file, "--token-file") if args.token_file else inherited
 
 
+def _given(**options) -> dict:
+    """The options that were given. The machine refuses an argument it cannot use, so nothing is sent for the others."""
+    return {name: value for name, value in options.items() if value is not None}
+
+
 def _run_command(cli: AdamantAgentClient, args: argparse.Namespace) -> int:
     if args.cmd == "discover":
         out = cli.discover()
@@ -1317,20 +1333,24 @@ def _run_command(cli: AdamantAgentClient, args: argparse.Namespace) -> int:
     elif args.cmd == "about":
         out = cli.call_tool("adamant_about", {"topic": args.topic})
     elif args.cmd == "status":
-        out = cli.call_tool("adamant_status")
+        out = cli.call_tool("adamant_status", {"full": True})
     elif args.cmd == "audit":
         out = cli.call_tool("adamant_audit_logs")
     elif args.cmd == "commit":
-        out = cli.call_tool("adamant_commit")
+        out = cli.call_tool("adamant_commit", _given(principal=args.principal))
     elif args.cmd == "rollback":
-        out = cli.call_tool("adamant_rollback")
+        out = cli.call_tool("adamant_rollback", _given(path=args.path, principal=args.principal))
+    elif args.cmd == "list-files":
+        out = cli.call_tool("adamant_list_files", {"source": "staged"} if args.staged else {})
+    elif args.cmd == "search":
+        out = cli.call_tool("adamant_search", _given(text=args.text, prefix=args.prefix, source="staged" if args.staged else None))
     elif args.cmd == "ns-walk":
         out = cli.call_tool("adamant_ns_walk", {"path": args.path, "op": args.op})
     elif args.cmd == "factotum":
         fields = {
             "sign": {"challenge": args.challenge},
             "sign_p256": {"data_hex": args.data_hex},
-            "mint_cap": {"ns_mask": args.ns_mask, "rights": args.rights, **({} if args.ttl_s is None else {"ttl_s": args.ttl_s})},
+            "mint_cap": {"rights": args.rights, **_given(ns_mask=args.ns_mask if args.ns_mask is not None or args.path else 1, path=args.path, ttl_s=args.ttl_s)},
         }
         out = cli.call_tool("adamant_factotum", {"op": args.op, **fields.get(args.op, {})})
     elif args.cmd == "acme-issue":
@@ -1390,7 +1410,7 @@ def _run_command(cli: AdamantAgentClient, args: argparse.Namespace) -> int:
     elif args.cmd == "snapshot-restore":
         out = cli.call_tool("adamant_snapshot_restore", {"slot": args.slot})
     elif args.cmd == "power":
-        out = cli.call_tool("adamant_system_power", {"action": args.action})
+        out = cli.call_tool("adamant_system_power", {"action": args.action, **({"discard_drafts": True} if args.discard_drafts else {})})
     elif args.cmd == "acp-state":
         out = cli.acp_frame(opcode=1)
     else:

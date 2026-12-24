@@ -239,6 +239,15 @@
       "observation": "`mint_cap` ignored members it does not know. A caller who asked for a seal limited to `/kv/orders/` with a field `prefix` got one for all of `/kv` and no warning. In `wasm/tools.bfc` and in the assembly a request is read by asking for one name after the other, so nothing knows which names were never asked for. The fix counts the members twice, once all and once the known ones, and the list of known names is a second list next to the code that reads them. 290 security tests had passed before.",
       "proposal": "`(decode T bytes)` for a record type `T`: the members of `T` are the only ones accepted, an unknown one gives an error that names it, and `(open T)` is written where unknown members may be ignored. The list of names is the type itself.",
       "acceptance_test": "Declare `(record Mint (ns_mask u8 (default 1)) (rights u9 (default 11)) (ttl_s u31 optional))`. Decoding `{\"ns_mask\":2,\"prefix\":\"/kv/orders/\"}` gives `unknown_member \"prefix\"`. Removing `ttl_s` from the type makes a request with `ttl_s` fail instead of making a seal without an end. A decoder that drops a member without `open` does not compile."
+    },
+    {
+      "iteration": 20,
+      "id": "BFC-OWNED-STATE-030",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "`adamant_commit` published whatever was staged, also the unfinished work of other principals, and `adamant_rollback` destroyed it. Both asked the authorization table and got the right answer: the caller had COMMIT on /web. The table knows trees and rights; nothing in the state said whose a change is, so nothing could ask. 293 security tests had passed. In 1.2.0 a draft has an author, and the check is written by hand in each of the loops over the drafts bank (`hal/arm64/drafts.S`, and again in the BAIFAI port).",
+      "proposal": "`(owned Drafts (item Draft) (by principal u64))` declares a collection whose items have an owner. `(mine d)` gives the items of the caller and needs nothing. `(all-of d p w)` gives those of principal `p` and takes a witness `w` that only `authz_decide` of a named row can make. There is no other way to loop over the collection, so an operation that touches items of others without having asked does not compile.",
+      "acceptance_test": "Write commit and rollback once over `(owned Drafts ...)`. Replacing `(mine d)` by a loop over all items does not compile. With a witness of row 55 it compiles, and the matrix test still shows 403 for a seal without ADMIN. The ARM64 code of `(mine d)` compares the owner once per item and has a Lean theorem that no item of another owner is returned."
     }
   ],
   "baifai_evolution_receipt_id": "8c5474942e0c8eaf73aba38ead1445227b0b9bd18dc1212affa79a3071519fab",

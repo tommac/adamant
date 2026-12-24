@@ -277,7 +277,7 @@ def register_ami(
     blocks = disk.build_ebs_1gib_blocks(efi_bytes, (ROOT / "LICENSE").read_bytes())
     content = policy.content_sha256(blocks)
     ami_name = f"{name_prefix}-{efi_sha[:12]}-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}"
-    desc = f"EXPERIMENTAL, not for production. Adamant OS 1.1 for ARM64 UEFI, no shell and no SSH (EFI {efi_sha[:12]})"
+    desc = f"EXPERIMENTAL, not for production. Adamant OS 1.2 for ARM64 UEFI, no shell and no SSH (EFI {efi_sha[:12]})"
     tags = policy.lineage_tags(ami_name, efi_sha, content)
     snap_id = reuse_snapshot_id or _upload_snapshot(region, blocks, tags, desc)
     policy.check_snapshot(_snapshot(region, snap_id), efi_sha256=efi_sha, content=content)
@@ -435,7 +435,7 @@ def wait_ready(cli: adamantctl.AdamantAgentClient, timeout_sec: float = 120.0, *
     deadline, last = time.monotonic() + timeout_sec, ""
     while time.monotonic() < deadline:
         try:
-            status = cli.call_tool("adamant_status")
+            status = cli.call_tool("adamant_status", {"full": True})
             if status.get("os") != "Adamant-OS":
                 last = "it is not Adamant OS, or does not know this owner"
             elif handshakes_below is None or status.get("tls13_handshakes", handshakes_below) < handshakes_below:
@@ -499,7 +499,7 @@ def _status_of(reply: dict) -> int | None:
 
 
 def qualify_before_reboot(cli: adamantctl.AdamantAgentClient, agent: Callable[[str], adamantctl.AdamantAgentClient], checks: Checks) -> None:
-    tls, status = cli.tls_info(), cli.call_tool("adamant_status")
+    tls, status = cli.tls_info(), cli.call_tool("adamant_status", {"full": True})
     checks.add("tls_1_3_with_the_key_from_the_console", tls["tls_version"] == "TLSv1.3" and tls["spki_sha256"] == cli.pin_sha256,
                {"tls_version": tls["tls_version"], "spki_sha256": tls["spki_sha256"]})
     checks.add("status_reports_mmu_crypto_and_nvme", all(status.get(k) is True for k in ("mmu_wx_active", "crypto_post_ok", "nvme_ready")),
@@ -538,6 +538,8 @@ def qualify_before_reboot(cli: adamantctl.AdamantAgentClient, agent: Callable[[s
     checks.add("snapshot_keeps_the_old_page", snap.get("ok") is True and old.get("content") == QUALIFY_PAGE, snap.get("ok"))
     checks.add("snapshot_is_read_only", (c := _status_of(cli.call_tool("adamant_ns_walk", {"path": "/dump/0/web/index.html", "op": "write"}))) in (403, 405), c)
     checks.add("snapshot_restored", (r := cli.call_tool("adamant_snapshot_restore", {"slot": 0})).get("durable") is True and _status_of(r) is None, _status_of(r))
+    # The draft written above is still one. The reboot below commits, and would publish it.
+    checks.add("draft_dropped", (r := cli.call_tool("adamant_rollback", {})).get("dropped") == 1, r.get("dropped"))
     page = cli._request("GET", "/")
     checks.add("restored_page_is_served", page[0] == 200 and page[2].decode() == QUALIFY_PAGE, page[0])
     checks.add("metrics_exposed", (n := cli.metrics().count("adamant_tls13_handshakes_total")) > 0, n)
@@ -590,7 +592,7 @@ def verify_live(
             checks.add("no_ssh_port", ports["22"] != "open" and ports["443"] == "open", ports)
             qualify_before_reboot(cli, agent, checks)
             print("[QUALIFY 4/5] Rebooting through PSCI...", file=sys.stderr)
-            before = cli.call_tool("adamant_status").get("tls13_handshakes", 0)
+            before = cli.call_tool("adamant_status", {"full": True}).get("tls13_handshakes", 0)
             started = time.monotonic()
             power = cli.call_tool("adamant_system_power", {"action": "reboot"})
             time.sleep(2.5)

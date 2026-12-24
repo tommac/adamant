@@ -84,6 +84,24 @@ fn cow_inode_admit 4:
         413)
       400))
 
+; Drafts: a changed file belongs to the principal who changed it until that principal commits it.
+; May a draft be published, or did somebody else change the file since it was made?
+; $0 = facts: bit 0 the file existed then, bit 1 it exists now, bit 2 the draft removes it
+; $1 = its ETag then, $2 = its ETag now, $3 = ETag of the draft. A file that already is what the draft wants is no conflict.
+fn draft_publish_ok 4:
+  (let ((was (bits $0 0 1))
+        (is (bits $0 1 1))
+        (gone (bits $0 2 1))
+        (untouched (sel (== was is) (sel (== was 0) true (== $1 $2)) false))
+        (same (sel (== is 1) (sel (== gone 0) (== $2 $3) false) (== gone 1))))
+    (sel untouched 1 (sel same 1 0)))
+
+; Room for one more draft: $0 = drafts of the caller with it, $1 = their bytes with it, $2 = caller (1 owner, 2 seal)
+; A seal gets half of the drafts bank, so that no single one can keep the others from working.
+fn draft_quota_ok 3:
+  (sel (== $2 1) 1
+    (sel (<= $0 64) (sel (<= $1 3145728) 1 0) 0))
+
 ; ============================================================================
 ; Volume format 2: what a volume must look like before any field of it is used
 ; ============================================================================

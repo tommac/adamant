@@ -1,4 +1,4 @@
-# Adamant OS 1.1 — Formal Verification & Security Model
+# Adamant OS 1.2 — Formal Verification & Security Model
 
 > **Experimental.** Adamant OS is research software. Do not use it for production workloads or sensitive data. Interfaces and on-disk formats may change without notice.
 
@@ -7,23 +7,23 @@
 - **No C, Rust or Go**: every loaded byte comes from the assembled object files
   of the build (`tools/pe_efi.py` compares the sizes and refuses writable
   sections). This says how the image was built. It is not a security property.
-- **Totality Proof Gate (`FLAG_TOTAL_PROVEN`)**: All <!--n functions-->211<!--/n--> BAIFAI functions are
+- **Totality Proof Gate (`FLAG_TOTAL_PROVEN`)**: All <!--n functions-->215<!--/n--> BAIFAI functions are
   compiled by the pinned self-hosted BAIFAI compiler (`toolchain/rebuilt.bf`,
   SHA-256 `4542965b...`) with `--cross-check`. Every function carries a checked
   termination and bounds certificate (`total_proven: true`, acyclic call graph,
-  at most <!--n max_stack_bytes-->1,552<!--/n--> bytes of stack inside a guarded `252 KiB` kernel stack).
-- **<!--n theorems_machine_code-->226<!--/n--> Lean 4 theorems about the machine code**: `proof/prove.py` decodes
+  at most <!--n max_stack_bytes-->1,648<!--/n--> bytes of stack inside a guarded `252 KiB` kernel stack).
+- **<!--n theorems_machine_code-->230<!--/n--> Lean 4 theorems about the machine code**: `proof/prove.py` decodes
   the linked AArch64 machine words directly from `adamant.elf` / `adamant.bin`
   and proves in `leanprover/lean4:v4.37.1` (against `proof/Arm64.lean`) that
   every emitted AArch64 function—and the linked whole-program entry theorem
   `checked_program`—is semantically equivalent to its BAIFAI SSA specification.
 - **Dual-Generation Boot Self-Reassembly**: Before serving a single packet,
-  Adamant's `bf_emit` function re-encodes all <!--n words-->18,258<!--/n--> kernel machine
+  Adamant's `bf_emit` function re-encodes all <!--n words-->18,583<!--/n--> kernel machine
   words twice (`Gen1 -> Gen2`) and verifies 100% byte equality against the
   immutable reference text, halting with `'F'` on any single-bit discrepancy.
 
 <!--coverage-->
-Of the 173,264 executable bytes in the image, 73,032 (42.1%) are BAIFAI functions whose machine code Lean has checked against their source. The other 100,232 bytes are handwritten assembly. They are tested, not proven. The assembly can reach 195 of the 211 functions. A theorem about a function says nothing about the code that calls it. The build writes these numbers to `proof/build_record.json`; `tools/release_gate.py` recomputes them.
+Of the 182,756 executable bytes in the image, 74,332 (40.6%) are BAIFAI functions whose machine code Lean has checked against their source. The other 108,424 bytes are handwritten assembly. They are tested, not proven. The assembly can reach 199 of the 215 functions. A theorem about a function says nothing about the code that calls it. The build writes these numbers to `proof/build_record.json`; `tools/release_gate.py` recomputes them.
 <!--/coverage-->
 
 ---
@@ -73,20 +73,28 @@ proven, and has had no independent audit:
 3. **Capability seals**: `adamant_factotum(op="mint_cap")` makes seals
    (`cap_<32 hex>_<32 hex>`) with namespaces, rights and a lifetime,
    never more than the caller has. A field that `mint_cap` does not know is an error
-   (`unknown_argument`), so a seal is never wider than its maker believes.
+   (`unknown_argument`), so a seal is never wider than its maker believes. The same
+   holds for every argument of every tool and for the JSON bodies of the REST routes.
    - The tag is HMAC-SHA-256 cut to 128 bits, over the capability word, serial,
      expiry and a 64-bit epoch, under a key that is made at every boot. Seals
      therefore end with a reboot. Kind and scope are checked at every use.
    - A tree outside the seal answers **`404`**, with the same bytes as a path that
      does not exist. A missing right answers **`403`**. `tools/list` shows the tools
      that the seal can use, and no others. The audit log keeps the real reason.
+   - With `path` instead of `ns_mask` a seal covers one part of `/web` or `/kv`:
+     `/kv/orders/` everything below, `/kv/order-*` every name that starts like this,
+     `/web/index.html` one file (`cap_covers`). The path follows the tag in the token
+     and is under it, so it cannot be changed or cut off. Names outside it answer like
+     names that do not exist. An operation that compares no names refuses such a seal
+     (`PATHS` in the table), and so do all ACP opcodes but the public one. It cannot
+     make other seals.
    - `revoke_all`, for the owner only, ends every seal at once (`401`). Replacing
      the owner token does not end seals.
 4. **One table for every interface**: `authz_row` in `kernel/plan9_ns.bfc` names
    the namespaces and rights of every operation, and `authz_decide` applies it to
    MCP tools, the `/_adamant/*` REST routes, `/_acp`, namespace walks, RCPU, the
    Plumber, services and the `commit` flag. A commit needs every namespace that has
-   staged changes. `tests/security/test_authz_matrix.py` calls every operation
+   uncommitted records, services or settings. `tests/security/test_authz_matrix.py` calls every operation
    of every interface with every single right or namespace missing. The table and
    the decision are proven to compute what their source says. That the assembly
    asks them is tested, not proven.
@@ -96,6 +104,25 @@ proven, and has had no independent audit:
    or write one key, and only if the deployer had that right. An event sent
    through the Plumber runs with the sender's rights. What a service stores is
    uncommitted until the next commit, whoever makes it.
+7. **Drafts**: a changed file is a draft of the principal who changed it. Nobody is
+   served a draft, and a commit publishes only the caller's, all of them or none. A
+   draft remembers the ETag of the file it was made from; if that file was changed
+   meanwhile, the commit answers `409` and changes nothing (`draft_publish_ok`).
+   Publishing or dropping the drafts of somebody else needs `COMMIT` and `ADMIN` on
+   `/web`. A seal has at most 64 drafts with 3 MiB together, half of the bank.
+
+Limits of drafts and paths:
+
+- Drafts are private to write, not to read: whoever may read `/web` can list all
+  drafts and read them. A seal for one path sees only the drafts under it.
+- ETags are 64-bit FNV-1a. They notice a change made by accident, not one that
+  somebody computed to have the same ETag.
+- Records, services and settings have no drafts. They are in force at once, and a
+  commit by anybody who may commit `/kv` makes all uncommitted records durable, also
+  with a seal for one path. The answer names only those that the caller may read.
+  Whoever may read a record sees the number of the principal who wrote it, until it is
+  committed.
+- Drafts are in memory only. A restart drops them.
 
 ## 4. What the Disk Can and Cannot Do
 
@@ -152,7 +179,7 @@ so replace the certificate.
 All of this has been tested in emulation, on Unicorn and on a real EL1 virtual
 CPU. Version 1.1.0 also ran for about two minutes on one EC2 instance, a
 `t4g.nano` ([`live_qualification_v1.1.0.json`](../cloud/aws/live_qualification_v1.1.0.json));
-1.1.1 has not. There the firmware offered random numbers, kept its variables over a reboot and
+1.1.1 and 1.2.0 have not. There the firmware offered random numbers, kept its variables over a reboot and
 over a stop and start, and could write them at run time. Not shown:
 
 - that it runs for days on EC2, or that other instance types behave the same;

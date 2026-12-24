@@ -79,18 +79,25 @@ STAGED = W | K | S | Y
 SPEC = [
     # MCP tools
     Op("mcp list_files", mcp("list_files"), READ, W, (6,)),
+    Op("mcp list_files staged", mcp("list_files", source="staged"), READ, W, (6,)),
     Op("mcp get_file", mcp("get_file", path="/index.html"), READ, W, (7,)),
     Op("mcp get_file staged", mcp("get_file", path="/index.html", source="staged"), READ, W, (7,)),
+    Op("mcp search", mcp("search", text="html"), READ, W, (57,)),
+    Op("mcp search staged", mcp("search", text="html", source="staged"), READ, W, (57,)),
     Op("mcp put_file", mcp("put_file", path="/m.txt", content="m"), WRITE, W, (8,)),
     Op("mcp put_file commit", mcp("put_file", path="/m.txt", content="m", commit=True), WRITE | COMMIT, W, (8, 32)),
     Op("mcp delete_file", mcp("delete_file", path="/404.html"), WRITE, W, (9,)),
     Op("mcp delete_file commit", mcp("delete_file", path="/docs/index.html", commit=True), WRITE | COMMIT, W, (9, 32)),
+    Op("mcp edit_file", mcp("edit_file", path="/index.html", old="<html", new="<html "), READ | WRITE, W, (39,)),
+    Op("mcp edit_file commit", mcp("edit_file", path="/index.html", old="<html", new="<html ", commit=True), READ | WRITE | COMMIT, W, (39, 32)),
     Op("mcp configure", mcp("configure", cache_mode=1), ADMIN, Y, (10,)),
     Op("mcp configure acme", mcp("configure", acme_token="tok", acme_key_auth="tok.key"), ADMIN, Y, (10,)),
     Op("mcp configure commit", mcp("configure", csp_strict=True, commit=True), ADMIN | COMMIT, Y, (10, 32)),
     Op("mcp configure firewall", mcp("configure", firewall_enabled=True), ADMIN, Y | N, (10, 38)),
     Op("mcp commit", mcp("commit"), COMMIT, 0, (11,), any_ns=STAGED | F | N),
-    Op("mcp rollback", mcp("rollback"), COMMIT, 0, (12,), any_ns=STAGED),
+    Op("mcp commit other", mcp("commit", principal=999), COMMIT | ADMIN, W, (11, 55)),
+    Op("mcp rollback", mcp("rollback"), WRITE, W, (12,)),
+    Op("mcp rollback other", mcp("rollback", principal=999), WRITE | COMMIT | ADMIN, W, (12, 55)),
     Op("mcp snapshot_create", mcp("snapshot_create"), COMMIT, D, (13,)),
     Op("mcp snapshot_restore", mcp("snapshot_restore", slot=0), COMMIT | ADMIN, W | K | D | S, (14,), last=True),
     Op("mcp kv_get", mcp("kv_get", key="k"), READ, K, (15,)),
@@ -125,8 +132,9 @@ SPEC = [
     # namespace walks: every tree, and what a snapshot contains
     *(Op(f"walk {path}", mcp("ns_walk", path=path), READ, ns, (row,)) for path, ns, row in (
         ("/web", W, 40), ("/web/index.html", W, 40), ("/kv", K, 41), ("/kv/k", K, 41), ("/factotum/pub", F, 43), ("/factotum", F, 43),
-        ("/net", N, 44), ("/srv", S, 45), ("/srv/0", S, 45), ("/plumb", L, 46), ("/sys", Y, 47),
-        ("/dump/0/web/index.html", D | W, 48), ("/dump/0/kv/k", D | K, 49))),
+        ("/net", N, 44), ("/net/status", N, 44), ("/srv", S, 45), ("/plumb", L, 46), ("/sys", Y, 47), ("/sys/status", Y, 47), ("/sys/audit", Y, 47),
+        ("/dump", D, 42), ("/dump/0", D, 42), ("/dump/0/web", D | W, 48), ("/dump/0/web/index.html", D | W, 48), ("/dump/0/kv", D | K, 49), ("/dump/0/kv/k", D | K, 49))),
+    Op("walk /", mcp("ns_walk", path="/"), READ, 0, (21,), any_ns=ALL_NS),
     # REST
     Op("rest status", rest("GET", "/status"), READ, W, (6,)),
     Op("rest get site", rest("GET", "/site/index.html"), READ, W, (7,)),
@@ -136,7 +144,9 @@ SPEC = [
     Op("rest config commit", rest("POST", "/config", {"cache_mode": 2, "commit": True}), ADMIN | COMMIT, Y, (10, 32)),
     Op("rest config firewall", rest("POST", "/config", {"firewall_enabled": True}), ADMIN, Y | N, (10, 38)),
     Op("rest commit", rest("POST", "/commit", {}), COMMIT, 0, (11,), any_ns=STAGED | F | N),
-    Op("rest rollback", rest("POST", "/rollback", {}), COMMIT, 0, (12,), any_ns=STAGED),
+    Op("rest commit other", rest("POST", "/commit", {"principal": 999}), COMMIT | ADMIN, W, (11, 55)),
+    Op("rest rollback", rest("POST", "/rollback", {}), WRITE, W, (12,)),
+    Op("rest rollback other", rest("POST", "/rollback", {"principal": 999}), WRITE | COMMIT | ADMIN, W, (12, 55)),
     Op("rest put kv", rest("PUT", "/kv/r", b"5"), WRITE, K, (16,)),
     Op("rest get kv", rest("GET", "/kv/k"), READ, K, (15,)),
     Op("rest power", rest("POST", "/power", {"action": "reboot", "commit": False}), UPGRADE, Y, (20,), last=True),
@@ -158,7 +168,7 @@ def prepare() -> Machine:
     """Two services and a record for the operations to find, a snapshot, nothing staged."""
     m = Machine()
     m.claim()
-    m.digests = m.mcp("status").data["service_handlers"]
+    m.digests = m.mcp("status", {"full": True}).data["service_handlers"]
     m.cert, m.csr = own_certificate(m), csr(m)
     steps = [
         m.mcp("kv_put", {"key": "k", "value": "41"}, token=m.token),
@@ -176,11 +186,15 @@ def prepare() -> Machine:
 SCRATCH = "WS_HTTP_PLAIN_OFF"
 
 
-def forge(m: Machine, word: int, expiry: int = 0) -> str:
-    """A seal over any word, with the machine's own key: what the protocols would never mint."""
+LIMITED = 1 << 57                    # the word of a seal for one path
+
+
+def forge(m: Machine, word: int, expiry: int = 0, path: str = "") -> str:
+    """A seal over any word and path, with the machine's own key: what the protocols would never mint."""
     at = WS_ALLOC_BASE + EQU[SCRATCH]
-    m.sim.call("seal_mint", word, expiry, at)
-    return bytes(m.sim.cpu.mem_read(at, 69)).decode()
+    m.sim.cpu.mem_write(at + 0x100, path.encode() + b"\0")
+    m.sim.call("seal_mint", word, expiry, at, at + 0x100, len(path))
+    return bytes(m.sim.cpu.mem_read(at, 69 + len(path))).decode()
 
 
 def word(rights: int, ns: int, kind: int = 9, scope_high: int = 0) -> int:
@@ -283,15 +297,15 @@ def part(prefix: str) -> list[Op]:
 
 
 def test_h09_matrix_refusals_mcp_files_and_commit():
-    refusals(part("mcp")[:18])
+    refusals(part("mcp")[:23])
 
 
 def test_h09_matrix_refusals_mcp_services_and_power():
-    refusals(part("mcp")[18:32])
+    refusals(part("mcp")[23:37])
 
 
 def test_h07_matrix_refusals_mcp_keys_rcpu_and_plumber():
-    refusals(part("mcp")[32:])
+    refusals(part("mcp")[37:])
 
 
 def test_m06_matrix_refusals_walks():
@@ -325,14 +339,14 @@ def test_h05_matrix_cleartext_walks_rest_acp_services():
 def test_h09_every_row_of_the_matrix_has_a_request():
     """A row nobody tests, or a tool that no row describes, is a hole in the table above."""
     open_rows = {1, 2, 3, 4, 5, 27, 28, 29, 30, 31, 52}
-    elsewhere = {21, 37, 42, 50}         # test_h09_rows_with_their_own_tests, test_credentials.py
+    elsewhere = {37, 50, 56}             # test_h09_rows_with_their_own_tests, test_credentials.py, test_drafts.py
     rows = {n for n in range(256) if P.authz_row(n)}
     tested = {r for op in SPEC for r in op.rows} | open_rows | elsewhere
     check(rows == tested, f"untested rows {sorted(rows - tested)}, rows that do not exist {sorted(tested - rows)}")
     for n in rows:
         flags = P.authz_row(n) >> 24 & 255
         check(bool(flags & 2) == (n in open_rows), f"row {n}: open without a credential: {bool(flags & 2)}")
-        if not flags & 2 and not flags & 1:
+        if not flags & 2 and not flags & 1 and n != 56:      # 56 is only asked about a seal for one path, and refuses each
             check(P.authz_row(n) & 0x1FF, f"row {n} asks for no right")
     m = Machine()
     m.claim()
@@ -346,11 +360,8 @@ def test_h09_rows_with_their_own_tests():
     before = m.digest()
     seal = lambda r, n: forge(m, word(r, n))
     walk = lambda path, op=None, **kw: m.mcp("ns_walk", {"path": path, **({"op": op} if op else {})}, **kw)
-    # 42: /dump itself lists nothing, but the right on it is asked first
-    check(walk("/dump/0", token=seal(ALL_RIGHTS, ALL_NS & ~D)).status == 404, "/dump without its namespace")
-    check(walk("/dump/0", token=seal(ALL_RIGHTS & ~READ, ALL_NS)).status == 403, "/dump without READ")
     # 21: a path that names no tree
-    for path in ("/nothing", "/webx/index.html", "/kvx", "web/index.html", "/", "/dumpx/0/web/index.html", "/factotumx"):
+    for path in ("/nothing", "/webx/index.html", "/kvx", "web/index.html", "//", "", "/dumpx/0/web/index.html", "/factotumx", "/net/tcp", "/srv/0", "/plumb/rules", "/sys/x", "/factotum/pub/x"):
         check(walk(path, token=m.token).status == 404, f"{path} was found")
         check(walk(path, token=seal(0, 255)).status == 403, f"{path} without READ")
         check(walk(path).status == 401, f"{path} without a credential")
@@ -431,7 +442,7 @@ def usable(rights: int, ns: int) -> set[str]:
 def test_h09_tools_list_shows_what_the_seal_can_use():
     m = prepare()
     full = listed(m, token=m.token)
-    check(len(full) == 23 and set(full) == usable(ALL_RIGHTS, ALL_NS), f"the owner sees {full}")
+    check(len(full) == 25 and set(full) == usable(ALL_RIGHTS, ALL_NS), f"the owner sees {full}")
     pairs = {(0, 0), (0, ALL_NS), (ALL_RIGHTS, 0), (ALL_RIGHTS, ALL_NS)}
     pairs |= {(1 << r, ALL_NS) for r in range(9)} | {(ALL_RIGHTS & ~(1 << r), ALL_NS) for r in range(9)}
     pairs |= {(ALL_RIGHTS, 1 << n) for n in range(8)} | {(ALL_RIGHTS, ALL_NS & ~(1 << n)) for n in range(8)}
@@ -449,7 +460,7 @@ def test_h09_tools_list_shows_what_the_seal_can_use():
     check(m.mcp("commit", token=committer).status == 403 and listed(m, token=committer) == before and "commit" in before, "the list follows what is staged")
     # No seal: the public tools, also for one that is over
     seal = m.seal(ALL_NS, ALL_RIGHTS)
-    check(len(listed(m, token=seal)) == 23, "a seal with everything")
+    check(len(listed(m, token=seal)) == 25, "a seal with everything")
     check(not m.mcp("factotum", {"op": "revoke_all"}, token=m.token).error, "revoke_all")
     for cred in ({}, {"token": seal}):
         check(listed(m, **cred) == ["about", "status"], f"without a valid credential: {listed(m, **cred)}")
@@ -460,7 +471,7 @@ def test_h09_whoever_staged_a_change_may_commit_it():
     m = prepare()
     bad = []
     for op in part("mcp"):
-        if op.name.split()[1] in ("put_file", "kv_put", "deploy", "configure", "firewall_rule", "tls_cert") and len(op.rows) == 1:
+        if op.name.split()[1] in ("put_file", "edit_file", "kv_put", "deploy", "configure", "firewall_rule", "tls_cert") and len(op.rows) == 1:
             seal = forge(m, word(op.rights | COMMIT, op.ns))
             got = op.call(m, token=seal), m.mcp("commit", token=seal).status
             if got[0] not in OK or got[1] != 200:
@@ -470,15 +481,14 @@ def test_h09_whoever_staged_a_change_may_commit_it():
 
 
 def test_h09_commit_needs_every_namespace_that_is_staged():
-    """A seal commits and rolls back what its own namespaces cover, never what others have staged."""
+    """A seal commits what its own namespaces cover, never records, services or settings of others outside them. A rollback
+    concerns nothing but the caller's own drafts, so it needs no such cover and leaves the rest alone."""
     m = prepare()
     web, both = forge(m, word(WRITE | COMMIT, W)), forge(m, word(WRITE | COMMIT, W | K))
     ways = {
         "mcp commit": lambda t: m.mcp("commit", token=t).status,
-        "mcp rollback": lambda t: m.mcp("rollback", token=t).status,
         "mcp flag": lambda t: m.mcp("put_file", {"path": "/own.txt", "content": "x", "commit": True}, token=t).status,
         "rest commit": lambda t: m.http("POST", "/_adamant/commit", {}, token=t)[0],
-        "rest rollback": lambda t: m.http("POST", "/_adamant/rollback", {}, token=t)[0],
         "acp commit": lambda t: m.acp(6, token=t)[0],
     }
     check(not m.mcp("kv_put", {"key": "other", "value": "1"}, token=forge(m, word(WRITE, K))).error, "staging the record of another agent")
@@ -486,6 +496,8 @@ def test_h09_commit_needs_every_namespace_that_is_staged():
     for name, way in ways.items():
         check(way(web) == 403, f"{name} by a /web seal went through with a /kv change staged")
         check(m.digest() == before and m.state("ST_NVME_COMMITS", 8) == gen, f"{name}: refused, but it had an effect")
+    for name, st in (("mcp", m.mcp("rollback", token=web).status), ("rest", m.http("POST", "/_adamant/rollback", {}, token=web)[0])):
+        check(st == 200 and m.digest() == before, f"{name} rollback: {st}, or it touched the record of another agent")
     for name in ("mcp flag", "mcp commit", "rest commit", "acp commit"):
         check(ways[name](both) == 200, f"{name} by a seal that covers both was refused")
     check(ways["mcp commit"](web) == 200, "nothing foreign is staged any more")

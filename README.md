@@ -1,4 +1,4 @@
-# Adamant OS 1.1 (Experimental)
+# Adamant OS 1.2 (Experimental)
 
 > **Experimental.** Adamant OS is research software. Do not use it for production workloads or sensitive data. Interfaces and on-disk formats may change without notice.
 
@@ -17,10 +17,10 @@ There is **no shell (`/bin/sh`), no pseudo-terminal (`PTY`), no `POSIX` userland
 
 This file describes the source in this tree. Release `v1.0.1` and earlier behave differently in most of the points about credentials, storage and services; see the [security notice](#start-an-adamant-instance-on-aws-graviton).
 
-The <!--n functions-->211<!--/n--> policy and decision functions, all proven total, are compiled by the self-hosted **BAIFAI** compiler (`toolchain/rebuilt.bf`, `--cross-check`) and covered by **<!--n theorems_total-->263<!--/n--> Lean 4 (`v4.37.1`) theorems**: <!--n theorems_machine_code-->226<!--/n--> say that the machine code of each function computes what its source says, <!--n theorems_policy-->20<!--/n--> state properties of <!--n policy_functions-->17<!--/n--> policy functions, and <!--n theorems_bridge-->17<!--/n--> connect the two. They are about 10% of the source tokens. HTTP and JSON parsing, TLS record and handshake code, multi-round cryptography, TCP/IP, drivers and storage I/O are handwritten AArch64 assembly in `hal/arm64/`, which is tested but **not** formally verified (see the primary technical white paper **[Published in certXiv (`certxiv:2612.00177v1`)](https://certxiv.org/abs/certxiv:2612.00177v1)** and [`paper/adamant_whitepaper.pdf`](paper/adamant_whitepaper.pdf)).
+The <!--n functions-->215<!--/n--> policy and decision functions, all proven total, are compiled by the self-hosted **BAIFAI** compiler (`toolchain/rebuilt.bf`, `--cross-check`) and covered by **<!--n theorems_total-->267<!--/n--> Lean 4 (`v4.37.1`) theorems**: <!--n theorems_machine_code-->230<!--/n--> say that the machine code of each function computes what its source says, <!--n theorems_policy-->20<!--/n--> state properties of <!--n policy_functions-->17<!--/n--> policy functions, and <!--n theorems_bridge-->17<!--/n--> connect the two. They are about 10% of the source tokens. HTTP and JSON parsing, TLS record and handshake code, multi-round cryptography, TCP/IP, drivers and storage I/O are handwritten AArch64 assembly in `hal/arm64/`, which is tested but **not** formally verified (see the primary technical white paper **[Published in certXiv (`certxiv:2612.00177v1`)](https://certxiv.org/abs/certxiv:2612.00177v1)** and [`paper/adamant_whitepaper.pdf`](paper/adamant_whitepaper.pdf)).
 
 <!--coverage-->
-Of the 173,264 executable bytes in the image, 73,032 (42.1%) are BAIFAI functions whose machine code Lean has checked against their source. The other 100,232 bytes are handwritten assembly. They are tested, not proven. The assembly can reach 195 of the 211 functions. A theorem about a function says nothing about the code that calls it. The build writes these numbers to `proof/build_record.json`; `tools/release_gate.py` recomputes them.
+Of the 182,756 executable bytes in the image, 74,332 (40.6%) are BAIFAI functions whose machine code Lean has checked against their source. The other 108,424 bytes are handwritten assembly. They are tested, not proven. The assembly can reach 199 of the 215 functions. A theorem about a function says nothing about the code that calls it. The build writes these numbers to `proof/build_record.json`; `tools/release_gate.py` recomputes them.
 <!--/coverage-->
 
 ### Try It in a Browser Tab
@@ -41,7 +41,7 @@ Anyone can point an MCP client directly at the live bare-metal AWS Graviton inst
 claude mcp add --transport http adamant https://adamant.baifai.dev/mcp
 ```
 
-Unauthenticated callers receive a clean 2-tool public knowledge and telemetry surface—**`adamant_about`** (`topic`: `overview`, `aws`, `architecture`, `security`, `protocols`), **`adamant_status`** (live Graviton `W^X` MMU PTEs, SMP cores, TLS 1.3 handshakes and SHA-256 Merkle root, with `instance_id` redacted), and 5 MCP resources (`adamant://overview`, `adamant://aws-quickstart`, `adamant://architecture`, `adamant://security-proofs`, `adamant://protocols`)—while all 21 OS mutation and private namespace tools remain locked behind Factotum `Bearer` capability seals.
+Unauthenticated callers receive a clean 2-tool public knowledge and telemetry surface—**`adamant_about`** (`topic`: `overview`, `changes`, `rights`, `aws`, `architecture`, `security`, `protocols`), **`adamant_status`** (live Graviton `W^X` MMU PTEs, SMP cores, TLS 1.3 handshakes and SHA-256 Merkle root, with `instance_id` redacted), and 5 MCP resources (`adamant://overview`, `adamant://aws-quickstart`, `adamant://architecture`, `adamant://security-proofs`, `adamant://protocols`)—while all 23 OS mutation and private namespace tools remain locked behind Factotum `Bearer` capability seals.
 
 You can also inspect the live tool definitions, uptime, and quality score on **[Glama MCP Connectors (`dev.baifai/adamant`)](https://glama.ai/mcp/connectors/dev.baifai/adamant)**, verify the signed record in the **[Official MCP Registry (`dev.baifai/adamant`)](https://registry.modelcontextprotocol.io/v0.1/servers/dev.baifai%2Fadamant/versions/1.0.1)**, or test the server online in the **[Glama MCP Inspector](https://glama.ai/mcp/inspector)**.
 
@@ -54,11 +54,11 @@ flowchart LR
     Agent["Authorized AI Agent<br/>(Anywhere)"]
     Browser["Web & API Clients<br/>(Browsers / Microservices)"]
 
-    subgraph Adamant["Adamant OS 1.1 (ARM64 UEFI Bare-Metal — 0B C / 0B Rust)"]
+    subgraph Adamant["Adamant OS 1.2 (ARM64 UEFI Bare-Metal — 0B C / 0B Rust)"]
         FW["ENA Dual-Stack IPv4/IPv6<br/>+ Token-Bucket Firewall"]
         TLS["Native TLS 1.3 (:443)<br/>X25519 + ECDSA-P256 + ChaCha20-Poly1305"]
         FAC["/factotum Enclave<br/>P-256 ACME Signing & Scoped cap_* Seals"]
-        ACP["Binary /_acp (64B ADMNTACP)<br/>& 23-Tool /mcp Portal"]
+        ACP["Binary /_acp (64B ADMNTACP)<br/>& 25-Tool /mcp Portal"]
         NS["Synthetic Namespace Tree (rfork Masks)<br/>/web  /kv  /dump  /factotum  /net  /srv  /plumb  /sys"]
         COW["Authenticated CoW NVMe Volume (HMAC-SHA-256)<br/>Files + CAS KV DB + 8x Venti Snapshots"]
         VM["Built-In Server Handlers (/api/*)<br/>at EL0, 4-Level ARMv8 W^X MMU"]
@@ -75,9 +75,10 @@ flowchart LR
 
 - **Zero-Shell Agent Control (`ACP` + `MCP` over Native TLS 1.3 `:443`)**:
   - **Binary Agent Capsule Protocol (`POST /_acp`)**: Zero-ASCII 64-byte fixed-width `ADMNTACP` binary frames exchanging raw 64-bit executive registers, 256-bit SHA-256 Merkle roots, ACID Compare-And-Swap KV tuples, Ed25519 attestations, and runs of built-in handlers in a single round-trip.
-  - **23-Tool Namespace MCP Portal (`POST /mcp`)**: Standard Streamable HTTP Model Context Protocol (`2025-03-26`) auto-discovered via `/.well-known/adamant.json` and `/llms.txt` (including open unauthenticated `adamant_about`, sanitized `adamant_status`, and 5 `adamant://*` MCP resources, plus 21 Factotum-sealed operator tools).
+  - **25-Tool Namespace MCP Portal (`POST /mcp`)**: Standard Streamable HTTP Model Context Protocol (`2025-03-26`) auto-discovered via `/.well-known/adamant.json` and `/llms.txt` (including open unauthenticated `adamant_about`, sanitized `adamant_status`, and 5 `adamant://*` MCP resources, plus 22 Factotum-sealed operator tools).
 - **Plan 9-Inspired Private Namespaces, Factotum Enclave, & Zero-Key-Export Let's Encrypt**:
-  - **Monotonic `rfork` Capability Seals**: an agent with `ADMIN` on `/factotum` mints narrower seals (`cap_<32 hex>_<32 hex>`) that limit the visible namespaces (`/web`, `/kv`, `/dump`, `/factotum`, `/net`, `/srv`, `/plumb`, `/sys`), the rights and the lifetime. A tree outside a seal answers exactly like a path that does not exist (**`404`**), and `tools/list` shows only the tools the seal can use. A limit that `mint_cap` does not know is refused, never dropped. The tag is HMAC-SHA-256 cut to 128 bits, under a key that changes at every boot. One authorization table decides for MCP, `/_acp`, the `/_adamant/*` REST routes, the `commit` flag, namespace walks, RCPU, the Plumber and services.
+  - **Monotonic `rfork` Capability Seals**: an agent with `ADMIN` on `/factotum` mints narrower seals (`cap_<32 hex>_<32 hex>`) that limit the visible namespaces (`/web`, `/kv`, `/dump`, `/factotum`, `/net`, `/srv`, `/plumb`, `/sys`), the rights and the lifetime. A tree outside a seal answers exactly like a path that does not exist (**`404`**), and `tools/list` shows only the tools the seal can use. A seal can be limited to one path of `/web` or `/kv`, such as `/kv/orders/`; the path is signed with it. An argument that a tool does not know is refused, never dropped. The tag is HMAC-SHA-256 cut to 128 bits, under a key that changes at every boot. One authorization table decides for MCP, `/_acp`, the `/_adamant/*` REST routes, the `commit` flag, namespace walks, RCPU, the Plumber and services.
+  - **Drafts, one set per agent**: what an agent changes in `/web` is its own draft. `adamant_commit` publishes the caller's drafts, all or none, and answers `409` when somebody else changed one of these files meanwhile. `adamant_search` finds a passage and `adamant_edit_file` changes it, without sending the file. See [`docs/AI_AGENT_PROTOCOL.md`](docs/AI_AGENT_PROTOCOL.md#drafts).
   - **TLS only**: port 80 serves the public site, ACME challenges, discovery and `adamant_about`. Every other control request there, and every request with an `Authorization` header, is refused before the credential is read.
   - **Keys and Let's Encrypt (`ECDSA P-256`)**: keys come from the firmware's `EFI_RNG_PROTOCOL` and the CPU's `RNDR`. Without either the machine refuses to boot; no clock counts as entropy. Each TLS handshake has its own X25519 key. The TLS key signs handshakes and PKCS#10 requests for itself (`op="sign_p256"`), and nothing else. A separate Ed25519 key signs attestations (`op="sign"`) with a fixed prefix. No interface returns a private key (`403`). On disk the P-256 key and the credential verifier are in one block sealed with ChaCha20-Poly1305 under a key from a firmware variable. Files, key-value data and snapshots are **not** encrypted, so use EBS encryption and restrict snapshot access. `adamantctl.py acme-issue --domain <fqdn>` completes Let's Encrypt HTTP-01 validation and installs the chain (`adamant_tls_cert`), which has to be for this machine's key. It connects with the new certificate as a visitor would before it commits it, and takes it back if that fails.
   - **`O(1)` Epoch Revocation**: `adamant_factotum(op="revoke_all")`, for the owner only, moves a 64-bit epoch and ends every seal at once (`401`).
@@ -102,7 +103,7 @@ flowchart LR
 | [`kernel/`](kernel/) | Pure BAIFAI executive, 4-level `W^X` MMU policy, the authorization table, capability words, Plan 9-inspired `rfork`/`factotum`/`venti`/`plumber` policies, quota scheduler, supervisor, and boot AArch64 self-reassembler (`emitter.bfc`) |
 | [`crypto/`](crypto/) | Pure BAIFAI SHA-256, ChaCha20-Poly1305, `GF(2^255-19)` / X25519 / Ed25519 helpers, and RFC 8446 TLS 1.3 state guards |
 | [`fs/`](fs/) & [`db/`](db/) | Pure BAIFAI volume admission, choice of the ring, 8-slot snapshots, and CAS KV rules |
-| [`net/`](net/) & [`services/`](services/) | Pure BAIFAI TCP/IPv4/IPv6/ARP/DHCP/IMDSv2 classifiers, token-bucket firewall, Beacon v2 router, built-in handler VM, and 23-tool MCP/ACP control plane |
+| [`net/`](net/) & [`services/`](services/) | Pure BAIFAI TCP/IPv4/IPv6/ARP/DHCP/IMDSv2 classifiers, token-bucket firewall, Beacon v2 router, built-in handler VM, and 25-tool MCP/ACP control plane |
 | [`hal/arm64/`](hal/arm64/) | Bare-metal ARM64 UEFI boot handoff, 4-level MMU builder, `VBAR_EL1` & PSCI vectors, RFC 8446 TLS 1.3 runtime, AWS Nitro ENA & NVMe drivers, and HTTP/MCP/ACP engine |
 | [`parley/`](parley/) | MCP server without a web server, in BAIFAI, with its tests; shares the storage and tool modules of [`wasm/`](wasm/) |
 | [`proof/`](proof/) | Independent AArch64 machine-code decoder (`validate.py`) and Lean 4 (`v4.37.1`) equivalence theorem generator (`prove.py`, `Arm64.lean`) |
@@ -126,9 +127,9 @@ flowchart LR
 make verify
 ```
 This runs:
-1. **`tools/build.py`**: Chooses the host tools by the digests in `toolchain/lock.json`, compiles the <!--n modules-->19<!--/n--> `.bfc` modules (<!--n functions-->211<!--/n--> functions) through `rebuilt.bf` (`build-total`), checks the proof evidence from its bytes, runs the <!--n tests-->65<!--/n--> BAIFAI tests twice, checks <!--n theorems_total-->263<!--/n--> Lean 4 theorems and their axioms, records how many bytes are proven, and writes `BOOTAA64.EFI`. With `--skip-lean` or `--unpinned-tools` it writes `BOOTAA64.DEV.EFI` instead, which no release step accepts.
+1. **`tools/build.py`**: Chooses the host tools by the digests in `toolchain/lock.json`, compiles the <!--n modules-->19<!--/n--> `.bfc` modules (<!--n functions-->215<!--/n--> functions) through `rebuilt.bf` (`build-total`), checks the proof evidence from its bytes, runs the <!--n tests-->71<!--/n--> BAIFAI tests twice, checks <!--n theorems_total-->267<!--/n--> Lean 4 theorems and their axioms, records how many bytes are proven, and writes `BOOTAA64.EFI`. With `--skip-lean` or `--unpinned-tools` it writes `BOOTAA64.DEV.EFI` instead, which no release step accepts.
 2. **`tools/disk.py`**: Builds the deterministic 256 MiB GPT + FAT32 (`fsck_msdos`-checked) + SHA-256 Merkle CoW raw image (`target/adamant-os-arm64.raw`).
-3. **`tools/check_emulation.py`**: Boots `BOOTAA64.EFI` in a simulated machine, enforces the 4-level `W^X` page tables via `mem_protect`, drives live OpenSSL TLS 1.3 `:443` handshakes (including RFC 7301 ALPN `"http/1.1"` and strict `CERT_REQUIRED` CA chain verification) over simulated Nitro ENA, and verifies binary `/_acp`, 23-tool `/mcp` (including unauthenticated open `adamant_about`, `resources/read`, and `adamant_status` `instance_id` redaction), Factotum Ed25519 + NIST P-256 signing & `403` key isolation, `rfork` sub-agent capability attenuation & `O(1)` revocation, Venti `/dump/0/*` time-travel, guard-page worker fault isolation, IPv6 NDP/ICMPv6, firewall CIDR drops, NVMe reboot persistence, and PSCI `SYSTEM_RESET`.
+3. **`tools/check_emulation.py`**: Boots `BOOTAA64.EFI` in a simulated machine, enforces the 4-level `W^X` page tables via `mem_protect`, drives live OpenSSL TLS 1.3 `:443` handshakes (including RFC 7301 ALPN `"http/1.1"` and strict `CERT_REQUIRED` CA chain verification) over simulated Nitro ENA, and verifies binary `/_acp`, 25-tool `/mcp` (including unauthenticated open `adamant_about`, `resources/read`, and `adamant_status` `instance_id` redaction), Factotum Ed25519 + NIST P-256 signing & `403` key isolation, `rfork` sub-agent capability attenuation & `O(1)` revocation, Venti `/dump/0/*` time-travel, guard-page worker fault isolation, IPv6 NDP/ICMPv6, firewall CIDR drops, NVMe reboot persistence, and PSCI `SYSTEM_RESET`.
 4. **`tests/security/run.py`**: the adversarial suite, every test on a machine of its own. This suite and the one in step 3 run on Unicorn and, on an Apple silicon Mac, also on a real EL1 virtual CPU. A test that cannot run on one of them is listed as skipped, not as passed.
 5. **`tools/release_gate.py`**: recomputes from the files what the build recorded (sources, tools, certificates, machine code, Lean proofs, coverage, disk image) and requires a passing report of both suites for exactly this `BOOTAA64.EFI`.
 6. **`tools/check_reproducible.py`**, the unit tests in `tests/`, **`proof/check_committed.py --require-build`**, **`cloud/aws/marketplace/verify_ami.py`** and **`verify_adamant_paper.py`**: two builds in different directories have to give the same bytes, the committed Lean proofs have to be those of this image, and the paper's numbers have to be those of the build record.
@@ -208,6 +209,7 @@ python3 tools/adamantctl.py --endpoint https://<PUBLIC_IP> --token-file "$OWNER"
 
 # 3. Give each agent a capability seal of its own, not the owner token: here /web only, READ|WRITE|COMMIT
 python3 tools/adamantctl.py --endpoint https://<YOUR_FQDN> --token-file "$OWNER" factotum mint_cap --ns-mask 1 --rights 11
+#    or one part of a tree: factotum mint_cap --path /kv/orders/ --rights 11
 
 # 4. Publish a website directory with that seal (in a file with mode 0600)
 python3 tools/adamantctl.py --endpoint https://<YOUR_FQDN> --token-file ./web-seal site-sync ./my-site

@@ -106,6 +106,9 @@ fn nav_done(Os Bytes Bytes Bytes I)->Os:
   (let ((o (@p (@p (@p $0 1 $1) 2 (@page_doc $0 $3)) 10 (@sl $3 9 12))))
     (if (== $4 1) (@p (@p o 3 $2) 4 $3) o))
 
+; Principal that the token of this console stands for: the owner, or the number of the seal somebody has typed in.
+fn me(Os)->I:(let ((t (@g $0 6))) (if (& (>= (bytes_len t) 69) (@has t 0 (@s "cap_"))) (@m32 (ushr (.1 (@hexval t 20)) 32)) 1))
+
 ; --- actions ----------------------------------------------------------------------------
 ; Send one request, keep it for the wire view, set the notice, refresh the web pane.
 fn send(Os Bytes)->Os:
@@ -137,10 +140,12 @@ fn act(Os Bytes)->Os:
     (if (@is a "go") (@nav $0 (if (== (@at path 0) 47) path (bytes_concat (@s "/") path)) 1)
     (if (@is a "tab") (@p $0 0 (@fv $1 "t"))
     (if (@is a "put") (@rest (@p (@p $0 8 path) 9 (@fv $1 "content")) "PUT" (bytes_concat (@s "/_adamant/site") path) (@fv $1 "content"))
-    (if (@is a "edit") (let ((o (@ino_find (.2 $0) path))) (if (< o 0) $0 (@p (@p $0 8 path) 9 (@rec_data (.2 $0) o))))
+    (if (@is a "edit") (let ((v (@draft_view (@w $0 976 (@me $0)) path))) (if (< (.1 v) 0) $0 (@p (@p $0 8 path) 9 (@rec_data (.0 v) (.1 v)))))
     (if (@is a "del") (@rest $0 "DELETE" (bytes_concat (@s "/_adamant/site") path) b"")
     (if (@is a "commit") (@rest $0 "POST" (@s "/_adamant/commit") b"")
     (if (@is a "rollback") (@rest $0 "POST" (@s "/_adamant/rollback") b"")
+    (if (@is a "theirs") (@rest $0 "POST" (@s "/_adamant/commit") (@j (list Bytes b"7b" (@knum "principal" (@fv $1 "of")) b"7d")))
+    (if (@is a "drop") (let ((of (@fv $1 "of"))) (@rest $0 "POST" (@s "/_adamant/rollback") (@j (list Bytes b"7b" (@knum "principal" of) (@c) (@kstr "path" (@from of (@find of (@s "/") 0))) b"7d"))))
     (if (@is a "kv")
       (let ((ver (@fv $1 "ver")))
         (@call $0 "kv_put" (@j (list Bytes (@kstr "key" key) (@c) (@kstr "value" (@fv $1 "value"))
@@ -159,7 +164,7 @@ fn act(Os Bytes)->Os:
     (if (@is a "auth") (@p $0 6 (@fv $1 "token"))
     (if (@is a "off") (@rest $0 "POST" (@s "/_adamant/power") (@s "{\"action\":\"shutdown\"}"))
     (if (@is a "reboot") (@rest $0 "POST" (@s "/_adamant/power") (@s "{\"action\":\"reboot\"}"))
-      $0))))))))))))))))))
+      $0))))))))))))))))))))
 fn mcp_example(I)->Bytes:
   (case $0
     (1 (@s "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"adamant_status\",\"arguments\":{}}}"))
@@ -189,16 +194,23 @@ fn why_disk(I)->Bytes:
 fn refused_bar(Os)->Bytes:
   (@j (list Bytes (@s "<div class=\"state refused\" role=\"alert\"><span>The disk stored in this browser was refused: ") (@why_disk (@r $0 40))
     (@s ". This is the factory volume. There is no owner, and nothing can be committed.</span><button data-host=\"fresh\">Start fresh, keep the old disk aside</button></div>")))
+; What is not committed: $0 drafts of this console, $1 drafts of others, $2 = marks of records, services and settings.
+fn waiting(I I I)->Bytes:
+  (@j (list Bytes (@opt (> $0 0) (bytes_concat (@dec $0) (@s " of your drafts are not live yet. ")))
+    (@opt (> $1 0) (bytes_concat (@dec $1) (@s " drafts of others are not live yet. ")))
+    (@opt (!= $2 0) (@s "Records, services or settings are live but not committed yet."))))
 fn top(Os)->Bytes:
-  (let ((x (@x21 $0)) (root (@sl (.1 $0) 128 160)) (d (== (bits x 56 1) 1)))
+  (let ((x (@x21 $0)) (root (@sl (.1 $0) 128 160)) (d (== (bits x 56 1) 1)) (mine (@drafts_own $0 (@me $0))))
     (@j (list Bytes
       (@s "<header><div class=\"id\"><h1>Adamant OS</h1><p>WebAssembly port. Kernel, HTTP server, storage, crypto and this console are compiled by BAIFAI.</p></div><dl>")
       (@stat "Generation" (@dec (@r $0 288))) (@stat "Active ring" (@dec (@r $0 96))) (@stat "Files" (@dec (bits x 48 8)))
       (@stat "KV" (@dec (@r $0 112))) (@stat "Services" (@dec (@r $0 120))) (@stat "Audit" (@dec (@r $0 128))) (@stat "Requests" (@dec (@r $0 176)))
       (@s "</dl><div class=\"power\">") (@btn "reboot" "" b"" "Reboot" "quiet") (@btn "off" "" b"" "Shut down" "quiet") (@s "</div>")
       (@s "<div class=\"root\"><span>Merkle root</span><div class=\"bars\" aria-hidden=\"true\">") (@bars root 0 b"") (@s "</div><code>") (@hexb root) (@s "</code></div>")
-      (if (== (@r $0 32) 2) (@refused_bar $0) b"") (@s "<div class=\"state ") (if d (@s "dirty\"><span>Staged changes are not live yet.</span>") (@s "\"><span>Staged and live volumes match.</span>"))
-      (@opt d (bytes_concat (@btn "commit" "" b"" "Commit" "primary") (@btn "rollback" "" b"" "Roll back" ""))) (@s "</div></header>"))))
+      (if (== (@r $0 32) 2) (@refused_bar $0) b"") (@s "<div class=\"state ") (@opt d (@s "dirty")) (@s "\"><span>")
+      (if d (@waiting mine (@drafts_of_others $0 (@me $0)) (@r $0 1000)) (@s "Everything is committed.")) (@s "</span>")
+      (@opt (| (> mine 0) (!= (@r $0 1000) 0)) (@btn "commit" "" b"" "Commit" "primary")) (@opt (> mine 0) (@btn "rollback" "" b"" "Drop my drafts" ""))
+      (@s "</div></header>"))))
 fn web_pane(Os)->Bytes:
   (@j (list Bytes
     (@s "<section class=\"web\" aria-label=\"Website\"><form class=\"bar\"><input type=\"hidden\" name=\"do\" value=\"go\"><label for=\"url\">adamant.local</label><input id=\"url\" name=\"path\" autocomplete=\"off\" spellcheck=\"false\" value=\"")
@@ -211,23 +223,29 @@ fn tab(Os S S)->Bytes:
   (let ((on (@is (@g $0 0) $1)))
     (@j (list Bytes (@s "<form><input type=\"hidden\" name=\"do\" value=\"tab\"><button name=\"t\" value=\"") (@s $1) (@s "\"") (@opt on (@s " aria-current=\"page\"")) (@s ">") (@s $2) (@s "</button></form>"))))
 
-fn f_row(Os I)->Bytes:
-  (let ((v (.2 $0)) (n (@rec_name v $1 24)) (o (@ino_find (.1 $0) n)))
-    (@j (list Bytes (@s "<tr><td>") (@j (list Bytes (@s "<form><input type=\"hidden\" name=\"do\" value=\"go\"><button class=\"link\" name=\"path\" value=\"") (@h n) (@s "\">") (@h n) (@s "</button></form>")))
-      (@s "</td><td class=\"n\">") (@dec (@ld32 v (w+ $1 12)))
-      (@s "</td><td>") (if (< o 0) (@s "<b>new</b>") (if (== (@ld64 v (w+ $1 16)) (@ld64 (.1 $0) (w+ o 16))) (@s "live") (@s "<b>changed</b>")))
-      (@s "</td><td class=\"acts\">") (@btn "edit" "path" n "Edit" "quiet") (@btn "del" "path" n "Delete" "quiet") (@s "</td></tr>"))))
-fn f_rows(Os I Bytes)->Bytes ~ (clamp (- 128 $1) 0 128):
-  (if (>= $1 128) $2
-    (let ((o (w+ 256 (w* $1 192)))) (@f_rows $0 (+ $1 1) (if (== (@ld32 (.2 $0) o) 0) $2 (bytes_concat $2 (@f_row $0 o))))))
-fn gone_rows(Os I Bytes)->Bytes ~ (clamp (- 128 $1) 0 128):
-  (if (>= $1 128) $2
-    (let ((o (w+ 256 (w* $1 192))) (v (.1 $0)) (n (@rec_name v o 24)))
-      (@gone_rows $0 (+ $1 1)
-        (if (| (== (@ld32 v o) 0) (>= (@ino_find (.2 $0) n) 0)) $2
-          (@j (list Bytes $2 (@s "<tr class=\"gone\"><td>") (@h n) (@s "</td><td class=\"n\">") (@dec (@ld32 v (w+ o 12))) (@s "</td><td><b>deleted</b></td><td></td></tr>")))))))
+; A row for the file $0 at record $2 of volume $1, in state $3. $4 = its buttons.
+fn f_row(Bytes Bytes I S Bytes)->Bytes:
+  (@j (list Bytes (@s "<tr") (@s (if (== $3 "<b>deleted</b>") " class=\"gone\"" "")) (@s "><td><form><input type=\"hidden\" name=\"do\" value=\"go\"><button class=\"link\" name=\"path\" value=\"") (@h $0) (@s "\">") (@h $0)
+    (@s "</button></form></td><td class=\"n\">") (@dec (@ld32 $1 (w+ $2 12))) (@s "</td><td>") (@s $3) (@s "</td><td class=\"acts\">") $4 (@s "</td></tr>")))
+fn mine_btns(Bytes)->Bytes:(bytes_concat (@btn "edit" "path" $0 "Edit" "quiet") (@btn "del" "path" $0 "Delete" "quiet"))
+; The live files, as the drafts of principal $1 change them.
+fn f_rows(Os I I Bytes)->Bytes ~ (clamp (- 128 $2) 0 128):
+  (if (>= $2 128) $3
+    (let ((o (w+ 256 (w* $2 192))) (v (.1 $0)) (n (@rec_name v o 24)) (d (@draft $0 $1 n)) (gone (== (band (@ld32 (.2 $0) (w+ d 28)) 1) 1)))
+      (@f_rows $0 $1 (+ $2 1)
+        (if (== (@ld32 v o) 0) $3
+          (bytes_concat $3 (if (< d 0) (@f_row n v o "live" (@mine_btns n)) (if gone (@f_row n v o "<b>deleted</b>" b"") (@f_row n (.2 $0) d "<b>changed</b>" (@mine_btns n)))))))))
+; Drafts that are not in that list: new files of principal $1, and all drafts of others.
+fn d_rows(Os I I Bytes)->Bytes ~ (clamp (- 128 $2) 0 128):
+  (if (| (>= $2 128) (== (bytes_len (.2 $0)) 0)) $3
+    (let ((o (w+ 256 (w* $2 192))) (v (.2 $0)) (n (@rec_name v o 24)) (of (@ld64 v (w+ o 176))) (id (bytes_concat (@dec of) n)))
+      (@d_rows $0 $1 (+ $2 1)
+        (if (== (@ld32 v o) 0) $3
+          (if (== of $1) (if (>= (@ino_find (.1 $0) n) 0) $3 (bytes_concat $3 (@f_row n v o "<b>new</b>" (@mine_btns n))))
+            (@j (list Bytes $3 (@s "<tr class=\"other\"><td>") (@h n) (@s "</td><td class=\"n\">") (@dec (@ld32 v (w+ o 12))) (@s "</td><td>") (@s (if (== (band (@ld32 v (w+ o 28)) 1) 1) "deletion" "draft")) (@s " by ") (@who of)
+              (@s "</td><td class=\"acts\">") (@btn "theirs" "of" (@dec of) "Commit all of theirs" "quiet") (@btn "drop" "of" id "Drop" "quiet") (@s "</td></tr>"))))))))
 fn files_tab(Os)->Bytes:
-  (@j (list Bytes (@s "<table><thead><tr><th>Path</th><th class=\"n\">Bytes</th><th>State</th><th></th></tr></thead><tbody>") (@f_rows $0 0 b"") (@gone_rows $0 0 b"")
+  (@j (list Bytes (@s "<table><thead><tr><th>Path</th><th class=\"n\">Bytes</th><th>State</th><th></th></tr></thead><tbody>") (@f_rows $0 (@me $0) 0 b"") (@d_rows $0 (@me $0) 0 b"")
     (@s "</tbody></table><form class=\"stack\"><input type=\"hidden\" name=\"do\" value=\"put\"><h2>Write a file</h2><label for=\"fp\">Path</label><input id=\"fp\" name=\"path\" required placeholder=\"/hello.html\" spellcheck=\"false\" autocomplete=\"off\" value=\"") (@h (@g $0 8))
     (@s "\"><label for=\"fc\">Content</label><textarea id=\"fc\" name=\"content\" rows=\"9\" spellcheck=\"false\">\n") (@h (@g $0 9)) (@s "</textarea><button class=\"primary\">Stage file</button></form>")))
 fn kv_rows(Bytes I Bytes)->Bytes ~ (clamp (- 64 $1) 0 64):
@@ -260,7 +278,7 @@ fn sn_rows(Os I Bytes)->Bytes ~ (clamp (- 8 $1) 0 8):
         (@j (list Bytes $2 (@s "<tr><td class=\"n\">") (@dec $1) (@s "</td><td class=\"n\">") (@dec (@ino_count b)) (@s "</td><td class=\"n\">") (@dec (@kv_count b)) (@s "</td><td><code>") (@hexb (@sl b 128 136)) (@s "</code></td><td class=\"acts\">") (@btn "restore" "slot" (@dec $1) "Restore" "quiet") (@s "</td></tr>")))))))
 fn snap_tab(Os)->Bytes:
   (@j (list Bytes (@s "<table><thead><tr><th class=\"n\">Slot</th><th class=\"n\">Files</th><th class=\"n\">KV</th><th>Root</th><th></th></tr></thead><tbody>") (@none (@sn_rows $0 0 b"") 5 "No snapshots. There are eight slots.")
-    (@s "</tbody></table><div class=\"stack\"><h2>Commit and keep</h2><p>A snapshot commits everything that is staged and keeps it in the lowest free slot, readable at /dump/&lt;slot&gt;. Restoring one commits it as a new generation.</p>") (@btn "snap" "" b"" "Create snapshot" "primary") (@s "</div>")))
+    (@s "</tbody></table><div class=\"stack\"><h2>Commit and keep</h2><p>A snapshot commits the live files, records and services and keeps them in the lowest free slot, readable at /dump/&lt;slot&gt;. Drafts of files are not part of it. Restoring one commits it as a new generation.</p>") (@btn "snap" "" b"" "Create snapshot" "primary") (@s "</div>")))
 ; Newest first. Ring of $3 slots at $1 of $0; $2 = records written, $4 = how many are shown already.
 fn who(I)->Bytes:(case $0 (0 (@s "nobody")) (1 (@s "owner")) (2 (@s "bootstrap token")) (_ (bytes_concat (@s "seal ") (@dec $0))))
 fn au_rows(Bytes I I I I Bytes)->Bytes ~ (clamp (- $3 $4) 0 64):

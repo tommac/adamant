@@ -11,7 +11,7 @@ LIVE, STAGE = EQU["WS_LIVE_COW_OFF"], EQU["WS_STAGE_COW_OFF"]
 
 
 def status(m: Machine) -> dict:
-    r = m.mcp("status")                 # public: an operator without a credential has to see why there is none
+    r = m.mcp("status", {"full": True})                 # public: an operator without a credential has to see why there is none
     check(not r.error, f"status: {r}")
     return r.data
 
@@ -61,8 +61,9 @@ def test_h01_disk_enc_is_refused_not_ignored():
     for value in (True, False, 1, None):
         for body in ({"disk_enc": value}, {"disk_enc": value, "cache_mode": 2, "commit": True}):
             r = m.mcp("configure", body, token=OWNER)
-            check(r.error and r.status == 422, f"{body}: {r}")
-            check(m.http("POST", "/_adamant/config", body, token=OWNER)[0] == 422, f"REST {body}")
+            check(r.error and r.status == 400 and r.data["argument"] == "disk_enc", f"{body}: {r}")
+            st, _, text = m.http("POST", "/_adamant/config", body, token=OWNER)
+            check(st == 400 and json.loads(text) == r.data, f"REST {body}: {st} {text}")
     check(m.digest() == before, "a refused request changed something")
     check(not m.mcp("configure", {"cache_mode": 2}, token=OWNER).error, "the same request without disk_enc")
 

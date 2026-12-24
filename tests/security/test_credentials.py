@@ -75,7 +75,7 @@ def test_h03_the_bootstrap_token_only_rotates():
     check(st == 200 and INSTANCE_ID.encode() not in body, f"public health with the bootstrap token: {st}")
     for more in ({"cache_mode": 1}, {"csp_strict": False}, {"firewall_enabled": False}, {"acme_token": "a", "acme_key_auth": "a.b"}, {"unknown": 1}):
         st, _, body = m.rotate(OWNER, token, **more)
-        check(st == 401 and m.digest() == before, f"rotation together with {more}: {st} {body[:120]!r}")
+        check(st == (400 if "unknown" in more else 401) and m.digest() == before, f"rotation together with {more}: {st} {body[:120]!r}")
     check(not m.sim.psci_calls, "the bootstrap token reached the power interface")
     check(m.claim() and works(m, OWNER) == 200, "the claim no longer works")
 
@@ -83,7 +83,7 @@ def test_h03_the_bootstrap_token_only_rotates():
 def prepare_unclaimed() -> Machine:
     m = Machine()
     from test_authz_matrix import csr, own_certificate
-    m.digests = m.mcp("status").data["service_handlers"]
+    m.digests = m.mcp("status", {"full": True}).data["service_handlers"]
     m.cert, m.csr = own_certificate(m), csr(m)
     return m
 
@@ -256,7 +256,7 @@ def test_m08_no_flipped_bit_is_accepted():
 
     def accept(w, ext, tag):
         m.sim.cpu.mem_write(at, tag.to_bytes(16, "big"))
-        return m.sim.call("seal_accept", w, ext, at) & 0xFFFFFFFF
+        return m.sim.call("seal_accept", w, ext, at, 0, 0) & 0xFFFFFFFF
 
     check(accept(w, ext, tag) == 1, "the seal itself is refused")
     for bit in range(64):
@@ -349,11 +349,11 @@ def test_m08_mint_cap_refuses_a_limit_it_does_not_know():
     m.claim()
     mint = lambda **a: m.mcp("factotum", {"op": "mint_cap", "ns_mask": NS_KV, "rights": READ, **a}, token=m.token)
     first = mint(ttl_s=60)
-    for more in ({"prefix": "orders/"}, {"path": "/kv/orders"}, {"ttl": 60}, {"expires": 1}, {"readonly": True}, {"TTL_S": 60}, {"ttl_s ": 60}, {"": 1},
+    for more in ({"prefix": "orders/"}, {"paths": ["/kv/orders"]}, {"ttl": 60}, {"expires": 1}, {"readonly": True}, {"TTL_S": 60}, {"ttl_s ": 60}, {"": 1},
                  {"uses": None}, {"commit": True}, {"commit": False}, {"ttl_s": 60, "prefix": "orders/"}, {"limits": {"ttl_s": 60}}):
         r = mint(**more)
         check(r.error and r.status == 400 and r.data.get("error") == "unknown_argument" and "token" not in r.data, f"mint_cap with {more}: {r}")
-    check("ttl_s" in r.data["hint"], f"the refusal does not say what mint_cap takes: {r}")
+    check("ttl_s" in r.data["accepted"] and r.data["argument"] == "limits", f"the refusal does not say what mint_cap takes: {r}")
     # The other fields of the tool are no limits: older clients send all of them
     last = mint(challenge="adamant-attestation", data_hex="")
     check(not last.error and last.data["id"] == first.data["id"] + 1, f"the refused calls used up numbers of seals, or this one was refused: {last}")

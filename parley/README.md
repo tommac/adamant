@@ -28,20 +28,28 @@ For a single request, pass the message as the argument: `parley '{"jsonrpc":"2.0
 
 ## What an agent finds
 
-- **20 tools** for files, key-value records, small services, snapshots, commit and rollback, seals, keys, power and the audit log.
+- **22 tools** for files, a text search over them, key-value records, small services, snapshots, commit and rollback, seals, keys,
+  power and the audit log.
   They are the tools of `POST /mcp` without `adamant_configure`, `adamant_firewall_rule` and `adamant_tls_cert`, which only make
   sense with a network. `adamant_factotum` does not sign certificate requests here.
 - **Resources:** every committed file as `adamant://web/<path>`, text as text and everything else as base64, and
   `adamant://about/<topic>`.
 - **Protocol versions** 2025-11-25, 2025-06-18 and 2024-11-05. No batches. One message is at most 1 MiB.
-- Writes are staged until `adamant_commit`, or `"commit": true`. An answer with `"durable": true` is sent after the volume is on the disk.
+- Files are written as **drafts** that only this process sees, until `adamant_commit` publishes all of them in one step, or
+  `"commit": true` on the writing tool does. The commit answers with the files and records that it made durable. An answer with
+  `"durable": true` is sent after the volume is on the disk.
+- An argument that a tool does not know is refused by name, instead of being ignored.
+- `adamant_status` is short; `"full": true` adds the Merkle root, the counters and the digests of the service handlers.
 
-Several processes can serve one machine at the same time. The first commit wins. A process with staged changes that comes later gets
-`other_session_committed`, nothing of it is written, and `adamant_rollback` shows it the new state. For counters and the like, use
-`cas_mode` 1 with `expected_version`.
+Several processes can serve one machine at the same time. A draft remembers the version of the file that it was made from. When
+somebody has published another version meanwhile, the commit answers `409 draft_conflict` with the path and changes nothing. Changes to
+other files do not disturb a draft. For records and services the first commit wins: a process that has written one before somebody else
+committed gets `other_session_committed`, nothing of it is written, and `adamant_rollback` without a path shows it the new state. For
+counters and the like, use `cas_mode` 1 with `expected_version`.
 
 To give another agent less than you have, mint a seal with `adamant_factotum` (`op: mint_cap`) and start its Parley with the seal in
-`PARLEY_SEAL`. `revoke_all` ends all seals at once, also in processes that are already running.
+`PARLEY_SEAL`. With `path` instead of `ns_mask` the seal is limited to one part of `/web` or `/kv`, for example `/kv/orders/`.
+`revoke_all` ends all seals at once, also in processes that are already running.
 
 ## State directory
 
@@ -83,7 +91,7 @@ Once per new machine Parley runs `/bin/mkdir -m 700`, because BAIFAI cannot yet 
   only and has no byte strings or lists (`BFC-NATIVE-BYTES-019`).
 - **Only on the same computer.** An agent elsewhere needs a connection that carries standard input and output, such as SSH.
 - Seals expire by the computer's clock. Setting it back makes them last longer.
-- Private-key arithmetic is not constant time. Audit entries since the last commit are lost when the process ends.
+- Private-key arithmetic is not constant time. Drafts and audit entries since the last commit are lost when the process ends.
 - Control characters in key-value records, other than tab and line ends, read back as spaces.
 
 ## Tests
@@ -94,7 +102,7 @@ make parley-check
 
 The tests are written in BAIFAI. They cover:
 
-- the protocol, seals, resources, several sessions at once, and damaged messages
+- the protocol, seals, seals for one path, drafts, search, resources, several sessions at once, and damaged messages
 - processes that race to create a machine, and to raise one counter
 - damaged key and volume files
 - a disk that kills the process or fails at any one step of four commits: what is found afterwards is always a whole state, and never

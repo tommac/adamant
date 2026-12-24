@@ -34,7 +34,7 @@ fn rnd_i(I I I I)->I:
 ; "A > {message}|answer"                          a message as it is; no answer expected when nothing follows |
 fn call_line(Bytes Bytes)->Bytes:
   (@j (list Bytes (@q "{'jsonrpc':'2.0','id':1,'method':'tools/call','params':{'name':'adamant_") $0 (@q "','arguments':") (@q (@txt $1)) (@s "}}")))
-fn minted(Bytes Bytes)->Bytes:(let ((i (@find $1 (@s "cap_") 0))) (if (< i 0) $0 (@sl $1 i (+ i 69))))
+fn minted(Bytes Bytes)->Bytes:(let ((i (@find $1 (@s "cap_") 0))) (if (< i 0) $0 (@sl $1 i (@find $1 b"27" i))))
 fn ask(Cx S Bytes Bytes Bytes)->(+ S Cx) eff(fs.read fs.write net clock):
   (match (map_get (.0 $0) $1)
     ((_) (err (@cat "no session " $1)))
@@ -98,7 +98,16 @@ A about {'topic':'aws'}|unknown_topic
 A > {'jsonrpc':'2.0','id':1,'method':'tools/list'}|'name':'adamant_system_power'
 A > {'jsonrpc':'2.0','id':1,'method':'tools/list'}|!adamant_tls_cert
 A > {'jsonrpc':'2.0','id':1,'method':'tools/list'}|!http
-A status {}|'http_port':null
+A about {'topic':'rights','page':2}|unknown_argument
+A status {'fully':true}|unknown_argument
+A status {'full':'yes'}|'isError':true
+A put_file {'path':'/x','content':'x','if_tag':'0'}|'argument':'if_tag'
+A system_power {'action':'dance','sure':true}|unknown_argument
+A get_file {'path':'/x','source':'staged'}|'isError':true
+A > {'jsonrpc':'2.0','id':1,'method':'tools/list'}|'name':'adamant_edit_file'
+A status {}|'you':{'principal':1
+A ns_walk {'path':'/'}|/web
+A status {'full':true}|'http_port':null
 A status {}|'files':0"
 fn RESOURCES()->S:"A new
 A put_file {'path':'/a%b<c>.json','content':'[1]','commit':true}|'committed':true,'durable':true
@@ -135,14 +144,34 @@ B get_file {'path':'/a'}|'content':'one'
 A put_file {'path':'/a','content':'from A'}|'committed':false
 B put_file {'path':'/b','content':'from B','commit':true}|'committed':true,'durable':true
 A get_file {'path':'/a','source':'staged'}|'content':'from A'
-A commit {}|other_session_committed
-A put_file {'path':'/c','content':'c','commit':true}|other_session_committed
-A get_file {'path':'/c','source':'staged'}|'isError':true
-A get_file {'path':'/a','source':'staged'}|'content':'from A'
-A get_file {'path':'/b'}|'isError':true
-B get_file {'path':'/a'}|'content':'one'
-A rollback {}|'isError':false
 A get_file {'path':'/b'}|'content':'from B'
+B get_file {'path':'/a'}|'content':'one'
+B list_files {'source':'staged'}|!/a
+A list_files {'source':'staged'}|/a
+A commit {}|'isError':false
+B get_file {'path':'/a'}|'content':'from A'
+A put_file {'path':'/a','content':'again A'}|'committed':false
+A put_file {'path':'/c','content':'c'}|'committed':false
+B edit_file {'path':'/a','old':'from A','new':'from B','commit':true}|'committed':true,'durable':true
+A list_files {'source':'staged'}|'conflict':true
+A commit {}|draft_conflict
+A get_file {'path':'/c'}|'isError':true
+A rollback {'path':'/a'}|'isError':false
+A rollback {'path':'/a'}|'isError':true
+A commit {}|'isError':false
+B get_file {'path':'/c'}|'content':'c'
+B get_file {'path':'/a'}|'content':'from B'
+A kv_put {'key':'own','value':'mine'}|'committed':false
+A put_file {'path':'/a','content':'from A'}|'committed':false
+B put_file {'path':'/b','content':'from B','commit':true}|'committed':true
+A commit {}|other_session_committed
+A put_file {'path':'/d','content':'d','commit':true}|other_session_committed
+A get_file {'path':'/d','source':'staged'}|'isError':true
+A get_file {'path':'/a','source':'staged'}|'content':'from A'
+A rollback {'path':'/a'}|'isError':false
+A kv_get {'key':'own'}|'value':'mine'
+A rollback {}|'isError':false
+A kv_get {'key':'own'}|'found':false
 A kv_put {'key':'own','value':'mine'}|'committed':false
 A kv_get {'key':'own'}|'value':'mine'
 B kv_get {'key':'own'}|'found':false
@@ -152,7 +181,7 @@ A put_file {'path':'/a','content':'from A','commit':true}|'committed':true,'dura
 C new
 C get_file {'path':'/a'}|'content':'from A'
 C get_file {'path':'/b'}|'content':'from B'
-C status {}|'files':2
+C status {}|'files':3
 A kv_put {'key':'n','value':'1','cas_mode':2,'commit':true}|'committed':true
 B kv_put {'key':'n','value':'2','cas_mode':2,'commit':true}|'isError':true
 B kv_put {'key':'n','value':'2','commit':true}|'committed':true
@@ -167,12 +196,113 @@ C get_file {'path':'/b'}|'content':'from B'
 C ns_walk {'path':'/dump/0/kv/n'}|'value':'2'
 D new
 D audit_logs {}|mcp:adamant_snapshot_restore"
+fn DRAFTS()->S:"A new
+B new
+A put_file {'path':'/a','content':'one two two','commit':true}|'committed':true,'durable':true
+A get_file {'path':'/a'}|'etag':'
+A edit_file {'path':'/a','old':'one','new':'1'}|'committed':false
+A edit_file {'path':'/a','old':'two','new':'2'}|'isError':true
+A edit_file {'path':'/a','old':'two','new':'2','all':true}|'isError':false
+A edit_file {'path':'/a','old':'three','new':'3'}|'isError':true
+A edit_file {'path':'/none','old':'a','new':'b'}|'isError':true
+A get_file {'path':'/a','source':'staged'}|'content':'1 2 2'
+A get_file {'path':'/a'}|'content':'one two two'
+A put_file {'path':'/a','content':'x','if_etag':'0000000000000000'}|'isError':true
+A delete_file {'path':'/a','if_etag':'0000000000000000'}|'isError':true
+A get_file {'path':'/a','source':'staged'}|'content':'1 2 2'
+A delete_file {'path':'/a'}|'isError':false
+A list_files {'source':'staged'}|/a
+A get_file {'path':'/a','source':'staged'}|'isError':true
+A get_file {'path':'/a'}|'content':'one two two'
+A status {}|'drafts':1
+A rollback {}|'isError':false
+A status {}|'drafts':0
+A put_file {'path':'/b','content':'b'}|'committed':false
+A snapshot_create {}|'isError':false
+A get_file {'path':'/b'}|'isError':true
+A list_files {'source':'staged'}|/b
+A get_file {'path':'/b','source':'staged','principal':7}|'isError':true
+A commit {'principal':1}|unknown_argument
+A commit {}|'isError':false
+A get_file {'path':'/b'}|'content':'b'
+A audit_logs {}|mcp:adamant_put_file /web/b
+A put_file {'path':'/s/1','content':'one needle\\nno\\nneedle needle','commit':true}|'committed':true,'durable':true
+A put_file {'path':'/s/2','content':'a needle of the draft'}|'isError':false
+A search {'text':'needle'}|{'path':'/s/1','line':1,'text':'one needle'},{'path':'/s/1','line':3,'text':'needle needle'}],'count':2,'more':false}
+A search {'text':'needle','source':'staged'}|{'path':'/s/2','line':1,'text':'a needle of the draft'}],'count':3,'more':false}
+A search {'text':'needle','source':'staged','prefix':'/s/2'}|'count':1,'more':false}
+A search {'text':'needle','prefix':'/t'}|'matches':[],'count':0,'more':false}
+A search {'text':'needle\\nno'}|'count':1,'more':false}
+A search {'text':''}|'isError':true
+A search {}|'isError':true
+A search {'text':'a','source':'both'}|'isError':true
+A search {'text':'a','path':'/s/1'}|unknown_argument
+B search {'text':'needle','source':'staged'}|'count':2,'more':false}
+A kv_put {'key':'k','value':'1'}|'committed':false
+A kv_get {'key':'k'}|'value':'1','uncommitted_by':1}
+A kv_scan {}|'value':'1','uncommitted_by':1}],'count':1}
+A ns_walk {'path':'/kv/k'}|'uncommitted_by':1}
+A commit {}|'files':['/s/2'],'records':[{'key':'k','principal':1}],'committed':true,'durable':true}
+A kv_get {'key':'k'}|!uncommitted_by
+B kv_get {'key':'k'}|'value':'1'}
+A put_file {'path':'/s/3','content':'c'}|'isError':false
+A kv_put {'key':'k2','value':'2'}|'committed':false
+A snapshot_create {}|'records':[{'key':'k2','principal':1}]}
+A kv_get {'key':'k2'}|!uncommitted_by
+A snapshot_restore {'slot':0}|'restored':0,'your_drafts':1,'generation':
+A get_file {'path':'/s/3','source':'staged'}|'content':'c'
+A commit {}|'files':['/s/3'],'records':[],'committed':true
+A commit {}|'files':[],'records':[],'committed':true
+A status {}|!service_handlers
+A status {'full':false}|!service_handlers
+A status {'full':true}|'service_handlers':[
+A status {'full':1}|'isError':true"
+fn PATHS()->S:"A new
+A put_file {'path':'/area/a','content':'one'}|'isError':false
+A put_file {'path':'/b','content':'two'}|'isError':false
+A kv_put {'key':'orders/1','value':'1'}|'isError':false
+A kv_put {'key':'other','value':'2','commit':true}|'committed':true
+A factotum {'op':'mint_cap','path':'/kv/orders/','ns_mask':3}|'isError':true
+A factotum {'op':'mint_cap','path':'/dump/0/'}|'isError':true
+A factotum {'op':'mint_cap','path':'/kv/orders/','rights':11}|/kv/orders/
+K seal
+K > {'jsonrpc':'2.0','id':1,'method':'initialize'}|limited to /kv/orders/
+K kv_get {'key':'orders/1'}|'value':'1'
+K kv_get {'key':'other'}|!'value':'2'
+K kv_scan {}|orders/1
+K kv_scan {}|!other
+K kv_put {'key':'orders/2','value':'3','commit':true}|'committed':true
+K kv_put {'key':'other','value':'3'}|'isError':true
+K get_file {'path':'/b'}|'isError':true
+K ns_walk {'path':'/kv/other'}|'count':0
+K ns_walk {'path':'/web/b'}|'isError':true
+K status {}|'path':'/kv/orders/'
+K audit_logs {}|'isError':true
+K factotum {'op':'mint_cap','path':'/kv/','rights':1}|'isError':true
+T torn
+T kv_get {'key':'orders/1'}|unauthorized
+A kv_get {'key':'orders/2'}|'value':'3'
+A factotum {'op':'mint_cap','path':'/web/area/','rights':11}|/web/area/
+W seal
+W get_file {'path':'/area/a'}|'content':'one'
+W get_file {'path':'/b'}|'isError':true
+W list_files {}|!/b
+W > {'jsonrpc':'2.0','id':1,'method':'resources/list'}|adamant://web/area/a
+W > {'jsonrpc':'2.0','id':1,'method':'resources/list'}|!adamant://web/b
+W > {'jsonrpc':'2.0','id':1,'method':'resources/read','params':{'uri':'adamant://web/area/a'}}|'text':'one'
+W > {'jsonrpc':'2.0','id':1,'method':'resources/read','params':{'uri':'adamant://web/b'}}|'error':{'code':-32002
+W put_file {'path':'/b','content':'x'}|'isError':true
+W delete_file {'path':'/b'}|'isError':true
+W edit_file {'path':'/area/a','old':'one','new':'1','commit':true}|'committed':true
+W kv_get {'key':'orders/1'}|'isError':true
+A get_file {'path':'/area/a'}|'content':'1'
+A audit_logs {}|mcp:adamant_edit_file /web/area/a"
 fn SEALS()->S:"A new
 A put_file {'path':'/a','content':'one','commit':true}|'committed':true
 A kv_put {'key':'n','value':'1','commit':true}|'committed':true
 A factotum {'op':'mint_cap','rights':1,'ns_mask':2,'prefix':'/kv/n'}|unknown_argument
 A > {'jsonrpc':'2.0','id':1,'method':'tools/list'}|adamant_factotum
-A factotum {'op':'mint_cap','rights':1,'ns_mask':2,'ttl_s':3}|cap_
+A factotum {'op':'mint_cap','rights':1,'ns_mask':2,'ttl_s':12}|cap_
 R seal
 R > {'jsonrpc':'2.0','id':1,'method':'initialize'}|You hold seal 16: rights 1, namespaces 2, expires in
 R kv_get {'key':'n'}|'value':'1'
@@ -190,7 +320,7 @@ R rollback {}|'isError':true
 R factotum {'op':'mint_cap','rights':511,'ns_mask':255}|'isError':true
 R factotum {'op':'revoke_all'}|'isError':true
 R system_power {'action':'shutdown'}|'isError':true
-R status {}|'instance_id':'redacted'
+R status {'full':true}|'instance_id':'redacted'
 T torn
 T kv_get {'key':'n'}|unauthorized
 T status {}|'isError':false
@@ -199,7 +329,7 @@ T > {'jsonrpc':'2.0','id':1,'method':'initialize'}|wrong, expired or revoked
 N none
 N kv_get {'key':'n'}|unauthorized
 N factotum {'op':'mint_cap','rights':511,'ns_mask':255}|unauthorized
-- 4
+- 13
 R kv_get {'key':'n'}|unauthorized
 A factotum {'op':'mint_cap','rights':75,'ns_mask':3}|cap_
 W seal
@@ -209,6 +339,10 @@ W audit_logs {}|'isError':true
 W factotum {'op':'revoke_all'}|'isError':true
 A kv_get {'key':'n'}|'value':'2'
 A audit_logs {}|'principal':17
+A put_file {'path':'/w','content':'own'}|'committed':false
+A get_file {'path':'/w','source':'staged'}|'content':'own'
+W get_file {'path':'/w','source':'staged'}|'content':'w'
+A rollback {}|'isError':false
 W put_file {'path':'/w','content':'staged'}|'committed':false
 W get_file {'path':'/w','source':'staged'}|'content':'staged'
 B new
@@ -319,9 +453,10 @@ fn seeds(I)->Bytes:
     (2 "{'jsonrpc':'2.0','id':3,'method':'resources/read','params':{'uri':'adamant://web/%41%zz'}}")
     (3 "{'jsonrpc':'2.0','id':4,'method':'tools/call','params':{'name':'adamant_ns_walk','arguments':{'path':'/dump/0/web/a','op':'read'}}}")
     (4 "{'jsonrpc':'2.0','id':'x','method':'initialize','params':{'protocolVersion':'2025-06-18','capabilities':{'a':[1,2,{'b':null}]}}}")
+    (5 "{'jsonrpc':'2.0','id':6,'method':'tools/call','params':{'name':'adamant_edit_file','arguments':{'path':'/f','old':'a','new':'aa','all':true,'if_etag':'0123456789abcdef'}}}")
     (_ "{'jsonrpc':'2.0','id':5,'method':'tools/call','params':{'name':'adamant_service_deploy','arguments':{'route':'/api/z','handler_op':2,'module_sha256':'00','kv_key':'k','plumb':true}}}")))
 fn fz(I I Bytes)->Bytes ~ (clamp $1 0 100000):
-  (if (<= $1 0) $2 (@fz $0 (- $1 1) (@j (list Bytes $2 (@no_nl (@mut $0 $1 (@seeds (@rnd_i $0 $1 0 6)) (+ 1 (@rnd_i $0 $1 99 3))) 0) b"0a7b226a736f6e727063223a22322e30222c226964223a39392c226d6574686f64223a2270696e67227d0a"))))
+  (if (<= $1 0) $2 (@fz $0 (- $1 1) (@j (list Bytes $2 (@no_nl (@mut $0 $1 (@seeds (@rnd_i $0 $1 0 7)) (+ 1 (@rnd_i $0 $1 99 3))) 0) b"0a7b226a736f6e727063223a22322e30222c226964223a39392c226d6574686f64223a2270696e67227d0a"))))
 fn no_nl(Bytes I)->Bytes ~ (clamp (- (bytes_len $0) $1) 0 100000):(if (>= $1 (bytes_len $0)) $0 (if (== (@at $0 $1) 10) (@sl $0 0 $1) (@no_nl $0 (+ $1 1))))
 fn all_json([Bytes] I I)->I ~ (clamp (- (list_len $0) $1) 0 100000):
   (match (list_get $0 $1) ((_) $2) ((l) (if (@json_ok l) (@all_json $0 (+ $1 1) (+ $2 (if (== l (@q "{'jsonrpc':'2.0','id':99,'result':{}}")) 1 0))) -1)))
@@ -341,14 +476,14 @@ fn environ(Jb)->(+ S S) eff(fs.read fs.write net clock):
 
 ; ---- runner ----
 fn case1(S Jb)->(+ S S) eff(fs.read fs.write net clock):
-  (case $0 ("messages" (@play $1 (@MESSAGES))) ("resources" (@play $1 (@RESOURCES))) ("sessions" (@play $1 (@SESSIONS))) ("seals" (@play $1 (@SEALS))) ("power" (@play $1 (@POWER)))
+  (case $0 ("messages" (@play $1 (@MESSAGES))) ("resources" (@play $1 (@RESOURCES))) ("sessions" (@play $1 (@SESSIONS))) ("drafts" (@play $1 (@DRAFTS))) ("paths" (@play $1 (@PATHS))) ("seals" (@play $1 (@SEALS))) ("power" (@play $1 (@POWER)))
     ("race" (@race $1)) ("born" (@born $1)) ("crash" (@crash $1)) ("damage" (@damage $1)) ("fuzz" (@fuzz $1)) ("environ" (@environ $1)) (_ (err "no such case")))
 fn dir_of(Bytes I)->S ~ (clamp $1 0 4096):(if (<= $1 0) "" (if (== (@at $0 $1) 47) (@txt (@sl $0 0 $1)) (@dir_of $0 (- $1 1))))
 fn one(S S S)->Bytes eff(fs.read fs.write net clock):
   (let ((b (@s $2)) (e (@find b b"3a" 0)) (n (@txt (@sl b 0 e))) (sd (@u64 (@from b (+ e 1)))) (d (@cat5 $1 "/" n (@i2 sd) "")) (t (clock_now)) (_m (@px (@cat "/bin/mkdir\t-p\t" d) b""))
         (r (@case1 n (tup $0 d sd))) (ms (@cat3 " " (@i2 (- (clock_now) t)) " ms: ")))
     (@s (match r ((x) (@cat5 "FAIL " $2 ms x "\n")) ((x) (@cat5 "ok   " $2 ms x "\n")))))
-fn ALL()->S:"messages:1\nresources:1\nsessions:1\nseals:1\npower:1\nrace:1\nborn:1\ndamage:1\ndamage:2\nfuzz:1\nfuzz:2\nenviron:1\ncrash:1\ncrash:2\ncrash:3\ncrash:4\ncrash:5\ncrash:6\ncrash:7\ncrash:8\n"
+fn ALL()->S:"messages:1\nresources:1\nsessions:1\ndrafts:1\npaths:1\nseals:1\npower:1\nrace:1\nborn:1\ndamage:1\ndamage:2\nfuzz:1\nfuzz:2\nenviron:1\ncrash:1\ncrash:2\ncrash:3\ncrash:4\ncrash:5\ncrash:6\ncrash:7\ncrash:8\n"
 fn cli_main([S])->(* I [FW] Bytes Bytes) eff(fs.read fs.write net clock):
   (let ((exe (@env0 "@exe:")) (bin (@dir_of (@s exe) (bytes_len (@s exe)))) (none (list_new FW)))
     (case (get_or $0 1 "")

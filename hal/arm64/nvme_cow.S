@@ -1631,6 +1631,7 @@ storage_boot_recover:
 60: stage_bank x0
     mov  x1, x22
     bl   cow_copy_volume
+    bl   drafts_init
 
     // Signed A/B slot choice, and confirmation of the slot that got this far
     ldr  x0, [x19, #ST_AB_SLOT_A_META]
@@ -2041,18 +2042,7 @@ storage_reserve_versions:
     ldp  x29, x30, [sp], #64
     ret
 
-// Drop the staged changes: Stage becomes a copy of Live again.
-storage_rollback_staged:
-    stp  x29, x30, [sp, #-16]!
-    live_bank x1
-    stage_bank x0
-    bl   cow_copy_volume
-    bfi  x21, xzr, #56, #1
-    bl   kv_raise_floor
-    ldp  x29, x30, [sp], #16
-    ret
-
-// After a rollback or restore: versions issued so far are not issued again.
+// After a restore: versions issued so far are not issued again.
 kv_raise_floor:
     staddr x12, ST_NVME_PRIV
     ldr  x9, [x12, #(ST_KV_ISSUED - ST_NVME_PRIV)]
@@ -2824,6 +2814,15 @@ kv_put_tx:
     cmp  x11, x10
     csel x10, x11, x10, hi
     str  x10, [x9]
+
+    live_bank x0
+    mov  x1, x22
+    mov  w2, w23
+    bl   kv_find_entry
+    staddr x9, ST_KV_AUTHOR
+    ldr  x10, [x19, #ST_CALLER_ID]
+    add  x10, x10, #1
+    str  x10, [x9, w1, uxtw #3]
 
     live_bank x9
     mov  x10, #COW_KV_OFF

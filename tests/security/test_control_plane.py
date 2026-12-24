@@ -71,7 +71,7 @@ def test_h09_what_was_not_asked_for_is_not_committed():
     """No tool, opcode or route commits on its own: only the commit operations and an explicit flag do."""
     m = prepare()
     commits = lambda: m.state("ST_NVME_COMMITS", 8)
-    may = {"mcp commit", "mcp snapshot_create", "mcp snapshot_restore", "rest commit", "acp commit"}
+    may = {"mcp commit", "mcp commit other", "rest commit other", "mcp snapshot_create", "mcp snapshot_restore", "rest commit", "acp commit"}
     for op in SPEC:
         if op.last or op.owner or 32 in op.rows or op.name in may:
             continue
@@ -217,8 +217,8 @@ def test_l04_a_restore_keeps_the_whole_story():
         log = m.mcp("audit_logs", token=m.token).data
         es = sorted(log["entries"], key=lambda e: e["seq"])
         check([e["seq"] for e in es] == list(range(1, log["total_entries"] + 1)), f"{when}: {[e['seq'] for e in es]} of {log['total_entries']}")
-        check([e["event"] for e in es if e["event"][4:] in ("adamant_delete_file", "adamant_kv_put", "adamant_snapshot_restore")][-3:] ==
-              ["mcp:adamant_delete_file", "mcp:adamant_kv_put", "mcp:adamant_snapshot_restore"], f"{when}: {[e['event'] for e in es]}")
+        check([e["event"] for e in es if e["event"][4:].startswith(("adamant_delete_file", "adamant_kv_put", "adamant_snapshot_restore"))][-3:] ==
+              ["mcp:adamant_delete_file /web/a.html", "mcp:adamant_kv_put /kv/k", "mcp:adamant_snapshot_restore"], f"{when}: {[e['event'] for e in es]}")
         m.reboot()
 
 
@@ -337,8 +337,8 @@ def test_r6_a_restart_without_a_commit_is_a_rollback():
     for commit in (False, True):
         m = Machine()
         m.claim()
-        power, both = m.seal(NS_SYS, UPGRADE), m.seal(NS_SYS | NS_WEB, UPGRADE | COMMIT)
-        m.mcp("put_file", {"path": "/draft.html", "content": "x"}, token=m.token)
+        power, both = m.seal(NS_SYS, UPGRADE), m.seal(NS_SYS | NS_KV, UPGRADE | COMMIT)
+        m.mcp("kv_put", {"key": "draft", "value": "x"}, token=m.token)
         for token in (power, m.seal(NS_SYS, UPGRADE | COMMIT)):
             check(m.mcp("system_power", {"action": "reboot", "commit": commit}, token=token).status == 403, f"commit={commit}: dropped the changes of others")
             check(m.http("POST", "/_adamant/power", {"action": "reboot", "commit": commit}, token=token)[0] == 403, f"REST, commit={commit}")

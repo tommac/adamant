@@ -568,6 +568,10 @@ class GoodMachine:
             return 200, {}, json.dumps({"result": w["stock"]}).encode()
         return 200, {"strict-transport-security": "max-age=31536000"}, w["files"].get("/index.html" if path == "/" else path, "").encode()
 
+    def publish(self):
+        self.w["files"].update(self.w["drafts"])
+        self.w["drafts"].clear()
+
     def call_tool(self, name, args=None):
         w, args, name = self.w, args or {}, name.removeprefix("adamant_")
         denied = {"ok": False, "status": 404, "_is_error": True}
@@ -577,6 +581,7 @@ class GoodMachine:
             return denied
         if name == "commit":  # like snapshot_restore, it answers with the status, which has no "ok"
             w["kv_staged"] = False
+            self.publish()
             return {"os": "Adamant-OS", "durable": True, "_is_error": False}
         if name == "status":
             return {"os": "Adamant-OS", "mmu_wx_active": True, "crypto_post_ok": True, "nvme_ready": True, "tls13_handshakes": 1 if w["rebooted"] else 9,
@@ -593,8 +598,14 @@ class GoodMachine:
         if name == "put_file" and args["commit"] and self.token == "cap_web" and w["kv_staged"]:
             return {"ok": False, "error": "uncommitted_changes_outside_scope", "status": 403, "_is_error": True}
         if name == "put_file":
-            w["files"][args["path"]] = args["content"]
+            w["drafts"][args["path"]] = args["content"]
+            if args["commit"]:
+                self.publish()
             return {"ok": True, "committed": args["commit"]}
+        if name == "rollback":
+            n = len(w["drafts"])
+            w["drafts"].clear()
+            return {"ok": True, "rolled_back": True, "dropped": n}
         if name == "service_deploy":
             return {"ok": args["module_sha256"] == f"{6:064x}"}
         if name == "snapshot_create":
@@ -604,7 +615,8 @@ class GoodMachine:
             return {"os": "Adamant-OS", "durable": True, "_is_error": False}
         if name == "ns_walk":
             return {"ok": False, "status": 405, "_is_error": True} if args.get("op") == "write" else {"ok": True, "content": w["snap"]["/index.html"]}
-        if name == "system_power":
+        if name == "system_power":  # commits first, so a draft that was left behind would be published
+            self.publish()
             w["rebooted"] = True
         return {"ok": True, "total_entries": 12}
 
@@ -636,7 +648,7 @@ class BadMachine(GoodMachine):
 
 class Qualify(Base):
     def world(self, **change) -> dict:
-        return {"files": {}, "stock": 500, "revoked": False, "rebooted": False, "snap": {}, "kv_staged": False, **change}
+        return {"files": {}, "drafts": {}, "stock": 500, "revoked": False, "rebooted": False, "snap": {}, "kv_staged": False, **change}
 
     def run_checks(self, machine, world) -> deploy.Checks:
         checks, cli = deploy.Checks(), machine("owner", world)

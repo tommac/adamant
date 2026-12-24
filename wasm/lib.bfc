@@ -152,6 +152,36 @@ fn find(Bytes Bytes I)->I ~ (clamp (- (+ (bytes_len $0) 1) $2) 0 461168601842738
     (if (@has $0 $2 $1) $2
       (@find $0 $1 (+ $2 1))))
 
+; --- search without going back in the text (Knuth, Morris, Pratt) ---------------------------
+; The time is the sum of the lengths, never their product, so that nobody can keep the machine busy with a text that almost
+; matches everywhere. @find is for short constants. (text_table, text_find)
+fn kmp_at(Bytes Bytes I)->I:
+  (let ((o (w* $2 4)) (n (bytes_len $0))) (if (< o n) (@ld32 $0 o) (@ld32 $1 (w- o n))))
+; $1 = next byte, $2 = matched so far, $3 and $4 = the table: for each byte how much still stands after a mismatch.
+fn kmp_l(Bytes I I Bytes Bytes)->Bytes ~ (clamp (w+ (w* 2 (- (bytes_len $0) $1)) $2) 0 4611686018427387904):
+  (if (>= (bytes_len $4) 1024) (@kmp_f $0 $1 $2 (bytes_concat $3 $4))
+    (if (>= $1 (bytes_len $0)) (bytes_concat $3 $4)
+      (if (== (@at $0 $1) (@at $0 $2)) (@kmp_l $0 (+ $1 1) (+ $2 1) $3 (bytes_concat $4 (@st32 (+ $2 1))))
+        (if (== $2 0) (@kmp_l $0 (+ $1 1) 0 $3 (bytes_concat $4 b"00000000"))
+          (@kmp_l $0 $1 (@kmp_at $3 $4 (- $2 1)) $3 $4)))))
+fn kmp_f(Bytes I I Bytes)->Bytes ~ (clamp (w+ (w* 2 (- (bytes_len $0) $1)) $2) 0 4611686018427387904):(@kmp_l $0 $1 $2 $3 b"")
+; The table of pattern $0, which is not empty: one u32 for each byte.
+fn kmp_table(Bytes)->Bytes:(@kmp_l $0 1 0 b"" b"00000000")
+; First place of pattern $1, whose table is $2, in $0 from $3 on: the position behind it, or -1. $4 = bytes matched so far.
+fn kmp(Bytes Bytes Bytes I I)->I ~ (clamp (w+ (w* 2 (- (bytes_len $0) $3)) $4) 0 4611686018427387904):
+  (if (== $4 (bytes_len $1)) $3
+    (if (>= $3 (bytes_len $0)) -1
+      (if (== (@at $0 $3) (@at $1 $4)) (@kmp $0 $1 $2 (+ $3 1) (+ $4 1))
+        (if (== $4 0) (@kmp $0 $1 $2 (+ $3 1) 0) (@kmp $0 $1 $2 $3 (@ld32 $2 (w* (- $4 1) 4)))))))
+; Text that grows by small pieces without copying all of it each time: what is done, a block of it, the last pieces.
+type Pile = (* Bytes Bytes Bytes)
+fn pile()->Pile:(tup b"" b"" b"")
+fn pile_all(Pile)->Bytes:(@j (list Bytes (.0 $0) (.1 $0) (.2 $0)))
+fn add(Pile Bytes)->Pile:
+  (let ((c (bytes_concat (.2 $0) $1)))
+    (if (< (bytes_len c) 1024) (tup (.0 $0) (.1 $0) c)
+      (let ((b (bytes_concat (.1 $0) c))) (if (< (bytes_len b) 65536) (tup (.0 $0) b b"") (tup (bytes_concat (.0 $0) b) b"" b"")))))
+
 fn lower_r(Bytes I I)->Bytes ~ (clamp (- $2 $1) 0 4611686018427387904):
   (let ((n (w- $2 $1)))
     (if (<= n 0) b""

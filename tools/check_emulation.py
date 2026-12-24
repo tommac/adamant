@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Full ARM64 Hardware Emulation, 4-Level MMU W^X Enforcement, Live OpenSSL 3.6.2 TLS 1.3,
-Binary ACP, & Namespace Security Verification Suite for Adamant OS 1.1 (`BOOTAA64.EFI`).
+Binary ACP, & Namespace Security Verification Suite for Adamant OS 1.2 (`BOOTAA64.EFI`).
 
 The machine model is tools/sim.py. ADAMANT_SIM selects its CPU backend (unicorn, hvf or auto).
 """
@@ -135,7 +135,7 @@ def main() -> None:
         st_wk == 200
         and wk["paradigm"] == "by-ai-for-ai-zero-shell"
         and wk["repository"] == "https://github.com/tommac/adamant"
-        and wk["mcp"]["tools"] == 23
+        and wk["mcp"]["tools"] == 25
         and wk["mcp"]["public_open_mcp"]["auth_required"] is False
         and "strict-transport-security" in h_wk,
         f"TLS 1.3 discovery mismatch: {wk}",
@@ -163,8 +163,8 @@ def main() -> None:
         f"unauthenticated adamant_about(aws) failed: {pub_about_aws}",
     )
 
-    _, pub_st = mcp_tool("adamant_status", {}, token=None)
-    _, auth_st = mcp_tool("adamant_status", {})
+    _, pub_st = mcp_tool("adamant_status", {"full": True}, token=None)
+    _, auth_st = mcp_tool("adamant_status", {"full": True})
     require(
         pub_st["data"]["instance_id"] == "redacted" and auth_st["data"]["instance_id"] == INSTANCE_ID,
         f"status instance_id redaction failed: pub={pub_st['data']['instance_id']} auth={auth_st['data']['instance_id']}",
@@ -312,7 +312,7 @@ def main() -> None:
     # A chain whose first certificate is for another key (here the CA's own) could never complete a handshake.
     ca_only = len(ca_der).to_bytes(3, "big") + ca_der + b"\x00\x00"
     refused("adamant_tls_cert", {"cert_list_hex": ca_only.hex(), "cert_count": 1, "cert_alg": 0, "commit": True}, 422)
-    _, st_leaf = mcp_tool("adamant_status", {})
+    _, st_leaf = mcp_tool("adamant_status", {"full": True})
     require(st_leaf["data"]["tls_cert_custom"] is False, "a refused certificate chain was installed")
 
     _, tlsc_res = mcp_tool(
@@ -380,7 +380,7 @@ def main() -> None:
         got, reply = rest(method, path, body, tok)
         require(got == want, f"REST {method} {path} with a delegated seal: expected {want}, got {got}: {reply[:200]}")
     for tok in (zero_cap, web_cap):
-        _, st_del = mcp_tool("adamant_status", {}, token=tok)
+        _, st_del = mcp_tool("adamant_status", {"full": True}, token=tok)
         require(INSTANCE_ID not in json.dumps(st_del), "delegated adamant_status disclosed instance_id")
     got, reply = rest("GET", "/_adamant/status", token=web_cap)
     require(got == 200 and INSTANCE_ID not in reply, "delegated REST status failed or disclosed instance_id")
@@ -411,13 +411,13 @@ def main() -> None:
     # before anything is staged, exactly as adamant_commit refuses it, and nothing changes.
     _, web_rw_res = mcp_tool("adamant_factotum", {"op": "mint_cap", "ns_mask": 1, "rights": 3})
     web_rw_cap = web_rw_res["data"]["token"]
-    _, st_nc_before = mcp_tool("adamant_status", {})
+    _, st_nc_before = mcp_tool("adamant_status", {"full": True})
     _, nc_put = mcp_tool("adamant_put_file", {"path": "/nocommit.html", "content": "x", "commit": True}, token=web_rw_cap)
     require(nc_put["isError"] and nc_put["data"]["status"] == 403, f"commit flag without COMMIT must be 403: {nc_put}")
     _, nc_cmt = mcp_tool("adamant_commit", {}, token=web_rw_cap)
     require(nc_cmt["isError"] and nc_cmt["data"]["status"] == 403, f"adamant_commit without COMMIT must be 403: {nc_cmt}")
     _, nc_get = mcp_tool("adamant_get_file", {"path": "/nocommit.html"}, token=web_rw_cap)
-    _, st_nc_after = mcp_tool("adamant_status", {})
+    _, st_nc_after = mcp_tool("adamant_status", {"full": True})
     require(
         nc_get["isError"]
         and all(st_nc_after["data"][k] == st_nc_before["data"][k] for k in ("generation", "nvme_commits", "files", "staged_dirty")),
@@ -453,7 +453,7 @@ def main() -> None:
         return st_rest, b_rest
 
     neg_fields = ("auth_mode", "generation", "nvme_commits", "files", "kv_records", "staged_dirty", "merkle_root_sha256")
-    _, neg_before = mcp_tool("adamant_status", {})
+    _, neg_before = mcp_tool("adamant_status", {"full": True})
     rest_denied_for_web_ro = (
         ("POST", "/config", b'{"rotate_token":"negative-matrix-token-0001"}'),
         ("POST", "/commit", b"{}"),
@@ -488,7 +488,7 @@ def main() -> None:
         st_root_rest == 200 and json.loads(b_root_rest)["instance_id"] == INSTANCE_ID,
         f"root bearer must still pass on REST status: {st_root_rest} {b_root_rest[:120]!r}",
     )
-    _, neg_after = mcp_tool("adamant_status", {})
+    _, neg_after = mcp_tool("adamant_status", {"full": True})
     require(
         all(neg_before["data"][k] == neg_after["data"][k] for k in neg_fields),
         f"refused REST requests changed state: {[(k, neg_before['data'][k], neg_after['data'][k]) for k in neg_fields]}",
@@ -504,7 +504,7 @@ def main() -> None:
     ):
         _, iid_res = mcp_tool(iid_tool, iid_args, token=ro_web_cap)
         require(
-            not iid_res["isError"] and iid_res["data"].get("instance_id") == "redacted" and INSTANCE_ID not in json.dumps(iid_res),
+            not iid_res["isError"] and iid_res["data"].get("instance_id", "redacted") == "redacted" and INSTANCE_ID not in json.dumps(iid_res),
             f"instance-id not redacted for a READ-only /web seal in {iid_tool}: {iid_res['data'].get('instance_id')}",
         )
     for iid_path in ("/_adamant/health", "/_adamant/status", "/_baifai/status"):
@@ -522,7 +522,7 @@ def main() -> None:
         return struct.unpack(fmt, sim.cpu.mem_read(sim.cpu.reg_read(UC_ARM64_REG_X19) + offset, struct.calcsize(fmt)))[0]
 
     same_fields = (*neg_fields, "cache_mode", "csp_strict", "tls_cert_custom")
-    _, ref_before = mcp_tool("adamant_status", {})
+    _, ref_before = mcp_tool("adamant_status", {"full": True})
 
     # Configuration: one member that cannot be used refuses the body, also its other members. A root token has to
     # be presentable (20..95 printable characters without spaces, shaped neither like a seal nor like a bootstrap
@@ -551,7 +551,8 @@ def main() -> None:
         got, reply = rest("POST", "/_adamant/power", bad_action)
         require(got == 400 and not sim.psci_calls, f"REST power {bad_action}: expected 400, got {got}: {reply[:200]}")
     slot_b = state_word(0x0358, "<Q")  # ST_AB_SLOT_B_META
-    refused("adamant_system_power", {"action": "ab_upgrade", "version": 9}, 501)
+    refused("adamant_system_power", {"action": "ab_upgrade", "version": 9}, 400)
+    refused("adamant_system_power", {"action": "ab_upgrade"}, 501)
     require(state_word(0x0358, "<Q") == slot_b, "a refused A/B upgrade changed the slot B metadata")
 
     # JSON-RPC: an id that cannot be echoed exactly is an invalid request and the call is not executed.
@@ -583,7 +584,7 @@ def main() -> None:
     chain = {"cert_list_hex": cert_list_bytes.hex(), "cert_count": 2, "cert_alg": 0, "commit": True}
     refused("adamant_tls_cert", chain, 403, token=seal(8, 66))
 
-    _, ref_after = mcp_tool("adamant_status", {})
+    _, ref_after = mcp_tool("adamant_status", {"full": True})
     require(
         all(ref_after["data"][k] == ref_before["data"][k] for k in same_fields) and ref_after["data"]["instance_id"] == INSTANCE_ID,
         f"refused requests changed state: {[(k, ref_before['data'][k], ref_after['data'][k]) for k in same_fields]}",
@@ -632,11 +633,15 @@ def main() -> None:
     require(walk_rw["isError"] and walk_rw["data"]["status"] == 403, f"ns_walk op=write without WRITE must be 403: {walk_rw}")
 
     # Restore Snapshot 0 -> rolls back both /index.html (v1_html) and db/stock ("100")!
-    mcp_tool("adamant_snapshot_restore", {"slot": 0})
+    # The draft of v2 is still a draft, and the answer says so.
+    _, restored = mcp_tool("adamant_snapshot_restore", {"slot": 0})
+    require(not restored["isError"] and restored["data"]["your_drafts"] == 1, f"snapshot restore: {restored}")
+    _, dropped = mcp_tool("adamant_rollback", {})
+    require(not dropped["isError"] and dropped["data"]["dropped"] == 1, f"rollback of the draft: {dropped}")
 
     # Server functions: a deployment names a built-in handler and the SHA-256 of its code; a caller's word about a proof
     # is worth nothing. DB_DEBIT_FLOOR (op=7) is deployed for the public with the key it may use.
-    digests = mcp_tool("adamant_status", {})[1]["data"]["service_handlers"]
+    digests = mcp_tool("adamant_status", {"full": True})[1]["data"]["service_handlers"]
     op7 = {"route": "/api/inventory", "handler_op": 7, "kv_key": "db/stock", "module_sha256": digests[6]}
     refused("adamant_service_deploy", {"route": "/api/bad", "handler_op": 2, "proven_total": False}, 400)
     refused("adamant_service_deploy", {"route": "/api/bad", "handler_op": 2, "module_sha256": digests[1], "proven_total": True}, 400)
@@ -671,7 +676,7 @@ def main() -> None:
     # The fault probe is a diagnostic for callers that may run capsules (/srv + EXEC): without a
     # credential `?fault=1` is refused, the service does not run and nothing is isolated.
     st_nflt, b_nflt = service("fault=1")
-    _, st_nflt_after = mcp_tool("adamant_status", {})
+    _, st_nflt_after = mcp_tool("adamant_status", {"full": True})
     require(
         st_nflt == 401 and b_nflt.get("ok") is False and st_nflt_after["data"]["fault_isolations"] == 0,
         f"unauthenticated fault probe must be refused: {st_nflt} {b_nflt}",
@@ -812,7 +817,7 @@ def main() -> None:
         return entry["event"], entry["status"]
 
     st_kv, _ = owner("PUT", "/_adamant/kv/audited", "1")
-    require((st_kv, last_audit()) == (201, ("rest:kv_put", 201)), f"REST kv PUT audit record: {st_kv} {last_audit()}")
+    require((st_kv, last_audit()) == (201, ("rest:kv_put /kv/audited", 201)), f"REST kv PUT audit record: {st_kv} {last_audit()}")
     st_rb, _ = owner("POST", "/_adamant/rollback", "{}")
     require((st_rb, last_audit()) == (200, ("rest:rollback", 200)), f"REST rollback audit record: {st_rb} {last_audit()}")
 

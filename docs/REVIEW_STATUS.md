@@ -4,7 +4,7 @@ A review of the whole source at commit `7ac7ecf` left 54 open findings: C-01, H-
 F-01 to F-03 had been fixed before it ended. This page says for each one what changed, which tests show it, and what is still open.
 
 The evidence is the build, the Lean proofs, and tests in two emulators: Apple's Hypervisor framework (HVF, a real ARM64 CPU at
-EL1) and Unicorn. Release 1.1.1 has not run on real hardware. The image of 1.1.0 ran on AWS for about two minutes, on one
+EL1) and Unicorn. Release 1.2.0 has not run on real hardware. The image of 1.1.0 ran on AWS for about two minutes, on one
 `t4g.nano`; see [Real hardware](#real-hardware).
 
 | | Findings |
@@ -160,6 +160,41 @@ Writing a description of the names and credentials, with every example replayed 
 | R-24 | `tools/list` showed all 23 tools to every seal. An agent read, and paid for, the description of tools it could not use. | The list follows the authorization table (`tool_listed`). | `test_h09_tools_list_shows_what_the_seal_can_use`, `tool_listed_follows_the_matrix` |
 
 R-23 is about the bytes of the answer. Whether the two answers also take the same time was not measured.
+
+## Version 1.2.0: three agents at work
+
+Three agents that knew nothing about the machine each got a small job on 1.1.1: change two texts on a page and publish them;
+hand a helper a credential for `orders/` only; take over from another agent and add a page. There were drafts of another agent
+on the machine. None of them finished cleanly, for reasons that lie in the machine. The defects:
+
+| ID | Defect | Fix | Tests |
+| :-- | :-- | :-- | :-- |
+| R-25 | A commit published whatever anybody had staged. One agent's snapshot published the unfinished page of another; one stopped with its work undone to avoid that. | A draft belongs to its author. Commit, the `commit` flag and snapshots publish nothing of others. | `test_d01_*`, `drafts_of_others_need_admin` |
+| R-26 | A rollback destroyed what everybody had staged. | It drops the caller's drafts, or one of them. Those of others need `COMMIT` and `ADMIN` on `/web`. | `test_d01_a_draft_is_private_until_then`, `test_d05_*` |
+| R-27 | Two agents that changed the same file overwrote each other without notice. | A draft remembers the ETag it was made from. The commit compares, and writing tools take `if_etag`. | `test_d02_*`, `draft_publishes_only_what_its_author_has_seen` |
+| R-28 | R-22 was closed for `mint_cap` alone. Every other tool still ignored arguments it does not know. | The accepted names are taken from the text that `tools/list` shows, for MCP and for the REST bodies. | `test_u01_*` |
+| R-29 | A seal opened a whole tree, never a part of it. | A seal can be limited to one path of `/web` or `/kv`. | `test_p01_*` to `test_p06_*`, `seal_path_covers`, `seal_path_has_one_tree` |
+| R-30 | A restart dropped the work of others without a word. | It is refused with `409` while others have drafts, unless the caller may and does say `discard_drafts`. | `test_d06_*` |
+| R-31 | The audit log named the tool and not the file or key. The holder of a seal could not see its rights or its end. `/`, `/dump` and `/net` could not be listed; one agent tried about 2,240 file names. | The log names the path or key to readers who may read that tree. `adamant_status` has `you`. Every tree can be listed. | `test_p07_*`, `test_u02_*` |
+| R-32 | Nothing told a durable record from one that a restart would drop, and a commit made the records of others durable without a word. | A record that is not committed shows `uncommitted_by`. Commit and snapshot name the files and records, if the caller may read them. | `test_k01_*`, `test_k02_*` |
+
+R-33 was found while 1.2.0 was written, and no release has it: the first `adamant_edit_file` compared the old text at every place of the
+file. A caller with `READ` and `WRITE` on one file could make 3 MB times 90 KB comparisons of it, minutes in which the machine serves
+nobody. The search does not go back in the text now, and its time is the sum of the two lengths (`test_d07_no_text_makes_the_search_slow`).
+
+The same three jobs were then given to three new agents, on 1.2.0 without `adamant_search`, `uncommitted_by` and the short status, which
+came from their reports. All three finished, and the drafts of the other agent were untouched.
+
+| Job | Calls, 1.1.1 → 1.2.0 | Refused or failed | Bytes sent to the agent |
+| :-- | --: | --: | --: |
+| Change two texts and publish | 125 → 22 | 79 → 0 | 191 KB → 61 KB |
+| A credential for `orders/`, two changes | 55 → 29 | 12 → 7 | 99 KB → 29 KB |
+| Take over and add a page | 2,379 → 44 | 2,294 → 0 | 560 KB → 108 KB |
+
+The seven refusals of the second job were the agent's own checks that its helper cannot reach anything else. One run of each job says what
+stood in the way, not how much faster agents are in general.
+
+What this does not do is in [`SECURITY.md`](SECURITY.md#3-who-may-do-what), under "Limits of drafts and paths".
 
 These limits are known and not changed:
 

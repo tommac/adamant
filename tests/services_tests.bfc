@@ -18,8 +18,7 @@ test authz_open_and_transport:
 test authz_unknown_operation:
   (do
     (assert (== (@authz_row 0) 0))
-    (assert (== (@authz_row 39) 0))
-    (assert (== (@authz_row 55) 0))
+    (assert (== (@authz_row 58) 0))
     (assert (== (@authz_row -1) 0))
     (assert (== (@authz_decide 0 -1 5) 590228))
     (assert (== (@authz_decide 0 (@cap_pack 511 9 255 1) 6) 590228))
@@ -102,7 +101,8 @@ test authz_commit_covers_other_agents_changes:
       ; /web dirty (1 << 8), then /kv dirty as well (3 << 8)
       (assert (== (@authz_decide (@authz_row 11) web 262) 200))
       (assert (== (@authz_decide (@authz_row 11) web 774) 524691))
-      (assert (== (@authz_decide (@authz_row 12) web 774) 524691))
+      ; a rollback drops the caller's own drafts, whatever others have not committed; it takes WRITE and not COMMIT
+      (assert (== (@authz_decide (@authz_row 12) web 774) 200))
       (assert (== (@authz_decide (@authz_row 32) web 774) 524691))
       (assert (== (@authz_decide (@authz_row 11) both 774) 200))
       (assert (== (@authz_decide (@authz_row 11) -1 773) 200))
@@ -235,3 +235,102 @@ test http_heads:
     (assert (== (@http_cleartext_refused 1 1 1) 0))
     (assert (== (@http_reply_fits 100 50 150) 1))
     (assert (== (@http_reply_fits 101 50 150) 0)))
+
+test drafts_of_others_need_admin:
+  (let ((agent (@cap_pack 11 9 1 1)) (keeper (@cap_pack 75 9 1 1)) (elsewhere (@cap_pack 511 9 254 1)))
+    (do
+      (assert (== (@authz_decide (@authz_row 55) agent 6) 459155))
+      (assert (== (@authz_decide (@authz_row 55) keeper 6) 200))
+      (assert (== (@authz_decide (@authz_row 55) elsewhere 6) 393620))
+      (assert (== (@authz_decide (@authz_row 55) -1 5) 200))
+      ; editing reads and writes
+      (assert (== (@authz_decide (@authz_row 39) agent 6) 200))
+      (assert (== (@authz_decide (@authz_row 39) (@cap_pack 2 9 1 1) 6) 459155))
+      (assert (== (@authz_decide (@authz_row 39) (@cap_pack 1 9 1 1) 6) 459155))
+      (assert (== (@agent_tool_decide 39 1 11 1) 200))
+      (assert (== (@agent_tool_decide 39 2 11 1) 404))
+      (assert (== (bits (@mcp_route_v2 3 39 1 1) 0 16) 200))
+      (assert (== (bits (@mcp_route_v2 3 39 0 1) 0 16) 401))
+      (assert (== (bits (@mcp_route_v2 3 40 1 1) 0 16) 400))))
+
+test draft_publishes_only_what_its_author_has_seen:
+  (do
+    ; the file is as it was
+    (assert (== (@draft_publish_ok 3 7 7 9) 1))
+    (assert (== (@draft_publish_ok 7 7 7 0) 1))
+    ; it was not there and is not there
+    (assert (== (@draft_publish_ok 0 0 0 9) 1))
+    ; somebody else changed, made or removed it
+    (assert (== (@draft_publish_ok 3 7 8 9) 0))
+    (assert (== (@draft_publish_ok 7 7 8 0) 0))
+    (assert (== (@draft_publish_ok 2 0 8 9) 0))
+    (assert (== (@draft_publish_ok 2 0 0 9) 0))
+    (assert (== (@draft_publish_ok 1 7 0 9) 0))
+    ; it already is what the draft wants
+    (assert (== (@draft_publish_ok 3 7 9 9) 1))
+    (assert (== (@draft_publish_ok 2 0 9 9) 1))
+    (assert (== (@draft_publish_ok 5 7 0 0) 1))
+    ; a removal is not a file whose ETag happens to be 0
+    (assert (== (@draft_publish_ok 7 7 0 0) 0)))
+
+test draft_quota_leaves_room_for_others:
+  (do
+    (assert (== (@draft_quota_ok 128 6291456 1) 1))
+    (assert (== (@draft_quota_ok 64 3145728 2) 1))
+    (assert (== (@draft_quota_ok 65 8 2) 0))
+    (assert (== (@draft_quota_ok 1 3145736 2) 0)))
+
+test seal_path_has_one_tree:
+  (let ((web (@cap_limit (@cap_pack 11 9 1 1))) (kv (@cap_limit (@cap_pack 11 9 2 1))) (both (@cap_limit (@cap_pack 11 9 3 1))))
+    (do
+      (assert (== (@cap_limit_ok (@cap_pack 11 9 1 1) 0 0) 1))
+      (assert (== (@cap_limit_ok web 1 1) 1))
+      (assert (== (@cap_limit_ok kv 2 1) 1))
+      ; a path without the bit, the bit without a path, another tree, more than one tree, no valid path
+      (assert (== (@cap_limit_ok (@cap_pack 11 9 1 1) 1 1) 0))
+      (assert (== (@cap_limit_ok web 0 0) 0))
+      (assert (== (@cap_limit_ok web 1 0) 0))
+      (assert (== (@cap_limit_ok web 2 1) 0))
+      (assert (== (@cap_limit_ok both 1 1) 0))
+      (assert (== (@cap_limit_ok both 3 1) 0))
+      (assert (== (@cap_limit_ok web 0 1) 0))
+      (assert (== (@cap_limit_ok (@cap_limit (@cap_pack 11 9 0 1)) 0 1) 0))))
+
+test seal_path_covers:
+  (do
+    ; "/kv/orders/" (11 characters) and "/kv/orders/7", "/kv/orders", "/kv/ordersx"
+    (assert (== (@cap_covers 11 11 12 47) 1))
+    (assert (== (@cap_covers 11 11 11 47) 1))
+    (assert (== (@cap_covers 10 11 10 47) 0))
+    (assert (== (@cap_covers 10 11 11 47) 0))
+    ; "/kv/order-*" and "/kv/order-7", "/kv/order-", "/kv/order"
+    (assert (== (@cap_covers 10 11 11 42) 1))
+    (assert (== (@cap_covers 10 11 10 42) 1))
+    (assert (== (@cap_covers 9 11 9 42) 0))
+    ; "/web/a.html" and itself, what goes on after it, what stops before its end
+    (assert (== (@cap_covers 11 11 11 108) 1))
+    (assert (== (@cap_covers 11 11 12 108) 0))
+    (assert (== (@cap_covers 10 11 10 108) 0)))
+
+test a_seal_with_a_path_reaches_only_operations_that_compare_names:
+  (let ((web (@cap_limit (@cap_pack 511 9 1 1))) (kv (@cap_limit (@cap_pack 511 9 2 1))))
+    (do
+      (assert (== (@authz_decide (@authz_row 6) web 6) 200))
+      (assert (== (@authz_decide (@authz_row 7) web 6) 200))
+      (assert (== (@authz_decide (@authz_row 8) web 6) 200))
+      (assert (== (@authz_decide (@authz_row 9) web 6) 200))
+      (assert (== (@authz_decide (@authz_row 39) web 6) 200))
+      (assert (== (@authz_decide (@authz_row 12) web 6) 200))
+      (assert (== (@authz_decide (@authz_row 15) kv 6) 200))
+      (assert (== (@authz_decide (@authz_row 16) kv 6) 200))
+      (assert (== (@authz_decide (@authz_row 25) kv 6) 200))
+      (assert (== (@authz_decide (@authz_row 11) kv 518) 200))
+      (assert (== (@authz_decide (@authz_row 11) web 518) 524691))
+      ; the drafts of others, and every ACP operation
+      (assert (== (@authz_decide (@authz_row 55) web 6) 655763))
+      (assert (== (@authz_decide (@authz_row 56) web 6) 655763))
+      (assert (== (@authz_decide (@authz_row 56) kv 6) 655763))
+      ; the rows without the flag say so also when a word has more trees than a real one can have
+      (assert (== (@authz_decide (@authz_row 19) (@cap_limit (@cap_pack 511 9 255 1)) 6) 655763))
+      (assert (== (@authz_decide (@authz_row 13) (@cap_limit (@cap_pack 511 9 255 1)) 6) 655763))
+      (assert (== (@authz_decide (@authz_row 19) web 6) 393620))))

@@ -47,7 +47,7 @@ fn hnew()->Os:
     (.0 (@exchange o (@hreq "POST" "/_adamant/config" "{\"rotate_token\":\"owner-token-for-unit-tests\",\"rotate_token_confirm\":\"owner-token-for-unit-tests\"}" (@sl (.5 o) i (@find (.5 o) b"20" i))) 1)))
 fn hdig(Os)->Bytes:(@hexb (@sha256 (@pack $0)))
 fn h_factory()->Bytes:(let ((v (@factory (@site_files)))) (if (== (@sl v 128 160) (@sha256 (@from v 256))) (@hexb (@sl v 128 160)) b""))
-fn h_commit()->Bytes:
+fn h_commits()->Bytes:
   (let ((a (@hgo (@hnew) "GET" "/" "")) (b (@hgo (.0 a) "PUT" "/_adamant/site/x.txt" "hello")) (c (@hgo (.0 b) "GET" "/x.txt" "")) (d (@hgo (.0 c) "POST" "/_adamant/commit" "")) (e (@hgo (.0 d) "GET" "/x.txt" "")))
     (if (& (& (== (@hst a) 200) (== (@hst b) 201)) (& (== (@hst c) 404) (& (== (@hst d) 200) (== (@hst e) 200)))) (@hdig (.0 e)) b""))
 ; A power cycle keeps committed files and the owner. With one byte changed, below the floor, or with the generation of the
@@ -73,16 +73,17 @@ fn deny_n(Os I)->Os ~ (clamp $1 0 100):(if (<= $1 0) $0 (@deny_n (@refuse $0 (@s
 fn h_audit()->Bytes:
   (let ((s1 (@snap_create (@audit (@hnew) "a" 200))) (n (@r (.0 s1) 128)) (o1 (@deny_n (@audit (.0 s1) "b" 200) 100)) (rr (@snap_restore o1 0)) (o2 (.0 rr)) (g (.7 o2)))
     (if (& (& (== (.1 rr) 1) (== (@r o2 128) (w+ n 1))) (& (@ring_ok (@rb o2 1104 32) (.1 o2) (@r o2 128) (@rb o2 1200 32)) (& (== (@ld64 g 64) 100) (== (@ld64 g (w+ 72 (w* 3 128))) 100)))) (@hdig o2) b""))
-; Called by the Python tests: a seal over any word, with the machine's own key, and the check of a seal.
-fn x_mint(Bytes I I)->Bytes:
+; Called by the Python tests: a seal over any word, with the machine's own key, and the check of a seal. The last argument is the
+; path that limits it, or empty.
+fn x_mint(Bytes I I Bytes)->Bytes:
   (let ((o (@bump (@unpack $0) 16)) (ext (bor (shl (@r o 16) 32) $2)))
-    (@j (list Bytes (@s "cap_") (@hex64 $1) (@hex64 ext) (@s "_") (@hexb (@seal_tag o $1 ext)) (@pack o))))
-fn x_accept(Bytes I I Bytes)->I:(.1 (@seal_accept (@unpack $0) $1 $2 $3))
+    (@j (list Bytes (@st32 (w+ 69 (bytes_len $3))) (@seal_new o $1 ext $3) (@pack o))))
+fn x_accept(Bytes I I Bytes Bytes)->I:(.1 (@seal_accept (@unpack $0) $1 $2 $3 $4))
 ; Called by tests/port.py with a packed state: the verdict on a volume, a commit and a snapshot (result, state), a snapshot
 ; as it would be restored, an audit record, and whether the running audit chain verifies.
 fn x_two((* Os I))->Bytes:(bytes_concat (@st64 (.1 $0)) (@pack (.0 $0)))
 fn x_bank(Bytes Bytes I)->I:(.0 (@bank_check (@unpack $0) $1 $2))
-fn x_commit(Bytes)->Bytes:(@x_two (@commit (@unpack $0)))
+fn x_commit(Bytes)->Bytes:(let ((o (@unpack $0))) (@x_two (@commit o (@settled o))))
 fn x_reserve(Bytes)->Bytes:(@x_two (@reserve (@unpack $0)))
 fn x_snap(Bytes)->Bytes:(@x_two (@snap_create (@unpack $0)))
 fn x_snapv(Bytes I)->Bytes:(@snap_load (@unpack $0) $1)
@@ -95,7 +96,7 @@ fn x_head(Bytes)->Bytes:
   (let ((h (@head $0)) (n (sel (< (bytes_len $0) 16384) (bytes_len $0) 16384)))
     (@j (list Bytes (@st32 (.0 h)) (@st32 (sel (& (== (@head_end $0 0 n 0) -1) (< n 16384)) 1 0)) (@st32 (.1 h)) (@st64 (.2 h)) (@st32 (.3 h)) (@st32 (.4 h)) (@st32 (.5 h)) (@st32 (.6 h)) (@st32 (.7 h)))))
 test t_factory eff (io.out): (let ((x (@h_factory))) (do (assert (== (bytes_len x) 64)) (emit x)))
-test t_commit eff (io.out): (let ((x (@h_commit))) (do (assert (== (bytes_len x) 64)) (emit x)))
+test t_commits eff (io.out): (let ((x (@h_commits))) (do (assert (== (bytes_len x) 64)) (emit x)))
 test t_reboot eff (io.out): (let ((x (@h_reboot))) (do (assert (== (bytes_len x) 64)) (emit x)))
 test t_reserve eff (io.out): (let ((x (@h_reserve))) (do (assert (== (bytes_len x) 64)) (emit x)))
 test t_snapkv eff (io.out): (let ((x (@h_snapkv))) (do (assert (== (bytes_len x) 64)) (emit x)))

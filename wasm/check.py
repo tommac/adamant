@@ -11,13 +11,16 @@
 
 TREE is a checkout with a finished build (tools/build.py and tools/disk.py) of
 the same sources. Recording needs the `unicorn` package; run this script with
-an interpreter that has it. Fuzz scenarios have no end and are recorded for 25 seconds each.
+an interpreter that has it. Fuzz scenarios have no end and are recorded for 25 seconds of CPU time each. A recording is made again
+only when its scenario, the recorder or the image has changed.
 """
 from __future__ import annotations
 
 import argparse
+import ast
 import base64
 from concurrent.futures import ThreadPoolExecutor
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -29,8 +32,8 @@ import time
 import build
 
 WORK = build.OUT / "check"
-SLICES = ["boot", "second", "clear", "wrong", "owner", "snapx", "tail9", "fac", "acp", "admrw", "mcp2"] + [f"mcp1:{i}" for i in (0, 1, 2, 9)] + [
-    f"{name}:{i}" for name, n in (("web", 5), ("admro", 3), ("seals", 4)) for i in range(n)]
+SLICES = ["boot", "second", "says", "clear", "wrong", "owner", "snapx", "tail9", "fac", "acp", "admrw", "mcp2"] + [f"mcp1:{i}" for i in (0, 1, 2, 9)] + [
+    f"{name}:{i}" for name, n in (("web", 5), ("admro", 3), ("seals", 4), ("drafts", 4), ("finds", 3), ("limited", 7), ("args", 3), ("walks", 3), ("power", 3)) for i in range(n)]
 
 
 def units() -> None:
@@ -108,23 +111,50 @@ def disks(tree: Path, recs: list[Path]) -> None:
     print(f"tools/cow_format.py verified and opened {banks} banks of each build; the ARM64 volumes name the image of the build record, {want[:16]}…")
 
 
-def arm64(tree: Path, seeds: list[int], jobs: int) -> None:
+def recipe(tree: Path, name: str) -> str:
+    """Digest of everything that a recording depends on; of scenarios.py that is what the scenario uses."""
+    tests = build.HERE / "tests"
+    text = (tests / "scenarios.py").read_text(encoding="utf-8")
+    top = ast.parse(text).body
+    names = lambda n: {x.id for x in ast.walk(n) if isinstance(x, ast.Name)}
+    makes = lambda n: {n.name} if isinstance(n, (ast.FunctionDef, ast.ClassDef)) else names(n)
+    kind = next(k.value.id for n in top if isinstance(n, ast.Assign) and names(n.targets[0]) == {"S"} for k in n.value.keywords if k.arg == name.partition(":")[0])
+    used, last = {kind, "play"}, set()
+    while used != last:
+        last = set(used)
+        used |= {x for n in top if makes(n) & last and "S" not in makes(n) for x in names(n)}
+    parts = [name, *(ast.get_source_segment(text, n) for n in top if makes(n) & used and "S" not in makes(n))]
+    parts += [build.sha(p) for p in (tests / "record_arm64.py", tests / "fields.py", tree / "tests/security/harness.py", tree / "tools/sim.py", tree / "tools/uc_cpu.py", tree / "target/adamant/BOOTAA64.DEV.EFI", tree / "target/adamant/BOOTAA64.EFI") if p.exists()]
+    return hashlib.sha256("\0".join(parts).encode()).hexdigest()
+
+
+def arm64(tree: Path, seeds: list[int], jobs: int, only: list[str] | None = None) -> None:
     text = WORK / "arm64_text.bfc"
     text.write_text(build.run([sys.executable, "-B", build.HERE / "sync_text.py", "--arm64-text"]), encoding="utf-8")
     # The port keeps refusals and the mark of a service's write differently on purpose (ledger.bfc); everything else must match.
     swap = {"text": text, "ledger": build.HERE / "tests/ledger_arm64.bfc"}
     sources = [build.ROOT / f"{m}.bfc" for m in build.KERNEL] + [swap.get(m, build.HERE / f"{m}.bfc") for m in build.HAL if m not in ("tab", "site", "ui")]
     build.compile_module("arm64text", sources, WORK)
-    todo = SLICES + [f"fuzz:{s}" for s in seeds]
+    todo = [n for n in SLICES + [f"fuzz:{s}" for s in seeds] if not only or n in only or n.partition(":")[0] in only]
     recs = [WORK / f"{n.replace(':', '-')}.json" for n in todo]
     (WORK / "vol").mkdir(exist_ok=True)
-    for old in [*recs, *(WORK / "vol").iterdir()]:
-        old.unlink(missing_ok=True)
+    for old in (WORK / "vol").iterdir():
+        old.unlink()
     t0 = time.time()
+
+    def record(x: tuple[str, Path]) -> bool:
+        want, made = recipe(tree, x[0]), x[1].with_suffix(".recipe")
+        if x[1].exists() and made.exists() and made.read_text() == want:
+            return False
+        made.unlink(missing_ok=True)
+        build.run([sys.executable, "-B", build.HERE / "tests/record_arm64.py", tree, x[0], x[1], 25 if x[0].startswith("fuzz") else 300])
+        made.write_text(want)
+        return True
+
     with ThreadPoolExecutor(jobs) as pool:
-        list(pool.map(lambda x: build.run([sys.executable, "-B", build.HERE / "tests/record_arm64.py", tree, x[0], x[1], 25 if x[0].startswith("fuzz") else 300]), zip(todo, recs)))
+        new = sum(pool.map(record, zip(todo, recs)))
     cut = [r.stem for r in recs if not json.loads(r.read_text())["done"]]
-    print(f"recorded {len(recs)} scenarios in {time.time() - t0:.0f} s; stopped by the time limit: {', '.join(cut) or 'none'}")
+    print(f"{len(recs)} scenarios, {new} of them recorded in {time.time() - t0:.0f} s; stopped by the time limit: {', '.join(cut) or 'none'}")
     r = subprocess.run(["node", build.HERE / "tests/replay.mjs", WORK / "arm64text.wasm", WORK / "vol", *recs], text=True, capture_output=True)
     print((r.stdout + r.stderr)[-6000:].strip())
     if r.returncode:
@@ -136,15 +166,17 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--arm64", type=Path)
     ap.add_argument("--fuzz", type=int, nargs="*", default=[11, 12, 13, 14, 15, 16])
+    ap.add_argument("--only", nargs="*", help="only these scenarios of the comparison")
     ap.add_argument("--jobs", type=int, default=3)
     ap.add_argument("--skip-units", action="store_true", help="only the comparison with ARM64")
     a = ap.parse_args()
+    WORK.mkdir(parents=True, exist_ok=True)
     if not a.skip_units:
         units()
         rules(a.jobs)
         page()
     if a.arm64:
-        arm64(a.arm64.resolve(), a.fuzz, a.jobs)
+        arm64(a.arm64.resolve(), a.fuzz, a.jobs, a.only)
 
 
 if __name__ == "__main__":

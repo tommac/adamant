@@ -218,6 +218,7 @@ class Statements(unittest.TestCase):
         """A literal True under a name that sounds like a finding is an attestation without a check."""
         allowed = {
             ("cloud/aws/deploy_ec2.py", "ok"), ("cloud/aws/deploy_ec2.py", "DeleteOnTermination"), ("cloud/aws/deploy_ec2.py", "commit"),
+            ("cloud/aws/deploy_ec2.py", "full"),  # an argument of adamant_status
             ("tools/verify_live_baifai_dev.py", "verified"),  # reached only if no requirement raised
         }
         found = set()

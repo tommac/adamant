@@ -1,13 +1,13 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
-  EXPERIMENTAL, not for production. Adamant OS 1.1 — Zero-Shell AI-Native Bare-Metal ARM64 Operating System & Beacon TLS 1.3 Server
+  EXPERIMENTAL, not for production. Adamant OS 1.2 — Zero-Shell AI-Native Bare-Metal ARM64 Operating System & Beacon TLS 1.3 Server
   (BAIFAI policy, AArch64 assembly, 0B C, 0B Rust, No SSH/Shell; operated over TLS 1.3 /mcp & binary /_acp).
 
 Parameters:
   AdamantAmiId:
     Type: AWS::EC2::Image::Id
     Description: >-
-      Adamant OS 1.1 (experimental) ARM64 UEFI AMI of your account. Its tag EfiSha256 names the image it was made from.
+      Adamant OS 1.2 (experimental) ARM64 UEFI AMI of your account. Its tag EfiSha256 names the image it was made from.
   InstanceType:
     Type: String
     Default: t4g.nano
@@ -55,7 +55,7 @@ Resources:
           FromPort: 443
           ToPort: 443
           CidrIp: !Ref AgentControlCidr
-          Description: Native TLS 1.3 Beacon HTTPS, 23-Tool /mcp, and Binary /_acp
+          Description: Native TLS 1.3 Beacon HTTPS, 25-Tool /mcp, and Binary /_acp
         - IpProtocol: tcp
           FromPort: 80
           ToPort: 80
@@ -130,7 +130,7 @@ Outputs:
     Description: Native TLS 1.3 Public Web & API Endpoint
     Value: !Sub "https://${AdamantInstance.PublicIp}/"
   AgentMcpPortal:
-    Description: Zero-Shell 23-Tool AI Agent MCP Endpoint
+    Description: Zero-Shell 25-Tool AI Agent MCP Endpoint
     Value: !Sub "https://${AdamantInstance.PublicIp}/mcp"
   AgentBinaryAcpEndpoint:
     Description: 64-Byte Binary Machine-to-Machine ACP State-Vector Endpoint

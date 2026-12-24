@@ -684,9 +684,11 @@ def test_h15_a_damaged_table_in_memory_is_not_committed():
 
 # --- H-16: the device
 def fast_timeouts(m: Machine) -> None:
+    """The clock runs 10 times too fast. The network has the same clock: at 100 times, a host that stood still for 0.1 s looked like a
+    client that was silent for 10 s, and the connection was closed."""
     hz = m.state("ST_TIMER_HZ", 8)
-    m.poke_state("ST_TIMER_HZ", struct.pack("<Q", max(1, hz // 100)))
-    m.poke_state("ST_NVME_TICKS", struct.pack("<Q", max(1, hz // 100)))
+    m.poke_state("ST_TIMER_HZ", struct.pack("<Q", max(1, hz // 10)))
+    m.poke_state("ST_NVME_TICKS", struct.pack("<Q", max(1, hz // 10)))
 
 
 def test_h16_completions_must_match_the_command():
@@ -1215,21 +1217,24 @@ def test_m16_power_cut_at_every_step_of_a_reservation():
 
 
 def test_r1_a_snapshot_commits_what_is_staged():
+    """Records, that is: a draft stays a draft, whoever takes the snapshot."""
     m = owned()
-    m.mcp("put_file", {"path": "/index.html", "content": "second"}, token=OWNER)
-    kvonly, backup = m.seal(NS_KV, WRITE | COMMIT), m.seal(NS_DUMP, COMMIT)
-    check(m.mcp("snapshot_create", token=backup).status == 403, "a seal without /web kept the staged page")
+    m.mcp("kv_put", {"key": "r1", "value": "second"}, token=OWNER)
+    m.mcp("put_file", {"path": "/index.html", "content": "draft"}, token=OWNER)
+    webonly, backup = m.seal(NS_WEB, WRITE | COMMIT), m.seal(NS_DUMP, COMMIT)
+    drafts = lambda: [(f["path"], f["principal"], f["conflict"]) for f in m.mcp("list_files", {"source": "staged"}, token=OWNER).data["files"]]
+    check(m.mcp("snapshot_create", token=backup).status == 403, "a seal without /kv made the record durable")
     m.sim.nvme_io_fault = lambda op, lba, n: 0x281 if op == 1 else 0
     check(m.mcp("snapshot_create", token=OWNER).status == 507, "a snapshot without a disk")
     m.sim.nvme_io_fault = None
-    check(page(m) == PAGE and m.state("SVP_DIRTY") == NS_WEB and m.mcp("commit", token=kvonly).status == 403, "the failed snapshot changed what is staged")
+    check(page(m) == PAGE and m.state("SVP_DIRTY") == NS_KV and m.mcp("commit", token=webonly).status == 403, "the failed snapshot changed what is staged")
     check(not m.mcp("snapshot_create", token=OWNER).error, "snapshot")
-    check(page(m) == b"second" and m.state("SVP_DIRTY") == 0 and not m.mcp("status").data["staged_dirty"], "not everything was committed")
-    kept = m.mcp("ns_walk", {"path": "/dump/0/web/index.html"}, token=OWNER)
-    check(kept.data["content"] == "second", f"the snapshot holds {kept}")
-    check(not m.mcp("rollback", token=kvonly).error and page(m) == b"second", "a rollback took back what the snapshot had committed")
+    check(page(m) == PAGE and m.state("SVP_DIRTY") == 0 and drafts() == [("/index.html", 1, False)] and m.mcp("status").data["staged_dirty"], "the draft was published or lost")
+    walk = lambda path: m.mcp("ns_walk", {"path": path}, token=OWNER).data
+    check(walk("/dump/0/web/index.html")["content"] == PAGE.decode() and walk("/dump/0/kv/r1")["value"] == "second", "the snapshot holds something else")
+    check(not m.mcp("rollback", token=OWNER).error and drafts() == [] and not m.mcp("status").data["staged_dirty"], "the draft is still there")
     m.reboot()
-    check(page(m) == b"second" and mode(m) == (1, 0), "the snapshot was not durable")
+    check(page(m) == PAGE and m.mcp("kv_get", {"key": "r1"}, token=OWNER).data["value"] == "second" and mode(m) == (1, 0), "the snapshot was not durable")
 
 
 # --- M-18: only our own partition

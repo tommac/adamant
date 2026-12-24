@@ -109,6 +109,7 @@ fn plumb_route_decide 4:
 ;              16 AUDIT   a refusal is recorded, because the operation changes something or uses a key
 ;              32 COVER   the caller's namespaces must include every one that has uncommitted changes
 ;              64 ANYNS   one of the namespaces is enough
+;             128 PATHS   the operation compares every name with the path that limits a seal; every other row refuses such a seal
 fn authz_cell 3:
   (bor (band $1 65535) (bor (<< (band $0 255) 16) (<< (band $2 255) 24)))
 
@@ -119,41 +120,42 @@ fn authz_row 1:
   (sel (== $0 3)  (@authz_cell 0   0   2)     ; ping
   (sel (== $0 4)  (@authz_cell 0   0   2)     ; tools/list
   (sel (== $0 5)  (@authz_cell 0   0   6)     ; status, health
-  (sel (== $0 6)  (@authz_cell 1   1   0)     ; list files
-  (sel (== $0 7)  (@authz_cell 1   1   0)     ; get file
-  (sel (== $0 8)  (@authz_cell 1   2   16)    ; put file
-  (sel (== $0 9)  (@authz_cell 1   2   16)    ; delete file
+  (sel (== $0 6)  (@authz_cell 1   1   128)    ; list files
+  (sel (== $0 7)  (@authz_cell 1   1   128)    ; get file
+  (sel (== $0 8)  (@authz_cell 1   2   144)   ; put file
+  (sel (== $0 9)  (@authz_cell 1   2   144)   ; delete file
   (sel (== $0 10) (@authz_cell 128 64  16)    ; configure
-  (sel (== $0 11) (@authz_cell 187 8   112)   ; commit: every tree in which something can be staged
-  (sel (== $0 12) (@authz_cell 163 8   112)   ; rollback
+  (sel (== $0 11) (@authz_cell 187 8   240)   ; commit: the caller's drafts, and every tree in which something can be uncommitted
+  (sel (== $0 12) (@authz_cell 1   2   144)   ; rollback: the caller's drafts
   (sel (== $0 13) (@authz_cell 4   8   48)    ; snapshot create
   (sel (== $0 14) (@authz_cell 39  72  48)    ; snapshot restore
-  (sel (== $0 15) (@authz_cell 2   1   0)     ; kv get
-  (sel (== $0 16) (@authz_cell 2   2   16)    ; kv put
+  (sel (== $0 15) (@authz_cell 2   1   128)   ; kv get
+  (sel (== $0 16) (@authz_cell 2   2   144)   ; kv put
   (sel (== $0 17) (@authz_cell 32  4   16)    ; service deploy
   (sel (== $0 18) (@authz_cell 16  64  16)    ; firewall rule
   (sel (== $0 19) (@authz_cell 128 1   0)     ; audit log
   (sel (== $0 20) (@authz_cell 128 128 16)    ; power
-  (sel (== $0 21) (@authz_cell 255 1   64)    ; walk to a path that names no tree
+  (sel (== $0 21) (@authz_cell 255 1   192)   ; walk to / or to a path that names no tree
   (sel (== $0 22) (@authz_cell 8   1   0)     ; factotum: public keys
   (sel (== $0 23) (@authz_cell 32  4   16)    ; rcpu, fault probe
   (sel (== $0 24) (@authz_cell 64  2   16)    ; plumb
-  (sel (== $0 25) (@authz_cell 2   1   0)     ; kv scan
+  (sel (== $0 25) (@authz_cell 2   1   128)   ; kv scan
   (sel (== $0 26) (@authz_cell 8   66  16)    ; TLS certificate
   (sel (== $0 27) (@authz_cell 0   0   2)     ; about
   (sel (== $0 28) (@authz_cell 0   0   2)     ; resources/list
   (sel (== $0 29) (@authz_cell 0   0   2)     ; resources/read
   (sel (== $0 30) (@authz_cell 0   0   2)     ; search
   (sel (== $0 31) (@authz_cell 0   0   2)     ; fetch
-  (sel (== $0 32) (@authz_cell 0   8   48)    ; `commit` flag of another operation
+  (sel (== $0 32) (@authz_cell 0   8   176)   ; `commit` flag of another operation
   (sel (== $0 33) (@authz_cell 8   256 16)    ; attestation signature
   (sel (== $0 34) (@authz_cell 8   256 16)    ; certificate request signature
   (sel (== $0 35) (@authz_cell 8   64  16)    ; mint a seal
   (sel (== $0 36) (@authz_cell 0   0   17)    ; revoke every seal
   (sel (== $0 37) (@authz_cell 0   0   25)    ; replace the owner token
   (sel (== $0 38) (@authz_cell 16  64  16)    ; configure.firewall_enabled, besides row 10
-  (sel (== $0 40) (@authz_cell 1   1   0)     ; walk /web
-  (sel (== $0 41) (@authz_cell 2   1   0)     ; walk /kv
+  (sel (== $0 39) (@authz_cell 1   3   144)   ; edit file: MCP tool id 39
+  (sel (== $0 40) (@authz_cell 1   1   128)   ; walk /web
+  (sel (== $0 41) (@authz_cell 2   1   128)   ; walk /kv
   (sel (== $0 42) (@authz_cell 4   1   0)     ; walk /dump
   (sel (== $0 43) (@authz_cell 8   1   0)     ; walk /factotum
   (sel (== $0 44) (@authz_cell 16  1   0)     ; walk /net
@@ -162,18 +164,21 @@ fn authz_row 1:
   (sel (== $0 47) (@authz_cell 128 1   0)     ; walk /sys
   (sel (== $0 48) (@authz_cell 5   1   0)     ; walk /dump/N/web
   (sel (== $0 49) (@authz_cell 6   1   0)     ; walk /dump/N/kv
-  (sel (== $0 50) (@authz_cell 0   2   16)    ; walk with op=write, besides the row of the tree
+  (sel (== $0 50) (@authz_cell 0   2   144)   ; walk with op=write, besides the row of the tree
   (sel (== $0 51) (@authz_cell 32  4   16)    ; call a private service
   (sel (== $0 52) (@authz_cell 0   0   6)     ; call a public service
   (sel (== $0 53) (@authz_cell 32  64  16)    ; deploy with `public`, besides row 17
   (sel (== $0 54) (@authz_cell 64  4   16)    ; deploy with `plumb`, besides row 17
-  0)))))))))))))))))))))))))))))))))))))))))))))))))))))
+  (sel (== $0 55) (@authz_cell 1   72  16)    ; publish or drop the drafts of somebody else, besides rows 11, 12, 32
+  (sel (== $0 56) (@authz_cell 255 0   80)    ; an ACP operation with a seal for one path: frames compare no names
+  (sel (== $0 57) (@authz_cell 1   1   128)   ; search in files: MCP tool id 57
+  0)))))))))))))))))))))))))))))))))))))))))))))))))))))))))
 
 ; $0 = authz_row, $1 = the caller's capability word (cap_pack)
 ; $2 = caller (0 nobody, 1 owner, 2 seal, 3 bootstrap token) | TLS << 2 | namespaces with uncommitted changes << 8
 ; Returns the HTTP status | reason << 16. Reasons:
 ;   1 cleartext  2 no valid credential  3 bootstrap token  4 not an agent seal  5 owner only
-;   6 namespace  7 rights  8 uncommitted changes of others  9 no such operation
+;   6 namespace  7 rights  8 uncommitted changes of others  9 no such operation  10 the seal is limited to a path
 ; A seal is an agent session (kind 9) whose scope is a namespace mask; the upper scope byte is reserved and has to be 0.
 fn authz_decide 3:
   (let ((who (band $2 3))
@@ -186,6 +191,7 @@ fn authz_decide 3:
         (ns_ok (sel (== (band flags 64) 64) (!= seen 0) (== seen req_ns)))
         (rights_ok (== (band $1 (band $0 65535)) (band $0 65535)))
         (covered (sel (== (band flags 32) 32) (== (band (bits $2 8 8) (bxor ns 255)) 0) true))
+        (path_ok (sel (== (bits $1 57 1) 0) true (== (band flags 128) 128)))
         (agent (sel (== (bits $1 16 8) 9) (sel (== (bits $1 32 8) 0) (== (bits $1 56 1) 1) false) false)))
     (sel tls_ok
       (sel open 200
@@ -197,7 +203,7 @@ fn authz_decide 3:
                   (sel (== (band flags 1) 1) 328083
                     (sel ns_ok
                       (sel rights_ok
-                        (sel covered 200 524691)
+                        (sel path_ok (sel covered 200 524691) 655763)
                         459155)
                       393620))
                   262547))))))
@@ -243,7 +249,7 @@ fn walk_authz_op 2:
 ; MCP tool id seen by a caller with namespaces $1 and rights $2 ($3 = 1: a valid credential), over TLS.
 fn agent_tool_decide 4:
   (let ((who (sel (== $3 1) 2 0))
-        (tool (sel (<= $0 31) $0 0)))
+        (tool (sel (<= $0 31) $0 (sel (== $0 39) 39 (sel (== $0 57) 57 0)))))
     (band (@authz_decide (@authz_row tool) (@cap_pack $2 9 $1 0) (bor who 4)) 65535))
 
 ; Is there an operation of MCP tool $0 that the caller may use? tools/list shows those tools and no others.

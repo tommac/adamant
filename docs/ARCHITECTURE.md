@@ -1,4 +1,4 @@
-# Adamant OS 1.1 — System Architecture
+# Adamant OS 1.2 — System Architecture
 
 > **Experimental.** Adamant OS is research software. Do not use it for production workloads or sensitive data. Interfaces and on-disk formats may change without notice.
 
@@ -16,8 +16,8 @@ leakage).
 **Adamant OS** eliminates the shell, `POSIX` userland, `sshd`, `C`, `Rust`,
 `Go`, and `Linux` altogether. The entire operating system boots directly from
 ARM64 UEFI firmware (`\EFI\BOOT\BOOTAA64.EFI`) into bare-metal AArch64 machine
-code: <!--n functions-->211<!--/n--> total BAIFAI functions (<!--n words-->18,258<!--/n--> AArch64 words, checked by
-<!--n theorems_machine_code-->226<!--/n--> Lean 4 theorems, <!--n proven_percent-->42.1%<!--/n--> of the executable bytes) and a larger
+code: <!--n functions-->215<!--/n--> total BAIFAI functions (<!--n words-->18,583<!--/n--> AArch64 words, checked by
+<!--n theorems_machine_code-->230<!--/n--> Lean 4 theorems, <!--n proven_percent-->40.6%<!--/n--> of the executable bytes) and a larger
 handwritten hardware layer, which is tested and not proven (`0` bytes of C, `0` bytes of Rust, `0` bytes of Go).
 
 Human end-users consume the **workloads** hosted on Adamant—fast HTTPS/HTTP web
@@ -32,9 +32,9 @@ machine over capability-sealed TLS 1.3 channels.
 Adamant adapts four foundational concepts from Bell Labs Plan 9 and 9front,
 re-engineered for machine-to-machine operation:
 
-| Plan 9 / 9front Idea | Adamant OS 1.1 Adaptation |
+| Plan 9 / 9front Idea | Adamant OS 1.2 Adaptation |
 | :--- | :--- |
-| **Per-process private namespaces (`rfork RFNAMEG`)** | Every delegated agent capability seal (`cap_<32 hex>_<32 hex>`) carries an attenuated 8-bit `ns_mask`. Subsystems outside that mask do not return "permission denied": they answer, byte for byte, like a path that does not exist (`404`), and their tools are missing from `tools/list`. |
+| **Per-process private namespaces (`rfork RFNAMEG`)** | Every delegated agent capability seal (`cap_<32 hex>_<32 hex>`) carries an attenuated 8-bit `ns_mask`. Subsystems outside that mask do not return "permission denied": they answer, byte for byte, like a path that does not exist (`404`), and their tools are missing from `tools/list`. A seal can also be limited to one path of `/web` or `/kv`. What an agent changes in `/web` is its own draft until it commits, so two agents each have their own view of the site, as two processes do in Plan 9. |
 | **Unified synthetic file trees (`9P`)** | Eight typed kernel trees (`/web`, `/kv`, `/dump`, `/factotum`, `/net`, `/srv`, `/plumb`, `/sys`) exposed deterministically over TLS 1.3 (`adamant_ns_walk` and binary `/_acp`). |
 | **`factotum` holds the keys** | An Ed25519 key, new at every boot, signs attestations with a fixed prefix. The P-256 TLS key signs handshakes and certificate requests for itself; on disk it is in a block sealed under a key from a firmware variable. X25519 keys live for one handshake. Agents request signatures (`SIGN` right; `/factotum/sign` or `ACP` opcode `5`) and mint seals; no interface returns a private key (`403`). |
 | **Venti + Fossil content-addressed `/dump` & `rcpu`** | Two volume areas on NVMe are authenticated with HMAC-SHA-256. Up to 8 snapshots are browsable live at `/dump/<0..7>/*` (`405` immutable), and `rcpu` evaluates one of seven built-in handlers. |
@@ -45,6 +45,43 @@ plumber and `rcpu` features share the originals' intent rather than their
 interfaces. Adamant is not affiliated with or endorsed by the Plan 9 Foundation
 or the 9front project and contains none of their code. Plan 9 is a registered
 trademark of the Plan 9 Foundation.
+
+### MCP or 9P
+
+MCP has been the way in since the first commit, and no document gave a reason. The question was asked in December 2026, before
+version 1.2.0, and answered like this:
+
+- **What an agent handles well is a small set of names and short texts.** Plan 9 has that idea, and it is kept: one name space
+  of paths, the same for files, records, snapshots, keys and the state of the machine, and private to each caller.
+- **What carries the requests is a separate question.** A language model does not write to a socket. It writes a tool call as
+  text, and a program on its side sends it. That program already exists for MCP in the tools that run agents. For 9P it would
+  have to be written and installed for each, and it would still hand the model tool calls.
+- **9P keeps state on a connection** (fids, open files, a flush for what is under way). An agent works in single calls with long
+  pauses between them, and it may be replaced by another one in the middle. A call that says everything, and that is all done or
+  not done at all, suits it better than open, read, write, close.
+
+So MCP stays as the carrier and Plan 9 is the model for what it carries. Programs that want no text have `/_acp`. A 9P server for
+people with Plan 9 machines is possible on the same table of rights, and is not planned.
+
+### What an agent needs from an operating system
+
+Before 1.2.0 three agents that knew nothing about the machine were each given a small job on 1.1.1. None finished it cleanly.
+Each line below is something they needed and did not have, with what the system does now.
+
+| Need | Before | Now |
+| :--- | :--- | :--- |
+| Work beside others without doing damage | One staging area for all. A commit published the unfinished work of others, a rollback destroyed it. | Drafts belong to their author; a commit publishes the caller's only and notices a change made meanwhile. |
+| Know what it may do | Rights and expiry were invisible to the holder of a seal. | `you` in the status, and the `instructions` at the start. |
+| Pass on less than it has | Whole trees only. | A seal for one path. |
+| See what is there | One agent guessed about 2,240 file names. | `/` and every tree can be listed. |
+| Be told when it is misunderstood | Unknown arguments were ignored. | They are refused, with the names that exist. Errors carry a hint. |
+| Read and write little | A small change took the whole file twice, and finding the place took all files. | `adamant_search` finds the lines, `adamant_edit_file` sends the change alone. The status is short unless `full` is asked for. |
+| Know what lasts | Nothing told a durable record from one that a restart would drop. | Such a record shows `uncommitted_by`. A commit and a snapshot name what they made durable. |
+| Leave a trace that the next one can use | The audit log named the tool, not the file. | It names the path or key. |
+
+The same jobs were given to three new agents on 1.2.0 before the last two rows were complete. All three finished. The numbers are
+in [`REVIEW_STATUS.md`](REVIEW_STATUS.md). Not done, and wanted by them: writing several records in one step, a view of the differences between a
+draft and the published file, and an audit log that can be asked for a part.
 
 ---
 
@@ -74,8 +111,9 @@ flowchart TD
     NET["WS + 0x0300000 .. 0x1200000<br/>TCP Receive Buffers, TLS Sessions, HTTP Buffers: RW+NX"]
     COW["WS + 0x1200000 .. 0x5400000<br/>Live, Staged and Readback Volume, 8 Snapshots, 6 MiB Each: RW+NX"]
     TX["WS + 0x5400000 .. 0x9400000<br/>16 TCP Transmit Buffers, 4 MiB Each: RW+NX"]
+    DRAFT["WS + 0x9400000 .. 0x9A00000<br/>Drafts, 6 MiB: RW+NX"]
 
-    EFI --> G0 --> STK --> GEN1 --> GEN2 --> CTL --> DMA --> PT --> EL0 --> NET --> COW --> TX
+    EFI --> G0 --> STK --> GEN1 --> GEN2 --> CTL --> DMA --> PT --> EL0 --> NET --> COW --> TX --> DRAFT
 ```
 
 `mmu_init_strict_wx` flushes active cache lines, switches `TTBR0_EL1` to the
@@ -97,6 +135,10 @@ ChaCha20-Poly1305. `docs/SECURITY.md` says what this does and does not protect.
 A commit goes to the older of two areas, is flushed, read back and compared.
 The volume is structurally checked before every use and before every commit.
 
+
+Changed files wait in a bank of their own (`WS_DRAFT_COW_OFF`), in memory, with their author and the ETag of the file they replace.
+A commit takes the live volume, puts the caller's drafts into it and writes the result. `hal/arm64/drafts.S` does the bookkeeping;
+`draft_publish_ok` and `draft_quota_ok` in `fs/merkle_cow.bfc` decide.
 
 1. **Inode Directory (128 files)**: Public web assets served by Beacon on
    `:80` and `:443` with FNV-64 `ETag` (`304 Not Modified`), directory `301`

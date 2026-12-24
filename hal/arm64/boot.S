@@ -14,7 +14,7 @@
 //   7. Factotum Ephemeral Ed25519/X25519 Enclave & X.509v3 TLS 1.3 Certificate
 //   8. 256-Bit SHA-256 Merkle CoW NVMe Recovery & Signed A/B Slot Confirmation
 //   9. Dual-Stack IPv4/IPv6 ENA Bringup, DHCPv4, ARP, & IMDSv2 Hardware Identity
-//  10. Zero-Shell TLS 1.3 (:443) + HTTP (:80) Beacon, Binary /_acp, & 21-Tool /mcp
+//  10. Zero-Shell TLS 1.3 (:443) + HTTP (:80) Beacon, Binary /_acp, & /mcp
 // ============================================================================
 
 .section .text.boot,"ax"
@@ -1103,6 +1103,8 @@ uart_put_mac:
 #include "net_dual.S"
 .section .text.boot,"ax"
 #include "auth.S"
+.section .text.boot,"ax"
+#include "drafts.S"
 
 #include "services_http_mcp.S"
 
@@ -1115,13 +1117,13 @@ guid_pci_io:
 .balign 4
 u16_uefi_hello:
     .short '[','A','D','A','M','A','N','T','-','U','E','F','I',']',' ','B','o','o','t','i','n','g',' '
-    .short 'A','d','a','m','a','n','t',' ','O','S',' ','1','.','1',' ','(','A','R','M','6','4',' ','0','B','-','C',')',13,10,0
+    .short 'A','d','a','m','a','n','t',' ','O','S',' ','1','.','2',' ','(','A','R','M','6','4',' ','0','B','-','C',')',13,10,0
 u16_uefi_exit:
     .short '[','A','D','A','M','A','N','T','-','U','E','F','I',']',' ','E','x','i','t','B','o','o','t'
     .short 'S','e','r','v','i','c','e','s',' ','-','>',' ','Z','e','r','o','-','S','h','e','l','l',' ','B','a','r','e','-','M','e','t','a','l',13,10,0
 
 str_boot_banner:
-    .asciz "ADAMANT-OS/1.1 ARM64 ZERO-SHELL\r\nS[BOOT] GEN1=OK GEN2="
+    .asciz "ADAMANT-OS/1.2 ARM64 ZERO-SHELL\r\nS[BOOT] GEN1=OK GEN2="
 str_boot_wx_on:
     .asciz "RO+X MMU_WX=1"
 str_warn_el0:

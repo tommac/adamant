@@ -1,7 +1,7 @@
 // Replay recorded ARM64 exchanges on the wasm build and compare bytes: replay.mjs MODULE.wasm OUT_DIR RECORD.json...
 //
 // The root key, the boot keys, the clock and the image digest of the recording are loaded first. Then every response, the state fields
-// listed in record_arm64.py, the file and KV extents and both volumes after every request must match, except:
+// listed in record_arm64.py, the file and KV extents, both volumes and the drafts after every request must match, except:
 //   * the scheduler slot (bits 16-19 of the status word), which follows the ARM64 network loop;
 //   * smp_cores, mmu_wx_active and the PTE counters, which describe hardware;
 //   * P-256 signatures: ARM64 mixes its generator into the nonce, so both are verified instead;
@@ -53,7 +53,14 @@ function parts(os) {
   const s = os.bytes(), d = new DataView(s.buffer); let at = HDR;
   return Array.from({ length: 18 }, (_, i) => { const n = d.getUint32(8 + 4 * i, true); at += n; return s.slice(at - n, at); });
 }
-const volumes = os => parts(os).slice(1, 3);
+// The port has the live volume and the drafts. The staged volume of ARM64 is what a commit starts from: the live one, in which the
+// call and fault counters of the services have not moved. A volume without drafts is not kept in the port.
+const NAMES = ['live', 'staged', 'drafts'];
+function volumes(os) {
+  const [, live, drafts] = parts(os), staged = Uint8Array.from(live);
+  for (let i = 0; i < 16; i++) staged.fill(0, 41224 + 256 * i, 41236 + 256 * i);
+  return [live, staged, drafts.length ? drafts : new Uint8Array(0xf100)];
+}
 // Without what follows from the random salt: digest, MAC and sealed block.
 const plain = v => { v = Uint8Array.from(v); v.fill(0, 0x80, 0xa0); v.fill(0, 0xe0, 0x100); v.fill(0, 0xeb00, 0xebc0); return v.slice(0, 0xf100 + new DataView(v.buffer).getUint32(16, true)); };
 let diverged;
@@ -102,12 +109,12 @@ for (const f of files) {
       else fail(file, k + 1, head, a, b);
     }
     fields(os, e.same, file, k + 1, head, e.x21);
-    vols.forEach((v, i) => { const x = JSON.stringify(e.ext[i]), y = JSON.stringify(extents(v)); if (x !== y) fail(file, k + 1, `${head} (${['live', 'staged'][i]} extents)`, x, y); else if (e.vol[i] !== crypto.createHash('sha256').update(plain(v)).digest('hex')) fail(file, k + 1, `${head} (${['live', 'staged'][i]} volume)`, e.vol[i], ''); });
+    vols.forEach((v, i) => { const x = JSON.stringify(e.ext[i]), y = JSON.stringify(extents(v)); if (x !== y) fail(file, k + 1, `${head} (${NAMES[i]} extents)`, x, y); else if (e.vol[i] !== crypto.createHash('sha256').update(plain(v)).digest('hex')) fail(file, k + 1, `${head} (${NAMES[i]} volume)`, e.vol[i], ''); });
   });
   volumes(os).forEach((v, i) => {
     const w = bin(R.end[i]), a = lat(plain(w)), b = lat(plain(v));
     total.volumes++;
-    if (a !== b) fail(file, R.ex.length, ['live', 'staged'][i] + ' volume bytes', a, b);
+    if (a !== b) fail(file, R.ex.length, NAMES[i] + ' volume bytes', a, b);
   });
   const disk = parts(os).slice(7, 17);
   if (disk.filter(b => b.length).length !== Object.keys(R.banks).length) fail(file, R.ex.length, 'banks in use', Object.keys(R.banks).join(), disk.map(b => b.length).join());

@@ -22,7 +22,7 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-SUITES = ("test_authz_matrix", "test_control_plane", "test_credentials", "test_services", "test_http", "test_integration", "test_regressions", "test_storage", "test_crypto")
+SUITES = ("test_authz_matrix", "test_control_plane", "test_credentials", "test_drafts", "test_services", "test_http", "test_integration", "test_regressions", "test_storage", "test_crypto")
 OTHER_SUITES = {
     "test_arch": "exception levels, page tables and image layout of the ARM64 build",
     "test_client": "tools/adamant_client.py talks TLS to a simulated network card",
@@ -171,7 +171,7 @@ def port_c01_a_refused_volume_leaves_no_way_in():
             m.disk[at + {"a header": 0x18, "a payload": cf.DATA_OFF + 5, "an audit": cf.AUDIT_OFF + 0x20, "the sealed": cf.SEAL_OFF + 0x40}[" ".join(what.split()[:2])]] ^= 1
         disk = bytes(m.disk)
         m.reboot()
-        s = m.mcp("status").data
+        s = m.mcp("status", {"full": True}).data
         want = "bad-mac" if "header" in what else "bad-layout" if "format 1" in what else "rollback" if "floor" in what else "bad-digest"
         check(s["storage"] == "rejected" and cf.REASONS[s["storage_reason"]] == want and s["durable"] is False, f"{what}: {s['storage']}, {cf.REASONS[s['storage_reason']]}")
         check(m.bootstrap_token() is None and m.state("ST_AUTH_MODE") == 0 and not any(m.state_bytes("ST_ROOT_VERIFIER", 32)), f"{what}: the console opens the machine")

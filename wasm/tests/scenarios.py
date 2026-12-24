@@ -6,6 +6,7 @@ HANDLERS, PUB = [], b""        # digests of the built-in handlers, and the P-256
 NOSEAL = "cap_" + "0" * 32 + "_" + "0" * 32
 class Clear(bytes): "A request that arrives over cleartext HTTP."
 class Later(bytes): after = 3600.0      # seconds since the request before
+class Soon(bytes): after = 0.5
 class UsedUp(bytes): "Before this request all reserved record versions have been issued."
 def http(m,p,body=b'',tok=None,h=(),host='adamant.local',cl=True):
     if isinstance(body,str): body=body.encode()
@@ -156,26 +157,225 @@ def acps(seed):
     yield acp(3,a0=3,pl=b'abc42'); yield acp(2,pl=b'abc'); yield acp(3,a0=3,pl=b'abc43',fl=2); yield acp(3,a0=3,pl=b'abc43',fl=4,a1=1); yield acp(3,a0=3,pl=b'abc44',fl=4,a1=1); yield acp(3,a0=9,pl=b'abc'); yield acp(3,a0=3,pl=b'abc45',fl=1); yield acp(1)
     for o in range(0,9): yield acp(4,a0=o,a1=17,pl=struct.pack('<Q',5))
     yield acp(4,a0=1,a1=2); yield acp(4,a0=1,a1=7,pl=b'abc'); yield acp(5,pl=b'm'); yield acp(5,pl=b'm'*600); yield acp(3,a0=3,pl=b'abc45',fl=8); yield acp(1,tok='wrong'); yield acp(2,pl=b'abc'+b'z'*9,plen=3); yield acp(6); yield acp(1); yield tool('audit_logs'); yield tool('status')
+def who(t): return int(t[20:28],16)
+def etag(r): return data(r).get("etag","")
+def drafts(part):
+    """Several agents and their drafts, in four parts."""
+    a=yield from seal(3,11); b=yield from seal(1,11); keeper=yield from seal(1,75); r=yield from seal(1,1); k=yield from seal(2,11)
+    def all_():
+        for t in (OWN,a,r): yield tool('list_files',{"source":"staged"},t)
+    if part==0:
+        yield tool('put_file',{"path":"/f.txt","content":"zero","commit":True})
+        for t,c in ((a,"from a"),(b,"from b"),(OWN,"from the owner")): yield tool('put_file',{"path":"/f.txt","content":c},t); yield tool('put_file',{"path":"/only-%d.html"%who(t+' '*9) if t!=OWN else "/only-owner.html","content":c},t)
+        yield tool('delete_file',{"path":"/index.html"},b); yield tool('delete_file',{"path":"/404.html"},a); yield tool('delete_file',{"path":"/404.html"},a); yield tool('put_file',{"path":"/404.html","content":"again"},a); yield from all_()
+        for t in (OWN,a,b,r,k):
+            yield tool('status',{},t); yield http('GET','/_adamant/status',b'',t); yield http('GET','/_adamant/site/f.txt',b'',t); yield http('GET','/_adamant/site/index.html',b'',t); yield tool('list_files',{},t); yield tool('list_files',{"source":"live"},t)
+            for x in ({},{"source":"live"},{"source":"staged"},{"source":"staged","principal":who(a)},{"source":"staged","principal":who(b)},{"source":"staged","principal":1},{"source":"staged","principal":99},{"principal":1},{"source":"live","principal":1},{"source":"other"},{"source":5},{"source":"staged","principal":"1"},{"source":"staged","principal":-1}): yield tool('get_file',{"path":"/f.txt",**x},t)
+            yield tool('get_file',{"path":"/index.html","source":"staged","principal":who(b)},t)
+        yield http('GET','/f.txt'); yield tool('commit',{},b); yield http('GET','/f.txt'); yield http('GET','/'); yield from all_(); yield tool('commit',{},a); yield tool('commit'); yield tool('status',{},a)
+        yield tool('rollback',{"path":"/f.txt"},a); yield tool('rollback',{"path":"/f.txt"},a); yield tool('commit',{},a); yield tool('commit',{},a); yield tool('rollback'); yield tool('rollback'); yield from all_(); yield tool('status')
+        # A file that appears, goes, or comes back with the same bytes in the meantime.
+        for mine,theirs in ((("put_file",{"content":"m"}),("put_file",{"content":"t"})),(("put_file",{"content":"m"}),("put_file",{"content":"m"})),(("put_file",{"content":"m"}),("delete_file",{})),(("delete_file",{}),("delete_file",{})),(("delete_file",{}),("put_file",{"content":"u"})),(("put_file",{"content":"m"}),("put_file",{"content":"u"}))):
+            for x,t in ((mine,a),(theirs,b)): yield tool(x[0],{"path":"/g.txt",**x[1]},t); yield tool(x[0],{"path":"/f.txt",**x[1]},t)
+            yield tool('commit',{},b); yield from all_(); yield tool('commit',{},a); yield tool('rollback',{},a); yield tool('rollback',{},b)
+        yield tool('audit_logs')
+    if part==1:
+        yield tool('put_file',{"path":"/e.txt","content":"one two two é three","commit":True}); live=etag((yield tool('get_file',{"path":"/e.txt"})))
+        for g in (live,live.upper(),live[:15],live+'0','','0'*16,'x'*16,5,None,True):
+            for n,x in (('put_file',{"content":"new"}),('edit_file',{"old":"one","new":"1"}),('delete_file',{})): yield tool(n,{"path":"/e.txt","if_etag":g,**x},a); yield tool('rollback',{},a)
+        first=etag((yield tool('put_file',{"path":"/e.txt","content":"one two two","if_etag":live},a))); yield tool('put_file',{"path":"/e.txt","content":"theirs","commit":True},b); now=etag((yield tool('get_file',{"path":"/e.txt"},a)))
+        yield tool('put_file',{"path":"/e.txt","content":"not seen"},a); yield tool('commit',{},a); yield tool('put_file',{"path":"/e.txt","content":"stale","if_etag":first},a); yield tool('put_file',{"path":"/e.txt","content":"seen","if_etag":now},a); yield tool('list_files',{"source":"staged"}); yield tool('commit',{},a)
+        yield tool('put_file',{"path":"/none.txt","content":"x","if_etag":now},a); yield tool('delete_file',{"path":"/none.txt","if_etag":now},a)
+        text="one two two \u00e9 \U0001f642 \\ \"q\" three\n\tone"; yield tool('put_file',{"path":"/t.txt","content":text},a)
+        for x in ({"old":"two","new":"2"},{"old":"two","new":"2","all":True},{"old":"2","new":"two","all":True},{"old":"three","new":""},{"old":"\u00e9","new":"e"},{"old":"\U0001f642 \\ \"q\"","new":"\n\t\"\\"},{"old":"none","new":"x"},{"old":"none","new":"x","all":True},{"old":"","new":"x"},{"old":"x"},{"new":"x"},{"old":"o","new":"oo","all":True},{"old":"oo","new":"o","all":False},{"old":"oo","new":"o","all":True},{"old":"one","new":"1","all":"yes"},{"old":"one","new":"1","all":1},{"old":7,"new":"1"},{"old":"o","new":7},{"old":"wo","new":"wo"}): yield tool('edit_file',{"path":"/t.txt",**x},a); yield tool('get_file',{"path":"/t.txt","source":"staged"},a)
+        for n,o,w in ((94208,'a','b'),(94209,'a','b'),(1,'b'*94208,'c'*94208),(1,'c'*94209,'d'),(1,'c','d'*94209)): yield tool('put_file',{"path":"/w.txt","content":"a"*94208},a); yield tool('edit_file',{"path":"/w.txt","old":o*(n if o=='a' else 1),"new":w},a)
+        for x in ({"path":"/no.txt"},{"path":"bad"},{},{"path":5}): yield tool('edit_file',{"old":"a","new":"b",**x},a)
+        for t in (r,k,None,NOSEAL): yield tool('edit_file',{"path":"/t.txt","old":"one","new":"1"},t)
+        yield tool('edit_file',{"path":"/t.txt","old":"wo","new":"w","all":True,"commit":True},a); yield http('GET','/t.txt'); yield http('PUT','/_adamant/site/bin.dat',b'a\xffb\0a',a); yield tool('edit_file',{"path":"/bin.dat","old":"a","new":"aa","all":True},a); yield http('GET','/_adamant/site/bin.dat',b'',a); yield tool('get_file',{"path":"/bin.dat","source":"staged"},a); yield tool('commit',{},a); yield http('GET','/bin.dat'); yield tool('audit_logs')
+    if part==2:
+        J=json.dumps; P=lambda p,b,t: http('POST','/_adamant/'+p,b if isinstance(b,(bytes,str)) else J(b),t)
+        for t in (a,b): yield http('PUT','/_adamant/site/r.txt',b'by '+t[20:28].encode(),t); yield http('PUT','/_adamant/site/s%d.txt'%who(t),b'x',t); yield http('DELETE','/_adamant/site/docs/index.html',b'',t)
+        yield P('commit',{},'wrong'); yield tool('rollback',{"path":"/r.txt"},'wrong')
+        for t in (OWN,a,b,keeper,r,k,None):
+            for q in ({"principal":who(a)},{"principal":7},{"principal":"1"},{"principal":-1},{"path":"/none"},{"path":7},{"path":"/s1.txt","principal":who(a)},{"other":1},{"path":"/r.txt","path2":1}):
+                yield P('rollback',q,t); yield tool('rollback',q,t)
+                if 'principal' in q and q["principal"]!=who(a) or 'path' in q: yield P('commit',q,t); yield tool('commit',q,t)
+            for q in (b'x',b'[]',b'{}x',b'{',b'{"path":"/none","path":"/x"}',b' {} '): yield P('rollback',q,k); yield P('commit',q,r)
+        yield http('PUT','/_adamant/site/r.txt',b'mine',a); yield http('PUT','/_adamant/site/s16.txt',b'mine',a); yield tool('list_files',{"source":"staged"})
+        yield P('commit',{"principal":who(a)},keeper); yield http('GET','/r.txt'); yield P('commit',b'',b); yield http('GET','/r.txt'); yield P('commit',{},OWN); yield P('rollback',{"principal":who(b),"path":"/r.txt"},OWN); yield P('commit',{"principal":who(b)},OWN); yield tool('list_files',{"source":"staged"}); yield tool('audit_logs')
+        # A commit that is part of another operation publishes the drafts of the caller; a snapshot or a new owner token publishes none.
+        for t,n,x in ((a,'kv_put',{"key":"n","value":"1"}),(OWN,'configure',{"cache_mode":1}),(OWN,'firewall_rule',{"syn_burst_cap":200}),(OWN,'service_deploy',{"route":"/api/d","handler_op":1,"module_sha256":HANDLERS[0]})):
+            yield tool('put_file',{"path":"/c-%s.txt"%n,"content":n},t); yield tool('put_file',{"path":"/z.txt","content":n},b); yield tool(n,{**x,"commit":True},t); yield http('GET','/c-%s.txt'%n)
+        yield tool('put_file',{"path":"/s.txt","content":"draft"}); yield tool('snapshot_create'); yield tool('list_files',{"source":"staged"}); yield tool('put_file',{"path":"/y.txt","content":"y","commit":True}); yield tool('put_file',{"path":"/y.txt","content":"yy"},b); yield tool('snapshot_restore',{"slot":0}); yield tool('list_files',{"source":"staged"}); yield tool('commit',{},b); yield tool('status'); yield tool('rollback')
+        yield tool('put_file',{"path":"/s.txt","content":"draft"}); yield rotate(OWN+"-next",OWN); yield tool('list_files',{"source":"staged"},OWN+"-next"); yield tool('commit',{},OWN+"-next"); yield tool('audit_logs',{},OWN+"-next")
+    if part==3:
+        for i in range(64): yield tool('put_file',{"path":"/m%d.txt"%i,"content":"x"*(i%9)},a)
+        yield tool('put_file',{"path":"/m64.txt","content":"x"},a); yield tool('put_file',{"path":"/m3.txt","content":"y"},a); yield tool('delete_file',{"path":"/index.html"},a); yield tool('delete_file',{"path":"/m3.txt"},a); yield tool('delete_file',{"path":"/index.html"},a); yield tool('delete_file',{"path":"/404.html"},a)
+        for i in range(60): yield tool('put_file',{"path":"/o%d.txt"%i,"content":"y"})
+        for i in range(8): yield tool('put_file',{"path":"/b%d.txt"%i,"content":"z"},b)
+        yield tool('commit',{},a); yield tool('commit'); yield tool('delete_file',{"path":"/m5.txt"}); yield tool('commit'); yield tool('commit',{},b); yield tool('rollback',{},b); yield tool('list_files',{"source":"staged"}); yield tool('commit'); yield tool('status')
+        yield tool('rollback')
+        for i in range(4): yield http('PUT','/_adamant/site/big%d.bin'%i,bytes([65+i])*(190000),b)
+        for n in (5,6,16,17): yield tool('edit_file',{"path":"/big0.bin","old":"A"*1000,"new":"A"*1000*n,"all":True},b); yield tool('status',{},b)
+        yield tool('edit_file',{"path":"/big1.bin","old":"B","new":"b"*23,"all":True}); yield tool('list_files',{"source":"staged"})
+        yield tool('edit_file',{"path":"/big1.bin","old":"B","new":"b"*16,"all":True},b); yield tool('get_file',{"path":"/big1.bin","source":"staged"},b); yield tool('commit',{},b); yield tool('list_files')
+def power(part):
+    a=yield from seal(1,11); up=yield from seal(129,136); full=yield from seal(255,511); no=yield from seal(2,1)
+    yield tool('put_file',{"path":"/own.txt","content":"own"}); J=lambda b,t: http('POST','/_adamant/power',b if isinstance(b,(bytes,str)) else json.dumps(b),t)
+    yield tool('put_file',{"path":"/other.txt","content":"other"},a)
+    for t in (OWN,up,full,a,no,None):
+        for x in ({"action":"dance"},{"action":"ab_upgrade"},{"action":"reboot","discard_drafts":1},{"action":"reboot","discard_drafts":"yes"},{"action":"reboot","commit":1},{"action":"reboot","force":True},{"action":"reboot","total_proven":True},{"commit":True},{"action":"ab_upgrade","version":2},{"action":"reboot","version":2,"proven":True},{}): yield tool('system_power',x,t); yield J(x,t)
+        for x in (b'',b'x',b'[]',b'{"action":"reboot"}{}'): yield J(x,t)
+        for x in ({"action":"reboot"},{"action":"shutdown","commit":False},{"action":"reboot","discard_drafts":False}): yield tool('system_power',x,t); yield J(x,t)
+    for t in (up,): yield tool('system_power',{"action":"reboot","discard_drafts":True},t); yield J({"action":"reboot","commit":False,"discard_drafts":True},t)
+    yield tool('list_files',{"source":"staged"}); yield tool('audit_logs')
+    if part==0: yield tool('system_power',{"action":"reboot","discard_drafts":True})
+    if part==1: yield J({"action":"shutdown","commit":False,"discard_drafts":True},full)
+    if part==2: yield tool('rollback',{"principal":who(a)}); yield tool('put_file',{"path":"/own.txt","content":"up"},up); yield tool('rollback'); yield tool('system_power',{"action":"reboot"},up)
+def limited(part):
+    """Seals for one part of /web or /kv."""
+    L=lambda p,rt=511,tok=OWN,**x: tool('factotum',{"op":"mint_cap","path":p,"rights":rt,**x},tok)
+    for i in ("/area/in.txt","/area/b/in.html","/areas.txt","/area.txt"): yield tool('put_file',{"path":i,"content":"in "+i})
+    for i in ("orders/1","orders/2","orders","order-9","other","o\"q"): yield tool('kv_put',{"key":i,"value":"v "+i})
+    yield tool('commit'); yield tool('snapshot_create'); yield tool('put_file',{"path":"/area/draft.txt","content":"d"}); yield tool('put_file',{"path":"/outside.txt","content":"d"})
+    if part==0:
+        for p in ("","/","/web","/web/","/kv/","/kv/*","/web/*","/webx/","/dump/0/","/kv/a b","/kv/a\"b","/kv/a\\b","/kv/\u00e9","/kv/\t","/kv/"+"k"*43,"/kv/"+"k"*44,"/kv/"+"k"*45,"/web//","kv/x",5,None,True,"/kv/~!","/KV/x"):
+            yield L(p); yield L(p,1,ns_mask=1); yield L(p,1,ns_mask=2)
+        full=yield from seal(255,511); web=yield from seal(9,75); kv=yield from seal(10,67)
+        for t in (OWN,full,web,kv):
+            for x in ({},{"ns_mask":3},{"ns_mask":"1"},{"ns_mask":256},{"ns_mask":0},{"ttl_s":0},{"ttl_s":5},{"ttl_s":2147483648},{"ttl_s":2147483649},{"rights":512},{"rights":0},{"rights":"1"},{"scope":1}): yield L("/web/area/",511,t,**x); yield L("/kv/orders/",511,t,**x)
+        yield tool('audit_logs')
+        lim=data((yield L("/web/area/",3)))["token"]; plain=yield from seal(1,3); w=int(lim[4:20],16)
+        for t in (lim,lim+"x",lim+"*",lim[:-1],lim[:69],lim[:69]+"/web/area",lim[:69]+"/kv/area/",lim[:69]+"/web/",plain+"/web/area/",plain+"/",f"cap_{w^(1<<57):016x}"+lim[20:],f"cap_{w^(1<<57):016x}"+lim[20:69],lim.replace('_','-'),lim[:69]+"/web/"+"a"*43,lim[:69]+"/web/"+"a"*44,lim[:69]+"a"*300,"x"*95,"x"*96,"cap_"+"x"*91,"cap_"+"x"*92,"cap_"+"0"*64):
+            yield Later(tool('status',{},t)); yield tool('list_files',{},t); yield http('GET','/_adamant/status',b'',t); yield acp(1,tok=t)
+        return
+    path,rt=[("/web/area/",511),("/kv/orders/",511),("/web/area/*",11),("/kv/orde*",11),("/web/area.txt",3),("/kv/orders",1)][part-1]
+    m=yield L(path,rt); t=data(m)["token"]
+    if path[1]=='w': yield tool('put_file',{"path":"/area/mine.txt","content":"m"},t); yield tool('put_file',{"path":"/area.txt","content":"m"},t)
+    for n,x in (('status',{}),('list_files',{}),('list_files',{"source":"staged"}),('kv_scan',{}),('kv_scan',{"prefix":"orders/"}),('kv_scan',{"prefix":"oth"}),('kv_scan',{"prefix":"o"}),('search',{"text":"in"}),('search',{"text":"d","source":"staged"}),('search',{"text":"w","prefix":"/area/"}),('status',{"full":True}),('commit',{}),('commit',{"principal":1}),('rollback',{}),('rollback',{"principal":1}),('rollback',{"path":"/outside.txt","principal":1}),('snapshot_create',{}),('snapshot_restore',{"slot":0}),('configure',{"cache_mode":1}),('audit_logs',{}),('factotum',{}),('factotum',{"op":"mint_cap"}),('factotum',{"op":"mint_cap","path":path,"rights":1}),('service_deploy',{"route":"/api/l","handler_op":1,"module_sha256":HANDLERS[0]}),('rcpu_eval',{"handler_op":1,"kv_key":"orders/1"}),('plumb',{"dst_port":0}),('firewall_rule',{"syn_burst_cap":9}),('system_power',{"action":"reboot"}),('system_power',{"action":"reboot","discard_drafts":True}),('tls_cert',{"cert_list_hex":"00","cert_count":1}),('about',{})): yield tool(n,x,t)
+    for f in ("/area/in.txt","/area/b/in.html","/areas.txt","/area.txt","/area","/area/","/area/none","/area/draft.txt","/outside.txt","/index.html","/"):
+        yield tool('get_file',{"path":f},t); yield tool('get_file',{"path":f,"source":"staged"},t); yield tool('get_file',{"path":f,"source":"staged","principal":1},t); yield http('GET','/_adamant/site'+f,b'',t); yield tool('ns_walk',{"path":"/web"+f},t); yield tool('ns_walk',{"path":"/dump/0/web"+f},t); yield tool('put_file',{"path":f,"content":"w"},t); yield tool('edit_file',{"path":f,"old":"w","new":"ww"},t); yield http('PUT','/_adamant/site'+f,b'rest',t); yield http('DELETE','/_adamant/site'+f,b'',t); yield tool('delete_file',{"path":f},t); yield tool('rollback',{"path":f},t)
+    for q in ("orders/1","orders/2","orders","order-9","other","orders/none","none","orde","orders/","o\"q",""):
+        yield tool('kv_get',{"key":q},t); yield http('GET','/_adamant/kv/'+q.replace('"','%22'),b'',t); yield tool('ns_walk',{"path":"/kv/"+q},t); yield tool('ns_walk',{"path":"/dump/0/kv/"+q},t); yield tool('kv_put',{"key":q,"value":"w"},t); yield http('PUT','/_adamant/kv/'+q.replace('"','%22'),b'7',t)
+    for q in ("/","/web","/web/","/kv","/kv/","/dump","/dump/0","/dump/0/web","/dump/0/kv","/srv","/sys","/factotum/pub","/none"): yield tool('ns_walk',{"path":q},t)
+    for m,q in (('GET','health'),('GET','status'),('POST','commit'),('POST','rollback'),('POST','config'),('POST','power')): yield http(m,'/_adamant/'+q,b'{}' if m=='POST' else b'',t)
+    for op in range(0,9): yield acp(op,pl=b'orders/1',tok=t); yield acp(op,pl=b'orders/1',tok=None,seal=t[:69])
+    yield rpc('initialize',{},t); yield rpc('tools/list',None,t); yield tool('put_file',{"path":"/area/in.txt","content":"last","commit":True},t); yield tool('kv_put',{"key":"orders/1","value":"last","commit":True},t); yield tool('commit',{},t); yield tool('list_files',{"source":"staged"}); yield tool('audit_logs'); yield tool('factotum',{"op":"revoke_all"}); yield tool('list_files',{},t)
+def args(part):
+    """Arguments that no tool has."""
+    names=['about','status','list_files','get_file','search','put_file','delete_file','edit_file','configure','commit','rollback','snapshot_create','snapshot_restore','kv_get','kv_put','service_deploy','firewall_rule','audit_logs','system_power','ns_walk','factotum','rcpu_eval','plumb','kv_scan','tls_cert']
+    s=yield from seal(3,1); long=lambda n:'n'*n
+    for i,n in enumerate(names):
+        if i%3!=part%3: continue
+        for x in ({"nobody":1},{"proven":True},{"total_proven":True,"nobody":1},{"sig_valid":1},{"commit":"yes"},{"commit":1},{"commit":None},{"path":"/x","nobody":{"path":1}},{"nobody":[{"a":1},"}"],"path":"/x"},{long(62):1},{long(63):1},{"\u00e9":1},{"a\"b":1},{"a\\":1},{"":1},{"Path":"/x"},{"path ":"/x"},{"type":1},{"properties":{}},{"prin":1}): yield tool(n,x)
+        for t in (s,None): yield tool(n,{"nobody":1},t)
+        for raw in ('{"a\\u0062":1}','{ "nobody" : 1 }','{"path":"/x" , "nobody":2}','{"path":{"nobody":1},"zz":1}','{}',' { } ','null','[]','5','{"nobody":1','{"nobody":1,"nobody":1}'): yield http('POST','/mcp','{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"adamant_'+n+'","arguments":'+raw+'}}',OWN)
+    if part==0:
+        for p in ('config','commit','rollback','power'):
+            for t in (OWN,s,None):
+                for b in ('{"nobody":1}','{"proven":true}','{"disk_enc":true}','{"csp_strict":true,"nobody":1}','{"principal":1,"nobody":1}','{"action":"dance","nobody":1}','{"action":"dance","proven_total":true}','{"commit":1}','{"path":"/x","slot":1}','','x','[]','null','"x"','{} {}','{"a":1,"a":1}',' ','{"nobody":1}'+' '*9): yield http('POST','/_adamant/'+p,b,t); yield http('POST','/_baifai/'+p,b,t)
+        yield tool('audit_logs')
+def walks(part):
+    yield tool('put_file',{"path":"/w.txt","content":"w"}); yield tool('kv_put',{"key":"k/1","value":"1"}); yield dep('/api/w',1,commit=True); yield tool('snapshot_create'); yield tool('put_file',{"path":"/w.txt","content":"ww"}); yield tool('kv_put',{"key":"k/2","value":"2"}); yield tool('commit'); yield tool('snapshot_create'); yield tool('put_file',{"path":"/w.txt","content":"draft"})
+    who_=[OWN]
+    for ns,rt in ((255,1),(1,1),(4,1),(5,1),(6,3),(128,1),(208,1),(255,510)): who_.append((yield from seal(ns,rt)))
+    P=['/','','//','/x','web','/web','/web/','/web/w.txt','/web//w.txt','/web/index.html','/webs','/web?','/kv','/kv/','/kv/k','/kv/k/1','/kvx','/dump','/dump/','/dump/0','/dump/0/','/dump/1','/dump/2','/dump/7/','/dump/8','/dump/9/','/dump/00','/dump/0x','/dump/x','/dump/0/w','/dump/0/web','/dump/0/web/','/dump/0/web/w.txt','/dump/1/web/w.txt','/dump/2/web','/dump/0/web/none','/dump/0/kv','/dump/0/kv/','/dump/0/kv/k','/dump/0/kv/k/1','/dump/0/kv/k/2','/dump/1/kv/k/2','/dump/0/srv','/dump/0/dump','/dump/0/webx','/dump/:/web','/dump/a/kv/x','/dump/0//web','/factotum','/factotum/','/factotum/pub','/factotum/pub/','/factotum/priv','/factotum/private/x','/factotum/x','/srv','/srv/','/srv/api','/net','/net/','/net/status','/net/status/','/net/x','/plumb','/plumb/','/plumb/1','/sys','/sys/','/sys/status','/sys/audit','/sys/audit/','/sys/x','/Web','/w']
+    for i,t in enumerate(who_):
+        if i%3!=part: continue
+        for p in P: yield tool('ns_walk',{"path":p},t)
+        for p in ('/','/web','/web/w.txt','/kv/k/1','/dump/0/web/w.txt','/dump','/srv','/net','/sys/audit','/factotum/pub','/factotum/priv','/plumb','/x'):
+            for o in ('read','write','export_secret','other',5): yield tool('ns_walk',{"path":p,"op":o},t)
+    yield tool('ns_walk',{"path":"/"},None); yield tool('ns_walk',{"path":"/web"},None)
+def says(part):
+    """Texts that depend on who asks, and names in the audit log."""
+    who_=[None,OWN,BOOT]
+    for ns,rt,x in ((255,511,{}),(1,3,{"ttl_s":600}),(2,1,{}),(0,0,{}),(128,1,{}),(130,1,{}),(129,1,{})): who_.append((yield from seal(ns,rt,**x)))
+    for t in who_:
+        for m in ('initialize','tools/list','resources/list'): yield rpc(m,{},t)
+        for x in ({},{"full":True},{"full":False},{"full":None},{"full":1},{"full":"true"},{"full":True,"x":1})[:2 if t is BOOT else 7]: yield tool('status',x,t)
+        yield http('GET','/_adamant/health',b'',t); yield http('GET','/_baifai/status',b'',t)
+    for q in ('','overview','changes','rights','architecture','plan9','security','security-proofs','protocols','mcp','acp','aws','aws-quickstart','Overview','overvie','overviews','change','right','none','a'*48,5,None):
+        yield tool('about',{"topic":q},None); yield rpc('resources/read',{"uri":"adamant://%s"%q},None); yield rpc('resources/read',{"uri":q},OWN)
+    for n in (1,2,40,44,45,46,47,48,49,50,51,52,53,54,55,120,121,122,123,124):
+        for c in ('n','\u00e9','\U0001f642'): f='/'+(c*n)[:138]; yield tool('put_file',{"path":f,"content":"x"}); yield tool('delete_file',{"path":f}); yield tool('kv_put',{"key":f[1:],"value":"x"})
+        if n%3==0: yield tool('audit_logs')
+    for f in ('/a b /kv/x','/a /web','/ /x','/q"\\/z'): yield tool('put_file',{"path":f,"content":"x"}); yield tool('delete_file',{"path":f}); yield tool('kv_put',{"key":f,"value":"x"}); yield tool('kv_put',{"key":f[1:],"value":"x"}); yield http('PUT','/_adamant/site'+f.replace(' ','%20'),b'x',OWN)
+    yield tool('put_file',{"path":"/last.txt","content":"x"}); yield tool('rollback',{"path":"/last.txt"}); yield tool('rollback',{"path":"/last.txt"}); yield tool('rollback')
+    for t in who_: yield tool('audit_logs',{},t); yield tool('ns_walk',{"path":"/sys/audit"},t)
+def finds(part):
+    """Search, and who wrote what is not durable yet, in three parts."""
+    a=yield from seal(3,11); b=yield from seal(3,11); web=yield from seal(1,1); kv=yield from seal(2,11); blind=yield from seal(3,10); w=yield from seal(1,1,path="/web/area/"); k_=yield from seal(3,1); r=yield from seal(2,1)
+    find=lambda text,t=OWN,**x: tool('search',{"text":text,**x},t)
+    if part==0:
+        long="é"*70+"needle"+"é"*150; files={"/area/a.txt":"one needle\nno\nneedle needle\n\nlast needle","/area/b.txt":"needle","/c.txt":"\n\n\nneedle\n","/long.txt":"x"*300+"needle"+"y"*300+"\n"+"needle"+"z"*250+"\n"+"q"*250+"needle\n"+long,
+            "/cut.txt":"\n".join("a"*i+"\U0001f642"*60+"needle"+"é€"*40 for i in range(8)),"/tab.txt":"a\tneedle\r\nb\"\\needle\r\n","/many.txt":"needle\n"*99,"/z.txt":"aaaaab\naaab\naab\n","/e.txt":""}
+        for p,c in files.items(): yield http('PUT','/_adamant/site'+p,c.encode(),OWN)
+        yield http('PUT','/_adamant/site/bin.dat',b'needle\0needle',OWN); yield http('PUT','/_adamant/site/bad.txt',b'needle \xff',OWN); yield tool('commit')
+        for t in ("needle","needle\n","\n","\nneedle","e\nn","\n\n","é","\U0001f642","needleé","aab","ab\na","aaa","x"*128,"needle needle","Needle","\"","\\","\r\n","\t","<",">"," ","html","nothing"):
+            for x in ({},{"source":"staged"},{"prefix":"/long"},{"prefix":"/area/"},{"prefix":"/none"},{"prefix":""},{"prefix":"area"}): yield find(t,**x)
+        for x in ({},{"text":""},{"text":5},{"text":None},{"text":"x"*129},{"text":"é"*64},{"text":"é"*65},{"text":"a","source":"both"},{"text":"a","source":1},{"text":"a","prefix":1},{"text":"needle","prefix":"/"+"p"*139},{"text":"needle","prefix":"/"+"p"*140},{"text":"a","commit":True},{"text":"a","path":"/c.txt"},{"text":"\\u0000"},{"text":"\0"}): yield tool('search',x)
+        yield tool('put_file',{"path":"/c.txt","content":"needle of a"},a); yield tool('delete_file',{"path":"/area/b.txt"},a); yield tool('put_file',{"path":"/area/new.txt","content":"needle\nneedle"},a); yield tool('put_file',{"path":"/area/b.txt","content":"needle of b"},b); yield tool('put_file',{"path":"/area/o.txt","content":"needle of the owner"})
+        for t in (OWN,a,b,web,kv,blind,w,k_,None,NOSEAL):
+            for x in ({},{"source":"staged"},{"source":"staged","prefix":"/area/"},{"prefix":"/c"}): yield find("needle",t,**x)
+        yield http('PUT','/_adamant/site/big.txt',b'ab'*60000,a); yield tool('edit_file',{"path":"/big.txt","old":"b","new":"a"*9,"all":True},a); yield find("a"*127+"b",a,source="staged"); yield find("a"*128,a,source="staged",prefix="/big"); yield tool('edit_file',{"path":"/big.txt","old":"a"*50000+"b","new":"x"},a); yield tool('edit_file',{"path":"/big.txt","old":"a"*50000,"new":"x"},a); yield tool('edit_file',{"path":"/big.txt","old":"a"*50000,"new":"\nneedle","all":True},a); yield find("needle",a,source="staged",prefix="/big"); yield tool('get_file',{"path":"/big.txt","source":"staged"},a)
+        yield tool('audit_logs')
+    if part==1:
+        who_=(OWN,a,b,web,kv,blind,r); see=lambda: [tool('kv_scan'),tool('kv_get',{"key":"k1"},a),http('GET','/_adamant/kv/k1',b'',kv),tool('ns_walk',{"path":"/kv/k"}),tool('kv_scan',{"prefix":"k"},b)]
+        def seen():
+            for q in see(): yield q
+        for i,t in enumerate((OWN,a,b,kv,blind)): yield tool('kv_put',{"key":"k%d"%i,"value":"v"},t); yield http('PUT','/_adamant/kv/r%d'%i,b'v',t); yield acp(3,a0=2,pl=b'a%dv'%i,tok=t)
+        yield from seen(); yield tool('kv_put',{"key":"k1","value":"w"},b); yield tool('kv_put',{"key":"k1","value":"w","cas_mode":2},a); yield tool('kv_put',{"key":"k1","value":"w","cas_mode":1,"expected_version":9999},a); yield tool('kv_put',{"key":"k1","value":"w"},r); yield from seen()
+        for t in who_:
+            yield tool('put_file',{"path":"/f%d.txt"%who_.index(t),"content":"f"},t); yield tool('put_file',{"path":"/both.txt","content":"x%d"%who_.index(t)},t); yield tool('commit',{},t); yield from seen(); yield tool('kv_put',{"key":"k%d"%who_.index(t),"value":"again"},b); yield tool('rollback',{},t)
+        yield tool('put_file',{"path":"/p.txt","content":"p"},a); yield tool('kv_put',{"key":"p","value":"p"},a); yield tool('commit',{"principal":who(a)},b); yield tool('commit',{"principal":who(a)}); yield tool('commit',{"principal":who(a)}); yield from seen()
+        yield tool('kv_put',{"key":"k1","value":"s"},a); yield tool('put_file',{"path":"/s.txt","content":"s"},a); yield tool('snapshot_create'); yield from seen(); yield tool('kv_put',{"key":"k1","value":"s2"},a); yield tool('ns_walk',{"path":"/dump/0/kv"}); yield tool('ns_walk',{"path":"/dump/0/kv/k1"}); yield tool('ns_walk',{"path":"/dump/0/kv/k"}); yield from seen()
+        dump=yield from seal(7,75); yield tool('snapshot_create',{},dump); dump=yield from seal(4,75); yield tool('kv_put',{"key":"k1","value":"s3"},a); yield tool('snapshot_create',{},dump); yield tool('snapshot_restore',{"slot":0}); yield from seen(); yield tool('snapshot_restore',{"slot":0},a); yield tool('rollback',{},a); yield tool('put_file',{"path":"/own.txt","content":"o"}); yield tool('kv_put',{"key":"k3","value":"s4"},b); yield tool('snapshot_restore',{"slot":1}); yield from seen()
+        for i in range(70): yield tool('kv_put',{"key":"n%d"%i,"value":"n"},(a,b,OWN)[i%3])
+        yield tool('kv_scan'); yield tool('commit',{},kv); yield tool('kv_scan')
+        yield dep('/api/count',2,public=True,kv_key="n1",kv_read=True,kv_write=True,plumb=True,commit=True); yield http('GET','/api/count?param=3'); yield from seen(); yield tool('kv_scan',{"prefix":"n1"}); yield tool('commit',{},web); yield tool('kv_scan',{"prefix":"n1"}); yield tool('rcpu_eval',{"handler_op":2,"kv_key":"n2"},OWN); yield tool('kv_get',{"key":"n2"})
+        for i in range(3): yield tool('plumb',{"dst_port":i,"param":2}); yield tool('kv_get',{"key":"n1"})
+        for n,x in (('kv_put',{"key":"k1","value":"z"}),('configure',{"cache_mode":2}),('put_file',{"path":"/y.txt","content":"y"})): yield tool('kv_put',{"key":"k2","value":"z"},b); yield tool(n,{**x,"commit":True}); yield from seen(); yield tool('kv_get',{"key":"k2"})
+        yield tool('kv_put',{"key":"k2","value":"z"},b); yield http('POST','/_adamant/commit',b'',OWN); yield tool('kv_get',{"key":"k2"}); yield tool('kv_put',{"key":"k2","value":"z"},b); yield acp(6); yield tool('kv_get',{"key":"k2"}); yield tool('kv_put',{"key":"k2","value":"z"},b); yield tool('rollback',{},b); yield tool('kv_get',{"key":"k2"}); yield rotate(OWN+"-next",OWN); yield tool('kv_scan',{},OWN+"-next")
+        kvs=yield from seal(2,11,tok=OWN+"-next",path="/kv/k*"); yield tool('kv_put',{"key":"k5","value":"l"},kvs); yield tool('kv_put',{"key":"n5","value":"l"},b); yield tool('kv_scan',{},kvs); yield tool('commit',{},kvs); yield tool('kv_scan',{},kvs)
+    if part==2:
+        R=random.Random(5)
+        for n in range(45):
+            ab=R.choice(["ab\n","abc \n","aé€\U0001f600\n",'a"\\/\n\r\t',"aab"]); rand=lambda lo,hi: "".join(R.choice(ab) for _ in range(R.randint(lo,hi)))
+            for i in range(3): yield http('PUT','/_adamant/site/%s%d.txt'%(R.choice(['x','y','docs/']),i),rand(0,R.choice([5,60,900])).encode(),R.choice([OWN,a]))
+            for _ in range(3): yield find(rand(1,R.choice([1,2,4,30])),R.choice([OWN,a]),source=R.choice(["live","staged"]),**R.choice([{},{"prefix":"/x"},{"prefix":"/docs/"}])); yield tool('edit_file',{"path":"/x%d.txt"%R.randrange(3),"old":rand(1,3),"new":rand(0,4),"all":R.random()<.7},R.choice([OWN,a]))
+            if n%4==3: yield tool(R.choice(['commit','rollback']),{},R.choice([OWN,a]))
+        yield tool('audit_logs')
 def fuzz(seed):
     R=random.Random(seed); paths=['/f%d.%s'%(i,e) for i,e in enumerate(['txt','html','js','css','json','svg','bin','xml'])]+['/index.html','/docs/index.html','/404.html','/d/e/index.html']; keys=['k%d'%i for i in range(7)]+['deep/key/9','c1']; bl=[True,False]
     def txt(n): return ''.join(R.choice('ab \n"\\é→01{}<') for _ in range(n))
     seals=[]
     for ns,rt in ((3,11),(33,3),(255,511)): seals.append((yield from seal(ns,rt)))
-    who=lambda: R.choice([OWN]*6+seals)
+    for p,rt in (("/web/d/*",11),("/kv/k*",11),("/web/f1.html",3)): seals.append((yield from seal(1 if p[1]=='w' else 2,rt,path=p)))
+    ids=[1]+[who(t) for t in seals]; tags=[]
+    any_=lambda: R.choice([OWN]*5+seals)
     while True:
-        k=R.randrange(20)
-        if k<4: yield tool('put_file',{"path":R.choice(paths),"content":txt(R.choice([0,1,7,8,9,40,300,1500])),"commit":R.choice([True,False,False])},who())
-        elif k<5: yield tool('delete_file',{"path":R.choice(paths),"commit":R.choice(bl)},who())
-        elif k<8: yield tool('kv_put',{"key":R.choice(keys),"value":txt(R.choice([0,1,3,16,90])) if R.random()<.6 else str(R.randrange(10**R.randrange(1,20))),"cas_mode":R.choice([0,0,0,1,2]),"expected_version":R.randrange(4),"commit":R.random()<.2},who())
-        elif k<9: yield tool(R.choice(['commit','rollback','snapshot_create','commit']),{},who())
+        k=R.randrange(26)
+        if k<4: yield tool('put_file',{"path":R.choice(paths),"content":txt(R.choice([0,1,7,8,9,40,300,1500])),"commit":R.choice([True,False,False])},any_())
+        elif k<5: yield tool('delete_file',{"path":R.choice(paths),"commit":R.choice(bl)},any_())
+        elif k<8: yield tool('kv_put',{"key":R.choice(keys),"value":txt(R.choice([0,1,3,16,90])) if R.random()<.6 else str(R.randrange(10**R.randrange(1,20))),"cas_mode":R.choice([0,0,0,1,2]),"expected_version":R.randrange(4),"commit":R.random()<.2},any_())
+        elif k<9: yield tool(R.choice(['commit','rollback','snapshot_create','commit']),{},any_())
         elif k<10: yield tool('snapshot_restore',{"slot":R.randrange(4)})
-        elif k<11: yield tool('service_deploy',{"route":"/api/r%d"%R.randrange(5),"kv_key":R.choice(keys+['']),"handler_op":(h:=R.randrange(1,8)),"module_sha256":HANDLERS[h-1],"public":R.choice(bl),"plumb":R.choice(bl),"kv_read":R.choice(bl),"kv_write":R.choice(bl),"commit":R.random()<.3},who())
+        elif k<11: yield tool('service_deploy',{"route":"/api/r%d"%R.randrange(5),"kv_key":R.choice(keys+['']),"handler_op":(h:=R.randrange(1,8)),"module_sha256":HANDLERS[h-1],"public":R.choice(bl),"plumb":R.choice(bl),"kv_read":R.choice(bl),"kv_write":R.choice(bl),"commit":R.random()<.3},any_())
         elif k<14: yield http(R.choice(['GET','POST']),"/api/r%d?param=%d"%(R.randrange(6),R.randrange(10**R.randrange(1,19))))
         elif k<16: yield http(R.choice(['GET','HEAD']),R.choice(paths+['/','/docs','/d/e']),h=R.choice([[],['Range: bytes=%d-%d'%(R.randrange(50),R.randrange(90))]]))
         elif k<17: yield http('PUT','/_adamant/site'+R.choice(paths),txt(R.randrange(200)),OWN)
         elif k<18: yield tool('rcpu_eval',{"handler_op":R.randrange(1,8),"param":R.randrange(1000),"kv_key":R.choice(keys)})
         elif k<19: yield tool(R.choice(['list_files','kv_scan','audit_logs']))
-        elif R.random()<.3: yield tool('plumb',{"dst_port":R.randrange(6),"param":R.randrange(99)},who())
+        elif k<21: yield tool('edit_file',{"path":R.choice(paths),"old":R.choice(['a','b ','01','é','<','{<']),"new":txt(R.choice([0,1,5])),"all":R.choice(bl),**({"if_etag":R.choice(tags)} if tags and R.random()<.4 else {}),"commit":R.random()<.2},any_())
+        elif k<22:
+            r=yield tool('get_file',{"path":R.choice(paths),"source":R.choice(['live','staged'])},any_())
+            if isok(r): tags=(tags+[etag(r)])[-4:]
+        elif k<23: yield tool('list_files',{"source":"staged"},any_()); yield tool('status',{},any_())
+        elif k<24 and R.random()<.5: yield tool('search',{"text":R.choice(['a','b ','01','é','<','\n','0\n']),"prefix":R.choice(['','/f','/d/']),"source":R.choice(['live','staged'])},any_()); yield tool('kv_scan',{},any_()); yield tool('status',{"full":R.choice([True,False])},any_())
+        elif k<24: yield tool(R.choice(['commit','rollback']),{"principal":R.choice(ids)},any_())
+        elif k<25: yield tool('rollback',{"path":R.choice(paths)},any_())
+        elif tags and R.random()<.5: yield tool('put_file',{"path":R.choice(paths),"content":txt(9),"if_etag":R.choice(tags)},any_())
+        elif R.random()<.3: yield tool('plumb',{"dst_port":R.randrange(6),"param":R.randrange(99)},any_())
         else: yield tool('ns_walk',{"path":R.choice(['/kv/','/srv','/dump/0/www'+R.choice(paths),'/dump/1/kv/'+R.choice(keys),'/web'+R.choice(paths)])})
 def web_part(part,n=5):
     g=web(0); req=next(g); i=0; tag=None
@@ -252,7 +452,8 @@ def owner(seed):
     two=lambda t:{"rotate_token":t,"rotate_token_confirm":t}
     full=yield from seal(255,511); adm=yield from seal(144,72); snap=yield from seal(47,72)
     yield tool('commit'); yield tool('snapshot_create')
-    keep=lambda r:{k:v for k,v in json.loads(body(r)).items() if k!='http_requests' and not k.startswith('audit')}
+    # The status names the uptime of the machine, and a second may pass between the two.
+    keep=lambda r:{k:{x:y for x,y in v.items() if x!='uptime_s'} if k=='you' else v for k,v in json.loads(body(r)).items() if k!='http_requests' and not k.startswith('audit')}
     before=keep((yield http('GET','/_adamant/health',b'',OWN)))
     for c in (full,adm):
         for a in (two(new),{"csp_strict":True,"cache_mode":2,"firewall_enabled":False,"acme_token":"t","acme_key_auth":"t.v",**two(new)},two("short"),two(""),{"rotate_token":new}):
@@ -290,6 +491,9 @@ def clear(seed):
 def wrong(seed):
     # Wrong credentials are limited; the right one is still accepted, and time gives new attempts.
     for i in range(14): yield http('GET','/_adamant/status',b'','wrong-%d'%i)
+    for i in range(80): yield Soon(http('GET','/_adamant/status',b'',OWN if i%8==5 else 'wrong'))
+    yield Later(http('GET','/_adamant/status',b'',OWN))
+    for i in range(14): yield http('GET','/_adamant/status',b'','wrong-%d'%i)
     yield http('GET','/_adamant/status',b'',OWN); yield tool('status',{},'wrong'); yield tool('list_files',{},'wrong'); yield acp(1,tok='wrong'); yield http('GET','/',b'','wrong')
     yield Later(http('GET','/_adamant/status',b'','wrong-again')); yield http('GET','/_adamant/status',b'',OWN)
     for i in range(30): yield http('PUT','/_adamant/site/x.txt',b'x',None)
@@ -298,4 +502,4 @@ def wrong(seed):
     for i in range(70): yield tool('configure',{"cache_mode":i%4})
     for i in range(20): yield http('POST','/_adamant/commit',b'','wrong')
     yield tool('audit_logs'); yield tool('snapshot_create'); yield tool('commit'); yield tool('snapshot_restore',{"slot":0}); yield tool('audit_logs')
-S=dict(boot=boot,second=second,clear=clear,wrong=wrong,owner=owner,seals=seals,snapx=snapx,tail9=tail9,web=web_part,admro=admin_ro,admrw=admin_rw,admin=admin,mcp1=mcp1,mcp2=mcp2,fac=fac,acp=acps,fuzz=fuzz)
+S=dict(finds=finds,drafts=drafts,power=power,limited=limited,args=args,walks=walks,says=says,boot=boot,second=second,clear=clear,wrong=wrong,owner=owner,seals=seals,snapx=snapx,tail9=tail9,web=web_part,admro=admin_ro,admrw=admin_rw,admin=admin,mcp1=mcp1,mcp2=mcp2,fac=fac,acp=acps,fuzz=fuzz)

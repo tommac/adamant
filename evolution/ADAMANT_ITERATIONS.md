@@ -33,6 +33,32 @@ SHA-256 `4542965b0d9f24e64b836ee3ffa89f052a994f8381b8c882ae52fd8ca6906fe0`).
 | 15 | `BFC-OPT-WORD-025` | An optional machine word, so that 'not stated' cannot be read as zero | Unsigned proposal. Observed: a device window without a stated length stopped the boot, because one of three parts read the length 0 as wrong instead of unknown; 271 security tests had passed. BAIFAI source of the network policy 8,881 to 8,979 visible tokens (`o200k_base`), four assembly files 60,338 to 61,021; provider totals not measured |
 | 17 | `BFC-DURABLE-FIELD-027` | State fields declared `durable` or `volatile`, with the volume writer and loader made from the same declaration | Unsigned proposal. Observed: two firewall settings were answered as `durable` and were gone after a restart; 278 security tests had passed. BAIFAI source of the two changed policy modules 14,157 to 14,252 visible tokens (`o200k_base`), of the three changed port modules 41,673 to 41,949, five assembly files 171,891 to 172,806; provider totals not measured |
 | 19 | `BFC-CLOSED-DECODE-029` | A decoder for a record type accepts the members of the type and no others | Unsigned proposal. Observed: `mint_cap` dropped an unknown `prefix` and made a seal for the whole tree. Version 1.1.1 refuses it (R-22). Two test repairs from the site branch came along: one wrote 0xFF over a byte that is 0xFF once in 256 runs, and one allowed random sequence numbers to lie close together less often than they do (0.6% of the runs). Retained failures: one build without the removed text `str_err_ns_404`, two with an extra `)`; token totals not measured |
+| 20 | `BFC-OWNED-STATE-030` | State whose items have an owner, so that touching the item of another principal needs a proof of the right | Unsigned proposal. Observed: every operation asked the authorization table, and still a commit published the unfinished work of others, because the table knows trees and rights, not whose a change is. Version 1.2.0 gives every draft an author (R-25 to R-27). Retained failures are listed below |
+
+## Iteration 20: what three agents could not do
+
+Three agents without prior knowledge worked on 1.1.1 in emulation. What stopped them is in
+[`docs/REVIEW_STATUS.md`](../docs/REVIEW_STATUS.md) (R-25 to R-33), and what an agent needs from the system in
+[`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md#what-an-agent-needs-from-an-operating-system). The image of this iteration has not run
+on hardware.
+
+Retained failures: a test helper called `seal_mint` with its old parameter list, and 17 tests died in the emulator with a message about the
+network; an operation that answered `500` over REST where MCP answered `403`, because one helper left the status in another register; two
+tests that compared bytes behind the end of the last file; a first `adamant_edit_file` whose time was the product of two lengths that the
+caller chooses (R-33), which 312 passing tests did not notice, because none of them asked how long an answer takes; and an image that passed all 320
+tests although it told the bearer of the one-time bootstrap token that it is the owner, and the discovery document that there are 23 tools
+instead of 25. The first of these two was found by writing the same answer a second time in BAIFAI, and both are tested now
+(`test_u02_the_machine_says_what_there_is`).
+
+Three tests were wrong, not what they tested. A complete native run at a load above 500 failed `test_h16_completions_must_match_the_command`:
+the test ran the clock 100 times too fast to reach a disk timeout, and a host that stood still for 0.15 seconds looked to the network like a
+client that was silent for 15. A pause put in on purpose gave the same failure every time; at 10 times too fast it no longer does. The
+comparison of the browser port with the image stopped at `owner`, which compared two whole answers of the status and so also the uptime, 4770
+and 4771 seconds. Parley's test of the redacted instance name read the short status, which does not have that field. Three more checks
+still described 1.1.1 when the version was first committed (the number of tools, the arguments of the deployment script, and its stand-in for
+a machine, which had no drafts), because the unit tests had not been run on it before.
+
+Token totals of the whole iteration were not measured.
 
 ## Iteration 17: the review status, checked against the review
 

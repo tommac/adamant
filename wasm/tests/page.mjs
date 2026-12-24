@@ -19,7 +19,7 @@ await chrome(pathToFileURL(page).href, 240, async ({ visitor, problems }) => {
     v.put = (name, content) => v.send({ do: 'put', path: name, content });
     v.commit = () => v.send({ do: 'commit' });
     v.see = async () => ({ notice: await v.run(`return ${text('.notice')}`), fault: await v.run(`return ${text('#fault')}`), files: await v.run(`return ${text('.panel')}`), refused: await v.run(`return ${text('.refused')}`), generation: await v.reg(288) });
-    v.api = (method, target, body = '', bearer = true) => v.run(`return await turn(async () => text(await request(${JSON.stringify(`${method} ${target} HTTP/1.1\r\nHost: x\r\n`)} + (${bearer} ? 'Authorization: Bearer ' + token + '\\r\\n' : '') + ${JSON.stringify(`Content-Length: ${body.length}\r\n\r\n${body}`)})))`);
+    v.api = (method, target, body = '', bearer = true) => v.run(`return await turn(async () => text(await request(${JSON.stringify(`${method} ${target} HTTP/1.1\r\nHost: x\r\n`)} + (${bearer !== false} ? 'Authorization: Bearer ' + ${typeof bearer === 'string' ? JSON.stringify(bearer) : 'token'} + '\\r\\n' : '') + ${JSON.stringify(`Content-Length: ${body.length}\r\n\r\n${body}`)})))`);
     return v;
   }
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -69,6 +69,22 @@ await chrome(pathToFileURL(page).href, 240, async ({ visitor, problems }) => {
   await a.send({ do: 'kv', key: 'k', value: 'v', ver: '' });
   check('reserving versions stores a disk without a commit', /Done: HTTP 200/.test((await a.see()).notice) && (await a.stored()).disk !== old.disk && await a.reg(200) === counted && /not live yet/.test(await a.run(`return document.querySelector('.state.dirty')?.textContent`)), await a.see());
   check('and the drafts are not in it', await a.reload() && !(await a.see()).files.includes('/draft.html') && await a.reg(112) === 0 && await a.reg(24) === 3 && await a.reg(32) === 1, await a.see());
+
+  // Drafts of an agent: the console shows whose they are, and the owner can publish or drop them.
+  const tool = async (name, args, token) => JSON.parse(JSON.parse((await a.api('POST', '/mcp', JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'adamant_' + name, arguments: args } }), token ?? true)).split('\r\n\r\n')[1]).result.content[0].text);
+  const seal = (await tool('factotum', { op: 'mint_cap', ns_mask: 1, rights: 3 })).token, agent = parseInt(seal.slice(20, 28), 16);
+  for (const n of [1, 2]) await tool('put_file', { path: `/agent-${n}.html`, content: `<p>agent ${n}` }, seal);
+  await a.put('/mine.html', 'mine');
+  const buttons = () => a.run(`return [...document.querySelectorAll('tr.other form')].map(f => new URLSearchParams(new FormData(f, f.querySelector('button'))).toString())`);
+  const shown = (await buttons()).map(q => Object.fromEntries(new URLSearchParams(q)));
+  check('the console shows the drafts of an agent with what the owner can do', same(shown, [1, 2].flatMap(n => [{ do: 'theirs', of: `${agent}` }, { do: 'drop', of: `${agent}/agent-${n}.html` }])), shown);
+  await a.send(shown[1]);
+  const dropped = await tool('list_files', { source: 'staged' });
+  check('the owner drops one draft of an agent', /Done: HTTP 200/.test((await a.see()).notice) && dropped.count === 2 && !dropped.files.some(f => f.path === '/agent-1.html'), [shown, await a.see(), dropped]);
+  await a.send(shown[2]);
+  const left = await tool('list_files', { source: 'staged' });
+  check('and publishes the others, but not its own', /Done: HTTP 200/.test((await a.see()).notice) && left.count === 1 && left.files[0].path === '/mine.html' && (await a.api('GET', '/agent-2.html', '', false)).includes('agent 2') && (await a.api('GET', '/mine.html', '', false)).startsWith('HTTP/1.1 404'), [await a.see(), left]);
+  await a.commit();
 
   // Two tabs share one stored machine.
   const b = await tab(a.browserContextId);

@@ -1040,6 +1040,9 @@ mime_str_ptr:
 
 // Lookup exact path (x1 = path_ptr, w2 = path_len) in CoW volume x0 (COW_INODE_OFF = 0x0100):
 cow_find_inode:
+    mov  x3, #0
+// The same among the drafts of principal x3
+cow_find_owned:
     mov  w9, #0
 1:  mov  x10, #COW_INODE_STRIDE
     mul  x11, x9, x10
@@ -1049,6 +1052,9 @@ cow_find_inode:
     cbz  w12, 4f
     ldr  w13, [x11, #0x18]
     cmp  w13, w2
+    b.ne 4f
+    ldr  x13, [x11, #INO_PRINCIPAL]
+    cmp  x13, x3
     b.ne 4f
     add  x14, x11, #0x20
     mov  w15, #0
@@ -1151,53 +1157,29 @@ validate_site_path:
 8:  mov  w0, #0
     ret
 
-// Delete a file from Staged CoW Volume using unified cow_excise_extent (preserves KV offsets too!)
-staged_delete_file:
-    stp  x29, x30, [sp, #-48]!
-    stp  x22, x23, [sp, #16]
-    stp  x24, x25, [sp, #32]
-
-    mov  x2, x0
-    mov  w3, w1
-    ldr  x22, [x19, #ST_WS_BASE]
-    mov  x9, #WS_STAGE_COW_OFF
-    add  x22, x22, x9
-    mov  x0, x22
-    mov  x1, x2
-    mov  w2, w3
-    bl   cow_find_inode
-    cbz  x0, 8f
-
-    mov  x23, x0
-    ldr  w24, [x23, #0x08]      // data_offset
-    ldr  w25, [x23, #0x0C]      // data_len
-    add  w25, w25, #7
-    bic  w25, w25, #7
-
-    mov  x0, x23
+// Remove the file with inode x1 from volume x0; the extents of the others move together (keys keep their offsets right too)
+cow_drop_inode:
+    stp  x29, x30, [sp, #-32]!
+    ldp  w9, w10, [x1, #0x08]   // offset, length
+    add  w10, w10, #7
+    bic  w10, w10, #7
+    str  x0, [sp, #16]
+    stp  w9, w10, [sp, #24]
+    mov  x0, x1
     mov  x1, #COW_INODE_STRIDE
     bl   mem_zero_bytes
-
-    mov  x0, x22
-    mov  w1, w24
-    mov  w2, w25
+    ldr  x0, [sp, #16]
+    ldp  w1, w2, [sp, #24]
     bl   cow_excise_extent
-
-    mov  x9, #1
-    bfi  x21, x9, #56, #1       // staged_dirty = 1
-    mov  w0, #1
-    b    9f
-8:  mov  w0, #0
-9:  ldp  x24, x25, [sp, #32]
-    ldp  x22, x23, [sp, #16]
-    ldp  x29, x30, [sp], #48
+    ldp  x29, x30, [sp], #32
     ret
 
-// Stage or replace a website file in Staged CoW Volume (validated by verified BAIFAI bf_cow_inode_admit!)
-// Input: x0 = path_ptr, w1 = path_len, x2 = content_ptr, w3 = content_len
-// Output: w0 = HTTP status (200, 201, 400, 413, 507), x1 = etag_fnv
-staged_put_file:
-    stp  x29, x30, [sp, #-80]!
+// Store or replace a website file in a volume, as bf_cow_inode_admit allows it.
+// Input: x0 = path, w1 = length, x2 = bytes (not in this volume), w3 = length, x4 = volume, x5 = principal of a draft or 0
+// Output: w0 = HTTP status (200, 201, 400, 413, 507), x1 = etag_fnv, x2 = inode
+cow_put_file:
+    stp  x29, x30, [sp, #-96]!
+    stp  x4, x5, [sp, #72]
     stp  x22, x23, [sp, #16]
     stp  x24, x25, [sp, #32]
     stp  x26, x27, [sp, #48]
@@ -1211,13 +1193,11 @@ staged_put_file:
     bl   validate_site_path
     mov  w26, w0                // path_clean (0/1)
 
-    ldr  x27, [x19, #ST_WS_BASE]
-    mov  x9, #WS_STAGE_COW_OFF
-    add  x27, x27, x9
+    ldp  x27, x3, [sp, #72]
     mov  x0, x27
     mov  x1, x22
     mov  w2, w23
-    bl   cow_find_inode
+    bl   cow_find_owned
     mov  w28, #0                // exists
     mov  w9, #0                 // old_aligned
     cbz  x0, 1f
@@ -1274,9 +1254,14 @@ staged_put_file:
     b    9f
 
 3:  cbz  w28, 31f
-    mov  x0, x22
-    mov  w1, w23
-    bl   staged_delete_file
+    mov  x0, x27
+    mov  x1, x22
+    mov  w2, w23
+    ldr  x3, [sp, #80]
+    bl   cow_find_owned
+    mov  x1, x0
+    mov  x0, x27
+    bl   cow_drop_inode
 
 31: // Find first free inode slot & current max arena end
     mov  x0, x27
@@ -1363,16 +1348,17 @@ staged_put_file:
     bl   mem_copy_bytes
     ldr  x14, [sp], #16
 
-    mov  x9, #1
-    bfi  x21, x9, #56, #1
+    ldr  x9, [sp, #80]
+    str  x9, [x28, #INO_PRINCIPAL]
     mov  w0, w26
     mov  x1, x14
+    mov  x2, x28
 
 9:  ldr  x28, [sp, #64]
     ldp  x26, x27, [sp, #48]
     ldp  x24, x25, [sp, #32]
     ldp  x22, x23, [sp, #16]
-    ldp  x29, x30, [sp], #80
+    ldp  x29, x30, [sp], #96
     ret
 
 // Format HTTP response status line + verified BAIFAI Beacon v2 security/HSTS/cache headers:
@@ -2894,7 +2880,7 @@ format_metrics_text:
     ldp  x29, x30, [sp], #32
     ret
 
-// Format comprehensive Adamant OS status JSON at x0 (w1 = include_catalogs 0/1, w2 = authed 0/1) -> returns updated x0
+// The state of the machine as JSON at x0, w1 = 1: with the catalog of files, 2: in short, else 0 -> x0 = its end
 format_status_json:
     stp  x29, x30, [sp, #-48]!
     stp  x22, x23, [sp, #16]
@@ -2902,8 +2888,11 @@ format_status_json:
     mov  x22, x0
     mov  w23, w1
 
-    addr x1, str_st_p1
+    addr x1, str_st_p1          // {"os":"Adamant-OS","version":"...","stability":"..."
     mov  x0, x22
+    bl   buf_puts
+    tbnz w23, #1, 20f
+    addr x1, str_st_p1b         // ,"server":..., ,"instance_id":"
     bl   buf_puts
     mov  x22, x0
     ldr  w0, [x19, #ST_CALLER_ROOT]     // instance_id names the cloud account's machine: the owner only
@@ -2971,24 +2960,7 @@ format_status_json:
     cmp  w9, #1
     csel x1, x1, x10, eq
     bl   buf_puts
-    addr x1, str_st_durable     // ,"durable": is the committed generation on a disk?
-    bl   buf_puts
-    ldr  w9, [x19, #ST_STORAGE_MODE]
-    addr x1, str_true
-    addr x10, str_false
-    cmp  w9, #1
-    csel x1, x1, x10, eq
-    bl   buf_puts
-    addr x1, str_st_storage     // ,"storage":"
-    bl   buf_puts
-    ldr  w9, [x19, #ST_STORAGE_MODE]
-    addr x1, str_stm_memory
-    addr x10, str_stm_disk
-    cmp  w9, #1
-    csel x1, x10, x1, eq
-    addr x10, str_stm_rejected
-    csel x1, x10, x1, hi
-    bl   buf_puts
+    bl   buf_put_storage
     addr x1, str_st_streason    // ","storage_reason":
     bl   buf_puts
     ldr  w1, [x19, #ST_STORAGE_REASON]
@@ -3101,58 +3073,59 @@ format_status_json:
 7:  addr x1, str_quote_rbrack
     bl   buf_puts
     mov  x22, x0
+    b    71f
 
-    cbz  w23, 5f
-    // Append ,"catalog":[...] from Live CoW Volume
-    addr x1, str_st_cat_open
-    mov  x0, x22
+20: // in short: what an agent needs to go on working, not how the machine started
+    bl   buf_put_storage
+    mov  w9, #'"'
+    strb w9, [x0], #1
+    addr x1, str_st_p5          // ,"generation":
     bl   buf_puts
-    mov  x22, x0
-
-    ldr  x24, [x19, #ST_WS_BASE]
-    mov  x9, #WS_LIVE_COW_OFF
-    add  x24, x24, x9
-    mov  w25, #0
-    mov  w23, #0
-1:  mov  x9, #COW_INODE_STRIDE
-    mul  x10, x25, x9
-    add  x10, x10, #COW_INODE_OFF
-    add  x10, x24, x10
-    ldr  w11, [x10, #0]
-    cbz  w11, 3f
-    cbz  w23, 2f
-    mov  w9, #','
-    strb w9, [x22], #1
-2:  add  w23, w23, #1
-    str  x10, [sp, #-16]!
-    addr x1, str_cat_item_p1
-    mov  x0, x22
-    bl   buf_puts
-    ldr  x10, [sp]
-    add  x1, x10, #0x20
-    ldr  w2, [x10, #0x18]
-    bl   buf_put_json_escaped
-    addr x1, str_cat_item_p2
-    bl   buf_puts
-    ldr  x10, [sp]
-    ldr  w1, [x10, #0x0C]
+    mov  x9, #ST_COW_GEN64
+    ldr  x1, [x19, x9]
     bl   buf_put_u64
-    addr x1, str_cat_item_p3
+    addr x1, str_st_p6          // ","files":
+    add  x1, x1, #1
     bl   buf_puts
-    ldr  x10, [sp]
-    ldr  x1, [x10, #0x10]
-    bl   buf_put_hex64
-    addr x1, str_cat_item_p4
+    ubfx x1, x21, #48, #8
+    bl   buf_put_u64
+    addr x1, str_st_kvc         // ,"kv_records":
     bl   buf_puts
+    ldr  w1, [x19, #ST_KV_COUNT]
+    bl   buf_put_u64
+    addr x1, str_st_svcc        // ,"services":
+    bl   buf_puts
+    ldr  w1, [x19, #ST_SVC_COUNT]
+    bl   buf_put_u64
+    addr x1, str_st_snapm       // ,"snapshot_mask":
+    bl   buf_puts
+    ldr  w1, [x19, #ST_SNAP_MASK]
+    bl   buf_put_u64
+    addr x1, str_st_audc        // ,"audit_entries":
+    bl   buf_puts
+    ldr  w1, [x19, #ST_AUDIT_COUNT]
+    bl   buf_put_u64
+    addr x1, str_st_p7          // ","staged_dirty":
+    add  x1, x1, #1
+    bl   buf_puts
+    ubfx x1, x21, #56, #1
+    bl   buf_put_bool
     mov  x22, x0
-    add  sp, sp, #16
-3:  add  w25, w25, #1
-    cmp  w25, #COW_INODE_MAX
-    b.lo 1b
 
+71: ldr  w9, [x19, #SVP_CLASS]
+    cbz  w9, 8f
+    mov  x0, x22
+    bl   format_you
+    mov  x22, x0
+8:  tbz  w23, #0, 5f
+    addr x1, str_st_cat_open    // ,"catalog":[
+    mov  x0, x22
+    bl   buf_puts
+    live_bank x1
+    bl   format_catalog
     mov  w9, #']'
-    strb w9, [x22], #1
-
+    strb w9, [x0], #1
+    mov  x22, x0
 5:  mov  w9, #'}'
     strb w9, [x22], #1
     mov  x0, x22
@@ -3160,6 +3133,52 @@ format_status_json:
     ldp  x22, x23, [sp, #16]
     ldp  x29, x30, [sp], #48
     ret
+
+// ,"durable":<is the committed generation on a disk?>,"storage":"<where it is> at x0, without the last quote
+buf_put_storage:
+    stp  x29, x30, [sp, #-16]!
+    addr x1, str_st_durable
+    bl   buf_puts
+    ldr  w9, [x19, #ST_STORAGE_MODE]
+    cmp  w9, #1
+    cset w1, eq
+    bl   buf_put_bool
+    addr x1, str_st_storage
+    bl   buf_puts
+    ldr  w9, [x19, #ST_STORAGE_MODE]
+    addr x1, str_stm_memory
+    addr x10, str_stm_disk
+    cmp  w9, #1
+    csel x1, x10, x1, eq
+    addr x10, str_stm_rejected
+    csel x1, x10, x1, hi
+    ldp  x29, x30, [sp], #16
+    b    buf_puts
+
+// How much of the record text x1 (w2 bytes) may the caller read? The name after " /web" or " /kv" belongs to that tree.
+// w2 = bytes. Clobbers w9-w12.
+audit_text_shown:
+    ldr  x9, [x19, #ST_CALLER_META]
+    ubfx x9, x9, #24, #8
+    mov  w10, #0
+1:  add  w11, w10, #2
+    cmp  w11, w2
+    b.hs 9f
+    ldrb w11, [x1, w10, uxtw]
+    add  w10, w10, #1
+    cmp  w11, #' '
+    b.ne 1b
+    ldrb w11, [x1, w10, uxtw]
+    cmp  w11, #'/'
+    b.ne 1b
+    add  w11, w10, #1
+    ldrb w11, [x1, w11, uxtw]
+    lsr  w12, w9, #1            // /kv
+    cmp  w11, #'w'
+    csel w12, w9, w12, eq       // /web
+    tbnz w12, #0, 9f
+    sub  w2, w10, #1
+9:  ret
 
 // Format hash-chained security audit logs JSON at x0 -> returns updated x0
 format_audit_logs_json:
@@ -3232,6 +3251,7 @@ format_audit_logs_json:
     ldr  x10, [sp]
     add  x1, x10, #0x20
     ldr  w2, [x10, #0x1C]
+    bl   audit_text_shown
     bl   buf_put_json_escaped
     addr x1, str_cat_item_p4    // "}
     bl   buf_puts
@@ -3379,7 +3399,7 @@ format_srv_list_json:
     ldp  x29, x30, [sp], #48
     ret
 
-// Format ACID KV prefix/table scan JSON at x0 (x1 = prefix_ptr, w2 = prefix_len) -> returns updated x0
+// Format ACID KV prefix/table scan JSON at x0 (x1 = prefix_ptr, w2 = prefix_len, x3 = volume) -> returns updated x0
 format_kv_scan_json:
     sub  sp, sp, #64
     stp  x29, x30, [sp, #0]
@@ -3389,15 +3409,13 @@ format_kv_scan_json:
     mov  x22, x0                // out_ptr
     mov  x26, x1                // prefix_ptr
     mov  w27, w2                // prefix_len
+    mov  x24, x3
 
     addr x1, str_kvs_open       // {"ok":true,"tuples":[
     mov  x0, x22
     bl   buf_puts
     mov  x22, x0
 
-    ldr  x24, [x19, #ST_WS_BASE]
-    mov  x9, #WS_LIVE_COW_OFF
-    add  x24, x24, x9
     mov  w25, #0
     mov  w23, #0                // match_count
 1:  mov  x9, #COW_KV_STRIDE
@@ -3421,7 +3439,14 @@ format_kv_scan_json:
     b.ne 4f
     add  w14, w14, #1
     b    15b
-2:  cbz  w23, 3f
+2:  str  x10, [sp, #-16]!
+    mov  w0, #2
+    add  x1, x10, #0x20
+    ldr  w2, [x10, #0x10]
+    bl   limit_covers
+    ldr  x10, [sp], #16
+    cbz  w0, 4f
+    cbz  w23, 3f
     mov  w9, #','
     strb w9, [x22], #1
 3:  add  w23, w23, #1
@@ -3447,8 +3472,13 @@ format_kv_scan_json:
     add  x12, x24, x9
     add  x1, x12, w11, uxtw
     bl   buf_put_json_escaped
-    addr x1, str_cat_item_p4    // "}
-    bl   buf_puts
+    mov  w9, #'"'
+    strb w9, [x0], #1
+    ldr  x1, [sp]
+    mov  x2, x24
+    bl   buf_put_author
+    mov  w9, #'}'
+    strb w9, [x0], #1
     mov  x22, x0
     add  sp, sp, #16
 4:  add  w25, w25, #1
@@ -3492,31 +3522,89 @@ authz_err_text:
     add  x1, x10, x9
     ret
 
-// Commit everything staged, as an operation of its own. x0 = event. The record is written first, so that it is part of the
-// generation it announces; a commit that fails is followed by a second record with what really happened.
+// The same with what it was about: x1 = path of a file or name of a key, w3 = its length, w4 = 1 a file, 2 a key.
+// The record says "<event> /web/index.html" or "<event> /kv/orders/7". format_audit_logs_json leaves the name out for a
+// reader who does not have the tree.
+audit_event_on:
+    stp  x29, x30, [sp, #-128]!
+    stp  x1, x3, [sp, #16]
+    stp  w2, w4, [sp, #32]
+    mov  x1, x0
+    add  x0, sp, #40
+    bl   buf_puts
+    ldr  w9, [sp, #36]
+    addr x1, str_aud_web
+    addr x10, str_aud_key
+    cmp  w9, #2
+    csel x1, x10, x1, eq
+    bl   buf_puts
+    ldp  x1, x2, [sp, #16]
+    add  x9, sp, #(40 + COW_AUDIT_MSG_MAX)
+    sub  x9, x9, x0             // room
+    cmp  x2, x9
+    b.ls 2f
+    sub  x2, x9, #3
+1:  cbz  x2, 2f                 // cut between two characters, and say so
+    ldrb w10, [x1, x2]
+    and  w10, w10, #0xc0
+    cmp  w10, #0x80
+    b.ne 11f
+    sub  x2, x2, #1
+    b    1b
+11: bl   buf_putn
+    addr x1, str_aud_cut
+    bl   buf_puts
+    b    3f
+2:  bl   buf_putn
+3:  add  x9, sp, #40
+    sub  w1, w0, w9
+    mov  x0, x9
+    ldr  w2, [sp, #32]
+    bl   audit_record_event
+    ldp  x29, x30, [sp], #128
+    ret
+
+// Commit as an operation of its own: the drafts of principal x1, and what is uncommitted besides files. x0 = event. The
+// record is written first, so that it is part of the generation it announces; a commit that fails is followed by a second
+// record with what really happened.
 op_commit:
     stp  x29, x30, [sp, #-32]!
-    str  x0, [sp, #16]
+    stp  x0, x1, [sp, #16]
     mov  w2, #200
     bl   audit_event
-    ldr  x1, [sp, #16]
+    ldp  x1, x0, [sp, #16]
     ldp  x29, x30, [sp], #32
-    mov  w0, #1
+    b    op_publish
 
-// The `commit` flag of an operation that has just staged something: w0 = flag, x1 = event of the operation.
-// w0 = 200 when it was not asked for or is durable now. 503/507: what was staged is still staged, nothing is committed.
+// The `commit` flag of an operation that has just changed something: w0 = flag, x1 = event of the operation. It is the act
+// of adamant_commit for the caller. w0 = 200 when it was not asked for or is durable now, else as op_publish.
 op_commit_flag:
+    cbz  w0, 7f
+    ldr  x0, [x19, #ST_CALLER_ID]
+
+// Commit with the drafts of principal x0, x1 = event. w0 = 200, or 409, 503, 507 with x1 = JSON text: then nothing is
+// committed and the drafts are still there.
+op_publish:
     stp  x29, x30, [sp, #-32]!
     str  x1, [sp, #16]
-    cbz  w0, 7f
-    bl   svc_commit
-    cbnz x0, 7f
+    bl   draft_publish
+    cmp  w0, #200
+    b.eq 9f
+    cbz  w0, 8f
+    str  w0, [sp, #24]
+    mov  w2, w0
     ldr  x0, [sp, #16]
-    bl   commit_failed
+    str  x1, [sp, #16]
+    bl   audit_event
+    ldr  w0, [sp, #24]
+    ldr  x1, [sp, #16]
     b    9f
+8:  ldr  x0, [sp, #16]
+    bl   commit_failed
+9:  ldp  x29, x30, [sp], #32
+    ret
 7:  mov  w0, #200
     mov  x1, #0
-9:  ldp  x29, x30, [sp], #32
     ret
 
 // Status and text for a commit that failed, recorded under the event x0.
@@ -3537,29 +3625,313 @@ commit_failed:
     ldp  x29, x30, [sp], #32
     ret
 
-// Stage a file: x0 = path, w1 = length, x2 = bytes, w3 = length, x4 = event. w0 = 200/201 with x1 = ETag, else 400/507.
-op_put_file:
+// The optional argument "if_etag" of the request x26, w27: w1 = 0 absent, 1 present (x0 = value), 2 not 16 digits as shown
+arg_if_etag:
+    stp  x29, x30, [sp, #-48]!
+    add  x4, sp, #16
+    mov  w5, #17
+    arg  json_member_str, str_jkey_ifetag, 9
+    cmp  w1, #1
+    b.ne 9f
+    mov  w1, #2
+    cmp  w0, #16
+    b.ne 9f
+    add  x0, sp, #16
+    mov  w1, #16
+    bl   parse_hex
+    cmp  w1, #1
+    mov  w9, #2
+    csel w1, w1, w9, eq
+9:  ldp  x29, x30, [sp], #48
+    ret
+
+// The body x26 (w27 bytes) of a REST request against the arguments of tool w2: x0 = 0, or the end of the refusal at
+// x24 + 0x40000. A commit or rollback (tools 11 and 12) may come without a body.
+body_refused:
     stp  x29, x30, [sp, #-32]!
-    str  x4, [sp, #16]
-    bl   staged_put_file
+    str  w2, [sp, #16]
+    sub  w9, w2, #11
+    cmp  w9, #1
+    ccmp w27, #0, #0, ls
+    b.eq 7f
+    mov  x0, x26
+    mov  w1, w27
+    bl   json_check
+    cbz  w0, 8f
+    mov  x0, x26
+    mov  w1, w27
+    ldr  w2, [sp, #16]
+    add  x3, x24, #0x40000
+    bl   args_refused
+    b    9f
+7:  mov  x0, #0
+    b    9f
+8:  add  x0, x24, #0x40000
+    addr x1, str_err_bad_args
+    bl   buf_puts
+9:  ldp  x29, x30, [sp], #32
+    ret
+
+// The optional argument "source": w0 = 0 the live files (the default), 1 staged ones, 2 neither
+arg_source:
+    stp  x29, x30, [sp, #-48]!
+    add  x4, sp, #16
+    mov  w5, #24
+    arg  json_member_str, str_jkey_source, 8
+    mov  w0, #0
+    cbz  w1, 9f
+    add  x0, sp, #16
+    addr x1, str_val_live
+    bl   str_eq
+    mov  w9, w0
+    mov  w0, #0
+    cbnz w9, 9f
+    add  x0, sp, #16
+    addr x1, str_val_staged
+    bl   str_eq
+    cmp  w0, #0
+    mov  w0, #1
+    cinc w0, w0, eq
+9:  ldp  x29, x30, [sp], #48
+    ret
+
+// The optional argument "principal" of commit and rollback: whose drafts. x0 = principal (the caller when it is absent),
+// w1 = 1; or w1 = 0: refused by the matrix with status w0, 2: not a number
+arg_principal:
+    stp  x29, x30, [sp, #-32]!
+    arg  json_member_uint, str_jkey_principal, 11
+    cmp  w1, #2
+    b.eq 9f
+    ldr  x9, [x19, #ST_CALLER_ID]
+    cmp  w1, #0
+    csel x0, x9, x0, eq
+    mov  w1, #1
+    cmp  x0, x9
+    b.eq 9f
+    str  x0, [sp, #16]
+    mov  w0, #55
+    bl   authz_op
+    cmp  w0, #200
+    cset w1, eq
     ldr  x9, [sp, #16]
+    csel x0, x9, x0, eq
+9:  ldp  x29, x30, [sp], #32
+    ret
+
+// {"ok":true,"rolled_back":true,"dropped":<w1>} at x0
+format_rollback_json:
+    stp  x29, x30, [sp, #-32]!
+    str  w1, [sp, #16]
+    addr x1, str_rollback_ok
+    bl   buf_puts
+    ldr  w1, [sp, #16]
+    bl   buf_put_u64
+    mov  w9, #'}'
+    strb w9, [x0], #1
+    ldp  x29, x30, [sp], #32
+    ret
+
+// ,"you":{...},"drafts_of_others":n for a caller with a credential. x0 = buffer -> x0 = its end
+format_you:
+    stp  x29, x30, [sp, #-48]!
+    stp  x22, x23, [sp, #16]
+    addr x1, str_you_open       // ,"you":{"principal":
+    bl   buf_puts
+    ldr  x1, [x19, #ST_CALLER_ID]
+    bl   buf_put_u64
+    addr x1, str_you_cred       // ,"credential":"
+    bl   buf_puts
+    ldr  w9, [x19, #SVP_CLASS]
+    addr x1, str_you_owner
+    addr x10, str_you_seal
+    cmp  w9, #2
+    csel x1, x10, x1, eq
+    addr x10, str_you_boot
+    csel x1, x10, x1, hi
+    bl   buf_puts
+    addr x1, str_you_rights     // ","rights":
+    bl   buf_puts
+    ldr  x22, [x19, #ST_CALLER_META]
+    and  x1, x22, #511
+    bl   buf_put_u64
+    addr x1, str_you_names      // ,"may":[
+    bl   buf_puts
+    and  w1, w22, #511
+    addr x2, tbl_right_names
+    addr x3, str_ls_nothing
+    bl   format_mask
+    addr x1, str_you_mask       // ],"ns_mask":
+    bl   buf_puts
+    ubfx x1, x22, #24, #8
+    bl   buf_put_u64
+    addr x1, str_you_trees      // ,"trees":[
+    bl   buf_puts
+    ubfx w1, w22, #24, #8
+    addr x2, tbl_trees
+    addr x3, str_ls_nothing
+    bl   format_mask
+    mov  w9, #']'
+    strb w9, [x0], #1
+    ldr  w9, [x19, #SVP_LIMIT_LEN]
+    cbz  w9, 1f
+    addr x1, str_you_path       // ,"path":"
+    bl   buf_puts
+    mov  x1, #SVP_LIMIT
+    add  x1, x19, x1
+    ldr  w2, [x19, #SVP_LIMIT_LEN]
+    bl   buf_putn
+    mov  w9, #'"'
+    strb w9, [x0], #1
+1:  addr x1, str_fac_mnt6       // ,"expires_uptime_s":
+    bl   buf_puts
+    ldr  w1, [x19, #SVP_CALLER_EXP]
+    bl   buf_put_u64
+    addr x1, str_you_uptime     // ,"uptime_s":
+    bl   buf_puts
+    mov  x22, x0
+    bl   uptime_s
+    mov  x1, x0
+    mov  x0, x22
+    bl   buf_put_u64
+    addr x1, str_you_drafts     // ,"drafts":
+    bl   buf_puts
+    mov  x22, x0
+    ldr  x0, [x19, #ST_CALLER_ID]
+    bl   drafts_of_others
+    mov  w23, w0
+    bl   dirty_refresh
+    sub  w1, w0, w23
+    mov  x0, x22
+    bl   buf_put_u64
+    addr x1, str_you_others     // },"drafts_of_others":
+    bl   buf_puts
+    mov  w1, w23
+    bl   buf_put_u64
+    ldp  x22, x23, [sp, #16]
+    ldp  x29, x30, [sp], #48
+    ret
+
+// Names of the bits of w1 as JSON strings with commas. x2 = table: length, text; 0 ends it. x3 = text before each name.
+// x0 = buffer -> x0 = its end
+format_mask:
+    mov  w12, #0
+1:  ldrb w10, [x2], #1
+    cbz  w10, 9f
+    mov  x11, x2
+    add  x2, x2, w10, uxtw
+    tst  w1, #1
+    lsr  w1, w1, #1
+    b.eq 1b
+    cbz  w12, 2f
+    mov  w9, #','
+    strb w9, [x0], #1
+2:  mov  w12, #1
+    mov  w9, #'"'
+    strb w9, [x0], #1
+    mov  x13, x3
+21: ldrb w9, [x13], #1
+    cbz  w9, 3f
+    strb w9, [x0], #1
+    b    21b
+3:  ldrb w9, [x11], #1
+    strb w9, [x0], #1
+    subs w10, w10, #1
+    b.ne 3b
+    mov  w9, #'"'
+    strb w9, [x0], #1
+    b    1b
+9:  ret
+
+.pushsection .rodata.boot,"a"
+.balign 8
+tbl_right_names:
+    .byte 4
+    .ascii "READ"
+    .byte 5
+    .ascii "WRITE"
+    .byte 4
+    .ascii "EXEC"
+    .byte 6
+    .ascii "COMMIT"
+    .byte 4
+    .ascii "BIND"
+    .byte 7
+    .ascii "CONNECT"
+    .byte 5
+    .ascii "ADMIN"
+    .byte 7
+    .ascii "UPGRADE"
+    .byte 4
+    .ascii "SIGN"
+    .byte 0
+.popsection
+.balign 4
+
+// Draft a file: x0 = path, w1 = length, x2 = bytes, w3 = length, x4 = event, w5 = 1: x6 is the ETag that the caller knows.
+// w0 = 200/201 with x1 = ETag, else 400/404/409/413/507 with x1 = JSON text.
+op_put_file:
+    stp  x29, x30, [sp, #-80]!
+    stp  x0, x1, [sp, #16]
+    stp  x2, x3, [sp, #32]
+    str  x4, [sp, #48]
+    str  w5, [sp, #56]
+    str  x6, [sp, #64]
+    mov  x1, x0
+    ldr  w2, [sp, #24]
+    mov  w0, #1
+    bl   limit_covers
+    mov  x9, x0
+    mov  w0, #404
+    cbz  x9, 2f
+    ldr  w9, [sp, #56]
+    cbz  w9, 1f
+    ldp  x0, x1, [sp, #16]
+    ldr  x2, [sp, #64]
+    bl   draft_if_etag
+    cbz  w0, 3f
+    cmp  w0, #2
+    cset w9, eq
+    str  w9, [sp, #56]          // the new draft is based on the live file that the caller has seen
+1:  ldp  x0, x1, [sp, #16]
+    ldp  x2, x3, [sp, #32]
+    mov  w4, #0
+    ldr  w5, [sp, #56]
+    bl   draft_store
+    b    2f
+3:  mov  w0, #412
+2:  bl   op_file_done
+    ldp  x29, x30, [sp], #80
+    ret
+
+// The end of op_put_file and op_delete_file, on their frame: w0 = status, x1 = ETag. Records it and finds the text.
+op_file_done:
+    stp  x29, x30, [sp, #-32]!
     stp  x0, x1, [sp, #16]
     mov  w2, w0
-    mov  x0, x9
-    bl   audit_event
+    cmp  w0, #412               // the caller did not know this version
+    mov  w9, #409
+    csel w2, w9, w2, eq
+    ldr  x0, [sp, #(32 + 48)]
+    ldp  x1, x3, [sp, #(32 + 16)]
+    mov  w4, #1
+    bl   audit_event_on
     ldp  x0, x1, [sp, #16]
     and  w9, w0, #~1            // 200 or 201
     cmp  w9, #200
+    b.eq 9f
+    addr x1, str_err_not_found
+    cmp  w0, #404
+    b.eq 9f
+    addr x1, str_err_etag
+    cmp  w0, #412
     b.ne 1f
-    mov  w0, #1                 // /web
-    bl   svc_note_change
-    ldp  x0, x1, [sp, #16]
+    mov  w0, #409
     b    9f
 1:  bl   store_err_text
 9:  ldp  x29, x30, [sp], #32
     ret
 
-// x1 = text for a refusal of staged_put_file or kv_put_tx; w0 = its status, kept.
+// x1 = text for a refusal of draft_store or kv_put_tx; w0 = its status, kept.
 store_err_text:
     addr x1, str_err_bad_put
     addr x10, str_err_quota
@@ -3573,67 +3945,108 @@ store_err_text:
     csel x1, x10, x1, eq
     ret
 
-// Remove a file from Staged: x0 = path, w1 = length, x2 = event
+// Draft the removal of a file: x0 = path, w1 = length, x2 = event, w3 = 1: x4 is the ETag that the caller knows.
+// w0 = 200, else 404/409/507 with x1 = JSON text
 op_delete_file:
-    stp  x29, x30, [sp, #-32]!
-    str  x2, [sp, #16]
-    bl   staged_delete_file
-    cmp  w0, #0
-    mov  w2, #404
-    mov  w9, #200
-    csel w2, w9, w2, ne
-    str  w2, [sp, #24]
-    ldr  x0, [sp, #16]
-    bl   audit_event
-    ldr  w0, [sp, #24]
-    addr x1, str_err_not_found
-    cmp  w0, #200
-    b.ne 9f
-    mov  w0, #1
-    bl   svc_note_change
-    mov  w0, #200
-9:  ldp  x29, x30, [sp], #32
-    ret
-
-// Drop uncommitted files: Staged becomes Live again. x0 = event. Keys and services change both volumes at once, so what
-// they still have to commit stays marked.
-op_rollback:
-    stp  x29, x30, [sp, #-32]!
-    str  x0, [sp, #16]
-    bl   storage_rollback_staged
-    ldr  w9, [x19, #SVP_DIRTY]
-    and  w9, w9, #~1
-    str  w9, [x19, #SVP_DIRTY]
-    cmp  w9, #0
-    cset x9, ne
-    bfi  x21, x9, #56, #1
-    ldr  x0, [sp, #16]
-    mov  w2, #200
-    bl   audit_event
-    mov  w0, #200
-    ldp  x29, x30, [sp], #32
-    ret
-
-// Write a key: x0-w5 as kv_put_tx, x6 = event. w0 = 200/201 with w1 = version, else 400/409/507.
-op_kv_put:
-    stp  x29, x30, [sp, #-32]!
-    str  x6, [sp, #16]
-    bl   kv_put_tx
-    ldr  x9, [sp, #16]
+    stp  x29, x30, [sp, #-64]!
     stp  x0, x1, [sp, #16]
-    mov  w2, w0
-    mov  x0, x9
-    bl   audit_event
+    str  x4, [sp, #32]
+    str  x2, [sp, #48]
+    str  w3, [sp, #56]
+    mov  x1, x0
+    ldr  w2, [sp, #24]
+    mov  w0, #1
+    bl   limit_covers
+    mov  x9, x0
+    mov  w0, #404
+    cbz  x9, 2f
     ldp  x0, x1, [sp, #16]
+    bl   draft_view
+    mov  x9, x0
+    mov  w0, #404
+    cbz  x9, 2f
+    ldr  w9, [sp, #56]
+    cbz  w9, 1f
+    ldp  x0, x1, [sp, #16]
+    ldr  x2, [sp, #32]
+    bl   draft_if_etag
+    cbz  w0, 3f
+    cmp  w0, #2
+    cset w9, eq
+    str  w9, [sp, #56]
+1:  ldp  x0, x1, [sp, #16]
+    mov  x2, #0
+    mov  w3, #0
+    mov  w4, #1
+    ldr  w5, [sp, #56]
+    bl   draft_store
+    b    2f
+3:  mov  w0, #412
+2:  bl   op_file_done
+    ldp  x29, x30, [sp], #64
+    ret
+
+// Drop drafts of principal x1: of the file x2 (w3 bytes), or all of them when x2 = 0. x0 = event. w0 = how many.
+// Keys, services and settings are in force at once; what they still have to commit stays marked.
+op_rollback:
+    stp  x29, x30, [sp, #-48]!
+    str  x0, [sp, #16]
+    stp  x2, x3, [sp, #24]
+    mov  x0, x1
+    mov  x1, x2
+    mov  w2, w3
+    bl   draft_drop
+    str  w0, [sp, #40]
+    ldr  x0, [sp, #16]
+    ldp  x1, x3, [sp, #24]
+    mov  w2, #200
+    cbz  x1, 1f
+    mov  w4, #1
+    bl   audit_event_on
+    b    2f
+1:  bl   audit_event
+2:  ldr  w0, [sp, #40]
+    ldp  x29, x30, [sp], #48
+    ret
+
+// Write a key: x0-w5 as kv_put_tx, x6 = event. w0 = 200/201 with w1 = version, else 400/404/409/507 with x1 = JSON text.
+op_kv_put:
+    stp  x29, x30, [sp, #-80]!
+    stp  x0, x1, [sp, #16]
+    stp  x2, x3, [sp, #32]
+    stp  x4, x5, [sp, #48]
+    str  x6, [sp, #64]
+    mov  x1, x0
+    ldr  w2, [sp, #24]
+    mov  w0, #2
+    bl   limit_covers
+    mov  x9, x0
+    mov  w0, #404
+    cbz  x9, 1f
+    ldp  x0, x1, [sp, #16]
+    ldp  x2, x3, [sp, #32]
+    ldp  x4, x5, [sp, #48]
+    bl   kv_put_tx
+1:  stp  x0, x1, [sp, #32]
+    mov  w2, w0
+    ldr  x0, [sp, #64]
+    ldp  x1, x3, [sp, #16]
+    mov  w4, #2
+    bl   audit_event_on
+    ldp  x0, x1, [sp, #32]
     and  w9, w0, #~1            // 200 or 201
     cmp  w9, #200
-    b.ne 1f
+    b.ne 2f
     mov  w0, #2                 // /kv
     bl   svc_note_change
-    ldp  x0, x1, [sp, #16]
+    ldp  x0, x1, [sp, #32]
     b    9f
-1:  bl   store_err_text
-9:  ldp  x29, x30, [sp], #32
+2:  cmp  w0, #404
+    b.ne 3f
+    addr x1, str_err_not_found
+    b    9f
+3:  bl   store_err_text
+9:  ldp  x29, x30, [sp], #80
     ret
 
 // Power: x0 = JSON object {"action": "reboot" | "shutdown" | "ab_upgrade", "commit": bool, default true}, w1 = bytes.
@@ -3674,11 +4087,30 @@ op_power:
     cmp  w1, #0
     csinc w0, w0, wzr, ne       // absent: commit
     str  w0, [sp, #36]
+    arg  json_member_bool, str_jkey_discard, 16
+    cmp  w1, #2
+    b.eq 80f
+    cmp  w1, #0
+    csel w0, wzr, w0, eq
+    str  w0, [sp, #32 + 40]
+    ldr  w0, [sp, #36]
     cbnz w0, 3f
     ldr  w9, [x19, #SVP_DIRTY]  // without a commit the restart drops what is uncommitted, so it needs the same rights
     tst  w9, #0xff
-    b.eq 2f
+    b.eq 4f
 3:  mov  w0, #32
+    bl   authz_op
+    cmp  w0, #200
+    b.eq 4f
+    bl   authz_err_text
+    b    99f
+4:  ldr  x0, [x19, #ST_CALLER_ID]   // the restart drops the drafts of others: only when that is asked for, by somebody who may
+    bl   drafts_of_others
+    cbz  w0, 2f
+    ldr  w9, [sp, #32 + 40]
+    addr x1, str_err_drafts
+    cbz  w9, 82f
+    mov  w0, #55
     bl   authz_op
     cmp  w0, #200
     b.eq 2f
@@ -3703,12 +4135,16 @@ op_power:
     addr x1, str_err_ab
     b    99f
 80: addr x1, str_err_bad_args
-81: str  x1, [sp, #40]          // refused: nothing was scheduled, recorded with the status
+81: mov  w0, #400
+    b    83f
+82: mov  w0, #409
+83: str  x1, [sp, #40]          // refused: nothing was scheduled, recorded with the status
+    str  w0, [sp, #36]
+    mov  w2, w0
     addr x0, str_aud_power
-    mov  w2, #400
     bl   audit_event
     ldr  x1, [sp, #40]
-    mov  w0, #400
+    ldr  w0, [sp, #36]
 99: ldp  x26, x27, [sp, #16]
     ldp  x29, x30, [sp, #0]
     add  sp, sp, #80
@@ -3760,14 +4196,7 @@ op_config:
     bl   authz_op
     cmp  w0, #200
     b.ne 85f
-1:  mov  x0, x26                // there is no disk encryption: refused, not silently ignored
-    mov  w1, w27
-    addr x2, str_jkey_diskenc
-    mov  w3, #10
-    bl   find_json_key
-    cbnz x0, 81f
-
-    arg  json_member_bool, str_jkey_csp, 12
+1:  arg  json_member_bool, str_jkey_csp, 12
     cmp  w1, #2
     b.eq 80f
     cbz  w1, 1f
@@ -4022,20 +4451,6 @@ tbl_factotum_ops:               // row, name
     .byte 1
     .asciz "export_private_key"
     .byte 0
-tbl_factotum_args:              // every field of adamant_factotum: length, name
-    .byte 4
-    .ascii "\"op\""
-    .byte 11
-    .ascii "\"challenge\""
-    .byte 10
-    .ascii "\"data_hex\""
-    .byte 9
-    .ascii "\"ns_mask\""
-    .byte 8
-    .ascii "\"rights\""
-    .byte 7
-    .ascii "\"ttl_s\""
-    .byte 0
 tbl_grants:                     // adamant_service_deploy: SVC_FLAGS bit, row of the matrix, length, name
     .byte SVC_F_PUBLIC, 53, 8
     .ascii "\"public\""
@@ -4107,6 +4522,54 @@ ns_tree:
     ret
 .pushsection .rodata.boot,"a"
 .balign 8
+tbl_slots:
+    .byte 1
+    .ascii "0"
+    .byte 1
+    .ascii "1"
+    .byte 1
+    .ascii "2"
+    .byte 1
+    .ascii "3"
+    .byte 1
+    .ascii "4"
+    .byte 1
+    .ascii "5"
+    .byte 1
+    .ascii "6"
+    .byte 1
+    .ascii "7"
+    .byte 0
+tbl_walks:                      // what adamant_ns_walk shows, path; 0 ends the table
+    .byte 1
+    .asciz "/factotum"
+    .byte 1
+    .asciz "/factotum/"
+    .byte 1
+    .asciz "/factotum/pub"
+    .byte 2
+    .asciz "/srv"
+    .byte 2
+    .asciz "/srv/"
+    .byte 5
+    .asciz "/net"
+    .byte 5
+    .asciz "/net/"
+    .byte 3
+    .asciz "/net/status"
+    .byte 6
+    .asciz "/plumb"
+    .byte 6
+    .asciz "/plumb/"
+    .byte 7
+    .asciz "/sys"
+    .byte 7
+    .asciz "/sys/"
+    .byte 3
+    .asciz "/sys/status"
+    .byte 4
+    .asciz "/sys/audit"
+    .byte 0
 tbl_trees:
     .byte 4
     .ascii "/web"
@@ -4138,7 +4601,8 @@ file_fits:
     ldp  x29, x30, [sp], #16
     ret
 
-// {"ok":true,"found":true,"version":N,"value":"..."} at x0 for the record x1 of the volume x2 -> x0 = end
+// {"ok":true,"found":true,"version":N,"value":"..."} at x0 for the record x1 of the volume x2 -> x0 = end. A live record that
+// is not committed also says whose it is.
 format_kv_value_json:
     stp  x29, x30, [sp, #-32]!
     stp  x1, x2, [sp, #16]
@@ -4155,8 +4619,12 @@ format_kv_value_json:
     add  x10, x10, x12
     add  x1, x10, w11, uxtw
     bl   buf_put_json_escaped
-    addr x1, str_cat_item_p4
-    bl   buf_puts
+    mov  w9, #'"'
+    strb w9, [x0], #1
+    ldp  x1, x2, [sp, #16]
+    bl   buf_put_author
+    mov  w9, #'}'
+    strb w9, [x0], #1
     ldp  x29, x30, [sp], #32
     ret
 
@@ -4292,6 +4760,8 @@ beacon_handle_acp_binary:
     ldp  x0, x1, [x22, #0x10]
     add  x2, x22, #64
     add  x2, x2, w27, uxtw
+    mov  x3, #0
+    mov  w4, #0
     bl   seal_accept
     cbnz w0, 1f
     ldr  x9, [sp, #80]
@@ -4306,6 +4776,11 @@ beacon_handle_acp_binary:
 
 1:  mov  w0, w25
     invoke acp_authz_op
+    ldr  w9, [x19, #SVP_LIMIT_LEN]
+    cmp  w9, #0
+    ccmp w25, #1, #4, ne        // a seal for one path: nothing but STATE_VEC
+    mov  w9, #56
+    csel w0, w9, w0, ne
     bl   authz_op
     cmp  w0, #200
     b.ne 85f
@@ -4450,6 +4925,7 @@ beacon_handle_acp_binary:
 
 60: // COMMIT_MERKLE: result = generation
     addr x0, str_aud_acp_cmt
+    ldr  x1, [x19, #ST_CALLER_ID]
     bl   op_commit
     mov  x9, #ST_COW_GEN64
     ldr  x1, [x19, x9]
@@ -5403,6 +5879,7 @@ beacon_handle_http:
     mov  x2, x26
     mov  w3, w27
     addr x4, str_aud_rest_put
+    mov  w5, #0
     bl   op_put_file
     and  w9, w0, #~1            // 200 or 201
     cmp  w9, #200
@@ -5429,6 +5906,7 @@ beacon_handle_http:
     ldr  w1, [sp, #72]
     sub  w1, w1, w9
     addr x2, str_aud_rest_del
+    mov  w3, #0
     bl   op_delete_file
     cmp  w0, #200
     b.ne 485f
@@ -5438,18 +5916,26 @@ beacon_handle_http:
     addr x1, str_err_not_found
     b    485f
 
-445:ldr  w9, [sp, #108]
+445:// GET site/<path>: the caller's draft, or else the live file
+    ldr  w9, [sp, #108]
     add  w9, w9, #4
-    ldr  x0, [x19, #ST_WS_BASE]
-    mov  x10, #WS_STAGE_COW_OFF
-    add  x0, x0, x10
     add  x1, sp, #128
     add  x1, x1, w9, uxtw
     ldr  w2, [sp, #72]
     sub  w2, w2, w9
-    bl   cow_find_inode
+    mov  w0, #1
+    bl   limit_covers
+    cbz  w0, 441b
+    ldr  w9, [sp, #108]
+    add  w9, w9, #4
+    add  x0, sp, #128
+    add  x0, x0, w9, uxtw
+    ldr  w1, [sp, #72]
+    sub  w1, w1, w9
+    bl   draft_view
     cbz  x0, 441b
     str  x0, [sp, #80]
+    str  x1, [sp, #112]
     ldr  w0, [x0, #0x0C]
     bl   file_fits
     cbz  x0, 3801b
@@ -5468,9 +5954,7 @@ beacon_handle_http:
     ubfx x9, x23, #24, #1
     cbz  w9, 999f
     ldr  x10, [sp, #80]
-    ldr  x12, [x19, #ST_WS_BASE]
-    mov  x9, #WS_STAGE_COW_OFF
-    add  x12, x12, x9
+    ldr  x12, [sp, #112]
     mov  x9, #COW_DATA_OFF
     add  x12, x12, x9
     ldr  w11, [x10, #0x08]
@@ -5479,13 +5963,9 @@ beacon_handle_http:
     bl   buf_putn
     b    999f
 
-450:mov  x0, x26
-    mov  w1, w27
-    bl   json_check
-    mov  w9, w0
-    mov  w0, #400
-    addr x1, str_err_bad_args
-    cbz  w9, 485f
+450:mov  w2, #10
+    bl   body_refused
+    cbnz x0, 4501f
     mov  x0, x26
     mov  w1, w27
     ldr  w2, [sp, #100]         // config_row
@@ -5498,7 +5978,25 @@ beacon_handle_http:
     bl   format_status_json
     b    492f
 
-455:addr x0, str_aud_rest_cmt
+4501:mov w9, #400              // x0 = end of the refusal
+    bfi  x23, x9, #0, #16
+    b    492f
+4502:mov w0, #400
+    addr x1, str_err_bad_args
+    b    485f
+4503:bl  authz_err_text
+    b    485f
+
+455:// The body of a commit is empty or has the arguments of adamant_commit
+    mov  w2, #11
+    bl   body_refused
+    cbnz x0, 4501b
+    bl   arg_principal
+    cbz  w1, 4503b
+    cmp  w1, #2
+    b.eq 4502b
+    mov  x1, x0
+    addr x0, str_aud_rest_cmt
     bl   op_commit
     cmp  w0, #200
     b.ne 485f
@@ -5507,10 +6005,33 @@ beacon_handle_http:
     bl   format_status_json
     b    492f
 
-460:addr x0, str_aud_rest_rbk
+460:mov  w2, #12                // the same with adamant_rollback
+    bl   body_refused
+    cbnz x0, 4501b
+    add  x4, sp, #384
+    mov  w5, #140
+    arg  json_member_str, str_jkey_path, 6
+    cmp  w1, #2
+    b.eq 4502b
+    stp  w0, w1, [sp, #96]
+    bl   arg_principal
+    cbz  w1, 4503b
+    cmp  w1, #2
+    b.eq 4502b
+    mov  x1, x0
+    ldp  w3, w9, [sp, #96]
+    add  x2, sp, #384
+    cmp  w9, #0
+    csel x2, x2, xzr, ne
+    addr x0, str_aud_rest_rbk
     bl   op_rollback
-    addr x1, str_rollback_ok
-    b    490f
+    ldr  w9, [sp, #100]
+    cbz  w9, 4601f
+    cbz  w0, 441b               // there is no such draft
+4601:mov w1, w0
+    add  x0, x24, #0x40000
+    bl   format_rollback_json
+    b    492f
 
 465:// PUT kv/<key>: the value is text, as in /_acp and JSON
     mov  x0, x26
@@ -5549,6 +6070,15 @@ beacon_handle_http:
 470:// GET kv/<key>
     ldr  w9, [sp, #108]
     add  w9, w9, #3
+    add  x1, sp, #128
+    add  x1, x1, w9, uxtw
+    ldr  w2, [sp, #72]
+    sub  w2, w2, w9
+    mov  w0, #2
+    bl   limit_covers
+    cbz  w0, 441b
+    ldr  w9, [sp, #108]
+    add  w9, w9, #3
     ldr  x0, [x19, #ST_WS_BASE]
     mov  x10, #WS_LIVE_COW_OFF
     add  x0, x0, x10
@@ -5566,13 +6096,9 @@ beacon_handle_http:
     b    492f
 
 475:// {"action": "reboot" | "shutdown" | "ab_upgrade", "commit": bool}
-    mov  x0, x26
-    mov  w1, w27
-    bl   json_check
-    mov  w9, w0
-    mov  w0, #400
-    addr x1, str_err_bad_args
-    cbz  w9, 485f
+    mov  w2, #20
+    bl   body_refused
+    cbnz x0, 4501b
     mov  x0, x26
     mov  w1, w27
     bl   op_power
@@ -5865,6 +6391,18 @@ beacon_handle_http:
     mov  w15, #26
     b    530f
 5297:ldr x0, [sp, #536]
+    addr x1, str_tsuf_edit
+    bl   str_eq
+    cbz  w0, 5298f
+    mov  w15, #39
+    b    530f
+5298:ldr x0, [sp, #536]
+    addr x1, str_tsuf_search
+    bl   str_eq
+    cbz  w0, 52981f
+    mov  w15, #57
+    b    530f
+52981:ldr x0, [sp, #536]
     addr x1, str_tsuf_about
     bl   str_eq
     cbnz w0, 5299f
@@ -5963,6 +6501,16 @@ beacon_handle_http:
     cmp  w0, #200
     b.ne 5620f
 
+    mov  x0, x26                // a tool that does not know an argument does nothing at all
+    mov  w1, w27
+    ldr  w2, [sp, #84]
+    add  x3, x24, #0x60000
+    bl   args_refused
+    cbz  x0, 5400f
+    mov  w9, #1
+    str  w9, [sp, #92]
+    b    570f
+5400:
     // `"commit": true` is the act of adamant_commit: decided here, before the tool stages anything
     arg  json_member_bool, str_jkey_commit, 8
     cmp  w1, #2
@@ -6026,10 +6574,38 @@ beacon_handle_http:
     b.eq 5612f                  // adamant_kv_scan
     cmp  w15, #26
     b.eq 5613f                  // adamant_tls_cert
+    cmp  w15, #39
+    b.eq 5630f                  // adamant_edit_file
+    cmp  w15, #57
+    b.eq 5640f                  // adamant_search
     b    5614f                  // 27 = adamant_about (OPEN)
 
 531:mov  x0, x12
     addr x1, str_mcp_init_res
+    bl   buf_puts
+    ldr  w9, [x19, #SVP_CLASS]
+    cbz  w9, 5312f
+    cmp  w9, #3                 // the bootstrap token is no owner: all it can do is to install the owner token
+    b.eq 5312f
+    addr x1, str_init_owner     // who is asking, in words: what the credential can do is in adamant_status
+    cmp  w9, #2
+    b.ne 5311f
+    addr x1, str_init_seal
+    bl   buf_puts
+    ldr  x1, [x19, #ST_CALLER_ID]
+    bl   buf_put_u64
+    ldr  w9, [x19, #SVP_LIMIT_LEN]
+    addr x1, str_init_seal2
+    cbz  w9, 5311f
+    addr x1, str_init_path
+    bl   buf_puts
+    mov  x1, #SVP_LIMIT
+    add  x1, x19, x1
+    ldr  w2, [x19, #SVP_LIMIT_LEN]
+    bl   buf_putn
+    addr x1, str_init_seal2
+5311:bl  buf_puts
+5312:addr x1, str_cat_item_p4   // "}
     bl   buf_puts
     b    578f
 533:mov  x0, x12
@@ -6075,7 +6651,10 @@ beacon_handle_http:
     b.ne 5362f
     add  x10, x10, #10
 5362:mov x0, x10
-    bl   select_about_topic_str // returns x1 = pointer to str_about_* JSON string
+    bl   select_about_topic_str
+    addr x9, str_err_topic
+    cmp  x1, #0
+    csel x1, x9, x1, eq
     str  x1, [sp, #104]
     // Measure length of str_about_* JSON string at x1
     mov  w2, #0
@@ -6099,51 +6678,89 @@ beacon_handle_http:
     bl   buf_puts
     b    578f
 
-545:// adamant_status
-    mov  w1, #0
+545:// adamant_status (optional "full")
+    arg  json_member_bool, str_jkey_full, 6
+    cmp  w1, #2
+    b.eq 569f
+    cmp  w1, #0
+    csel w0, wzr, w0, eq
+    mov  w1, #2
+    cmp  w0, #1
+    csel w1, wzr, w1, eq
+    add  x0, x24, #0x60000
     bl   format_status_json
     b    570f
 
-546:// adamant_list_files
-    mov  w1, #1
-    bl   format_status_json
+546:// adamant_list_files (optional "source": "live" | "staged")
+    bl   arg_source
+    cmp  w0, #2
+    b.eq 569f
+    mov  w9, w0
+    add  x0, x24, #0x60000
+    cbnz w9, 5461f
+    bl   format_files_json
+    b    570f
+5461:bl  format_drafts_json
     b    570f
 
-547:// adamant_get_file ("path", optional "source": "live" | "staged")
+547:// adamant_get_file ("path", optional "source": "live" | "staged", and with "staged" "principal")
     add  x4, sp, #384
     mov  w5, #140
     arg  json_member_str, str_jkey_path, 6
     cmp  w1, #1
     b.ne 569f
     str  w0, [sp, #96]
-    ldr  x10, [x19, #ST_WS_BASE]
-    mov  x9, #WS_LIVE_COW_OFF
-    add  x9, x10, x9
+    add  x1, sp, #384
+    str  x1, [sp, #112]
+    live_bank x9
     str  x9, [sp, #104]
-    add  x4, sp, #320
-    mov  w5, #24
-    arg  json_member_str, str_jkey_source, 8
-    cbz  w1, 5471f
-    add  x0, sp, #320
-    addr x1, str_val_live
-    bl   str_eq
-    cbnz w0, 5471f
-    add  x0, sp, #320
-    addr x1, str_val_staged
-    bl   str_eq
-    cbz  w0, 569f
-    ldr  x10, [x19, #ST_WS_BASE]
-    mov  x9, #WS_STAGE_COW_OFF
-    add  x9, x10, x9
-    str  x9, [sp, #104]
-5471:add x1, sp, #384
+    bl   arg_source
+    cmp  w0, #2
+    b.eq 569f
+    str  w0, [sp, #120]
+    arg  json_member_uint, str_jkey_principal, 11
+    cmp  w1, #2
+    b.eq 569f
+    ldr  w9, [sp, #120]
+    cbnz w9, 5471f
+    cbnz w1, 569f               // whose draft of the live file?
+    ldr  x1, [sp, #112]
     ldr  w2, [sp, #96]
+    b    5472f
+5471:mov x2, x0
+    str  w1, [sp, #120]
+    ldr  x1, [sp, #112]
+    ldr  w2, [sp, #96]
+    str  x0, [sp, #552]
+    mov  w0, #1
+    bl   limit_covers
+    cbz  w0, 568f
+    ldr  w9, [sp, #120]
+    ldr  x0, [sp, #112]
+    ldr  w1, [sp, #96]
+    cbnz w9, 5474f
+    bl   draft_view
+    str  x1, [sp, #104]
+    b    5473f
+5474:ldr x2, [sp, #552]         // the draft of somebody: 404 when there is none, or when it removes the file
+    bl   draft_find
+    cbz  x0, 568f
+    draft_bank x9, x10
+    str  x9, [sp, #104]
+    ldr  w9, [x0, #INO_DRAFT]
+    tbnz w9, #0, 568f           // DRAFT_REMOVES
+    b    5473f
 5472:// The file x1 (w2 bytes) of the volume at [sp + 104] as JSON
     str  x1, [sp, #112]
     str  w2, [sp, #96]
+    mov  w0, #1
+    bl   limit_covers
+    cbz  w0, 568f
     ldr  x0, [sp, #104]
+    ldr  x1, [sp, #112]
+    ldr  w2, [sp, #96]
     bl   cow_find_inode
-    cbz  x0, 568f
+5473:cbz x0, 568f
     str  x0, [sp, #120]
     ldr  x10, [sp, #104]
     mov  x9, #COW_DATA_OFF
@@ -6166,7 +6783,12 @@ beacon_handle_http:
     ldr  x10, [sp, #120]
     ldr  w1, [x10, #0x0C]
     bl   buf_put_u64
-    addr x1, str_getf_p2
+    addr x1, str_cat_item_p3    // ,"etag":"
+    bl   buf_puts
+    ldr  x10, [sp, #120]
+    ldr  x1, [x10, #0x10]
+    bl   buf_put_hex64
+    addr x1, str_getf_p2        // ","content":"
     bl   buf_puts
     ldr  x10, [sp, #120]
     ldr  x11, [sp, #104]
@@ -6183,7 +6805,12 @@ beacon_handle_http:
     bl   buf_puts
     b    570f
 
-548:// adamant_put_file ("path", "content", optional "commit")
+548:// adamant_put_file ("path", "content", optional "if_etag", "commit")
+    bl   arg_if_etag
+    cmp  w1, #2
+    b.eq 569f
+    str  w1, [sp, #124]
+    str  x0, [sp, #104]
     add  x4, sp, #384
     mov  w5, #140
     arg  json_member_str, str_jkey_path, 6
@@ -6202,6 +6829,8 @@ beacon_handle_http:
     add  x2, x24, #0x10000
     ldr  w3, [sp, #100]
     addr x4, str_aud_mcp_put
+    ldr  w5, [sp, #124]
+    ldr  x6, [sp, #104]
     bl   op_put_file
     and  w9, w0, #~1            // 200 or 201
     cmp  w9, #200
@@ -6243,7 +6872,12 @@ beacon_handle_http:
     strb w9, [x0], #1
     b    570f
 
-549:// adamant_delete_file ("path", optional "commit")
+549:// adamant_delete_file ("path", optional "if_etag", "commit")
+    bl   arg_if_etag
+    cmp  w1, #2
+    b.eq 569f
+    str  w1, [sp, #124]
+    str  x0, [sp, #104]
     add  x4, sp, #384
     mov  w5, #140
     arg  json_member_str, str_jkey_path, 6
@@ -6252,6 +6886,8 @@ beacon_handle_http:
     mov  w1, w0
     add  x0, sp, #384
     addr x2, str_aud_mcp_del
+    ldr  w3, [sp, #124]
+    ldr  x4, [sp, #104]
     bl   op_delete_file
     cmp  w0, #200
     b.ne 5699f
@@ -6260,8 +6896,145 @@ beacon_handle_http:
     bl   op_commit_flag
     cmp  w0, #200
     b.ne 5699f
-    addr x1, str_del_ok
-    b    5698f
+    add  x0, x24, #0x60000
+    addr x1, str_del_ok2        // {"ok":true,"deleted":true,"committed":
+    b    5483b
+
+5630:// adamant_edit_file ("path", "old", "new", optional "all", "if_etag", "commit"): replace text without sending the file
+    bl   arg_if_etag
+    cmp  w1, #2
+    b.eq 569f
+    str  w1, [sp, #124]
+    str  x0, [sp, #104]
+    add  x4, sp, #384
+    mov  w5, #140
+    arg  json_member_str, str_jkey_path, 6
+    cmp  w1, #1
+    b.ne 569f
+    str  w0, [sp, #96]
+    add  x4, x24, #0x10000      // two texts of at most 92 KiB in the response buffer, below the frame at +0x40000
+    movz w5, #0x7000
+    movk w5, #0x0001, lsl #16
+    arg  json_member_str, str_jkey_old, 5
+    cmp  w1, #1
+    b.ne 569f
+    cbz  w0, 569f
+    str  w0, [sp, #100]
+    add  x4, x24, #0x28000
+    movz w5, #0x7000
+    movk w5, #0x0001, lsl #16
+    arg  json_member_str, str_jkey_new, 5
+    cmp  w1, #1
+    b.ne 569f
+    str  w0, [sp, #112]
+    arg  json_member_bool, str_jkey_all, 5
+    cmp  w1, #2
+    b.eq 569f
+    cmp  w1, #0
+    csel w0, wzr, w0, eq
+    str  w0, [sp, #116]
+
+    mov  w0, #1
+    add  x1, sp, #384
+    ldr  w2, [sp, #96]
+    bl   limit_covers
+    cbz  w0, 568f
+    add  x0, sp, #384
+    ldr  w1, [sp, #96]
+    bl   draft_view
+    cbz  x0, 568f
+    mov  x9, #COW_DATA_OFF
+    add  x9, x1, x9
+    ldp  w10, w1, [x0, #0x08]
+    add  x0, x9, w10, uxtw
+    add  x2, x24, #0x10000
+    ldr  w3, [sp, #100]
+    add  x4, x24, #0x28000
+    ldr  w5, [sp, #112]
+    cow_bank x6, WS_SCRATCH_COW_OFF     // the result is put together where volumes are read from the disk
+    ldr  w7, [sp, #116]
+    bl   text_replace
+    str  w0, [sp, #120]
+    addr x9, str_err_edit_none
+    cbz  w0, 5631f
+    cmn  w1, #1
+    addr x9, str_err_http_413
+    b.eq 5631f
+    ldr  w9, [sp, #116]
+    cbnz w9, 5632f
+    cmp  w0, #1
+    b.eq 5632f
+    add  x0, x24, #0x60000      // {"ok":false,"error":"old_text_not_unique","places":<n>, ...
+    addr x1, str_err_edit_many
+    bl   buf_puts
+    ldr  w1, [sp, #120]
+    bl   buf_put_u64
+    addr x1, str_err_edit_many2
+    bl   buf_puts
+    mov  w9, #1
+    str  w9, [sp, #92]
+    b    570f
+5631:mov x1, x9
+    b    5699f
+5632:str w1, [sp, #100]
+    mov  w3, w1
+    cow_bank x2, WS_SCRATCH_COW_OFF
+    add  x0, sp, #384
+    ldr  w1, [sp, #96]
+    addr x4, str_aud_mcp_edit
+    ldr  w5, [sp, #124]
+    ldr  x6, [sp, #104]
+    bl   op_put_file
+    and  w9, w0, #~1            // 200 or 201
+    cmp  w9, #200
+    b.ne 5699f
+    str  x1, [sp, #112]
+    ldr  w0, [sp, #544]
+    addr x1, str_aud_mcp_edit
+    bl   op_commit_flag
+    cmp  w0, #200
+    b.ne 5699f
+    add  x0, x24, #0x60000
+    addr x1, str_edit_ok        // {"ok":true,"staged":true,"replaced":
+    bl   buf_puts
+    ldr  w1, [sp, #120]
+    bl   buf_put_u64
+    addr x1, str_edit_ok2       // ,"bytes":
+    bl   buf_puts
+    ldr  w1, [sp, #100]
+    bl   buf_put_u64
+    addr x1, str_put_ok_p2
+    bl   buf_puts
+    ldr  x1, [sp, #112]
+    bl   buf_put_hex64
+    addr x1, str_put_ok_p3
+    b    5483b
+
+5640:// adamant_search ("text", optional "prefix" of the paths, "source": "live" | "staged")
+    bl   arg_source
+    cmp  w0, #2
+    b.eq 569f
+    str  w0, [sp, #96]
+    add  x4, sp, #384
+    mov  w5, #140
+    arg  json_member_str, str_jkey_prefix, 8
+    cmp  w1, #2
+    b.eq 569f
+    str  w0, [sp, #100]
+    add  x4, x24, #0x10000
+    mov  w5, #SEARCH_TEXT_MAX
+    arg  json_member_str, str_jkey_text, 6
+    cmp  w1, #1
+    b.ne 569f
+    cbz  w0, 569f
+    mov  w2, w0
+    add  x0, x24, #0x60000
+    add  x1, x24, #0x10000
+    add  x3, sp, #384
+    ldr  w4, [sp, #100]
+    ldr  w5, [sp, #96]
+    bl   format_search_json
+    b    570f
 
 550:// adamant_configure
     mov  x0, x26
@@ -6276,23 +7049,67 @@ beacon_handle_http:
     bl   format_status_json
     b    570f
 
-551:// adamant_commit
+551:// adamant_commit (optional "principal": the drafts of somebody else)
+    bl   arg_principal
+    cbz  w1, 5620f
+    cmp  w1, #2
+    b.eq 569f
+    str  x0, [sp, #96]
+    mov  x1, x0
+    add  x0, x24, #0x100000     // what it is about to make durable; afterwards nothing tells
+    bl   format_uncommitted
+    ldr  x1, [sp, #96]
     addr x0, str_aud_mcp_cmt
     bl   op_commit
     cmp  w0, #200
     b.ne 5699f
     add  x0, x24, #0x60000
-    mov  w1, #1
-    bl   format_status_json
-    b    570f
+    addr x1, str_cmt_ok         // {"ok":true,"published":
+    bl   buf_puts
+    ldr  w1, [x19, #SVP_PUBLISHED]
+    bl   buf_put_u64
+    addr x1, str_st_p5          // ,"generation":
+    bl   buf_puts
+    mov  x9, #ST_COW_GEN64
+    ldr  x1, [x19, x9]
+    bl   buf_put_u64
+    add  x1, x24, #0x100000
+    bl   buf_puts
+    mov  w9, #1                 // it is committed: the flag that the next lines show
+    str  w9, [sp, #544]
+    addr x1, str_tlsc_ok3       // ,"committed":
+    b    5483b
 
-552:// adamant_rollback
+552:// adamant_rollback (optional "path": one draft, "principal": the drafts of somebody else)
+    add  x4, sp, #384
+    mov  w5, #140
+    arg  json_member_str, str_jkey_path, 6
+    cmp  w1, #2
+    b.eq 569f
+    stp  w0, w1, [sp, #96]
+    bl   arg_principal
+    cbz  w1, 5620f
+    cmp  w1, #2
+    b.eq 569f
+    mov  x1, x0
+    ldp  w3, w9, [sp, #96]
+    add  x2, sp, #384
+    cmp  w9, #0
+    csel x2, x2, xzr, ne
     addr x0, str_aud_mcp_rbk
     bl   op_rollback
-    addr x1, str_rollback_ok
-    b    5698f
+    ldr  w9, [sp, #100]
+    cbz  w9, 5521f
+    cbz  w0, 568f               // there is no such draft
+5521:mov w1, w0
+    add  x0, x24, #0x60000
+    bl   format_rollback_json
+    b    570f
 
 553:// adamant_snapshot_create
+    add  x0, x24, #0x100000     // the records that it makes durable
+    mov  x1, #-1
+    bl   format_uncommitted
     addr x0, str_aud_mcp_snc
     mov  w2, #200
     bl   audit_event
@@ -6303,7 +7120,8 @@ beacon_handle_http:
     bl   commit_failed
     b    5699f
 5531:str w0, [sp, #96]
-    str  wzr, [x19, #SVP_DIRTY] // everything staged was committed with it
+    bl   svc_all_committed      // what was uncommitted besides files was committed with it; drafts are still drafts
+    bl   dirty_refresh
     add  x0, x24, #0x60000
     addr x1, str_snap_c_ok1     // {"ok":true,"slot":
     bl   buf_puts
@@ -6313,6 +7131,8 @@ beacon_handle_http:
     bl   buf_puts
     ldr  w1, [x19, #ST_SNAP_MASK]
     bl   buf_put_u64
+    add  x1, x24, #0x100000
+    bl   buf_puts
     mov  w9, #'}'
     strb w9, [x0], #1
     b    570f
@@ -6337,11 +7157,32 @@ beacon_handle_http:
     bl   commit_failed
     addr x1, str_err_restore
     b    5699f
-5541:str wzr, [x19, #SVP_DIRTY]
+5541:bl svc_all_committed
+    ldr  x0, [x19, #ST_CALLER_ID]
+    bl   drafts_of_others
+    str  w0, [sp, #100]
+    bl   dirty_refresh          // drafts are still drafts; those of files that the snapshot changed are in conflict now
+    ldr  w9, [sp, #100]
+    sub  w0, w0, w9
+    str  w0, [sp, #100]
     add  x0, x24, #0x60000
-    mov  w1, #1
-    bl   format_status_json
-    b    570f
+    addr x1, str_snap_r_ok      // {"ok":true,"restored":
+    bl   buf_puts
+    ldr  w1, [sp, #96]
+    bl   buf_put_u64
+    addr x1, str_snap_r_own     // ,"your_drafts":   the caller's next commit would publish them over what was restored
+    bl   buf_puts
+    ldr  w1, [sp, #100]
+    bl   buf_put_u64
+    addr x1, str_st_p5          // ,"generation":
+    bl   buf_puts
+    mov  x9, #ST_COW_GEN64
+    ldr  x1, [x19, x9]
+    bl   buf_put_u64
+    mov  w9, #1
+    str  w9, [sp, #544]
+    addr x1, str_tlsc_ok3       // ,"committed":
+    b    5483b
 
 555:// adamant_kv_get ("key")
     add  x4, sp, #384
@@ -6349,7 +7190,15 @@ beacon_handle_http:
     arg  json_member_str, str_jkey_key, 5
     cmp  w1, #1
     b.ne 569f
+    str  w0, [sp, #96]
     mov  w2, w0
+    mov  w0, #2
+    add  x1, sp, #384
+    bl   limit_covers
+    mov  w9, w0
+    addr x1, str_kv_miss
+    cbz  w9, 5698f
+    ldr  w2, [sp, #96]
     ldr  x0, [x19, #ST_WS_BASE]
     mov  x9, #WS_LIVE_COW_OFF
     add  x0, x0, x9
@@ -6686,7 +7535,7 @@ beacon_handle_http:
     cmp  w0, #200
     b.ne 5620f
 56083:ldr w0, [sp, #112]
-    cbz  w0, 568f               // no such tree
+    cbz  w0, 5607f              // / or no such tree
     cmp  w0, #4
     b.ne 56084f
     add  x0, sp, #384           // the only file of /factotum that can be read is pub; private keys never are
@@ -6720,23 +7569,70 @@ beacon_handle_http:
     b.eq 56092f                 // /kv
     cmp  w9, #3
     b.eq 56093f                 // /dump
-    cmp  w9, #4
-    b.eq 56098f                 // /factotum
-    cmp  w9, #6
+    addr x9, tbl_walks          // the other trees have few names, and each of them has a meaning
+56087:ldrb w10, [x9], #1        // what to show, then the path; 0 ends the table
+    cbz  w10, 568f
+    str  w10, [sp, #100]
+    str  x9, [sp, #104]
+    mov  x1, x9
+    add  x0, sp, #384
+    bl   str_eq
+    ldr  x9, [sp, #104]
+56088:ldrb w10, [x9], #1
+    cbnz w10, 56088b
+    cbz  w0, 56087b
+    add  x0, x24, #0x60000
+    ldr  w9, [sp, #100]
+    cmp  w9, #1
+    b.eq 56098f                 // /factotum/pub
+    cmp  w9, #2
     b.eq 56099f                 // /srv
-    add  x0, x24, #0x60000      // /net, /plumb, /sys: the state of the machine
-    mov  w1, #0
+    cmp  w9, #3
+    b.eq 56100f                 // status
+    cmp  w9, #4
+    b.eq 559b                   // the audit log, as adamant_audit_logs shows it
+    addr x1, str_ls_net
+    cmp  w9, #5
+    b.eq 5698f
+    addr x1, str_ls_plumb
+    cmp  w9, #6
+    b.eq 5698f
+    addr x1, str_ls_sys
+    b    5698f
+56100:mov w1, #0
     bl   format_status_json
     b    570f
 
-56091:ldr w9, [sp, #96]        // /web, /web/: the catalog; /web/<path>: a file
+5607:// "/": the trees of this credential
+    ldr  w9, [sp, #96]
+    ldrb w10, [sp, #384]
+    cmp  w9, #1
+    b.ne 568f
+    cmp  w10, #'/'
+    b.ne 568f
+    ldr  w9, [sp, #100]
+    cmp  w9, #1
+    b.ne 569f                   // nothing is written there
+    add  x0, x24, #0x60000
+    addr x1, str_ls_root        // {"ok":true,"path":"/","entries":[
+    bl   buf_puts
+    ldr  x9, [x19, #ST_CALLER_META]
+    ubfx w1, w9, #24, #8
+    addr x2, tbl_trees
+    addr x3, str_ls_nothing
+    bl   format_mask
+5606:addr x1, str_ls_end        // ]}
+    bl   buf_puts
+    b    570f
+
+56091:ldr w9, [sp, #96]        // /web, /web/: the files; /web/<path>: one of them
     cmp  w9, #5
     b.hi 560911f
     add  x0, x24, #0x60000
-    mov  w1, #1
-    bl   format_status_json
+    bl   format_files_json
     b    570f
-560911:ldr x0, [x19, #ST_WS_BASE]
+560911:ldr w9, [sp, #96]
+    ldr  x0, [x19, #ST_WS_BASE]
     mov  x10, #WS_LIVE_COW_OFF
     add  x0, x0, x10
     str  x0, [sp, #104]
@@ -6750,16 +7646,52 @@ beacon_handle_http:
     csel w2, w2, wzr, hi
     add  x1, sp, #(384 + 4)
     add  x0, x24, #0x60000
+    live_bank x3
     bl   format_kv_scan_json
     b    570f
 
 56093:// A snapshot: its slot has to be in use and its digest right before anything of it is shown
     ldr  w9, [sp, #120]
     cbnz w9, 560931f
-    ldr  w9, [sp, #96]          // "/dump/N/" and less names nothing yet; "/dump/N/<what is no tree>" does not exist
+    ldr  w9, [sp, #96]          // "/dump", "/dump/": the slots in use; "/dump/N", "/dump/N/": what is in one
     cmp  w9, #8
-    b.ls 569f
-    b    568f
+    b.hi 568f                   // "/dump/N/<what is no tree>"
+    cmp  w9, #6
+    b.hi 56094f
+    add  x0, x24, #0x60000
+    addr x1, str_ls_dump        // {"ok":true,"path":"/dump/","entries":[
+    bl   buf_puts
+    ldr  w1, [x19, #ST_SNAP_MASK]
+    addr x2, tbl_slots
+    addr x3, str_ls_dump_dir
+    bl   format_mask
+    b    5606b
+56094:ldrb w10, [sp, #(384 + 6)]
+    sub  w10, w10, #'0'
+    cmp  w10, #7
+    b.hi 568f
+    cmp  w9, #7
+    b.eq 56095f
+    ldrb w11, [sp, #(384 + 7)]
+    cmp  w11, #'/'
+    b.ne 568f
+56095:ldr w11, [x19, #ST_SNAP_MASK]
+    lsr  w11, w11, w10
+    tbz  w11, #0, 568f          // not in use
+    strb wzr, [sp, #(384 + 7)]  // "/dump/N"
+    add  x0, x24, #0x60000
+    addr x1, str_ls_slot        // {"ok":true,"path":"
+    bl   buf_puts
+    add  x1, sp, #384
+    bl   buf_puts
+    addr x1, str_ls_slot2       // ","entries":[
+    bl   buf_puts
+    ldr  x9, [x19, #ST_CALLER_META]
+    ubfx w1, w9, #24, #2        // /web and /kv, as far as the credential has them
+    addr x2, tbl_trees
+    add  x3, sp, #384
+    bl   format_mask
+    b    5606b
 560931:cmp w9, #2
     b.hi 568f
     ldrb w10, [sp, #(384 + 6)]
@@ -6782,11 +7714,35 @@ beacon_handle_http:
     cmp  w9, #1
     b.ne 560932f
     subs w2, w2, #11
-    b.ls 569f
     add  x1, sp, #(384 + 11)
-    b    5472b
+    cmp  w2, #1
+    b.hi 5472b
+    add  x0, x24, #0x60000      // "/dump/N/web", "/dump/N/web/": its files
+    addr x1, str_ls_slot        // {"ok":true,"path":"
+    bl   buf_puts
+    add  x1, sp, #384
+    mov  w2, #11
+    bl   buf_putn
+    addr x1, str_ls_files       // ","files":[
+    bl   buf_puts
+    ldr  x1, [sp, #104]
+    bl   format_catalog
+    str  w1, [sp, #100]
+    addr x1, str_kvs_tail       // ],"count":
+    bl   buf_puts
+    ldr  w1, [sp, #100]
+    bl   buf_put_u64
+    mov  w9, #'}'
+    strb w9, [x0], #1
+    b    570f
+560934:add x0, x24, #0x60000   // "/dump/N/kv", "/dump/N/kv/": its records
+    add  x1, sp, #384
+    mov  w2, #0
+    ldr  x3, [sp, #104]
+    bl   format_kv_scan_json
+    b    570f
 560932:subs w2, w2, #11
-    b.ls 569f
+    b.ls 560934b
     ldr  x0, [sp, #104]
     add  x1, sp, #(384 + 11)
     bl   kv_find_entry
@@ -6905,16 +7861,36 @@ beacon_handle_http:
     b    570f
 
 56103:// "mint_cap": a seal for another agent ("ns_mask", "rights", optional "ttl_s"). Never more than the caller has itself
-    mov  x0, x26                // a limit that nobody here knows must not be dropped without a word
-    mov  w1, w27
-    bl   json_count_members
-    str  w0, [sp, #96]
-    arg  json_count_known, tbl_factotum_args, 0
-    ldr  w9, [sp, #96]
-    cmp  w0, w9
-    addr x1, str_err_mint_arg
-    b.ne 5699f
-    arg_uint str_jkey_nsmask, 9, 1, 569f
+    add  x4, sp, #320           // "path": the seal covers what is at or below it and nothing else
+    mov  w5, #SEAL_PATH_MAX
+    arg  json_member_str, str_jkey_path, 6
+    cmp  w1, #2
+    addr x9, str_err_mint_path
+    b.eq 5633f
+    str  w0, [sp, #120]
+    str  wzr, [sp, #124]
+    cbz  w1, 561030f
+    mov  w1, w0
+    add  x0, sp, #320
+    bl   limit_tree
+    addr x9, str_err_mint_path
+    cbz  w0, 5633f
+    str  w0, [sp, #124]
+561030:
+    arg  json_member_uint, str_jkey_nsmask, 9
+    cmp  w1, #2
+    b.eq 569f
+    ldr  w10, [sp, #124]        // a path names its tree: ns_mask may say the same and nothing else
+    cmp  w10, #0
+    mov  w9, #1
+    csel w9, w9, w10, eq
+    cmp  w1, #0
+    csel x0, x9, x0, eq
+    cbz  w10, 561032f
+    cmp  x0, x10
+    addr x9, str_err_mint_path
+    b.ne 5633f
+561032:
     cmp  x0, #255
     b.hi 569f
     str  w0, [sp, #96]
@@ -6948,8 +7924,20 @@ beacon_handle_http:
     ldr  x3, [x19, #ST_CAP_EPOCH64]
     invoke cap_child
     str  x0, [sp, #112]
+    ldr  w9, [sp, #124]
+    cbz  w9, 561033f
+    invoke cap_limit
+    str  x0, [sp, #112]
+    ldr  w1, [sp, #124]
+    mov  w2, #1
+    invoke cap_limit_ok         // the minter does not have that tree itself
+    addr x1, str_err_cap_403
+    cbz  x0, 5699f
+561033:ldr x0, [sp, #112]
     ldr  w1, [sp, #104]
     add  x2, sp, #384
+    add  x3, sp, #320
+    ldr  w4, [sp, #120]
     bl   seal_mint
     addr x0, str_aud_fac_mnt
     mov  w2, #200
@@ -6979,7 +7967,16 @@ beacon_handle_http:
     bl   buf_puts
     ldr  w1, [sp, #104]
     bl   buf_put_u64
-    mov  w9, #'}'
+    ldr  w9, [sp, #120]
+    cbz  w9, 561034f
+    addr x1, str_you_path       // ,"path":"
+    bl   buf_puts
+    add  x1, sp, #320
+    ldr  w2, [sp, #120]
+    bl   buf_putn
+    mov  w9, #'"'
+    strb w9, [x0], #1
+561034:mov w9, #'}'
     strb w9, [x0], #1
     b    570f
 
@@ -7187,6 +8184,7 @@ beacon_handle_http:
     mov  w2, w0
     add  x0, x24, #0x60000
     add  x1, sp, #384
+    live_bank x3
     bl   format_kv_scan_json
     b    570f
 
@@ -7272,9 +8270,13 @@ beacon_handle_http:
     cmp  w1, #2
     b.eq 569f
     add  x0, sp, #384
-    bl   select_about_topic_str // returns x1 = str_about_* JSON string
-    b    5698f
+    bl   select_about_topic_str
+    cbnz x1, 5698f
+    addr x1, str_err_topic
+    b    5699f
 
+5633:mov x1, x9
+    b    5699f
 561:addr x1, str_err_venti_405
     b    5699f
 562:addr x1, str_err_cap_403
@@ -7339,48 +8341,58 @@ beacon_handle_http:
     strb w9, [x0], #1
     b    492b
 
-// Classify null-terminated topic string at x0 via totality-proven BAIFAI about_topic_select -> returns x1 = str_about_*
+// Text of a topic of the public documentation. x0 = its name or the end of its adamant:// address, NUL-terminated.
+// x1 = JSON text, or 0: there is no such topic
 select_about_topic_str:
-    stp  x29, x30, [sp, #-16]!
-    mov  x9, x0
-    mov  w0, #0
-    mov  w1, #0
-    mov  w2, #0
-    ldrb w10, [x9, #0]
-    cbz  w10, 1f
-    orr  w0, w10, #0x20
-    ldrb w10, [x9, #1]
-    cbz  w10, 1f
-    orr  w1, w10, #0x20
-    ldrb w10, [x9, #2]
-    cbz  w10, 1f
-    ldrb w10, [x9, #3]
-    cbz  w10, 1f
-    orr  w2, w10, #0x20
-1:  invoke about_topic_select
-    cmp  w0, #2
-    b.eq 2f
-    cmp  w0, #3
-    b.eq 3f
-    cmp  w0, #4
-    b.eq 4f
-    cmp  w0, #5
-    b.eq 5f
-    addr x1, str_about_overview
-    ldp  x29, x30, [sp], #16
+    stp  x29, x30, [sp, #-32]!
+    str  x0, [sp, #16]
+    addr x9, tbl_topics
+1:  ldrsw x10, [x9], #4         // where the text is, then the name; 0 ends the table
+    mov  x1, #0
+    cbz  x10, 9f
+    addr x11, tbl_topics
+    add  x10, x11, x10
+    str  x10, [sp, #24]
+    mov  x1, x9
+    ldr  x0, [sp, #16]
+    mov  x12, x9
+2:  ldrb w10, [x12], #1
+    cbnz w10, 2b
+    add  x12, x12, #3
+    bic  x12, x12, #3
+    stp  x12, x1, [sp, #-16]!
+    bl   str_eq
+    ldp  x9, x1, [sp], #16
+    cbz  w0, 1b
+    ldr  x1, [sp, #24]
+9:  ldp  x29, x30, [sp], #32
     ret
-2:  addr x1, str_about_aws
-    ldp  x29, x30, [sp], #16
-    ret
-3:  addr x1, str_about_arch
-    ldp  x29, x30, [sp], #16
-    ret
-4:  addr x1, str_about_security
-    ldp  x29, x30, [sp], #16
-    ret
-5:  addr x1, str_about_protocols
-    ldp  x29, x30, [sp], #16
-    ret
+
+.pushsection .rodata.boot,"a"
+.balign 4
+.macro topic text, name
+    .balign 4
+    .word \text - tbl_topics
+    .asciz "\name"
+.endm
+tbl_topics:
+    topic str_about_overview, ""
+    topic str_about_overview, "overview"
+    topic str_about_changes, "changes"
+    topic str_about_rights, "rights"
+    topic str_about_arch, "architecture"
+    topic str_about_arch, "plan9"
+    topic str_about_security, "security"
+    topic str_about_security, "security-proofs"
+    topic str_about_protocols, "protocols"
+    topic str_about_protocols, "mcp"
+    topic str_about_protocols, "acp"
+    topic str_about_aws, "aws"
+    topic str_about_aws, "aws-quickstart"
+    .balign 4
+    .word 0
+.popsection
+.balign 4
 
 580:addr x1, str_rpc_err_405
     b    490b
@@ -8711,7 +9723,7 @@ str_http_503: .asciz "HTTP/1.1 503 Service Unavailable\r\n"
 str_http_505: .asciz "HTTP/1.1 505 HTTP Version Not Supported\r\n"
 str_http_507: .asciz "HTTP/1.1 507 Insufficient Storage\r\n"
 
-str_hdr_server:     .asciz "Server: Beacon/2.1 (Adamant-OS/1.1; BAIFAI; Bare-Metal ARM64 UEFI; 0-C 0-Rust)\r\n"
+str_hdr_server:     .asciz "Server: Beacon/2.1 (Adamant-OS/1.2; BAIFAI; Bare-Metal ARM64 UEFI; 0-C 0-Rust)\r\n"
 str_ver_2025_p:     .asciz "2025-"
 str_ver_2026_p:     .asciz "2026-"
 str_ver_2024_11_05: .asciz "2024-11-05"
@@ -8858,7 +9870,6 @@ str_jkey_content:  .asciz "\"content\""
 str_jkey_source:   .asciz "\"source\""
 str_jkey_commit:   .asciz "\"commit\""
 str_jkey_csp:      .asciz "\"csp_strict\""
-str_jkey_diskenc:  .asciz "\"disk_enc\""
 str_jkey_cache:    .asciz "\"cache_mode\""
 str_jkey_fw_en:    .asciz "\"firewall_enabled\""
 str_jkey_rot:      .asciz "\"rotate_token\""
@@ -8975,7 +9986,8 @@ str_aud_mcp_ab:   .asciz "mcp:adamant_ab_upgrade"
 str_true:  .asciz "true"
 str_false: .asciz "false"
 
-str_st_p1:     .asciz "{\"os\":\"Adamant-OS\",\"version\":\"1.1.1\",\"stability\":\"experimental\",\"server\":\"Beacon/2.1\",\"arch\":\"arm64\",\"boot\":\"uefi-bare-metal\",\"c_bytes\":0,\"rust_bytes\":0,\"go_bytes\":0,\"gen2_rox_verified\":true,\"tls13_port\":443,\"http_port\":80,\"instance_id\":\""
+str_st_p1:     .asciz "{\"os\":\"Adamant-OS\",\"version\":\"1.2.0\",\"stability\":\"experimental\""
+str_st_p1b:    .asciz ",\"server\":\"Beacon/2.1\",\"arch\":\"arm64\",\"boot\":\"uefi-bare-metal\",\"c_bytes\":0,\"rust_bytes\":0,\"go_bytes\":0,\"gen2_rox_verified\":true,\"tls13_port\":443,\"http_port\":80,\"instance_id\":\""
 str_st_p2:     .asciz "\",\"auth_mode\":"
 str_st_slot:   .asciz ",\"active_boot_slot\":"
 str_st_smp:    .asciz ",\"smp_cores\":"
@@ -9032,7 +10044,7 @@ str_put_ok_p1: .asciz "{\"ok\":true,\"staged\":true,\"bytes\":"
 str_put_ok_p2: .asciz ",\"etag\":\""
 str_put_ok_p3: .asciz "\",\"committed\":"
 str_del_ok:    .asciz "{\"ok\":true,\"deleted\":true}"
-str_rollback_ok: .asciz "{\"ok\":true,\"rolled_back\":true}"
+str_rollback_ok: .asciz "{\"ok\":true,\"rolled_back\":true,\"dropped\":"
 str_snap_c_ok1: .asciz "{\"ok\":true,\"slot\":"
 str_kv_ok1:    .asciz "{\"ok\":true,\"version\":"
 str_kv_get1:   .asciz "{\"ok\":true,\"found\":true,\"version\":"
@@ -9048,7 +10060,7 @@ str_fw_ok1:    .asciz "{\"ok\":true,\"firewall_updated\":true,\"drops\":"
 str_pwr_ok:    .asciz "{\"ok\":true,\"power_scheduled\":true}"
 
 str_getf_p1:   .asciz "{\"path\":\""
-str_getf_p2:   .asciz ",\"content\":\""
+str_getf_p2:   .asciz "\",\"content\":\""
 
 // Reasons of bf_authz_decide, in their order
 .balign 4
@@ -9063,24 +10075,95 @@ tbl_authz_err:
     .word str_err_cap_403 - tbl_authz_err
     .word str_err_dirty - tbl_authz_err
     .word str_err_not_found - tbl_authz_err
+    .word str_err_seal_path - tbl_authz_err
 str_err_unauth: .asciz "{\"ok\":false,\"error\":\"unauthorized\",\"hint\":\"send Authorization: Bearer <owner token or capability seal> over HTTPS\",\"status\":401}"
-str_err_not_found: .asciz "{\"ok\":false,\"error\":\"not_found\",\"status\":404}"
+str_err_not_found: .asciz "{\"ok\":false,\"error\":\"not_found\",\"hint\":\"nothing of this name is visible to your credential; adamant_ns_walk with path / lists what is\",\"status\":404}"
+str_err_seal_path: .asciz "{\"ok\":false,\"error\":\"seal_limited_to_a_path\",\"hint\":\"this operation reaches beyond the one path that this seal covers\",\"status\":403}"
+str_err_mint_path: .asciz "{\"ok\":false,\"error\":\"invalid_seal_path\",\"hint\":\"path is /web/... or /kv/... of at most 48 characters; ending in / it covers what is below it, ending in * every name that starts like this, else one name; leave ns_mask out\",\"status\":400}"
+str_err_etag: .asciz "{\"ok\":false,\"error\":\"etag_mismatch\",\"hint\":\"the file is not the version that if_etag names; read it again\",\"status\":409}"
+str_err_conflict1: .asciz "{\"ok\":false,\"error\":\"draft_conflict\",\"path\":\""
+str_err_conflict2: .asciz "\",\"hint\":\"this file changed after you drafted it; read the live file, then store your version again with if_etag set to the live ETag, or drop your draft with adamant_rollback and path\",\"committed\":false,\"status\":409}"
+str_err_edit_none: .asciz "{\"ok\":false,\"error\":\"old_text_not_found\",\"hint\":\"old has to be in the file exactly, with the same spaces and line ends; read the file again\",\"status\":409}"
+str_err_edit_many: .asciz "{\"ok\":false,\"error\":\"old_text_not_unique\",\"places\":"
+str_err_edit_many2: .asciz ",\"hint\":\"nothing was changed; give more of the text around the place, or all: true\",\"status\":409}"
+str_err_topic: .asciz "{\"ok\":false,\"error\":\"unknown_topic\",\"topics\":[\"overview\",\"changes\",\"rights\",\"architecture\",\"security\",\"protocols\",\"aws\"],\"status\":404}"
+str_err_drafts: .asciz "{\"ok\":false,\"error\":\"drafts_of_others\",\"hint\":\"a restart drops the drafts of others, which adamant_list_files shows with source staged; let them commit first, or repeat with discard_drafts true (needs COMMIT (8) and ADMIN (64) on /web)\",\"status\":409}"
+str_err_arg1: .asciz "{\"ok\":false,\"error\":\"unknown_argument\",\"argument\":"
+str_err_arg2: .asciz ",\"accepted\":["
+str_err_arg3: .asciz "],\"hint\":\"nothing was done\",\"status\":400}"
+str_dr_open: .asciz "{\"ok\":true,\"source\":\"staged\",\"files\":["
+str_dr_change: .asciz "\",\"change\":\""
+str_dr_add: .asciz "add"
+str_dr_edit: .asciz "edit"
+str_dr_delete: .asciz "delete"
+str_dr_principal: .asciz "\",\"principal\":"
+str_dr_yours: .asciz ",\"yours\":"
+str_dr_conflict: .asciz ",\"conflict\":"
+str_fl_open: .asciz "{\"ok\":true,\"source\":\"live\",\"generation\":"
+str_fl_files: .asciz ",\"files\":["
+str_ls_root: .asciz "{\"ok\":true,\"path\":\"/\",\"entries\":["
+str_ls_dump: .asciz "{\"ok\":true,\"path\":\"/dump\",\"entries\":["
+str_ls_slot: .asciz "{\"ok\":true,\"path\":\""
+str_ls_slot2: .asciz "\",\"entries\":["
+str_ls_files: .asciz "\",\"files\":["
+str_ls_end: .asciz "]}"
+str_ls_dump_dir: .asciz "/dump/"
+str_ls_nothing: .asciz ""
+str_ls_net: .asciz "{\"ok\":true,\"path\":\"/net\",\"entries\":[\"/net/status\"]}"
+str_ls_plumb: .asciz "{\"ok\":true,\"path\":\"/plumb\",\"entries\":[],\"hint\":\"adamant_plumb sends an event to a service\"}"
+str_ls_sys: .asciz "{\"ok\":true,\"path\":\"/sys\",\"entries\":[\"/sys/audit\",\"/sys/status\"]}"
+str_snap_r_ok: .asciz "{\"ok\":true,\"restored\":"
+str_snap_r_own: .asciz ",\"your_drafts\":"
+str_cmt_ok: .asciz "{\"ok\":true,\"published\":"
+str_del_ok2: .asciz "{\"ok\":true,\"deleted\":true,\"committed\":"
+str_edit_ok: .asciz "{\"ok\":true,\"staged\":true,\"replaced\":"
+str_edit_ok2: .asciz ",\"bytes\":"
+str_aud_web: .asciz " /web"
+str_aud_key: .asciz " /kv/"
+str_aud_cut: .asciz "..."
+str_aud_mcp_edit: .asciz "mcp:adamant_edit_file"
+str_you_open: .asciz ",\"you\":{\"principal\":"
+str_you_cred: .asciz ",\"credential\":\""
+str_you_owner: .asciz "owner"
+str_you_seal: .asciz "seal"
+str_you_boot: .asciz "bootstrap"
+str_you_rights: .asciz "\",\"rights\":"
+str_you_names: .asciz ",\"may\":["
+str_you_mask: .asciz "],\"ns_mask\":"
+str_you_trees: .asciz ",\"trees\":["
+str_you_path: .asciz ",\"path\":\""
+str_you_uptime: .asciz ",\"uptime_s\":"
+str_you_drafts: .asciz ",\"drafts\":"
+str_you_others: .asciz "},\"drafts_of_others\":"
+str_init_owner: .asciz " You are the owner, principal 1: every tool is open to you."
+str_init_seal: .asciz " You are principal "
+str_init_seal2: .asciz ", a capability seal: tools/list shows the tools that your rights open."
+str_init_path: .asciz ", limited to "
+str_jkey_ifetag: .asciz "\"if_etag\""
+str_jkey_principal: .asciz "\"principal\""
+str_jkey_old: .asciz "\"old\""
+str_jkey_new: .asciz "\"new\""
+str_jkey_all: .asciz "\"all\""
+str_jkey_discard: .asciz "\"discard_drafts\""
+str_tsuf_edit: .asciz "edit_file"
+str_tsuf_search: .asciz "search"
+str_jkey_text: .asciz "\"text\""
+str_jkey_full: .asciz "\"full\""
 str_err_too_large: .asciz "{\"ok\":false,\"error\":\"response_too_large\",\"status\":507}"
 str_err_not_text: .asciz "{\"ok\":false,\"error\":\"not_text\",\"hint\":\"JSON cannot hold this file; fetch it with GET\",\"status\":415}"
-str_err_bad_put:   .asciz "{\"ok\":false,\"error\":\"invalid_path_or_quota_exceeded\",\"status\":400}"
+str_err_bad_put:   .asciz "{\"ok\":false,\"error\":\"invalid_path\",\"hint\":\"a site path starts with / and has 2 to 124 printable characters without .. // ? # and backslash; /mcp, /api, /_adamant and /_baifai are taken\",\"status\":400}"
 str_err_commit: .asciz "{\"ok\":false,\"error\":\"commit_failed\",\"staged\":true,\"committed\":false,\"status\":507}"
-str_err_bad_args: .asciz "{\"ok\":false,\"error\":\"invalid_arguments\",\"status\":400}"
-str_err_mint_arg: .asciz "{\"ok\":false,\"error\":\"unknown_argument\",\"hint\":\"mint_cap takes ns_mask, rights and ttl_s, and nothing else limits a seal: it covers whole trees, never a part of one\",\"status\":400}"
+str_err_bad_args: .asciz "{\"ok\":false,\"error\":\"invalid_arguments\",\"hint\":\"a required argument is missing, or one has the wrong type, is too long or out of range; tools/list has the schema\",\"status\":400}"
 str_err_cas_409:   .asciz "{\"ok\":false,\"error\":\"cas_version_conflict\",\"status\":409}"
 str_err_cfg: .asciz "{\"ok\":false,\"error\":\"config_rejected\",\"hint\":\"rotate_token and rotate_token_confirm have to be the same new token of 20..95 printable ASCII characters without spaces, not the current one and not shaped like a capability seal or a bootstrap token; acme_token and acme_key_auth belong together; cache_mode is 0..3; there is no disk_enc\",\"status\":422}"
-str_err_cap_403:   .asciz "{\"ok\":false,\"error\":\"forbidden_by_factotum_or_capability_rights\",\"status\":403}"
+str_err_cap_403:   .asciz "{\"ok\":false,\"error\":\"forbidden_by_factotum_or_capability_rights\",\"hint\":\"your credential lacks a right for this; you in adamant_status shows what it has\",\"status\":403}"
 str_err_venti_405: .asciz "{\"ok\":false,\"error\":\"immutable_venti_dump_tree\",\"status\":405}"
 str_err_fw_rule:   .asciz "{\"ok\":false,\"error\":\"firewall_rule_rejected\",\"hint\":\"deny_ipv4, deny_mask and syn_burst_cap must be plain integers; a new deny_ipv4 needs a deny_mask; deny_mask must be 0 or a contiguous prefix of /8 or longer; syn_burst_cap must be 16..65535\",\"status\":422}"
 str_err_http_505: .asciz "{\"ok\":false,\"error\":\"http_version_not_supported\",\"status\":505}"
 str_err_http_413: .asciz "{\"ok\":false,\"error\":\"request_too_large\",\"status\":413}"
 str_err_http_431: .asciz "{\"ok\":false,\"error\":\"request_header_too_large\",\"status\":431}"
 str_err_tries: .asciz "{\"ok\":false,\"error\":\"too_many_attempts\",\"hint\":\"wait before trying another credential\",\"status\":429}"
-str_err_dirty: .asciz "{\"ok\":false,\"error\":\"uncommitted_changes_outside_scope\",\"hint\":\"something outside the namespaces of this seal is staged; the owner has to commit or roll it back\",\"status\":403}"
+str_err_dirty: .asciz "{\"ok\":false,\"error\":\"uncommitted_changes_outside_scope\",\"hint\":\"keys, services or settings outside the trees of this seal are not committed yet; somebody who has those trees, or the owner, has to commit them first\",\"status\":403}"
 str_err_owner: .asciz "{\"ok\":false,\"error\":\"owner_token_required\",\"status\":403}"
 str_err_boot: .asciz "{\"ok\":false,\"error\":\"bootstrap_token_only_rotates\",\"hint\":\"the bootstrap token can only install the owner token: rotate_token and rotate_token_confirm, optionally commit\",\"status\":401}"
 str_err_tls: .asciz "{\"ok\":false,\"error\":\"tls_required\",\"hint\":\"credentials and control requests are accepted over HTTPS only; replace a credential that was sent in cleartext\",\"status\":403}"
@@ -9167,10 +10250,10 @@ str_met_ipv6:
     .asciz "\n# TYPE adamant_ipv6_packets_total counter\nadamant_ipv6_packets_total "
 
 str_disc_json:
-    .asciz "{\"os\":\"Adamant-OS\",\"version\":\"1.1.1\",\"stability\":\"experimental\",\"paradigm\":\"by-ai-for-ai-zero-shell\",\"repository\":\"https://github.com/tommac/adamant\",\"documentation\":\"https://baifai.dev/adamant/\",\"shell\":null,\"ssh_port\":null,\"server\":\"Beacon/2.1\",\"language\":\"BAIFAI\",\"c_bytes\":0,\"rust_bytes\":0,\"go_bytes\":0,\"tls13\":{\"port\":443,\"cipher\":\"TLS_CHACHA20_POLY1305_SHA256\",\"kex\":\"X25519\",\"sig\":\"ECDSA-P256-SHA256\",\"alpn\":[\"http/1.1\"]},\"acp_binary\":{\"endpoint\":\"/_acp\",\"frame_bytes\":64,\"magic\":\"ADMNTACP\"},\"mcp\":{\"endpoint\":\"/mcp\",\"transport\":\"streamable-http\",\"protocolVersion\":\"2025-03-26\",\"tools\":23,\"public_open_mcp\":{\"auth_required\":false,\"over_http_port_80\":[\"adamant_about\"],\"tools\":[\"adamant_about\",\"adamant_status\"],\"resources\":[\"adamant://overview\",\"adamant://aws-quickstart\",\"adamant://architecture\",\"adamant://security-proofs\",\"adamant://protocols\"]},\"auth\":\"HTTPS only: owner token or capability seal cap_<16 hex>_<16 hex>_<32 hex> for OS control; none for adamant_about and adamant_status\"},\"plan9_namespaces\":[\"/web\",\"/kv\",\"/dump\",\"/factotum\",\"/net\",\"/srv\",\"/plumb\",\"/sys\"],\"metrics\":\"/metrics\"}\n"
+    .asciz "{\"os\":\"Adamant-OS\",\"version\":\"1.2.0\",\"stability\":\"experimental\",\"paradigm\":\"by-ai-for-ai-zero-shell\",\"repository\":\"https://github.com/tommac/adamant\",\"documentation\":\"https://baifai.dev/adamant/\",\"shell\":null,\"ssh_port\":null,\"server\":\"Beacon/2.1\",\"language\":\"BAIFAI\",\"c_bytes\":0,\"rust_bytes\":0,\"go_bytes\":0,\"tls13\":{\"port\":443,\"cipher\":\"TLS_CHACHA20_POLY1305_SHA256\",\"kex\":\"X25519\",\"sig\":\"ECDSA-P256-SHA256\",\"alpn\":[\"http/1.1\"]},\"acp_binary\":{\"endpoint\":\"/_acp\",\"frame_bytes\":64,\"magic\":\"ADMNTACP\"},\"mcp\":{\"endpoint\":\"/mcp\",\"transport\":\"streamable-http\",\"protocolVersion\":\"2025-03-26\",\"tools\":25,\"public_open_mcp\":{\"auth_required\":false,\"over_http_port_80\":[\"adamant_about\"],\"tools\":[\"adamant_about\",\"adamant_status\"],\"resources\":[\"adamant://overview\",\"adamant://aws-quickstart\",\"adamant://architecture\",\"adamant://security-proofs\",\"adamant://protocols\"]},\"auth\":\"HTTPS only: owner token or capability seal cap_<32 hex>_<32 hex> for OS control; none for adamant_about and adamant_status\"},\"plan9_namespaces\":[\"/web\",\"/kv\",\"/dump\",\"/factotum\",\"/net\",\"/srv\",\"/plumb\",\"/sys\"],\"metrics\":\"/metrics\"}\n"
 
 str_disc_llms:
-    .asciz "# Adamant OS 1.1 — AI-Native Zero-Shell Operating System (BAIFAI policy, AArch64 assembly, 0B C, 0B Rust)\n\nEXPERIMENTAL: research software. Do not use for production workloads or sensitive data.\n\nProject Page: https://baifai.dev/adamant/\nGitHub Repository: https://github.com/tommac/adamant\nOpen Public MCP Endpoint (no token needed for project info & live hardware status): https://adamant.baifai.dev/mcp\n\nNo SSH, no PTY, no human shell. Any MCP client can connect without a credential to `/mcp` over HTTPS to read `adamant_about` (topics: `overview`, `aws`, `architecture`, `security`, `protocols`), `adamant_status`, and MCP resources (`adamant://overview`, `adamant://aws-quickstart`, `adamant://architecture`, `adamant://security-proofs`, `adamant://protocols`). Port 80 serves the public site, ACME HTTP-01, discovery and `adamant_about` only; a request with a credential is refused there. A new instance prints a one-time bootstrap token and its TLS key hash on the serial console; that token can only install the owner token. Authorized operator agents authenticate with Factotum capability seals (`Authorization: Bearer cap_<16 hex>_<16 hex>_<32 hex>`) scoped to private `rfork` namespaces (`/web`, `/kv`, `/dump`, `/factotum`, `/net`, `/srv`, `/plumb`, `/sys`) or 64-byte binary `ADMNTACP` frames (`POST /_acp`).\n"
+    .asciz "# Adamant OS 1.2 — AI-Native Zero-Shell Operating System (BAIFAI policy, AArch64 assembly, 0B C, 0B Rust)\n\nEXPERIMENTAL: research software. Do not use for production workloads or sensitive data.\n\nProject Page: https://baifai.dev/adamant/\nGitHub Repository: https://github.com/tommac/adamant\nOpen Public MCP Endpoint (no token needed for project info & live hardware status): https://adamant.baifai.dev/mcp\n\nNo SSH, no PTY, no human shell. Any MCP client can connect without a credential to `/mcp` over HTTPS to read `adamant_about` (topics: `overview`, `changes`, `rights`, `aws`, `architecture`, `security`, `protocols`), `adamant_status`, and MCP resources (`adamant://overview`, `adamant://aws-quickstart`, `adamant://architecture`, `adamant://security-proofs`, `adamant://protocols`). Port 80 serves the public site, ACME HTTP-01, discovery and `adamant_about` only; a request with a credential is refused there. A new instance prints a one-time bootstrap token and its TLS key hash on the serial console; that token can only install the owner token. Authorized operator agents authenticate with Factotum capability seals (`Authorization: Bearer cap_<32 hex>_<32 hex>`) scoped to private `rfork` namespaces (`/web`, `/kv`, `/dump`, `/factotum`, `/net`, `/srv`, `/plumb`, `/sys`) or 64-byte binary `ADMNTACP` frames (`POST /_acp`).\n"
 
 str_rpc_open:    .asciz "{\"jsonrpc\":\"2.0\",\"id\":"
 str_rpc_res_key: .asciz ",\"result\":"
@@ -9179,16 +10262,16 @@ str_mcp_res_open:.asciz "{\"content\":[{\"type\":\"text\",\"text\":\""
 str_mcp_res_mid: .asciz "\"}],\"isError\":"
 
 str_mcp_init_res:
-    .asciz "{\"protocolVersion\":\"2025-03-26\",\"capabilities\":{\"tools\":{\"listChanged\":false},\"resources\":{\"subscribe\":false,\"listChanged\":false}},\"serverInfo\":{\"name\":\"adamant-os-beacon\",\"version\":\"1.1.1\"}}"
+    .asciz "{\"protocolVersion\":\"2025-03-26\",\"capabilities\":{\"tools\":{\"listChanged\":false},\"resources\":{\"subscribe\":false,\"listChanged\":false}},\"serverInfo\":{\"name\":\"adamant-os-beacon\",\"version\":\"1.2.0\"},\"instructions\":\"This is an Adamant OS machine: one name space of text paths, /web files, /kv records, /srv services, /dump snapshots, /factotum keys, /net, /plumb and /sys. A file that you change is your own draft until adamant_commit publishes your drafts and nobody else's. adamant_status shows under you what your credential may do; adamant_about has the topics overview, changes and rights."
 
 str_mcp_pub_tools_res:
     .ascii "{\"tools\":["
-    .ascii "{\"name\":\"adamant_about\",\"description\":\"Open public knowledge base for Adamant OS (no auth token required). Query overview, step-by-step AWS Graviton instance launch instructions, Factotum/rfork/Venti namespace architecture, BAIFAI + Lean 4 verification scope, and binary ACP / 23-tool MCP protocols.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"topic\":{\"type\":\"string\",\"description\":\"Topic to read: overview, aws, architecture, security, or protocols\"}}}},"
-    .asciz "{\"name\":\"adamant_status\",\"description\":\"Open public live hardware telemetry (no auth token required). Inspect this bare-metal AWS Graviton node's ARMv8 4-level W^X MMU PTE count, SMP cores, Native TLS 1.3 handshake counter, 0B C / 0B Rust purity, and 256-bit SHA-256 NVMe Merkle root.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}}]}"
+    .ascii "{\"name\":\"adamant_about\",\"description\":\"What this machine is and how to work with it. Topics: overview, changes (drafts, commits, several agents), rights (seals, trees, paths), architecture, security, protocols, aws. No credential needed.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"topic\":{\"type\":\"string\",\"enum\":[\"overview\",\"changes\",\"rights\",\"architecture\",\"security\",\"protocols\",\"aws\"]}}}},"
+    .asciz "{\"name\":\"adamant_status\",\"description\":\"State of the machine: generation, Merkle root, counts of files, records, services and snapshots, storage, and service_handlers. No credential needed over HTTPS.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}}]}"
 
 str_mcp_clear_tools_res:
     .ascii "{\"tools\":["
-    .asciz "{\"name\":\"adamant_about\",\"description\":\"Open public knowledge base for Adamant OS (no auth token required). Query overview, step-by-step AWS Graviton instance launch instructions, Factotum/rfork/Venti namespace architecture, BAIFAI + Lean 4 verification scope, and binary ACP / 23-tool MCP protocols.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"topic\":{\"type\":\"string\",\"description\":\"Topic to read: overview, aws, architecture, security, or protocols\"}}}}]}"
+    .asciz "{\"name\":\"adamant_about\",\"description\":\"What this machine is and how to work with it. Topics: overview, changes (drafts, commits, several agents), rights (seals, trees, paths), architecture, security, protocols, aws. No credential needed.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"topic\":{\"type\":\"string\",\"enum\":[\"overview\",\"changes\",\"rights\",\"architecture\",\"security\",\"protocols\",\"aws\"]}}}}]}"
 
 str_mcp_res_list:
     .ascii "{\"resources\":["
@@ -9196,14 +10279,37 @@ str_mcp_res_list:
     .ascii "{\"uri\":\"adamant://aws-quickstart\",\"name\":\"Start an Adamant Instance on AWS\",\"description\":\"deploy_ec2.py launch, CloudFormation stack, zero-key-export Let's Encrypt HTTPS and MCP agent setup.\",\"mimeType\":\"application/json\"},"
     .ascii "{\"uri\":\"adamant://architecture\",\"name\":\"Zero-Shell Namespace Architecture\",\"description\":\"Factotum enclave (403), rfork capability seals (404), Merkle CoW FS/KV DB, Venti /dump (405) and digest-bound services.\",\"mimeType\":\"application/json\"},"
     .ascii "{\"uri\":\"adamant://security-proofs\",\"name\":\"Lean 4 Proofs, W^X MMU & Native TLS 1.3\",\"description\":\"What Lean 4 checks and what it does not, what emulation and the adversarial suite cover, and what only hardware can show.\",\"mimeType\":\"application/json\"},"
-    .asciz "{\"uri\":\"adamant://protocols\",\"name\":\"Binary ACP & 23-Tool MCP Control Planes\",\"description\":\"64-byte ADMNTACP binary frame layout (POST /_acp) and full 23-tool MCP tool catalog (POST /mcp).\",\"mimeType\":\"application/json\"}]}"
+    .asciz "{\"uri\":\"adamant://protocols\",\"name\":\"Binary ACP & 25-Tool MCP Control Planes\",\"description\":\"64-byte ADMNTACP binary frame layout (POST /_acp) and full 25-tool MCP tool catalog (POST /mcp).\",\"mimeType\":\"application/json\"}]}"
+
+str_about_changes:
+    .ascii "{\"topic\":\"changes\","
+    .ascii "\"title\":\"Drafts, Commits and Several Agents on One Machine\","
+    .ascii "\"files\":\"adamant_put_file, adamant_edit_file and adamant_delete_file change nothing that others see: they make a draft that belongs to you. adamant_list_files with source staged lists all drafts with their authors, adamant_get_file with source staged reads yours, and with principal somebody else's.\","
+    .ascii "\"commit\":\"adamant_commit, or commit: true on a writing tool, publishes all your drafts in one step, or none of them, and nobody else's. The answer names the published files and the records that became durable, with their authors. It is durable when durable is true.\","
+    .ascii "\"conflicts\":\"A draft remembers the version of the file that it was made from. When somebody published another version meanwhile, commit answers 409 draft_conflict with the path and changes nothing. Read the live file, store your version again with if_etag set to its ETag, or drop the draft with adamant_rollback and path.\","
+    .ascii "\"undo\":\"adamant_rollback drops your drafts, or with path one of them. What is committed is undone by writing the old text again, which adamant_get_file shows before you change it, or with a snapshot: adamant_snapshot_create before, adamant_snapshot_restore after. Restoring returns the whole machine and needs COMMIT and ADMIN on /web, /kv, /dump and /srv; without them it is not in your tools.\","
+    .ascii "\"find\":\"adamant_search shows every line of the site that contains a text, so that you need not read the files. adamant_edit_file then replaces it.\","
+    .ascii "\"keys\":\"adamant_kv_put is in force for everybody at once; there are no drafts of records. Use cas_mode 1 with expected_version, so that you do not overwrite a change that you have not seen. Until a commit adamant_kv_get and adamant_kv_scan show uncommitted_by, the author. A commit by anybody who may commit /kv makes all records durable. The same holds for services and settings.\","
+    .ascii "\"restart\":\"A restart drops drafts and records that were not committed. adamant_system_power refuses while others have drafts.\","
+    .asciz "\"handover\":\"Leave notes for the next agent in a record, for example notes/<name>. adamant_audit_logs says who did what to which path.\"}"
+
+str_about_rights:
+    .ascii "{\"topic\":\"rights\","
+    .ascii "\"title\":\"Credentials: What Yours Opens and How to Pass On Less\","
+    .ascii "\"yours\":\"adamant_status shows under you: principal, rights, trees, path and expiry (compare expires_uptime_s with uptime_s; 0 is never). tools/list shows the tools that they open.\","
+    .ascii "\"rights\":{\"READ\":1,\"WRITE\":2,\"EXEC\":4,\"COMMIT\":8,\"BIND\":16,\"CONNECT\":32,\"ADMIN\":64,\"UPGRADE\":128,\"SIGN\":256},"
+    .ascii "\"ns_mask\":{\"/web\":1,\"/kv\":2,\"/dump\":4,\"/factotum\":8,\"/net\":16,\"/srv\":32,\"/plumb\":64,\"/sys\":128},"
+    .ascii "\"seals\":\"adamant_factotum with op mint_cap makes a seal for another agent: rights and ns_mask are sums of the numbers above, ttl_s its life in seconds. It never has more rights, trees or time than you. Send it as Authorization: Bearer <token>.\","
+    .ascii "\"path\":\"mint_cap with path instead of ns_mask limits a seal to one part of /web or /kv: /kv/orders/ is everything below, /kv/order-* every key that starts like this, /web/index.html one file. The path is part of the token and is signed. For such a seal other names do not exist, and tools that compare no names refuse it.\","
+    .ascii "\"answers\":\"404 is what does not exist or lies outside your trees or path: the two look the same. 403 means that the tree is yours and a right is missing. 401 means that the credential is missing, wrong, expired or revoked.\","
+    .asciz "\"examples\":{\"edit and publish the site for an hour\":{\"op\":\"mint_cap\",\"ns_mask\":1,\"rights\":11,\"ttl_s\":3600},\"one table of records\":{\"op\":\"mint_cap\",\"path\":\"/kv/orders/\",\"rights\":11},\"read everything\":{\"op\":\"mint_cap\",\"ns_mask\":255,\"rights\":1}}}"
 
 str_about_overview:
-    .ascii "{\"topic\":\"overview\",\"project\":\"Adamant OS 1.1\",\"stability\":\"experimental; not for production workloads or sensitive data\",\"tagline\":\"Zero-shell bare-metal ARM64 cloud operating system and Native TLS 1.3 Beacon runtime written in BAIFAI for AWS Graviton (By AI, For AI)\","
+    .ascii "{\"topic\":\"overview\",\"project\":\"Adamant OS 1.2\",\"stability\":\"experimental; not for production workloads or sensitive data\",\"tagline\":\"Zero-shell bare-metal ARM64 cloud operating system and Native TLS 1.3 Beacon runtime written in BAIFAI for AWS Graviton (By AI, For AI)\","
     .ascii "\"purity\":{\"c_bytes\":0,\"rust_bytes\":0,\"go_bytes\":0,\"linux_bytes\":0,\"shell\":null,\"ssh_port_22\":false},"
     .ascii "\"links\":{\"project_page\":\"https://baifai.dev/adamant/\",\"github\":\"https://github.com/tommac/adamant\",\"release\":\"https://github.com/tommac/adamant/releases\",\"live_graviton_node\":\"https://adamant.baifai.dev/\",\"open_mcp\":\"https://adamant.baifai.dev/mcp\",\"baifai_language\":\"https://baifai.dev/\"},"
-    .ascii "\"summary\":\"Adamant removes sshd (:22), /bin/sh and POSIX userland. Humans consume websites, APIs and ACID KV database capsules served by Beacon over Native TLS 1.3 (:443), while authorized AI agents operate, monitor and self-heal the machine through 64-byte binary ADMNTACP frames (/_acp) and a 23-tool synthetic namespace MCP portal (/mcp).\","
-    .asciz "\"available_topics\":[\"overview\",\"aws\",\"architecture\",\"security\",\"protocols\"],\"tip\":\"Call adamant_about with topic='aws' for AWS Graviton launch instructions, or call adamant_status for live bare-metal Graviton hardware telemetry.\"}"
+    .ascii "\"summary\":\"Adamant removes sshd (:22), /bin/sh and POSIX userland. Humans consume websites, APIs and ACID KV database capsules served by Beacon over Native TLS 1.3 (:443), while authorized AI agents operate, monitor and self-heal the machine through 64-byte binary ADMNTACP frames (/_acp) and a 25-tool synthetic namespace MCP portal (/mcp).\","
+    .asciz "\"available_topics\":[\"overview\",\"changes\",\"rights\",\"architecture\",\"security\",\"protocols\",\"aws\"],\"tip\":\"To work on this machine read changes and rights. adamant_status shows its state and, with a credential, what you may do.\"}"
 
 str_about_aws:
     .ascii "{\"topic\":\"aws\",\"title\":\"Start Your Own Adamant OS Instance on AWS Graviton\",\"stability\":\"experimental; use a non-production AWS account and terminate the instance when finished\","
@@ -9217,7 +10323,7 @@ str_about_arch:
     .ascii "{\"topic\":\"architecture\",\"title\":\"Ideas Adapted from Plan 9 and 9front for Autonomous AI Agents\","
     .ascii "\"notice\":\"Independent project: not affiliated with or endorsed by the Plan 9 Foundation or 9front, and not a compatible implementation (no 9P). Plan 9 is a registered trademark of the Plan 9 Foundation.\","
     .ascii "\"synthetic_namespaces\":[\"/web (bit 0: Merkle CoW static & dynamic routes)\",\"/kv (bit 1: ACID Compare-And-Swap 409 KV database)\",\"/dump (bit 2: 8 Venti immutable 405 time-travel snapshots /dump/0..7/*)\",\"/factotum (bit 3: hardware-seeded P-256, Ed25519 & X25519 key enclave; raw key export answers 403; signatures only over a domain-separated challenge or a certificate request for the machine's own key)\",\"/net (bit 4: polling Nitro ENA dual-stack IPv4/IPv6 + CIDR/SYN token-bucket firewall)\",\"/srv (bit 5: /api/* services bound to built-in handlers by the SHA-256 of their code; private unless deployed public)\",\"/plumb (bit 6: typed semantic event routing to /srv ports)\",\"/sys (bit 7: 4-level W^X MMU telemetry, hash-chained audit ledger & ~3s ARM PSCI HVC #0 hardware reboot)\"],"
-    .asciz "\"rfork_capability_seals\":\"Admin agents mint attenuated bearer seals cap_<meta 16 hex>_<serial and expiry 16 hex>_<tag 32 hex>. The tag is HMAC-SHA-256 truncated to 128 bits under a random key that never leaves the machine and changes at every boot, over the capability word (kind, scope, namespaces, rights), its serial, its expiry and a 64-bit epoch. A seal never has more rights, namespaces or time than the one that minted it. A tree outside its namespaces answers 404 rather than 403, and revoke_all moves to the next epoch, which ends every seal at once.\"}"
+    .asciz "\"rfork_capability_seals\":\"Admin agents mint attenuated bearer seals cap_<32 hex: capability word, serial, expiry>_<32 hex: tag>. The tag is HMAC-SHA-256 truncated to 128 bits under a random key that never leaves the machine and changes at every boot, over the capability word (kind, scope, namespaces, rights), its serial, its expiry and a 64-bit epoch. A seal never has more rights, namespaces or time than the one that minted it, and it can be limited to one path of /web or /kv, which then follows the tag and is under it. A tree outside its namespaces answers 404 rather than 403, and revoke_all moves to the next epoch, which ends every seal at once.\"}"
 
 str_about_security:
     .ascii "{\"topic\":\"security\",\"title\":\"What Is Proven, What Is Tested, and What Only Hardware Shows\","
@@ -9228,7 +10334,7 @@ str_about_security:
 str_about_protocols:
     .ascii "{\"topic\":\"protocols\",\"transport\":\"HTTPS only; port 80 serves the public site, discovery and adamant_about\",\"acp_binary\":{\"endpoint\":\"POST /_acp\",\"frame_bytes\":64,\"magic\":\"ADMNTACP (0x41444d4e54414350)\",\"opcodes\":{\"1\":\"STATE_VEC (public)\",\"2\":\"KV_GET\",\"3\":\"KV_PUT_CAS\",\"4\":\"RCPU_EVAL\",\"5\":\"FACTOTUM_SIGN\",\"6\":\"COMMIT_MERKLE\"}},"
     .ascii "\"mcp_streamable_http\":{\"endpoint\":\"POST /mcp\",\"protocolVersion\":\"2025-03-26\",\"public_no_auth_methods\":[\"initialize\",\"ping\",\"tools/list\",\"resources/list\",\"resources/read\"],\"public_no_auth_tools\":[\"adamant_about\",\"adamant_status\"],\"public_tools_on_port_80\":[\"adamant_about\"],"
-    .asciz "\"authenticated_operator_tools\":[\"adamant_list_files\",\"adamant_get_file\",\"adamant_put_file\",\"adamant_delete_file\",\"adamant_configure\",\"adamant_commit\",\"adamant_rollback\",\"adamant_snapshot_create\",\"adamant_snapshot_restore\",\"adamant_kv_get\",\"adamant_kv_put\",\"adamant_kv_scan\",\"adamant_service_deploy\",\"adamant_firewall_rule\",\"adamant_audit_logs\",\"adamant_system_power\",\"adamant_ns_walk\",\"adamant_factotum\",\"adamant_rcpu_eval\",\"adamant_plumb\",\"adamant_tls_cert\"]}}"
+    .asciz "\"authenticated_operator_tools\":[\"adamant_list_files\",\"adamant_get_file\",\"adamant_search\",\"adamant_put_file\",\"adamant_edit_file\",\"adamant_delete_file\",\"adamant_configure\",\"adamant_commit\",\"adamant_rollback\",\"adamant_snapshot_create\",\"adamant_snapshot_restore\",\"adamant_kv_get\",\"adamant_kv_put\",\"adamant_kv_scan\",\"adamant_service_deploy\",\"adamant_firewall_rule\",\"adamant_audit_logs\",\"adamant_system_power\",\"adamant_ns_walk\",\"adamant_factotum\",\"adamant_rcpu_eval\",\"adamant_plumb\",\"adamant_tls_cert\"]}}"
 
 // The entry of a tool in the text below: its id and where it starts. The entry with id 0 is the end of the last one.
 .macro tool_entry id
@@ -9244,43 +10350,47 @@ tbl_tool_entries:
 str_mcp_tools_res:
     .ascii "{\"tools\":["
     tool_entry 27
-    .ascii "{\"name\":\"adamant_about\",\"description\":\"Open public knowledge base for Adamant OS (no auth token required). Query overview, AWS Graviton launch instructions, namespace architecture, Lean 4 verification scope, and ACP/MCP protocols.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"topic\":{\"type\":\"string\"}}}},"
+    .ascii "{\"name\":\"adamant_about\",\"description\":\"What this machine is and how to work with it. Topics: overview, changes (drafts, commits, several agents), rights (seals, trees, paths), architecture, security, protocols, aws. No credential needed.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"topic\":{\"type\":\"string\",\"enum\":[\"overview\",\"changes\",\"rights\",\"architecture\",\"security\",\"protocols\",\"aws\"]}}}},"
     tool_entry 5
-    .ascii "{\"name\":\"adamant_status\",\"description\":\"Inspect Adamant OS MMU W^X, TLS 1.3, Merkle CoW FS, KV, services, firewall, and audit health. service_handlers lists the module_sha256 of handler_op 1..7. Open over HTTPS.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}},"
+    .ascii "{\"name\":\"adamant_status\",\"description\":\"State of the machine: generation, counts, storage. With a credential also you: principal, rights, trees, path, expiry and number of drafts. full: also hardware, counters, Merkle root, and service_handlers, the module_sha256 of handler_op 1..7. Open over HTTPS.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"full\":{\"type\":\"boolean\"}}}},"
     tool_entry 6
-    .ascii "{\"name\":\"adamant_list_files\",\"description\":\"List all committed website files, ETags, sizes, and SHA-256 Merkle root. Needs READ (1) on /web.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}},"
+    .ascii "{\"name\":\"adamant_list_files\",\"description\":\"List the published files with size and ETag, or with source staged the drafts: path, change, principal of the author, and conflict when the file changed after it was drafted. Needs READ (1) on /web.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"source\":{\"type\":\"string\",\"enum\":[\"live\",\"staged\"]}}}},"
     tool_entry 7
-    .ascii "{\"name\":\"adamant_get_file\",\"description\":\"Read a file from the live or the staged volume. Needs READ (1) on /web.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"source\":{\"type\":\"string\",\"enum\":[\"live\",\"staged\"]}},\"required\":[\"path\"]}},"
+    .ascii "{\"name\":\"adamant_get_file\",\"description\":\"Read a file and its ETag. live, the default, is the published file; staged is your draft if you have one, else the published file, or with principal the draft of that principal. Needs READ (1) on /web.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"source\":{\"type\":\"string\",\"enum\":[\"live\",\"staged\"]},\"principal\":{\"type\":\"integer\"}},\"required\":[\"path\"]}},"
+    tool_entry 57
+    .ascii "{\"name\":\"adamant_search\",\"description\":\"Find text in files: path, number and text of every line that contains it (at most 100 lines, 200 bytes of each; more says that there are others). Case counts. prefix: only paths that start like this. staged: with your drafts instead of the files that they replace. Needs READ (1) on /web.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\",\"maxLength\":128},\"prefix\":{\"type\":\"string\"},\"source\":{\"type\":\"string\",\"enum\":[\"live\",\"staged\"]}},\"required\":[\"text\"]}},"
     tool_entry 8
-    .ascii "{\"name\":\"adamant_put_file\",\"description\":\"Stage a website file. Needs WRITE (2) on /web; commit also needs COMMIT (8).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"content\":{\"type\":\"string\"},\"commit\":{\"type\":\"boolean\"}},\"required\":[\"path\",\"content\"]}},"
+    .ascii "{\"name\":\"adamant_put_file\",\"description\":\"Draft a whole file. A draft is yours alone until you commit. if_etag: refuse unless the file is still the version that you read. commit: publish all your drafts now. Needs WRITE (2) on /web; commit also needs COMMIT (8).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"content\":{\"type\":\"string\"},\"if_etag\":{\"type\":\"string\"},\"commit\":{\"type\":\"boolean\"}},\"required\":[\"path\",\"content\"]}},"
     tool_entry 9
-    .ascii "{\"name\":\"adamant_delete_file\",\"description\":\"Stage the removal of a website file. Needs WRITE (2) on /web; commit also needs COMMIT (8).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"commit\":{\"type\":\"boolean\"}},\"required\":[\"path\"]}},"
+    .ascii "{\"name\":\"adamant_delete_file\",\"description\":\"Draft the removal of a file. if_etag and commit as in adamant_put_file. Needs WRITE (2) on /web; commit also needs COMMIT (8).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"if_etag\":{\"type\":\"string\"},\"commit\":{\"type\":\"boolean\"}},\"required\":[\"path\"]}},"
+    tool_entry 39
+    .ascii "{\"name\":\"adamant_edit_file\",\"description\":\"Replace text in a file without sending the rest of it. old has to be in the file exactly once; all: true replaces every place. The result is a draft, as with adamant_put_file. Needs READ (1) and WRITE (2) on /web; commit also needs COMMIT (8).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"old\":{\"type\":\"string\"},\"new\":{\"type\":\"string\"},\"all\":{\"type\":\"boolean\"},\"if_etag\":{\"type\":\"string\"},\"commit\":{\"type\":\"boolean\"}},\"required\":[\"path\",\"old\",\"new\"]}},"
     tool_entry 10
     .ascii "{\"name\":\"adamant_configure\",\"description\":\"Set strict CSP, HTTP cache policy, firewall or the ACME HTTP-01 answer (needs ADMIN (64) on /sys, for the firewall also on /net), or replace the owner token (owner or bootstrap token only: rotate_token and rotate_token_confirm carry the same new token and nothing else is set in the same call; the change is committed before it is acknowledged).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"csp_strict\":{\"type\":\"boolean\"},\"cache_mode\":{\"type\":\"integer\"},\"firewall_enabled\":{\"type\":\"boolean\"},\"rotate_token\":{\"type\":\"string\"},\"rotate_token_confirm\":{\"type\":\"string\"},\"acme_token\":{\"type\":\"string\"},\"acme_key_auth\":{\"type\":\"string\"},\"commit\":{\"type\":\"boolean\"}}}},"
     tool_entry 11
-    .ascii "{\"name\":\"adamant_commit\",\"description\":\"Commit everything staged to NVMe with SHA-256 Merkle readback verification. Needs COMMIT (8) and every namespace that has staged changes.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}},"
+    .ascii "{\"name\":\"adamant_commit\",\"description\":\"Publish your own drafts, all of them or none, and make keys, services and settings durable. Drafts of others stay drafts. The answer names the files and records. 409 names a file that changed after you drafted it. principal: publish the drafts of somebody else, needs ADMIN (64) too. Needs COMMIT (8) and every tree that has uncommitted keys, services or settings.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"principal\":{\"type\":\"integer\"}}}},"
     tool_entry 12
-    .ascii "{\"name\":\"adamant_rollback\",\"description\":\"Discard staged website changes and return to the live committed volume. Needs COMMIT (8) and every namespace that has staged changes.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}},"
+    .ascii "{\"name\":\"adamant_rollback\",\"description\":\"Drop your own drafts, or with path one of them. principal: those of somebody else, needs COMMIT (8) and ADMIN (64) too. Keys, services and settings are in force at once and are not rolled back. Needs WRITE (2) on /web.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"principal\":{\"type\":\"integer\"}}}},"
     tool_entry 13
-    .ascii "{\"name\":\"adamant_snapshot_create\",\"description\":\"Create a SHA-256 Merkle Copy-on-Write snapshot in RAM and on NVMe. This commits what is staged: needs COMMIT (8) on /dump and every namespace that has staged changes.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"label\":{\"type\":\"string\"}}}},"
+    .ascii "{\"name\":\"adamant_snapshot_create\",\"description\":\"Commit and keep files, keys and services as a verified snapshot in a free slot of /dump. Drafts are not in it. Needs COMMIT (8) on /dump and every tree that has uncommitted keys, services or settings.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}},"
     tool_entry 14
-    .ascii "{\"name\":\"adamant_snapshot_restore\",\"description\":\"Return files, KV database and services to a verified snapshot slot (0..7). Needs COMMIT (8) and ADMIN (64) on /web, /kv, /dump and /srv.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"slot\":{\"type\":\"integer\"}},\"required\":[\"slot\"]}},"
+    .ascii "{\"name\":\"adamant_snapshot_restore\",\"description\":\"Return files, KV database and services to a verified snapshot slot (0..7). Drafts stay drafts: your_drafts counts yours, and your next commit publishes them. Needs COMMIT (8) and ADMIN (64) on /web, /kv, /dump and /srv.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"slot\":{\"type\":\"integer\"}},\"required\":[\"slot\"]}},"
     tool_entry 15
-    .ascii "{\"name\":\"adamant_kv_get\",\"description\":\"Read a record and its 32-bit CAS version. Needs READ (1) on /kv.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"key\":{\"type\":\"string\"}},\"required\":[\"key\"]}},"
+    .ascii "{\"name\":\"adamant_kv_get\",\"description\":\"Read a record and its 32-bit CAS version. uncommitted_by is there only while the value is not durable: the principal who wrote it. Needs READ (1) on /kv.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"key\":{\"type\":\"string\"}},\"required\":[\"key\"]}},"
     tool_entry 16
-    .ascii "{\"name\":\"adamant_kv_put\",\"description\":\"Write or Compare-And-Swap (cas_mode 0=any, 1=if_version_eq, 2=if_absent) a record. Needs WRITE (2) on /kv; commit also needs COMMIT (8).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"key\":{\"type\":\"string\"},\"value\":{\"type\":\"string\"},\"cas_mode\":{\"type\":\"integer\"},\"expected_version\":{\"type\":\"integer\"},\"commit\":{\"type\":\"boolean\"}},\"required\":[\"key\",\"value\"]}},"
+    .ascii "{\"name\":\"adamant_kv_put\",\"description\":\"Write a record, or Compare-And-Swap it (cas_mode 0=any, 1=if_version_eq, 2=if_absent). It is in force for everybody at once, and durable after a commit. Needs WRITE (2) on /kv; commit also needs COMMIT (8).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"key\":{\"type\":\"string\"},\"value\":{\"type\":\"string\"},\"cas_mode\":{\"type\":\"integer\"},\"expected_version\":{\"type\":\"integer\"},\"commit\":{\"type\":\"boolean\"}},\"required\":[\"key\",\"value\"]}},"
     tool_entry 17
-    .ascii "{\"name\":\"adamant_service_deploy\",\"description\":\"Bind a built-in handler (handler_op 1..7) to /api/<name>. module_sha256 has to be the digest of that handler's code from adamant_status; it is checked again at every call. Services are private: public opens one to everybody (needs ADMIN (64) on /srv), plumb accepts plumbed events (EXEC (4) on /plumb), kv_read and kv_write open kv_key to the handler (the caller's own rights on /kv). Needs EXEC (4) on /srv; commit also needs COMMIT (8).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"route\":{\"type\":\"string\"},\"handler_op\":{\"type\":\"integer\"},\"module_sha256\":{\"type\":\"string\"},\"kv_key\":{\"type\":\"string\"},\"kv_read\":{\"type\":\"boolean\"},\"kv_write\":{\"type\":\"boolean\"},\"public\":{\"type\":\"boolean\"},\"plumb\":{\"type\":\"boolean\"},\"commit\":{\"type\":\"boolean\"}},\"required\":[\"route\",\"handler_op\",\"module_sha256\"]}},"
+    .ascii "{\"name\":\"adamant_service_deploy\",\"description\":\"Bind a built-in handler (handler_op 1..7) to /api/<name>. module_sha256 has to be the digest of that handler's code from adamant_status with full; it is checked again at every call. Services are private: public opens one to everybody (needs ADMIN (64) on /srv), plumb accepts plumbed events (EXEC (4) on /plumb), kv_read and kv_write open kv_key to the handler (the caller's own rights on /kv). Needs EXEC (4) on /srv; commit also needs COMMIT (8).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"route\":{\"type\":\"string\"},\"handler_op\":{\"type\":\"integer\"},\"module_sha256\":{\"type\":\"string\"},\"kv_key\":{\"type\":\"string\"},\"kv_read\":{\"type\":\"boolean\"},\"kv_write\":{\"type\":\"boolean\"},\"public\":{\"type\":\"boolean\"},\"plumb\":{\"type\":\"boolean\"},\"commit\":{\"type\":\"boolean\"}},\"required\":[\"route\",\"handler_op\",\"module_sha256\"]}},"
     tool_entry 18
     .ascii "{\"name\":\"adamant_firewall_rule\",\"description\":\"Update the SYN rate limit and the CIDR ingress block. Needs ADMIN (64) on /net; commit also needs COMMIT (8).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"deny_ipv4\":{\"type\":\"integer\"},\"deny_mask\":{\"type\":\"integer\"},\"syn_burst_cap\":{\"type\":\"integer\"},\"commit\":{\"type\":\"boolean\"}}}},"
     tool_entry 19
-    .ascii "{\"name\":\"adamant_audit_logs\",\"description\":\"Read the hash-chained audit log; principal is 0 nobody, 1 owner, 2 bootstrap token, from 16 the id of a capability seal. Needs READ (1) on /sys.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}},"
+    .ascii "{\"name\":\"adamant_audit_logs\",\"description\":\"Read the hash-chained audit log: event with the path or key it was about, status, and principal: 0 nobody, 1 owner, 2 bootstrap token, from 16 the id of a capability seal. Needs READ (1) on /sys.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}},"
     tool_entry 20
-    .ascii "{\"name\":\"adamant_system_power\",\"description\":\"Commit staged state (unless commit is false) and reboot or shut down. ab_upgrade is refused: this system cannot verify an image. Needs UPGRADE (128) on /sys; commit also needs COMMIT (8).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"reboot\",\"shutdown\"]},\"commit\":{\"type\":\"boolean\"}},\"required\":[\"action\"]}},"
+    .ascii "{\"name\":\"adamant_system_power\",\"description\":\"Commit your changes (unless commit is false) and reboot or shut down. A restart drops the drafts of others: refused with 409 while there are any, unless discard_drafts is true, which needs COMMIT (8) and ADMIN (64) on /web. ab_upgrade is refused: this system cannot verify an image. Needs UPGRADE (128) on /sys; commit also needs COMMIT (8).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"reboot\",\"shutdown\"]},\"commit\":{\"type\":\"boolean\"},\"discard_drafts\":{\"type\":\"boolean\"}},\"required\":[\"action\"]}},"
     tool_entry 21
-    .ascii "{\"name\":\"adamant_ns_walk\",\"description\":\"Read a path of the synthetic namespace (/web, /kv, /dump/<0..7>/web or kv, /factotum/pub, /net, /srv, /plumb, /sys). Needs READ (1) on the tree; inside /dump also on /web or /kv.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"op\":{\"type\":\"string\"}},\"required\":[\"path\"]}},"
+    .ascii "{\"name\":\"adamant_ns_walk\",\"description\":\"Read a path of the name space. / lists your trees, /web, /kv, /dump, /srv, /net and /sys what is in them; /web/<path>, /kv/<prefix>, /dump/<0..7>/web/<path>, /dump/<0..7>/kv/<key>, /factotum/pub, /sys/status and /sys/audit are read. Needs READ (1) on the tree; inside /dump also on /web or /kv.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"op\":{\"type\":\"string\"}},\"required\":[\"path\"]}},"
     tool_entry 22
-    .ascii "{\"name\":\"adamant_factotum\",\"description\":\"Key service; private keys never leave it. pubkeys: READ (1). sign: attestation signature over the prefix ADAMANT-ATTEST-v1 and challenge, SIGN (256). sign_p256_csr: signs a PKCS#10 CertificationRequestInfo (data_hex) for the TLS key, SIGN (256). mint_cap: capability seal with ns_mask, rights and ttl_s, never more than the caller has, ADMIN (64). revoke_all: ends every seal, owner only.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"op\":{\"type\":\"string\",\"enum\":[\"pubkeys\",\"sign\",\"sign_p256_csr\",\"mint_cap\",\"revoke_all\"]},\"challenge\":{\"type\":\"string\"},\"data_hex\":{\"type\":\"string\"},\"ns_mask\":{\"type\":\"integer\"},\"rights\":{\"type\":\"integer\"},\"ttl_s\":{\"type\":\"integer\"}},\"required\":[\"op\"]}},"
+    .ascii "{\"name\":\"adamant_factotum\",\"description\":\"Key service; private keys never leave it. pubkeys: READ (1). sign: attestation signature over the prefix ADAMANT-ATTEST-v1 and challenge, SIGN (256). sign_p256_csr: signs a PKCS#10 CertificationRequestInfo (data_hex) for the TLS key, SIGN (256). mint_cap: capability seal with rights, ttl_s and ns_mask or path, never more than the caller has, ADMIN (64); path limits it to one part of /web or /kv, like /kv/orders/ or /web/index.html. revoke_all: ends every seal, owner only.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"op\":{\"type\":\"string\",\"enum\":[\"pubkeys\",\"sign\",\"sign_p256_csr\",\"mint_cap\",\"revoke_all\"]},\"challenge\":{\"type\":\"string\"},\"data_hex\":{\"type\":\"string\"},\"ns_mask\":{\"type\":\"integer\"},\"path\":{\"type\":\"string\"},\"rights\":{\"type\":\"integer\"},\"ttl_s\":{\"type\":\"integer\"}},\"required\":[\"op\"]}},"
     tool_entry 23
     .ascii "{\"name\":\"adamant_rcpu_eval\",\"description\":\"Run a built-in handler once at EL0 with an instruction limit, without deploying it. kv_key needs READ on /kv, and WRITE for handlers that store their result. Needs EXEC (4) on /srv.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"handler_op\":{\"type\":\"integer\"},\"param\":{\"type\":\"integer\"},\"kv_key\":{\"type\":\"string\"},\"ns_mask\":{\"type\":\"integer\"},\"module_sha256\":{\"type\":\"string\"}}}},"
     tool_entry 24

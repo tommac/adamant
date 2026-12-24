@@ -1,6 +1,6 @@
 """Run one scenario on the emulated ARM64 build and record every raw exchange as JSON.
 
-usage: record_arm64.py ARM64_TREE SCENARIO[:PART] OUT.json SECONDS
+usage: record_arm64.py ARM64_TREE SCENARIO[:PART] OUT.json SECONDS (of CPU time, so that a busy computer records as much as an idle one)
 
 Requests go to the HTTP handler of the kernel as its TLS layer hands them over (or as port 80 does, for scenarios.Clear);
 tests/security/harness.py does the same. The cycle counter stands still during a request and moves by a fixed step
@@ -34,7 +34,8 @@ ST_CAP_KEY ST_ROOT_VERIFIER ST_AB_SLOT_A_META ST_AB_SLOT_B_META ST_TLS_CERT_COUN
 COMPARED = """ST_CAP_EPOCH64 SVP_SERIAL ST_AUTH_MODE ST_STORAGE_MODE ST_STORAGE_REASON ST_SNAP_MASK ST_KV_COUNT ST_SVC_COUNT ST_AUDIT_COUNT ST_AUDIT_CHAIN
 ST_FW_DENY_IP ST_FW_DENY_MASK ST_FW_SYN_CAP ST_HTTP_REQS ST_AB_SLOT_A_META ST_AB_SLOT_B_META ST_TLS_CERT_CUSTOM ST_TLS_CERT_COUNT ST_PENDING_POWER_OP
 ST_COW_GEN64 ST_SEAL_FLOOR ST_KV_ISSUED ST_KV_FLOOR ST_ACME_TOK_LEN ST_ACME_VAL_LEN ST_KV_RESERVED ST_REQ_ID SVP_DIRTY SVP_SUPPRESSED SVP_DENY_TOKENS
-SVP_DENY_SEC ST_SEAL_KMAC ST_SEAL_KENC ST_SEAL_KAUD ST_ROOT_VERIFIER ST_AUDIT_HEAD ST_IMAGE_SHA256 ST_FAULT_ISOLATIONS ST_NVME_COMMITS""".split()
+SVP_DENY_SEC ST_SEAL_KMAC ST_SEAL_KENC ST_SEAL_KAUD ST_ROOT_VERIFIER ST_AUDIT_HEAD ST_IMAGE_SHA256 ST_FAULT_ISOLATIONS ST_NVME_COMMITS
+ST_KV_AUTHOR""".split()
 
 
 class Recorder(H.Machine):
@@ -70,9 +71,15 @@ class Recorder(H.Machine):
 
     def volumes(self, size: int = 0) -> list[bytes]:
         out = []
-        for off in (Q["WS_LIVE_COW_OFF"], Q["WS_STAGE_COW_OFF"]):
+        for off in (Q["WS_LIVE_COW_OFF"], Q["WS_STAGE_COW_OFF"], Q["WS_DRAFT_COW_OFF"]):
             n = size or Q["COW_DATA_OFF"] + struct.unpack("<Q", self.workspace(off + 0x10, 8))[0]
             out.append(self.workspace(off, n))
+        # The commit writes these numbers of the staged header itself (root word, generation, bank, reserved versions), whatever is
+        # there before. When versions are reserved the live header alone gets new ones.
+        stage = bytearray(out[1])
+        for a, b in ((8, 16), (0x18, 0x20), (0x24, 0x28), (0x30, 0x38)):
+            stage[a:b] = out[0][a:b]
+        out[1] = bytes(stage)
         return out
 
 
@@ -110,14 +117,14 @@ def main() -> None:
     os.nice(5)
     m = Recorder(nvram={}, backend="unicorn")
     root = next(v[1] for k, v in m.nvram.items() if k[1] == "AdamantSeal")
-    st = json.loads(json.loads(m.ask(scenarios.tool("status", {}, None), 1).split(b"\r\n\r\n", 1)[1])["result"]["content"][0]["text"])
+    st = json.loads(json.loads(m.ask(scenarios.tool("status", {"full": True}, None), 1).split(b"\r\n\r\n", 1)[1])["result"]["content"][0]["text"])
     rec = {"iid": m.state_bytes("ST_IID_STR", m.state("ST_IID_LEN")).decode(), "root": b64(root[-32:]), "tick": str(m.boot_tick), "image": b64(m.state_bytes("ST_IMAGE_SHA256", 32)),
            "handlers": st["service_handlers"], "x21": m.x21(), "load": m.fields(LOADED), "same": m.fields(COMPARED), "live": b64(m.volumes()[0]),
            "ex": []}
     kind, _, part = name.partition(":")
     gen, resp, done = scenarios.play(kind, int(part or 0), m.bootstrap_token(), st["service_handlers"], m.state_bytes("ST_TLS_P256_PUB", 65)), None, False
-    t0 = time.time()
-    while time.time() - t0 < budget:
+    t0 = time.process_time()
+    while time.process_time() - t0 < budget:
         try:
             req = gen.send(resp)
         except StopIteration:

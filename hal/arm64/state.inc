@@ -1,5 +1,5 @@
 // ============================================================================
-// Adamant OS 1.1 — 160 MiB Physical Workspace & Control Block Offsets (AArch64)
+// Adamant OS 1.2 — 160 MiB Physical Workspace & Control Block Offsets (AArch64)
 // Preserved Executive Registers across all BAIFAI & HAL calls:
 //   x19 = STATE Control Block physical base (WS + WS_STATE_OFF)
 //   x20 = Active BAIFAI Generation-2 RO+X code delta (stage2 - kernel_begin)
@@ -35,6 +35,7 @@
 .equ WS_SCRATCH_COW_OFF,    0x01E00000      // 6 MiB volume being read from the disk
 .equ WS_SNAP_BANKS_OFF,     0x02400000      // 8 * 6 MiB = 48 MiB O(1) CoW In-Memory/NVMe Snapshots
 .equ WS_TCP_TX_OFF,         0x05400000      // 16 * 4 MiB = 64 MiB ACK-Paced Concurrent TCP/TLS TX Buffers
+.equ WS_DRAFT_COW_OFF,      0x09400000      // 6 MiB drafts: files that a principal has changed and not committed (drafts.S)
 
 // One HTTP response, headers included, as beacon_handle_http may build it in its out buffer. On :80 that buffer
 // is the 4 MiB TX slot itself; on :443 the plaintext is sealed into the slot in 8192-byte TLS records
@@ -388,6 +389,10 @@
 .equ SVP_DENY_TOKENS,       0x3D18          // u32 refusals that may still be recorded now
 .equ SVP_DENY_SEC,          0x3D1C          // u32 when that budget was last refilled
 .equ SVP_REASON,            0x3D20          // u32 authz_decide reason of the last refusal
+.equ SVP_LIMIT_LEN,         0x3D24          // u32 length of the path that limits the caller's seal, 0 = none
+.equ SVP_PUBLISHED,         0x3D28          // u32 files that the last commit published
+.equ SVP_LIMIT,             0x4C00          // 48B that path
+.equ SEAL_PATH_MAX,         48
 .equ SVP_PEERS,             0x3D40          // 8 * 16B: peer IPv4, failed attempts left, seconds of uptime, 0
 .equ SVP_HEAD,              0x3DC0          // 64B parsed HTTP head (HD_*)
 .equ ST_CPU_PRIV,           0x3E00          // 512B mmu.S, exceptions_psci.S, el0.S
@@ -414,6 +419,8 @@
 .equ ST_EXC_STACK_TOP,      0x10000         // 4 KiB stack for exceptions taken in EL1, whose own stack may be the problem
 
 .equ ST_CRYPTO_PRIV,        0x4000          // 2048B crypto_runtime.S, uefi_entropy.S
+.equ ST_DRAFT_TEXT,         0x4800          // 1 KiB text of the last draft conflict (drafts.S)
+.equ ST_KV_AUTHOR,          0x5000          // 64 * u64: who wrote record i since the last commit, principal + 1; 0 = committed
 
 // Parsed HTTP head at SVP_HEAD; offsets are relative to the start of the request
 .equ HD_STATUS,             0x00            // u32 0 = more bytes needed, 200, or the status to refuse with

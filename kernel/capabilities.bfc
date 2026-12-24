@@ -7,6 +7,7 @@
 ;   [24:40] scope_id      resource scope (port, table id, slot id; 65535 = wildcard). Kind 9: namespace mask, upper byte 0
 ;   [40:56] epoch_gen     low 16 bits of the revocation epoch
 ;   [56:57] valid         1 = active capability
+;   [57:58] limited       1 = the seal covers one path of one tree; the path follows the tag in the token and is under the tag
 
 fn cap_pack 4:
   (let ((w0 (band $0 65535))
@@ -67,6 +68,28 @@ fn cap_egress_allowed 3:
 ; Rights without a meaning today are dropped, so they cannot gain one later.
 fn cap_child 4:
   (@cap_pack (band (band $0 $1) 511) 9 (@rfork_namespace (bits $0 24 8) $2 0) (band $3 65535))
+
+; The same word for a seal that covers one path:
+fn cap_limit 1:
+  (putbits $0 57 1 1)
+
+; $0 = word, $1 = tree that the path names (/web=1 /kv=2, 0 = none or no valid path), $2 = 1 when the token has a path.
+; A path and the bit for it come together, and then the seal has that tree and no other.
+fn cap_limit_ok 3:
+  (sel (== (bits $0 57 1) 0)
+    (sel (== $2 0) 1 0)
+    (sel (== $2 1)
+      (sel (sel (== $1 1) true (== $1 2)) (sel (== (bits $0 24 16) $1) 1 0) 0)
+      0))
+
+; Does the path of a seal cover a name? A path ending in '/' covers what is below it, one ending in '*' every name that
+; starts with what is before it, any other one name.
+; $0 = how many characters the two have in common from the start, $1 = length of the path, $2 = of the name,
+; $3 = last character of the path
+fn cap_covers 4:
+  (sel (== $3 42) (sel (>= $0 (w- $1 1)) 1 0)
+    (sel (== $3 47) (sel (>= $0 $1) 1 0)
+      (sel (== $0 $1) (sel (== $2 $1) 1 0) 0)))
 
 ; Expiry of a child in seconds of uptime, 0 = none: $0 = parent's, $1 = requested. Never later than the parent's.
 fn cap_child_expiry 2:

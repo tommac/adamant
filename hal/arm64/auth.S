@@ -184,26 +184,33 @@ root_verifier:
     add  sp, sp, #144
     ret
 
-// Tag of a seal: HMAC-SHA-256(ST_CAP_KEY, "ADAMANT-CAP-v1" || 0 || 0 || word || extension || epoch64), all little-endian.
-// x0 = word, x1 = extension (serial << 32 | expiry), x2 = out32; the first 16 bytes are the tag.
+// Tag of a seal: HMAC-SHA-256(ST_CAP_KEY, "ADAMANT-CAP-v1" || 0 || 0 || word || extension || epoch64 || path), all
+// little-endian. x0 = word, x1 = extension (serial << 32 | expiry), x2 = out32; the first 16 bytes are the tag.
+// x3 = path, w4 = its length: 0, or 1 .. SEAL_PATH_MAX. Bit 57 of the word says whether there is one, so no path can be cut
+// off or added, and none can be read as something else.
 seal_tag:
-    sub  sp, sp, #64
-    stp  x29, x30, [sp, #0]
+    stp  x29, x30, [sp, #-128]!
     addr x9, str_dom_cap
     ldp  x10, x11, [x9]
-    stp  x10, x11, [sp, #16]
-    stp  x0, x1, [sp, #32]
+    stp  x10, x11, [sp, #32]
+    stp  x0, x1, [sp, #48]
     ldr  x9, [x19, #ST_CAP_EPOCH64]
-    str  x9, [sp, #48]
-    mov  x4, x2
+    str  x9, [sp, #64]
+    str  x2, [sp, #16]
+    str  w4, [sp, #24]
+    mov  x1, x3
+    uxtw x2, w4
+    add  x0, sp, #72
+    bl   mem_copy_bytes
+    ldr  x4, [sp, #16]
+    ldr  w9, [sp, #24]
     mov  x0, #ST_CAP_KEY
     add  x0, x19, x0
     mov  x1, #32
-    add  x2, sp, #16
-    mov  x3, #40
+    add  x2, sp, #32
+    add  x3, x9, #40
     bl   crypto_hmac_sha256
-    ldp  x29, x30, [sp, #0]
-    add  sp, sp, #64
+    ldp  x29, x30, [sp], #128
     ret
 
 .pushsection .rodata.boot,"a"
@@ -249,12 +256,14 @@ parse_hex:
     mov  w1, #0
     ret
 
-// Mint a seal. x0 = word, w1 = expiry (0 = none), x2 = out (SEAL_TEXT_LEN bytes and NUL)
+// Mint a seal. x0 = word, w1 = expiry (0 = none), x2 = out (SEAL_TEXT_LEN + SEAL_PATH_MAX bytes and NUL), x3 = path that
+// limits it, w4 = length of that, 0 = none (cap_limit_ok holds)
 seal_mint:
-    sub  sp, sp, #96
+    sub  sp, sp, #112
     stp  x29, x30, [sp, #0]
     stp  x22, x23, [sp, #16]
-    str  x24, [sp, #32]
+    stp  x24, x3, [sp, #32]
+    str  w4, [sp, #80]
     mov  x22, x0
     mov  x24, x2
     ldr  x9, [x19, #SVP_SERIAL]
@@ -283,11 +292,14 @@ seal_mint:
     add  x1, sp, #48
     mov  w2, #16
     bl   buf_put_hex_bytes
+    ldr  x1, [sp, #40]
+    ldr  w2, [sp, #80]
+    bl   buf_putn
     strb wzr, [x0]
     ldr  x24, [sp, #32]
     ldp  x22, x23, [sp, #16]
     ldp  x29, x30, [sp, #0]
-    add  sp, sp, #96
+    add  sp, sp, #112
     ret
 
 // Forget the previous caller: nobody, no rights.
@@ -297,21 +309,41 @@ auth_reset_caller:
     str  wzr, [x19, #ST_CALLER_ROOT]
     str  xzr, [x19, #ST_CALLER_ID]
     str  xzr, [x19, #ST_CALLER_META]
+    str  wzr, [x19, #SVP_LIMIT_LEN]
     ret
 
-// Is this seal ours, current and not expired? x0 = word, x1 = extension, x2 = 16-byte tag.
-// w0 = 1: it is the caller now. w0 = 0: the caller is left as it was.
+// A presented seal. x0 = word, x1 = extension, x2 = its tag (16 bytes), x3 = path that follows the tag, w4 = length, 0 = none.
+// w0 = 1: genuine, of this epoch and not expired, and the request is served as its principal. The time is looked at last.
 seal_accept:
-    sub  sp, sp, #80
-    stp  x29, x30, [sp, #0]
+    stp  x29, x30, [sp, #-112]!
     stp  x22, x23, [sp, #16]
-    str  x24, [sp, #32]
+    stp  x24, x25, [sp, #32]
+    str  w4, [sp, #48]
+    str  wzr, [sp, #52]
     mov  x22, x0
     mov  x23, x1
     mov  x24, x2
-    add  x2, sp, #48
+    mov  x25, x3
+    cbz  w4, 1f
+    mov  x0, x3
+    mov  w1, w4
+    bl   limit_tree
+    str  w0, [sp, #52]
+    cbz  w0, 9f
+1:  mov  x0, x22
+    ldr  w1, [sp, #52]
+    ldr  w9, [sp, #48]
+    cmp  w9, #0
+    cset w2, ne
+    invoke cap_limit_ok
+    cbz  x0, 9f
+    mov  x0, x22
+    mov  x1, x23
+    add  x2, sp, #64
+    mov  x3, x25
+    ldr  w4, [sp, #48]
     bl   seal_tag
-    add  x0, sp, #48
+    add  x0, sp, #64
     mov  x1, x24
     bl   crypto_eq16
     mov  x2, x0
@@ -331,11 +363,18 @@ seal_accept:
     lsr  x9, x23, #32
     str  x9, [x19, #ST_CALLER_ID]
     str  x22, [x19, #ST_CALLER_META]
+    mov  x0, #SVP_LIMIT
+    add  x0, x19, x0
+    mov  x1, x25
+    ldr  w2, [sp, #48]
+    str  w2, [x19, #SVP_LIMIT_LEN]
+    bl   mem_copy_bytes
     mov  w0, #1
-9:  ldr  x24, [sp, #32]
+    b    10f
+9:  mov  w0, #0
+10: ldp  x24, x25, [sp, #32]
     ldp  x22, x23, [sp, #16]
-    ldp  x29, x30, [sp, #0]
-    add  sp, sp, #80
+    ldp  x29, x30, [sp], #112
     ret
 
 // The peer's bucket of failed attempts. x0 = request (in the receive buffer of its TCP slot) -> x0 = bucket, w1 = left.
@@ -444,7 +483,7 @@ auth_identify:
     b.eq 2b
     add  x22, x22, w11, uxtw
     sub  w23, w23, w11
-    cmp  w23, #95
+    cmp  w23, #(SEAL_TEXT_LEN + SEAL_PATH_MAX)
     b.hi 80f
     mov  w11, #0
 3:  ldrb w9, [x22, w11, uxtw]
@@ -460,9 +499,9 @@ auth_identify:
     bl   is_seal_text
     cbz  w0, 5f
 
-    // cap_<16 hex word><16 hex extension>_<32 hex tag>
+    // cap_<16 hex word><16 hex extension>_<32 hex tag>, and for a limited seal its path
     cmp  w23, #SEAL_TEXT_LEN
-    b.ne 80f
+    b.lo 80f
     ldrb w9, [x22, #36]
     cmp  w9, #'_'
     b.ne 80f
@@ -483,12 +522,16 @@ auth_identify:
     b.lo 4b
     ldp  x0, x1, [sp, #48]
     add  x2, sp, #64
+    add  x3, x22, #SEAL_TEXT_LEN
+    sub  w4, w23, #SEAL_TEXT_LEN
     bl   seal_accept
     cbz  w0, 80f
     mov  w0, #2
     b    99f
 
 5:  // Owner or bootstrap token
+    cmp  w23, #95
+    b.hi 80f
     mov  x0, x22
     mov  w1, w23
     add  x2, sp, #48
@@ -755,7 +798,7 @@ str_aud_why:    .asciz " why="
 tbl_authz_why:
     .word str_why_0 - tbl_authz_why, str_why_1 - tbl_authz_why, str_why_2 - tbl_authz_why, str_why_3 - tbl_authz_why
     .word str_why_4 - tbl_authz_why, str_why_5 - tbl_authz_why, str_why_6 - tbl_authz_why, str_why_7 - tbl_authz_why
-    .word str_why_8 - tbl_authz_why, str_why_9 - tbl_authz_why
+    .word str_why_8 - tbl_authz_why, str_why_9 - tbl_authz_why, str_why_10 - tbl_authz_why
 str_why_0: .asciz "none"
 str_why_1: .asciz "tls_required"
 str_why_2: .asciz "no_credential"
@@ -766,6 +809,7 @@ str_why_6: .asciz "namespace"
 str_why_7: .asciz "rights"
 str_why_8: .asciz "uncommitted_changes_of_others"
 str_why_9: .asciz "unknown_operation"
+str_why_10: .asciz "seal_path"
 .popsection
 .balign 4
 
@@ -776,12 +820,23 @@ svc_note_change:
     str  w9, [x19, #SVP_DIRTY]
     ret
 
+// Whatever was uncommitted besides drafts was committed. Clobbers x9, w10.
+svc_all_committed:
+    str  wzr, [x19, #SVP_DIRTY]
+    staddr x9, ST_KV_AUTHOR
+    mov  w10, #(COW_KV_MAX / 2)
+1:  stp  xzr, xzr, [x9], #16
+    subs w10, w10, #1
+    b.ne 1b
+    ret
+
 // Every commit of this file and of the handlers. x0 = 1 committed, 0 = nothing changed; the caller has to say so.
 svc_commit:
     stp  x29, x30, [sp, #-16]!
     bl   storage_commit_staged
     cbz  x0, 9f
-    str  wzr, [x19, #SVP_DIRTY]
+    bl   svc_all_committed
+    bl   dirty_refresh          // drafts of others are still drafts
     mov  x0, #1
 9:  ldp  x29, x30, [sp], #16
     ret

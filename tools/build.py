@@ -261,7 +261,7 @@ def build_all(skip_lean: bool = False, update_proof: bool = False, unpinned_tool
 
     manifest = {
         "os": "Adamant OS",
-        "version": "1.1.1",
+        "version": "1.2.0",
         "build": kind,
         "development_reasons": reasons,
         "guest_compiler_sha256": guest_sha,
@@ -298,7 +298,7 @@ def build_all(skip_lean: bool = False, update_proof: bool = False, unpinned_tool
 DRAFT = {
     "status": "unsigned_proposal",
     "signed_population_modified": False,
-    "project": "Adamant OS 1.1",
+    "project": "Adamant OS 1.2",
     "proposals": [
         {
             "id": "BFC-HEX-001",

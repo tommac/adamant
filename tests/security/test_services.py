@@ -116,7 +116,7 @@ def test_h13_the_digest_is_that_of_the_running_code():
     code = bytes(m.sim.cpu.mem_read(EFI_LOAD_BASE + m.syms["bf_app_exec_node"], 4096))
     end = next(i for i in range(0, 4096, 4) if code[i : i + 4] == bytes.fromhex("c0035fd6")) + 4
     want = [hashlib.sha256(code[:end] + struct.pack("<I", op)).hexdigest() for op in range(1, 8)]
-    got = m.mcp("status").data["service_handlers"]
+    got = m.mcp("status", {"full": True}).data["service_handlers"]
     check(got == want, f"published digests {got[:2]}..., the image says {want[:2]}...")
 
 
@@ -164,9 +164,9 @@ def test_h13_self_declared_verdicts_are_refused():
             check(r.error and r.status == 400, f"rcpu with {claim}={value}: {r}")
             r = m.mcp("system_power", {"action": "ab_upgrade", claim: value}, token=m.token)
             check(r.error and r.status == 400, f"ab_upgrade with {claim}={value}: {r}")
-    for args in ({"action": "ab_upgrade"}, {"action": "ab_upgrade", "version": 2}):
-        check(m.mcp("system_power", args, token=m.token).status == 501, f"{args} was accepted")
-        check(m.http("POST", "/_adamant/power", args, token=m.token)[0] == 501, f"{args} was accepted over REST")
+    for args, want in (({"action": "ab_upgrade"}, 501), ({"action": "ab_upgrade", "version": 2}, 400)):
+        check(m.mcp("system_power", args, token=m.token).status == want, f"{args} was accepted")
+        check(m.http("POST", "/_adamant/power", args, token=m.token)[0] == want, f"{args} was accepted over REST")
     check(m.digest() == before and not m.sim.psci_calls, "a refused request changed something")
 
 

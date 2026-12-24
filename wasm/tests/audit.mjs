@@ -18,11 +18,11 @@ const bySeq = l => l.sort((a, b) => a.seq - b.seq);
 // What was done, and what was refused, each in order.
 const log = os => { const d = tool(os, 'audit_logs').data; bySeq(d.entries); bySeq(d.refusals.entries); return d; };
 const seal = (os, ns_mask, rights) => tool(os, 'factotum', { op: 'mint_cap', ns_mask, rights }).data.token;
-const module = (os, op) => tool(os, 'status').data.service_handlers[op - 1];
+const module = (os, op) => tool(os, 'status', { full: true }).data.service_handlers[op - 1];
 const whole = l => l.entries.length === l.total_entries && l.entries.every((x, i) => x.seq === i + 1);
 const newest = (list, total, n) => list.length === n && list.every((e, i) => e.seq === total - n + 1 + i);
 
-// Parts of the packed state (pack in hal.bfc): 0 registers, 1 live, 2 staged, 6 refusals.
+// Parts of the packed state (pack in hal.bfc): 0 registers, 1 the volume, 2 the drafts of everybody (empty when there are none), 6 refusals.
 function parts(os) {
   const s = Buffer.from(os.bytes()), out = []; let at = 80;
   for (let i = 0; i < 18; i++) { const n = s.readUInt32LE(8 + 4 * i); out.push(s.subarray(at, at += n)); }
@@ -57,7 +57,7 @@ function chained(os) {
   check('restore', !tool(os, 'snapshot_restore', { slot: 0 }).error && !tool(os, 'get_file', { path: '/a.html' }).error);
   const l = log(os), names = l.entries.map(e => e.event.replace('mcp:adamant_', ''));
   check('no entry is missing after a restore', whole(l), l);
-  check('the log tells the whole story in order', names.join() === 'boot:adamant_live,rest:config,put_file,snapshot_create,delete_file,kv_put,snapshot_restore', names);
+  check('the log tells the whole story in order', names.join() === 'boot:adamant_live,rest:config,put_file /web/a.html,snapshot_create,delete_file /web/a.html,kv_put /kv/k,snapshot_restore', names);
   const again = log(reboot(os));
   check('the restore is still in the log after a power cycle', whole(again) && again.entries.at(-2).event === 'mcp:adamant_snapshot_restore' && again.entries.at(-1).event === 'boot:adamant_live', again);
   check('every hash follows from the one before', chained(os));
@@ -101,24 +101,27 @@ function chained(os) {
     check(`${name} is not mixed with the changes`, json(after.entries) === json(before.entries), after.entries.at(-1));
     check(`${name} changes nothing else`, volumes(os).map(rest).join() === was.join());
   }
-  check('live and staged hold the same log', ring(volumes(os)[0]) === ring(volumes(os)[1]));
+  check('drafts hold no log of their own', (tool(os, 'put_file', { path: '/d.html', content: 'x' }), !/[^A=]/.test(ring(volumes(os)[1]))));
 
   // What the caller may do but the machine will not: in the record of the changes, with its status.
   for (const [name, status, event, run] of [
     ['an unproven module', 400, 'mcp:adamant_service_deploy', () => tool(os, 'service_deploy', { route: '/api/x', handler_op: 1, module_sha256: module(os, 1), sig_valid: true })],
     ['another module', 422, 'mcp:adamant_service_deploy', () => tool(os, 'service_deploy', { route: '/api/x', handler_op: 1, module_sha256: module(os, 2) })],
     ['a firewall rule that means nothing', 422, 'mcp:adamant_firewall_rule', () => tool(os, 'firewall_rule', { deny_ipv4: 1 })],
-    ['disk_enc', 422, 'mcp:adamant_configure', () => tool(os, 'configure', { disk_enc: true })],
+    ['a commit of a draft that somebody else has overtaken', 409, 'mcp:adamant_commit', () => { const other = seal(os, 1, 11);
+      tool(os, 'put_file', { path: '/a.html', content: 'mine' }); tool(os, 'put_file', { path: '/a.html', content: 'theirs', commit: true }, other); return tool(os, 'commit'); }],
   ]) {
     const n = log(os).total_entries, r = run(), l = log(os), mine = l.entries.filter(e => e.seq > n);
-    check(`${name} is refused and recorded`, r.status === status && mine.length === 1 && mine[0].event === event && mine[0].status === status && mine[0].principal === 1, [r.status, mine]);
+    check(`${name} is refused and recorded`, r.status === status && mine.filter(e => e.status === status).length === 1 && mine.at(-1).event.split(' ')[0] === event && mine.at(-1).status === status && mine.at(-1).principal === 1, [r.status, mine]);
   }
+
+  tool(os, 'rollback');
 
   // Harmless requests are neither.
   const n = log(os);
   http(os, 'GET', '/', '', none); http(os, 'GET', '/none', '', none); http(os, 'GET', '/_adamant/health', '', none); http(os, 'GET', '/_adamant/none', '', none);
   http(os, 'POST', '/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' }, none); tool(os, 'about', {}, none); tool(os, 'status', {}, none);
-  tool(os, 'get_file', { path: '/none' }); tool(os, 'put_file', {}); tool(os, 'get_file', { path: '/a.html' }, reader); acp(os, 1, { token: none });
+  tool(os, 'get_file', { path: '/none' }); tool(os, 'put_file', {}); tool(os, 'configure', { disk_enc: true }); tool(os, 'commit', { al: true }); tool(os, 'get_file', { path: '/a.html' }, reader); acp(os, 1, { token: none });
   check('reads, missing files and bad arguments add no entries', json(log(os)) === json(n), log(os).entries.slice(-3));
 
   check('a delete that finds nothing is recorded with its status, as on ARM64', tool(os, 'delete_file', { path: '/none' }).error && log(os).entries.at(-1).status === 404 && log(os).total_entries === n.total_entries + 1);
@@ -151,9 +154,9 @@ function chained(os) {
 // Entries for changes: one each, and written before the commit they describe.
 {
   const os = boot(), steps = [
-    ['rest:kv_put', () => http(os, 'PUT', '/_adamant/kv/r', '1').status < 300], ['rest:put_file', () => http(os, 'PUT', '/_adamant/site/r.txt', '1').status < 300],
+    ['rest:kv_put /kv/r', () => http(os, 'PUT', '/_adamant/kv/r', '1').status < 300], ['rest:put_file /web/r.txt', () => http(os, 'PUT', '/_adamant/site/r.txt', '1').status < 300],
     ['rest:rollback', () => http(os, 'POST', '/_adamant/rollback').status === 200], ['rest:commit', () => http(os, 'POST', '/_adamant/commit').status === 200],
-    ['acp:kv_put_cas', () => acp(os, 3, { flags: 1, a0: 1n, payload: 'kv' }) < 300], ['acp:commit_merkle', () => acp(os, 6) === 200],
+    ['acp:kv_put_cas /kv/k', () => acp(os, 3, { flags: 1, a0: 1n, payload: 'kv' }) < 300], ['acp:commit_merkle', () => acp(os, 6) === 200],
     ['mcp:adamant_plumb', () => !tool(os, 'service_deploy', { route: '/api/x', handler_op: 1, module_sha256: module(os, 1), plumb: true }).error && [...Array(16).keys()].some(i => !tool(os, 'plumb', { dst_port: i, param: 3 }).error)],
   ];
   for (const [event, run] of steps) {

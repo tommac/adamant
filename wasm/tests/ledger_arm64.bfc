@@ -27,23 +27,36 @@ fn chain_ok(Bytes Bytes I I Bytes Bytes)->B ~ (clamp (- $2 $3) 0 64):
 ; $0 = audit key, $1 = volume, $2 = records written, $3 = head. (audit_chain_ok)
 fn ring_ok(Bytes Bytes I Bytes)->B:
   (if (@slots_ok $1 $2 0) (@chain_ok $0 $1 $2 (sel (> $2 64) (w- $2 64) 0) (@sl $1 59680 59712) $3) false)
-; Append to the ring of the running and the staged volume, so a rollback does not remove it.
+; Append to the ring of the running volume. What is committed next has it.
 fn aud_ring(Os Bytes I)->Os:
   (let ((n (@r $0 128)) (o (@aud_at n)) (k (@rb $0 1104 32)) (rec (@aud_rec $0 (w+ n 1) $1 $2))
         (h (@aud_link k (@rb $0 1200 32) rec)) (e (@put rec 16 (@sl h 0 8)))
         (base (if (< n 64) (@sl (.1 $0) 59680 59712) (@aud_link k (@sl (.1 $0) 59680 59712) (@sl (.1 $0) o (w+ o 128)))))
         (o1 (@w (@wb (@wb $0 1200 h) 136 (@sl h 0 8)) 128 (w+ n 1))))
-    (@wstage (@wlive o1 (@put (@put (.1 o1) o e) 59680 base)) (@put (@put (.2 o1) o e) 59680 base)))
+    (@wlive o1 (@put (@put (.1 o1) o e) 59680 base)))
 fn audit(Os S I)->Os:(@aud_ring $0 (@s $1) $2)
-; Ring records as the audit log lists them, in slot order. $3 = first slot, $4 = JSON so far.
-fn aud_json(Bytes I I I Bytes)->Bytes ~ (clamp (- $2 $3) 0 64):
+; The same with what it was about: "$1 /web/index.html" for file $2, "$1 /kv/orders/7" for key $2 ($3 = 2). $4 = status.
+; A name that does not fit into the 79 characters of a record is cut between two characters, and the record says so.
+fn audit_on(Os S Bytes I I)->Os:
+  (let ((t (bytes_concat (@s $1) (if (== $3 2) (@t_aud_key) (@t_aud_web)))) (room (w- 79 (bytes_len t))) (n (@char_cut $2 (w- room 3))))
+    (@aud_ring $0 (bytes_concat t (if (<= (bytes_len $2) room) $2 (if (== n 0) b"" (bytes_concat (@sl $2 0 n) (@t_aud_cut))))) $4))
+fn char_cut(Bytes I)->I ~ (clamp $1 0 128):(if (<= $1 0) 0 (if (== (band (@at $0 $1) 192) 128) (@char_cut $0 (- $1 1)) $1))
+; Text $0 of a record as a reader with the name spaces $1 sees it: the name after " /web" or " /kv" belongs to that tree.
+fn aud_shown(Bytes I I)->Bytes ~ (clamp (- (bytes_len $0) $2) 0 128):
+  (if (>= (w+ $2 2) (bytes_len $0)) $0
+    (if (& (== (@at $0 $2) 32) (== (@at $0 (w+ $2 1)) 47))
+      (if (== (band $1 (sel (== (@at $0 (w+ $2 2)) 119) 1 2)) 0) (@sl $0 0 $2) $0)
+      (@aud_shown $0 $1 (+ $2 1))))
+; Ring records as the audit log lists them, in slot order. $3 = first slot, $4 = JSON so far, $5 = name spaces of the reader.
+fn aud_json(Bytes I I I Bytes I)->Bytes ~ (clamp (- $2 $3) 0 64):
   (if (>= $3 $2) $4
     (let ((o (w+ $1 (w* $3 128))) (msg (@sl $0 (w+ o 32) (w+ (w+ o 32) (@ld32 $0 (w+ o 28))))))
       (@aud_json $0 $1 $2 (+ $3 1)
         (if (== (@ld64 $0 o) 0) $4
           (@j (list Bytes $4 (if (== (bytes_len $4) 0) b"" b"2c") (@t_aud_e1) (@dec (@ld64 $0 o)) (@t_aud_e2) (@dec (@ld32 $0 (w+ o 24)))
                 (@t_aud_e5) (@dec (@ld64 $0 (w+ o 112))) (@t_aud_e6) (@dec (@ld64 $0 (w+ o 120)))
-                (@t_aud_e3) (@hex64 (@ld64 $0 (w+ o 16))) (@t_aud_e4) msg (@t_cat_item_p4)))))))
+                (@t_aud_e3) (@hex64 (@ld64 $0 (w+ o 16))) (@t_aud_e4) (@esc (@aud_shown msg $5 0)) (@t_cat_item_p4))))
+        $5)))
 
 ; --- refusals as the ARM64 build keeps them ---------------------------------------------
 ; For the byte-for-byte comparison only, in place of the second half of wasm/ledger.bfc:

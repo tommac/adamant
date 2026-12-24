@@ -119,7 +119,7 @@ class Machine:
 
     def handler_digest(self, op: int) -> str:
         """The module_sha256 the machine publishes for a built-in handler."""
-        return self.mcp("status").data["service_handlers"][op - 1]
+        return self.mcp("status", {"full": True}).data["service_handlers"][op - 1]
 
     def deploy(self, route: str, op: int, token: str | None = None, **args) -> "McpResult":
         """Deploy handler `op` under `route`, naming its code by the digest the machine publishes."""
@@ -177,7 +177,7 @@ class Machine:
         word = ext = 0
         tag = b""
         if seal:
-            word, ext, tag = int(seal[4:20], 16), int(seal[20:36], 16), bytes.fromhex(seal[37:])
+            word, ext, tag = int(seal[4:20], 16), int(seal[20:36], 16), bytes.fromhex(seal[37:69])
         frame = struct.pack("<QIIQQQQQQ", ACP_MAGIC, op, flags, word, ext, arg0, arg1, 0, len(payload)) + payload + tag
         st, _, body = self.http("POST", "/_acp", frame, token, tls, {"Content-Type": "application/octet-stream"})
         if len(body) < 64 or struct.unpack_from("<Q", body)[0] != ACP_MAGIC:
@@ -226,15 +226,22 @@ class Machine:
         return sent
 
     def digest(self) -> bytes:
-        """Everything a refused request must leave alone: both volumes and the executive state.
+        """Everything a refused request must leave alone: both volumes, all drafts and the executive state.
         The audit log is left out: it grows with every refusal, and test_control_plane checks it."""
         import hashlib
 
         h = hashlib.sha256()
         log = EQU["COW_AUDIT_OFF"]
-        for off in ("WS_LIVE_COW_OFF", "WS_STAGE_COW_OFF"):
+        for off in ("WS_LIVE_COW_OFF", "WS_STAGE_COW_OFF", "WS_DRAFT_COW_OFF"):
             volume = bytearray(self.workspace(EQU[off], EQU["COW_DATA_OFF"] + 0x10000))
-            volume[log : log + EQU["COW_AUDIT_MAX"] * 128] = b""
+            used = 0                                     # bytes behind the last file or record belong to nobody
+            for table, stride, n in (("COW_INODE_OFF", "COW_INODE_STRIDE", "COW_INODE_MAX"), ("COW_KV_OFF", "COW_KV_STRIDE", "COW_KV_MAX")):
+                for at in range(EQU[table], EQU[table] + EQU[stride] * EQU[n], EQU[stride]):
+                    active, _, start, size = struct.unpack_from("<4I", volume, at)
+                    used = max(used, start + size) if active else used
+            volume[EQU["COW_DATA_OFF"] + used :] = b""
+            for at, size in ((EQU["COW_AUDBASE_OFF"], 32), (log, EQU["COW_AUDIT_MAX"] * 128)):
+                volume[at : at + size] = bytes(size)
             h.update(volume)
         for name, size in (("ST_ROOT_VERIFIER", 32), ("ST_AUTH_MODE", 4), ("ST_FW_DENY_IP", 4), ("ST_FW_DENY_MASK", 4),
                            ("ST_CAP_EPOCH64", 8), ("ST_SNAP_MASK", 4), ("ST_TLS_CERT_CUSTOM", 4), ("ST_PENDING_POWER_OP", 4)):

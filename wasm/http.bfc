@@ -132,17 +132,17 @@ fn range(Bytes)->(* I I I):
 fn tries(Os)->(* Os I):
   (let ((now (@m32 (@uptime $0))) (since (@r $0 1528)) (had (if (== since 0) 10 (@r $0 1520)))
         (left (@bucket_refill had (w- now since) 2 10)))
-    (if (== since 0) (tup (@w (@w $0 1520 left) 1528 (bor now 1)) left)
+    (if (== since 0) (tup (@w (@w $0 1520 left) 1528 (sel (== now 0) 1 now)) left)
       (if (== left had) (tup $0 left) (tup (@w (@w $0 1520 left) 1528 now) left))))
 fn wrong(Os)->Os:(let ((n (@r $0 1520))) (if (> n 0) (@w $0 1520 (w- n 1)) $0))
 fn root_text(Os Bytes)->(* Os I):
   (let ((m (@r $0 24)) (eq (== (@verifier $1) (@rb $0 1168 32))))
     (if (== (@beacon_auth (bor (sel (== m 0) 0 1) 2) (sel eq 0 1) 0 (bytes_len $1)) 0) (tup $0 0)
-      (if (== m 3) (tup (@caller $0 1 -1 0 1) 1) (tup (@caller $0 3 0 0 2) 1))))
-; "Bearer", blanks, one token of printable characters.
+      (if (== m 3) (tup (@caller $0 1 -1 0 1 b"") 1) (tup (@caller $0 3 0 0 2 b"") 1))))
+; "Bearer", blanks, one token of printable characters: up to 95, or a seal of up to 117.
 fn token_of(Bytes)->Bytes:
   (if (| (< (bytes_len $0) 8) (| (!= (@lower (@sl $0 0 6)) (@t_bearer)) (!= (@at $0 6) 32))) b""
-    (let ((t (@from $0 (@skip_blank $0 7)))) (if (| (> (bytes_len t) 95) (! (@all_in t 0 33 126))) b"" t)))
+    (let ((t (@from $0 (@skip_blank $0 7)))) (if (| (> (bytes_len t) (if (@has t 0 (@s "cap_")) 117 95)) (! (@all_in t 0 33 126))) b"" t)))
 fn skip_blank(Bytes I)->I ~ (clamp (- (bytes_len $0) $1) 0 16384):
   (if (& (< $1 (bytes_len $0)) (== (@at $0 $1) 32)) (@skip_blank $0 (+ $1 1)) $1)
 ; Take the credential of an Authorization value: (state, 200), or 429 when there were too many wrong ones.
@@ -311,30 +311,32 @@ fn admin(Os Rq Bytes Bytes)->Rp:
         (if (!= (.1 z) 200) (@answer z wd) (@adm_do (.0 z) $2 $3 obj jo op wd)))))
 fn adm_do(Os Bytes Bytes Bytes B I I)->Rp:
   (let ((wd $6) (path (@from $1 4)) (nf (@code wd 404)) (bad (@json $0 (@code wd 400) (@t_err_bad_args))))
+    (let ((tl (case (bits wd 16 8) (16 10) (17 11) (18 12) (28 20) (_ 0)))   ; the body has the arguments of this tool
+          (no (if (== tl 0) b"" (if (& (| (== tl 11) (== tl 12)) (== (bytes_len $2) 0)) b"" (if $4 (@args_refused tl $3) (@t_err_bad_args))))))
+    (if (> (bytes_len no) 0) (@json $0 (@code wd 400) no)
     (case (bits wd 16 8)
       (10 (@json $0 wd (@status $0 0)))
       (12 (@json $0 wd (@status $0 1)))
-      (13 (let ((p (@op_put $0 path $2 "rest:put_file")) (w1 (@code wd (.1 p))))
+      (13 (let ((p (@op_put $0 path $2 "rest:put_file" (tup 0 0))) (w1 (@code wd (.1 p))))
             (@json (.0 p) w1 (if (! (@is2xx (.1 p))) (.2 p)
               (@j (list Bytes (@t_put_ok_p1) (@dec (bytes_len $2)) (@t_put_ok_p2) (@hex64 (.3 p)) (@t_cat_item_p4)))))))
-      (14 (@answer (@op_del $0 path "rest:del_file") wd))
-      (15 (let ((v (.2 $0)) (o (@ino_find v path)))
+      (14 (let ((d (@op_del $0 path "rest:del_file" (tup 0 0)))) (@answer (tup (.0 d) (.1 d) (if (== (.1 d) 200) (@t_del_ok) (.2 d))) wd)))
+      (15 (let ((dv (@draft_view $0 path)) (v (.0 dv)) (o (if (@covers $0 1 path) (.1 dv) -1)))
             (if (< o 0) (@json $0 nf (@t_err_not_found))
               (if (! (@fits (@ld32 v (w+ o 12)))) (@json $0 (@code wd 507) (@t_err_too_large))
                 (@reply $0 wd (@mime_text (@ld32 v (w+ o 4))) (@rec_data v o) (@ld64 v (w+ o 16)))))))
-      (16 (if (! $4) bad
-            (let ((c (@op_config $0 $3 $5 "rest:config")))
-              (@answer (if (== (.1 c) 200) (tup (.0 c) 200 (@status (.0 c) 0)) c) wd))))
-      (17 (let ((c (@op_commit $0 "rest:commit"))) (@answer (if (== (.1 c) 200) (tup (.0 c) 200 (@status (.0 c) 1)) c) wd)))
-      (18 (@answer (@op_rollback $0 "rest:rollback") wd))
+      (16 (let ((c (@op_config $0 $3 $5 "rest:config")))
+            (@answer (if (== (.1 c) 200) (tup (.0 c) 200 (@status (.0 c) 0)) c) wd)))
+      (17 (let ((c (@commit_args $0 $3 "rest:commit"))) (@answer (if (== (.1 c) 200) (tup (.0 c) 200 (@status (.0 c) 1)) c) wd)))
+      (18 (@answer (@rollback_args $0 $3 "rest:rollback") wd))
       (25 (if (! (@utf8_ok $2 0)) bad  ; the value is text, as in /_acp and JSON
             (let ((t (@op_kv $0 (@from $1 3) $2 0 0 "rest:kv_put")))
               (@json (.0 t) (@code wd (.1 t)) (if (@is2xx (.1 t)) (@j (list Bytes (@t_kv_ok1) (@dec (.3 t)) (@s "}"))) (.2 t))))))
-      (26 (let ((o (@kv_find (.1 $0) (@from $1 3))))
-            (if (< o 0) (@json $0 nf (@t_err_not_found)) (@json $0 wd (@kv_json (.1 $0) o)))))
-      (28 (if (! $4) bad (@answer (@op_power $0 $3) wd)))
+      (26 (let ((k (@from $1 3)) (o (if (@covers $0 2 k) (@kv_find (.1 $0) k) -1)))
+            (if (< o 0) (@json $0 nf (@t_err_not_found)) (@json $0 wd (@kv_json $0 (.1 $0) o true)))))
+      (28 (@answer (@op_power $0 $3) wd))
       (19 (@bare $0 wd))
-      (_ (@json $0 wd (@t_err_not_found)))))
+      (_ (@json $0 wd (@t_err_not_found)))))))
 
 ; --- binary ACP (POST /_acp) -----------------------------------------------------------------------
 ; Request: magic, u32 operation, u32 flags, seal word, seal extension, two arguments, 0, payload length, payload, and
@@ -363,13 +365,13 @@ fn acp_op(Os I Bytes Bytes)->Ar:
            (tup (@audit $0 "acp:rcpu_eval" 200) 200 (@app_exec_node a0 a1 (@ld64 $3 0)) b"")))
       (5 (let ((d (@factotum_decide 2 1 n)))
            (if (!= d 200) (@acp_err $0 d) (tup (@audit $0 "acp:factotum_sign" 200) 200 64 (@attest $0 $3)))))
-      (_ (let ((c (@op_commit $0 "acp:commit_merkle"))) (tup (.0 c) (.1 c) (@r (.0 c) 288) b"")))))
+      (_ (let ((c (@op_commit $0 "acp:commit_merkle" (@r $0 976)))) (tup (.0 c) (.1 c) (@r (.0 c) 288) b"")))))
 ; One credential per request: a seal in the frame goes with no Authorization header. After a wrong one the caller is still
 ; nobody: authz records the refusal of operation $3, and the answer is 401 also where nobody may ask.
 fn acp_seal(Os Bytes Bytes I)->(* Os I):
   (let ((b (@tries $0)))
     (if (== (.1 b) 0) (tup (.0 b) 429)
-      (let ((s (@seal_accept (.0 b) (@ld64 $1 16) (@ld64 $1 24) $2)))
+      (let ((s (@seal_accept (.0 b) (@ld64 $1 16) (@ld64 $1 24) $2 b"")))
         (if (== (.1 s) 1) (tup (.0 s) 200) (tup (.0 (@az (@wrong (.0 b)) (@acp_authz_op $3))) 401)))))
 fn acp_run(Os Bytes I)->Ar:
   (let ((n (bytes_len $1)) (pl (@ld64 $1 56)) (op (@ld32 $1 8)) (cm (@ld64 $1 16)) (e (w+ 64 (@m32 pl)))
@@ -380,12 +382,15 @@ fn acp_run(Os Bytes I)->Ar:
           (if (& (!= cm 0) (> $2 0)) (@acp_err $0 400)
             (let ((s (if (== cm 0) (tup $0 200) (@acp_seal $0 $1 (@from $1 e) op))))
               (if (!= (.1 s) 200) (@acp_err (.0 s) (.1 s))
-                (let ((z (@az (.0 s) (@acp_authz_op op))))
+                (let ((z (@az (.0 s) (if (& (!= (@r (.0 s) 1584) 0) (!= op 1)) 56 (@acp_authz_op op)))))   ; frames compare no names
                   (if (!= (.1 z) 200) (@acp_err (.0 z) (.1 z)) (@acp_op (.0 z) op $1 (@sl $1 64 e)))))))))))
 fn acp(Os Rq Bytes)->Rp:
   (let ((a (@acp_run $0 $2 (.6 (.6 $1)))) (o (.0 a)) (st (.1 a)) (pl (.3 a)))
     (@reply o (@beacon_reply_pack st 29 1 (@beacon_headers st 1 1 (.4 $1))) (@t_mime_bin)
       (@j (list Bytes (@s "ADMNTACP") (@st32 st) (@st32 (bytes_len pl)) (@st64 (@x21 o)) (@st64 (.2 a)) (@sl (.1 o) 128 160) pl)) 0))
+
+; What the arguments of a tool are checked against.
+fn catalog()->Bytes:(@t_mcp_tools_res)
 
 ; --- MCP (POST /mcp) ----------------------------------------------------------------------------------
 fn mcp(Os Rq Bytes)->Rp:
@@ -403,7 +408,7 @@ fn mcp(Os Rq Bytes)->Rp:
         (_ (if (== id 2) (@bare o wd)
           (if (== (.2 q) 0) (@json o (@code wd 400) (@t_rpc_err_id))
             (case id
-              (1 (@json o wd (@j (list Bytes open (@t_mcp_init_res) (@s "}")))))
+              (1 (@json o wd (@j (list Bytes open (@t_mcp_init_res) (@init_you o) (@t_cat_item_p4) (@s "}")))))
               (3 (@json o wd (@j (list Bytes open (@t_empty_obj) (@s "}")))))
               (4 (@json o wd (@j (list Bytes open
                    (if (== (.4 $1) 0) (@t_mcp_clear_tools_res) (if (== (@authed o) 1) (@tools_seen o (@t_mcp_tools_res)) (@t_mcp_pub_tools_res))) (@s "}")))))

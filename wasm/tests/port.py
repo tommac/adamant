@@ -46,7 +46,7 @@ Q = H.EQU
 EXTRA = {"ST_FLOOR_MAC": (1552, 32), "ST_CALLER_ID": (976, 8), "ST_DRBG_KEY": (1232, 32), "ST_NVME_ACTIVE_RING": (96, 4), "X21": (0, 8)}
 GUID = H.sim_module._guid(cf.VENDOR_GUID)
 SEAL, FLOOR = (GUID, cf.SEAL_NAME), (GUID, cf.FLOOR_NAME)
-LIVE, STAGE, VOLUME = Q["WS_LIVE_COW_OFF"], Q["WS_STAGE_COW_OFF"], 0x600000
+LIVE, STAGE, DRAFTS, VOLUME = Q["WS_LIVE_COW_OFF"], Q["WS_STAGE_COW_OFF"], Q["WS_DRAFT_COW_OFF"], 0x600000
 
 
 class Disk:
@@ -132,13 +132,14 @@ class Sim:
         if name == "uptime_s":
             return self.m.now() // self.m.state("ST_TIMER_HZ", 8)
         if name == "seal_mint":
-            text, state = self.m.rpc("bytes", "x_mint", self.m.rpc("state"), str(args[0]), str(args[1])), None
-            self.scratch[args[2]] = text[:69]
-            self.m.rpc("load", text[69:])
-            return 69
+            r = self.m.rpc("bytes", "x_mint", self.m.rpc("state"), str(args[0]), str(args[1]), self.scratch[args[3]][: args[4]] if args[4] else b"")
+            n = struct.unpack_from("<I", r)[0]
+            self.scratch[args[2]] = r[4 : 4 + n]
+            self.m.rpc("load", r[4 + n :])
+            return n
         if name == "seal_accept":
             s = lambda v: str(v - (1 << 64) if v >> 63 else v)
-            return int(self.m.rpc("call", "x_accept", self.m.rpc("state"), s(args[0]), s(args[1]), self.scratch[args[2]]))
+            return int(self.m.rpc("call", "x_accept", self.m.rpc("state"), s(args[0]), s(args[1]), self.scratch[args[2]][:16], self.scratch[args[3]][: args[4]] if args[4] else b""))
         if name in ("storage_commit_staged", "cow_snapshot_create", "storage_reserve_versions"):
             r = self.m.rpc("bytes", {"storage_c": "x_commit", "storage_r": "x_reserve", "cow_snaps": "x_snap"}[name[:9]], self.m.rpc("state"))
             before = self.m.state("ST_COW_GEN64", 8)
@@ -182,8 +183,8 @@ class Sim:
 
     @staticmethod
     def _volume(addr: int) -> tuple[int, int] | None:
-        """(0 Live or 1 Staged, offset) when `addr` lies in one of the two volumes."""
-        for which, base in enumerate((LIVE, STAGE)):
+        """(0 Live or 1 drafts, offset) when `addr` lies in a volume. The port has no staged one: a commit starts from Live."""
+        for which, base in ((0, LIVE), (0, STAGE), (1, DRAFTS)):
             if 0 <= addr - H.WS_ALLOC_BASE - base < VOLUME:
                 return which, addr - H.WS_ALLOC_BASE - base
         return None
@@ -276,7 +277,7 @@ class Port(H.Machine):
 
     # --- memory
     def parts(self) -> list[tuple[int, int]]:
-        """(offset, length) of the registers, Live, Staged and so on in the packed state."""
+        """(offset, length) of the registers, Live, the drafts and so on in the packed state."""
         s, at, out = self.packed, HDR, []
         for n in struct.unpack_from("<18I", s, 8):
             out.append((at, n))
@@ -291,6 +292,13 @@ class Port(H.Machine):
         s = self.packed
         at, n = self.parts()[1 + which]
         return s[at : at + n]
+
+    def staged(self) -> bytes:
+        """What a commit without drafts writes: Live, with the call and fault counters of the services at 0 (settled in hal.bfc)."""
+        v = bytearray(self.volume(0))
+        for i in range(16):
+            v[41224 + 256 * i : 41236 + 256 * i] = bytes(12)
+        return bytes(v)
 
     def patch(self, part: int, off: int, data: bytes, room: int = 0) -> None:
         """Change bytes of one part. A volume ends behind its last extent here; `room` gives it the zeros that follow on ARM64."""
@@ -334,10 +342,10 @@ class Port(H.Machine):
         if off == Q["WS_SNAP_BANKS_OFF"]:       # snapshots are read from the disk value, there is no copy in memory
             return b""
         out = b""
-        for which, base in enumerate((LIVE, STAGE)):
-            if base <= off < base + VOLUME:
-                out += self.volume(which)[off - base :].ljust(base + VOLUME - off, b"\0")
-                off = STAGE
+        for base, volume in ((LIVE, self.volume(0)), (STAGE, self.staged()), (DRAFTS, self.volume(1))):
+            if base <= off < base + VOLUME and len(out) < size:
+                out += volume[off - base :].ljust(base + VOLUME - off, b"\0")
+                off = base + VOLUME
         H.check(out, f"no such memory: {off:#x}")
         return out[:size]
 
