@@ -1,0 +1,48 @@
+; ============================================================================
+; Who may do what, as preconditions. Every function that performs a privileged
+; action takes the operation it acts for and the caller, and requires that
+; authz_decide allowed that caller that operation. gate.py proves it for each
+; call, so a caller that forgets to ask, or asks about something else, does not
+; build. Operations are the rows of authz_row (kernel/plan9_ns.bfc).
+; ============================================================================
+
+; The caller: capability word; who | TLS << 2 | namespaces with uncommitted changes << 8, as authz_decide takes it; principal;
+; the path that limits their seal: its length, 0 = none, and the path.
+type Au = (* I I I I Bytes)
+; Read once for a request, before it changes anything.
+fn asker(Os)->Au:
+  (tup (@r $0 960) (bor (bor (@r $0 952) (shl (@r $0 992) 2)) (shl (band (@r $0 1000) 255) 8)) (@r $0 976) (@r $0 1584) (@rb $0 1592 (@r $0 1584)))
+; The kernel's decision about operation $0: status | reason << 16.
+fn decision(I Au)->I:(@authz_decide (@authz_row $0) (.0 $1) (.1 $1))
+; Its status, 200 = allowed.
+fn may(I Au)->I:(bits (@decision $0 $1) 0 16)
+; The same for something that is done only when $1 holds.
+fn may_if(I B Au)->I:(sel $1 (@may $0 $2) 200)
+; What the actions require. $0 = the operation that the action belongs to, $1 = the one that was allowed.
+fn allowed(I I Au)->B:(& (== $1 $0) (== (@may $1 $2) 200))
+; A commit: asked for by itself (11), of a snapshot (13, 14), as the `commit` flag (32), of a new owner token (37).
+fn commits(I Au)->B:
+  (case $0 (11 (== (@may $0 $1) 200)) (13 (== (@may $0 $1) 200)) (14 (== (@may $0 $1) 200)) (32 (== (@may $0 $1) 200)) (37 (== (@may $0 $1) 200)) (_ false))
+; Those that publish drafts.
+fn publishes(I Au)->B:(case $0 (11 (== (@may $0 $1) 200)) (32 (== (@may $0 $1) 200)) (_ false))
+; A run of a deployed service: by the plumber (24), as a private (51) or as a public one (52).
+fn runs(I Au)->B:(case $0 (24 (== (@may $0 $1) 200)) (51 (== (@may $0 $1) 200)) (52 (== (@may $0 $1) 200)) (_ false))
+; A draft with new content ($0 = 0) comes from putting (8) or editing a file (39), one that removes the file (1) from deleting it (9).
+fn drafts(I I Au)->B:
+  (case $1 (8 (& (== $0 0) (== (@may $1 $2) 200))) (9 (& (== $0 1) (== (@may $1 $2) 200))) (39 (& (== $0 0) (== (@may $1 $2) 200))) (_ false))
+; Drafts of principal $0 are the caller's own, or the caller may act on those of others (55).
+fn owns(I Au)->B:(== (@may_if 55 (!= $0 (.2 $1)) $1) 200)
+; Does the caller's seal cover this name? $1 = 1: $2 is the path of a site file, 2: a key. Without a limited seal every name of
+; a tree that the matrix has opened is covered. (limit_covers)
+fn reaches(Au I Bytes)->B:(if (== (.3 $0) 0) true (@within $0 $1 $2))
+fn within(Au I Bytes)->B:
+  (if (!= (bits (.0 $0) 24 8) $1) false
+    (== (@cap_covers (w+ 4 (@common (.4 $0) $2 0)) (.3 $0) (w+ (bytes_len $2) 4) (@at (.4 $0) (w- (.3 $0) 1))) 1))
+; Bytes from $2 on in which $1 and the limit $0, without its first four, are the same.
+fn common(Bytes Bytes I)->I ~ (clamp (- (bytes_len $1) $2) 0 256):
+  (if (| (>= $2 (bytes_len $1)) (| (>= (w+ $2 4) (bytes_len $0)) (!= (@at $0 (w+ $2 4)) (@at $1 $2)))) $2 (@common $0 $1 (+ $2 1)))
+
+; What the machine does by itself, as the owner over a trusted channel: commit a new machine for the first time (11), and keep
+; the result of a service under the key that the owner deployed it with (16), whoever called it. No path limits it.
+; gate.py names the two functions that may use this.
+fn own_grant()->Au ! (& (== (@may 11 $ret) 200) (== (@may 16 $ret) 200)):(tup -1 5 0 0 b"")

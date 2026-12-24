@@ -3,6 +3,7 @@
 
   check.py                       unit vectors and state digests, BAIFAI VM against wasm;
                                  audit log rules over HTTP, MCP and ACP in wasm;
+                                 a privileged action without its check is refused (tests/authorization.py);
                                  the security and storage suites of the kernel (tests/security) against wasm;
                                  the finished page of build.py in headless Chrome, what it stores verified by
                                  tools/cow_format.py
@@ -172,7 +173,10 @@ def main() -> None:
     a = ap.parse_args()
     WORK.mkdir(parents=True, exist_ok=True)
     if not a.skip_units:
-        units()
+        with ThreadPoolExecutor(1) as pool:
+            refused = pool.submit(build.run, [sys.executable, "-B", build.HERE / "tests/authorization.py"])
+            units()
+            print(refused.result().strip())
         rules(a.jobs)
         page()
     if a.arm64:
