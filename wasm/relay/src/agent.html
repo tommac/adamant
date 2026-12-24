@@ -56,10 +56,14 @@ body{display:flex;flex-direction:column}
     say('Your agent is connected to another tab with this page.');
   }
 
-  // The token that the console uses, see loader.html.
+  // The token that the console uses, see loader.html. A machine whose disk was refused has no owner and so no token.
   function credentials() {
+    const refused = !!document.querySelector('#os [data-host=fresh]');
+    $('agent-info').hidden = refused;
+    if (refused) return say('The disk stored in this browser cannot be used. Choose “Start fresh” below, then give your agent the new token.');
     $('agent-token').textContent = token;
     $('agent-cmd').textContent = `claude mcp add --transport http adamant ${$('agent-url').textContent} --header "Authorization: Bearer ${token}"`;
+    if (sock?.readyState === 1) say('Ready for your agent. Keep this tab open. The token gives full control of this OS, so share it only with your agent.', true);
   }
   document.addEventListener('os-start', () => key && credentials());
 
@@ -69,11 +73,10 @@ body{display:flex;flex-direction:column}
     const url = `${location.origin}/os/${id}/mcp`;
     $('agent-url').textContent = url;
     credentials();
-    $('agent-info').hidden = false;
     $('agent-toggle').textContent = 'Disconnect';
     const s = sock = new WebSocket(`${location.origin.replace(/^http/, 'ws')}/os/${id}/tab`, ['adamant', key]);
     s.binaryType = 'arraybuffer';
-    s.onopen = () => { tries = 0; alive = Date.now(); say('Ready for your agent. Keep this tab open. The token gives full control of this OS, so share it only with your agent.', true); };
+    s.onopen = () => { tries = 0; alive = Date.now(); credentials(); };
     s.onmessage = e => {
       alive = Date.now();
       if (e.data === 'replaced') return replaced(s);

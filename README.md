@@ -23,6 +23,10 @@ The <!--n functions-->210<!--/n--> policy and decision functions, all proven tot
 Of the 170,504 executable bytes in the image, 72,320 (42.4%) are BAIFAI functions whose machine code Lean has checked against their source. The other 98,184 bytes are handwritten assembly. They are tested, not proven. The assembly can reach 194 of the 210 functions. A theorem about a function says nothing about the code that calls it. The build writes these numbers to `proof/build_record.json`; `tools/release_gate.py` recomputes them.
 <!--/coverage-->
 
+### Try It in a Browser Tab
+
+**<https://adamant-wasm.baifai.dev>** runs the WebAssembly port inside your own tab, with nothing to install. You can edit its website, take snapshots and let an AI agent operate it over MCP. [`docs/TRY_IN_BROWSER.md`](docs/TRY_IN_BROWSER.md) has a tested prompt and what to expect; [`wasm/README.md`](wasm/README.md) describes the port.
+
 ### Try the Open Public Adamant MCP Right Now (Zero Auth Token Needed)
 
 [![Adamant OS MCP connector](https://glama.ai/mcp/connectors/dev.baifai/adamant/badges/score.svg)](https://glama.ai/mcp/connectors/dev.baifai/adamant)

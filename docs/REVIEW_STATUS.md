@@ -68,7 +68,7 @@ Tests named `test_x` are files in `tests/security/`; each test starts with the n
 | M-21 | A build without proofs is marked as a development build and refused by every release tool. Missing or empty test lists fail. | `test_release_gate.py`, `test_build_toolchain.py` | |
 | M-22 | Links, devices, races and names beyond the limits are refused. | `test_site_files.py`, `test_build_inputs.py` | |
 | M-23 | CIDR, VPC and subnet are required. Groups are compared rule by rule. The machine is claimed before it is opened to the public. | `test_deploy_aws.py`, `test_marketplace.py` | Tested against a fake AWS account. |
-| M-24 | Actions by commit, read-only token, digests taken from the base branch. | `test_repo_config.py` | The jobs `lean` and `image` fail on purpose until digests of the Linux tools are entered. The workflow has never run. |
+| M-24 | Actions by commit, read-only token, digests taken from the base branch. | `test_repo_config.py` | The jobs `lean` and `image` fail on purpose until digests of the Linux tools are entered. The workflow first ran on `c5ff56a`: `sources` and `python` passed, `lean` and `image` failed as intended. |
 | M-25 | Tokens come from files or stdin. Snapshot and AMI carry the image digest and are compared block by block. | `test_deploy_aws.py`, `test_marketplace.py` | Tags are not signatures. |
 | M-26 | A handler stops after 1,024 instructions. A failed page-table allocation stops the boot. | `test_arch` | One CPU only. Several CPUs would need state per CPU first. |
 
@@ -121,7 +121,8 @@ sandbox, the NVMe driver, the TLS decisions or the cryptographic arithmetic.
 `wasm/` makes the same decisions with the same policy functions, writes the same volume format and has the same corrections,
 R-1 to R-7 included. `wasm/check.py` compares it with the ARM64 image request by request and runs those attack tests that apply to
 a browser tab. A tab has no TLS, MMU or disk controller, so the findings about them do not apply. A volume of an older version is
-refused with a message; "Start fresh" keeps it, but nothing can open it any more.
+refused with a message; "Start fresh" keeps it, but nothing can open it any more. The port has been published at
+<https://adamant-wasm.baifai.dev> since 23 December 2026. The ARM64 image with these fixes has not been deployed anywhere.
 
 ## Before a release
 

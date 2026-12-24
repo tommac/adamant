@@ -70,6 +70,17 @@ await chrome(base, 240, async ({ visitor: tab, problems }) => {
   const again = await a.run(`return document.querySelector('#agent-url').textContent`), got = await tool(a, 'adamant_get_file', { path: '/agent.html' });
   check('the address is unchanged and the file was kept', again === a.url && got.text.includes('Written by an agent'), [again, got]);
 
+  // A disk that the OS refuses: no token to give away until the visitor starts fresh.
+  const c = await visitor();
+  await c.load(); await c.connect();
+  await c.run(`const d = await load('disk'); d[200] ^= 1; await save({ disk: d })`);
+  await c.reload();
+  check('a refused disk is explained, and no token is offered', await c.until(`/Start fresh/.test(document.querySelector('#agent-status').textContent)`) && await c.run(`return document.querySelector('#agent-info').hidden`), await c.status());
+  await c.press('Start fresh, keep the old disk aside');
+  const ready = await c.until(`document.querySelector('#agent-status').className === 'on'`), next = await c.run(`return document.querySelector('#agent-token').textContent`);
+  check('after a fresh start the new token works at the same address', ready && next !== c.token && !failedCall(await tool(c, 'adamant_list_files', {}, next)), await c.status());
+  await c.close();
+
   // One visitor cannot reach another.
   const mine = await tool(b, 'adamant_get_file', { path: '/agent.html' });
   check('another visitor does not have the file', !mine.text.includes('Written by an agent'), mine);

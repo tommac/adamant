@@ -54,7 +54,7 @@ Disks from earlier versions of this page have format 1 and are refused in this w
 
 ## Let an agent use it
 
-`relay/` serves the page from a Cloudflare Worker at <https://adamant-wasm.baifai.dev> and lets an MCP client reach the OS in the tab. The standalone page above does not need it.
+`relay/` serves the page from a Cloudflare Worker at <https://adamant-wasm.baifai.dev> and lets an MCP client reach the OS in the tab. The standalone page above does not need it. [`docs/TRY_IN_BROWSER.md`](../docs/TRY_IN_BROWSER.md) has a prompt for an agent and the expected results.
 
 1. A visitor opens the page. The OS boots in that tab, with its own disk and owner token.
 2. The visitor chooses **Connect an agent**. The tab opens one WebSocket to the relay and shows an MCP address and token.
@@ -65,6 +65,7 @@ The relay (`relay/src/index.js`) and the page control (`relay/src/agent.html`) a
 What to know before sharing a link:
 
 - The tab must stay open. A closed tab or a powered-off OS answers `503`.
+- If the stored disk is refused, the page offers no token until the visitor has chosen **Start fresh**. The address stays the same.
 - The relay stores and logs no requests, but they and the token pass through it.
 - The token shown is the owner token. The agent can then do everything the visitor can, including replacing the token.
 - The address contains 128 bits taken from a hash of a key that only the tab has. Knowing the address does not let anyone receive its requests. **Disconnect** discards the key, and the address stops working.
