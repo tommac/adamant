@@ -1,0 +1,354 @@
+; ============================================================================
+; Parley's own tests, compiled together with parley.bfc. `check` runs every
+; case, six at a time: sessions in this process on a real disk, the parley
+; program beside it, and `fault`, the same program on a disk that dies or fails
+; at any one step (BAIFAI's runtime/baifai_fault.h).
+; ============================================================================
+type Ss = {S Pl}                         ; open sessions by letter
+type Cx = (* Ss S Bytes)                 ; sessions, state directory, the seal minted last
+type Jb = (* S S I)                      ; directory of the programs, scratch directory, seed
+
+fn i2(I)->S:(i64_to_str $0)
+fn cat3(S S S)->S:(@cat (@cat $0 $1) $2)
+fn cat5(S S S S S)->S:(@cat (@cat3 $0 $1 $2) (@cat $3 $4))
+fn env0(S)->S eff(fs.read):(match (fs_read $0) ((_) "") ((b) (@txt b)))
+fn lines(Bytes I [Bytes])->[Bytes] ~ (clamp (- (bytes_len $0) $1) 0 1073741824):
+  (if (>= $1 (bytes_len $0)) $2
+    (let ((f (@find $0 b"0a" $1)) (e (if (< f 0) (bytes_len $0) f))) (@lines $0 (+ e 1) (list_push $2 (@sl $0 $1 e)))))
+; An answer to compare with: no backslashes, ' for ".
+fn flat_l(Bytes I I Bytes)->Bytes ~ (clamp (- (bytes_len $0) $1) 0 1073741824):
+  (if (>= $1 (bytes_len $0)) (bytes_concat $3 (@from $0 $2))
+    (case (@at $0 $1)
+      (92 (@flat_l $0 (+ $1 1) (+ $1 1) (bytes_concat $3 (@sl $0 $2 $1))))
+      (34 (@flat_l $0 (+ $1 1) (+ $1 1) (@j (list Bytes $3 (@sl $0 $2 $1) b"27"))))
+      (_ (@flat_l $0 (+ $1 1) $2 $3))))
+fn flat(Bytes)->Bytes:(@flat_l $0 0 0 b"")
+fn rnd_i(I I I I)->I:
+  (let ((a (w* (w+ (w* $0 -7046029254386353131) (w+ (w* $1 6364136223846793005) $2)) -4658895280553007687)) (b (w* (bxor a (ushr a 32)) -7723592293110705685)))
+    (% (ushr (bxor b (ushr b 29)) 2) (if (< $3 1) 1 $3)))
+
+; ---- scripts ----
+; "A new"      session A of the owner            "A seal" / "A torn" / "A none"  with the seal minted last, that seal with one
+; "- ms"       wait                               character changed, or an empty one
+; "A tool {arguments}|answer"                     a tool call and what its answer contains; "!" first: does not contain
+; "A > {message}|answer"                          a message as it is; no answer expected when nothing follows |
+fn call_line(Bytes Bytes)->Bytes:
+  (@j (list Bytes (@q "{'jsonrpc':'2.0','id':1,'method':'tools/call','params':{'name':'adamant_") $0 (@q "','arguments':") (@q (@txt $1)) (@s "}}")))
+fn minted(Bytes Bytes)->Bytes:(let ((i (@find $1 (@s "cap_") 0))) (if (< i 0) $0 (@sl $1 i (+ i 69))))
+fn ask(Cx S Bytes Bytes Bytes)->(+ S Cx) eff(fs.read fs.write net clock):
+  (match (map_get (.0 $0) $1)
+    ((_) (err (@cat "no session " $1)))
+    ((p) (let ((r (@line p $2)) (f (@flat (.1 r))) (neg (== (@at $3 0) 33)) (w (if neg (@from $3 1) $3))
+               (hit (if (== (bytes_len w) 0) (== (bytes_len f) 0) (>= (@find f w 0) 0))) (good (if neg (! hit) hit)))
+           (if (& good (| (== (bytes_len (.1 r)) 0) (& (@json_ok (.1 r)) (< (@find (.1 r) b"0a" 0) 0))))
+             (ok (tup (map_put (.0 $0) $1 (.0 r)) (.1 $0) (@minted (.2 $0) f)))
+             (err (@cat5 (@txt $4) "\n   got " (@txt (@sl f 0 (if (> (bytes_len f) 700) 700 (bytes_len f)))) "" ""))))))
+fn sess(Cx S (* B Bytes))->Cx:(tup (map_put (.0 $0) $1 (@open (@s (.1 $0)) $2)) (.1 $0) (.2 $0))
+fn step(Cx Bytes)->(+ S Cx) eff(fs.read fs.write net clock):
+  (let ((who (@txt (@sl $1 0 1))) (r (@from $1 2)) (b0 (@find r b"7c" 0)) (b (if (< b0 0) (bytes_len r) b0)) (l (@sl r 0 b)) (w (@from r (+ b 1)))
+        (sp0 (@find l b"20" 0)) (sp (if (< sp0 0) (bytes_len l) sp0)) (nm (@sl l 0 sp)) (a (@from l (+ sp 1))) (t (.2 $0)) (m (- (bytes_len t) 1)))
+    (if (== who "-") (let ((_z (net_call (@cat "@proc:/bin/sleep\t" (@txt r)) b""))) (ok $0))
+      (if (>= b0 0) (@ask $0 who (if (== nm b"3e") (@q (@txt a)) (@call_line nm (if (== (bytes_len a) 0) (@s "{}") a))) w $1)
+        (case (@txt nm)
+          ("new" (ok (@sess $0 who (tup false b""))))
+          ("seal" (ok (@sess $0 who (tup true t))))
+          ("torn" (ok (@sess $0 who (tup true (bytes_concat (@sl t 0 m) (if (== (@at t m) 48) b"31" b"30"))))))
+          ("none" (ok (@sess $0 who (tup true b""))))
+          (_ (err (@cat "no such command: " (@txt $1))))))))
+fn script(Cx [Bytes] I)->(+ S I) eff(fs.read fs.write net clock) ~ (clamp (- (list_len $1) $2) 0 100000):
+  (match (list_get $1 $2) ((_) (ok $2)) ((l) (@script (if (== (bytes_len l) 0) $0 (@step $0 l)?) $1 (+ $2 1))))
+fn play(Jb S)->(+ S S) eff(fs.read fs.write net clock):
+  (let ((n (@script (tup (map_new S Pl) (@cat (.1 $0) "/m") b"") (@lines (@s $1) 0 (list_new Bytes)) 0)?)) (ok (@cat (@i2 n) " steps")))
+
+fn MESSAGES()->S:"A new
+A > {'jsonrpc':'2.0','id':1,'method':'initialize','params':{'protocolVersion':'2025-06-18'}}|'protocolVersion':'2025-06-18'
+A > {'jsonrpc':'2.0','id':1,'method':'initialize','params':{'protocolVersion':'2025-03-26'}}|'protocolVersion':'2025-11-25'
+A > {'jsonrpc':'2.0','id':1,'method':'initialize'}|You are the owner
+A > {'jsonrpc':'2.0','method':'notifications/initialized'}|
+A > {'jsonrpc':'2.0','method':'tools/call','params':{'name':'adamant_put_file','arguments':{'path':'/x','content':'x','commit':true}}}|
+A > {'jsonrpc':'2.0','id':7,'result':{}}|
+A >  |
+A get_file {'path':'/x'}|'isError':true
+A > {'jsonrpc':'2.0','id':'q-9','method':'ping'}|{'jsonrpc':'2.0','id':'q-9','result':{}}
+A > {'jsonrpc':'2.0','id':-12,'method':'ping'}|'id':-12,'result':{}
+A > {'jsonrpc':'2.0','id':1.5e3,'method':'ping'}|'id':1.5e3,'result':{}
+A > {'jsonrpc':'2.0','id':'a name longer than the twenty-nine characters of the other builds','method':'ping'}|the other builds','result':{}
+A > {'jsonrpc':'2.0','id':null,'method':'ping'}|'id':null,'error':{'code':-32600
+A > {'jsonrpc':'2.0','id':{},'method':'ping'}|'id':null,'error':{'code':-32600
+A > {'jsonrpc':'1.0','id':1,'method':'ping'}|'id':1,'error':{'code':-32600
+A > {'id':1,'method':'ping'}|'id':1,'error':{'code':-32600
+A > {'jsonrpc':'2.0','id':1}|'id':1,'error':{'code':-32600
+A > {'jsonrpc':'2.0','id':1,'method':'ping'|'error':{'code':-32700
+A > hello|'error':{'code':-32700
+A > {'jsonrpc':'2.0','id':1,'id':2,'method':'ping'}|'error':{'code':-32700
+A > [{'jsonrpc':'2.0','id':1,'method':'ping'}]|Batches are not supported
+A > {'jsonrpc':'2.0','id':1,'method':'prompts/list'}|'id':1,'error':{'code':-32601
+A > {'jsonrpc':'2.0','id':1,'method':'ping','params':[]}|'error':{'code':-32602
+A > {'jsonrpc':'2.0','id':1,'method':'tools/call','params':{'name':'adamant_status','arguments':[]}}|'error':{'code':-32602
+A > {'jsonrpc':'2.0','id':1,'method':'tools/call','params':{'arguments':{}}}|'error':{'code':-32602
+A nothing {}|'error':{'code':-32602
+A configure {'csp_strict':false}|'error':{'code':-32602
+A firewall_rule {'syn_burst_cap':1}|'error':{'code':-32602
+A tls_cert {'cert_count':1}|'error':{'code':-32602
+A factotum {'op':'sign_p256_csr','data_hex':'00'}|'isError':true
+A > {'jsonrpc':'2.0','id':1,'method':'tools/call','params':{'name':'baifai_status'}}|'error':{'code':-32602
+A about {}|MCP over standard input and output
+A about {'topic':'rights'}|PARLEY_SEAL
+A about {'topic':'aws'}|unknown_topic
+A > {'jsonrpc':'2.0','id':1,'method':'tools/list'}|'name':'adamant_system_power'
+A > {'jsonrpc':'2.0','id':1,'method':'tools/list'}|!adamant_tls_cert
+A > {'jsonrpc':'2.0','id':1,'method':'tools/list'}|!http
+A status {}|'http_port':null
+A status {}|'files':0"
+fn RESOURCES()->S:"A new
+A put_file {'path':'/a%b<c>.json','content':'[1]','commit':true}|'committed':true,'durable':true
+A put_file {'path':'/n/é','content':'x'}|'isError':true
+A put_file {'path':'/later.md','content':'x'}|'staged':true
+A > {'jsonrpc':'2.0','id':1,'method':'resources/list'}|'uri':'adamant://web/a%25b%3cc%3e.json','name':'/a%b<c>.json','mimeType':'application/json','size':3
+A > {'jsonrpc':'2.0','id':1,'method':'resources/list'}|!later
+A > {'jsonrpc':'2.0','id':1,'method':'resources/read','params':{'uri':'adamant://web/a%25b%3cc%3e.json'}}|'mimeType':'application/json','text':'[1]'
+A > {'jsonrpc':'2.0','id':1,'method':'resources/read','params':{'uri':'adamant://web/later.md'}}|'error':{'code':-32002
+A > {'jsonrpc':'2.0','id':1,'method':'resources/read','params':{'uri':'adamant://web/%zz'}}|'error':{'code':-32002
+A > {'jsonrpc':'2.0','id':1,'method':'resources/read','params':{'uri':'file:///etc/passwd'}}|'error':{'code':-32002
+A > {'jsonrpc':'2.0','id':1,'method':'resources/read','params':{'uri':'adamant://web/../key'}}|'error':{'code':-32002
+A > {'jsonrpc':'2.0','id':1,'method':'resources/read'}|'error':{'code':-32002
+A > {'jsonrpc':'2.0','id':1,'method':'resources/read','params':{'uri':'adamant://about/limits'}}|1 MiB
+A put_file {'path':'/ctl','content':'a\\u0001b','commit':true}|'committed':true
+A get_file {'path':'/ctl'}|'error':'not_text'
+A > {'jsonrpc':'2.0','id':1,'method':'resources/read','params':{'uri':'adamant://web/ctl'}}|'blob':'YQFi'
+A put_file {'path':'/ctl','content':'a\\u0001bc','commit':true}|'committed':true
+A > {'jsonrpc':'2.0','id':1,'method':'resources/read','params':{'uri':'adamant://web/ctl'}}|'blob':'YQFiYw=='
+A put_file {'path':'/ctl','content':'a\\u0001bcdefgh~','commit':true}|'committed':true
+A > {'jsonrpc':'2.0','id':1,'method':'resources/read','params':{'uri':'adamant://web/ctl'}}|'blob':'YQFiY2RlZmdofg=='
+A > {'jsonrpc':'2.0','id':1,'method':'resources/templates/list'}|adamant://web/{+path}
+N none
+N > {'jsonrpc':'2.0','id':1,'method':'resources/list'}|!web
+N > {'jsonrpc':'2.0','id':1,'method':'resources/read','params':{'uri':'adamant://web/a%25b%3cc%3e.json'}}|'error':{'code':-32003"
+fn SESSIONS()->S:"A new
+B new
+A put_file {'path':'/a','content':'one'}|'committed':false
+A get_file {'path':'/a','source':'staged'}|'content':'one'
+A get_file {'path':'/a'}|'isError':true
+B get_file {'path':'/a','source':'staged'}|'isError':true
+A commit {}|'isError':false
+B get_file {'path':'/a'}|'content':'one'
+A put_file {'path':'/a','content':'from A'}|'committed':false
+B put_file {'path':'/b','content':'from B','commit':true}|'committed':true,'durable':true
+A get_file {'path':'/a','source':'staged'}|'content':'from A'
+A commit {}|other_session_committed
+A put_file {'path':'/c','content':'c','commit':true}|other_session_committed
+A get_file {'path':'/c','source':'staged'}|'isError':true
+A get_file {'path':'/a','source':'staged'}|'content':'from A'
+A get_file {'path':'/b'}|'isError':true
+B get_file {'path':'/a'}|'content':'one'
+A rollback {}|'isError':false
+A get_file {'path':'/b'}|'content':'from B'
+A kv_put {'key':'own','value':'mine'}|'committed':false
+A kv_get {'key':'own'}|'value':'mine'
+B kv_get {'key':'own'}|'found':false
+A rollback {}|'isError':false
+A kv_get {'key':'own'}|'found':false
+A put_file {'path':'/a','content':'from A','commit':true}|'committed':true,'durable':true
+C new
+C get_file {'path':'/a'}|'content':'from A'
+C get_file {'path':'/b'}|'content':'from B'
+C status {}|'files':2
+A kv_put {'key':'n','value':'1','cas_mode':2,'commit':true}|'committed':true
+B kv_put {'key':'n','value':'2','cas_mode':2,'commit':true}|'isError':true
+B kv_put {'key':'n','value':'2','commit':true}|'committed':true
+A kv_put {'key':'n','value':'3','cas_mode':1,'expected_version':1,'commit':true}|'isError':true
+A kv_get {'key':'n'}|'value':'2'
+A snapshot_create {}|'isError':false
+B kv_put {'key':'n','value':'9','commit':true}|'committed':true
+C delete_file {'path':'/b','commit':true}|'isError':false
+A snapshot_restore {'slot':0}|'isError':false
+C kv_get {'key':'n'}|'value':'2'
+C get_file {'path':'/b'}|'content':'from B'
+C ns_walk {'path':'/dump/0/kv/n'}|'value':'2'
+D new
+D audit_logs {}|mcp:adamant_snapshot_restore"
+fn SEALS()->S:"A new
+A put_file {'path':'/a','content':'one','commit':true}|'committed':true
+A kv_put {'key':'n','value':'1','commit':true}|'committed':true
+A factotum {'op':'mint_cap','rights':1,'ns_mask':2,'ttl_s':3}|cap_
+R seal
+R > {'jsonrpc':'2.0','id':1,'method':'initialize'}|You hold seal 16: rights 1, namespaces 2, expires in
+R kv_get {'key':'n'}|'value':'1'
+R kv_put {'key':'n','value':'2'}|'isError':true
+R get_file {'path':'/a'}|'isError':true
+R > {'jsonrpc':'2.0','id':1,'method':'resources/read','params':{'uri':'adamant://web/a'}}|'error':{'code':-32003
+R > {'jsonrpc':'2.0','id':1,'method':'resources/list'}|!web
+R commit {}|'isError':true
+R rollback {}|'isError':true
+R factotum {'op':'mint_cap','rights':511,'ns_mask':255}|'isError':true
+R factotum {'op':'revoke_all'}|'isError':true
+R system_power {'action':'shutdown'}|'isError':true
+R status {}|'instance_id':'redacted'
+T torn
+T kv_get {'key':'n'}|unauthorized
+T status {}|'isError':false
+T > {'jsonrpc':'2.0','id':1,'method':'tools/list'}|!adamant_kv_get
+T > {'jsonrpc':'2.0','id':1,'method':'initialize'}|wrong, expired or revoked
+N none
+N kv_get {'key':'n'}|unauthorized
+N factotum {'op':'mint_cap','rights':511,'ns_mask':255}|unauthorized
+- 4
+R kv_get {'key':'n'}|unauthorized
+A factotum {'op':'mint_cap','rights':75,'ns_mask':3}|cap_
+W seal
+W put_file {'path':'/w','content':'w','commit':true}|'committed':true
+W kv_put {'key':'n','value':'2','commit':true}|'committed':true
+W audit_logs {}|'isError':true
+W factotum {'op':'revoke_all'}|'isError':true
+A kv_get {'key':'n'}|'value':'2'
+A audit_logs {}|'principal':17
+W put_file {'path':'/w','content':'staged'}|'committed':false
+W get_file {'path':'/w','source':'staged'}|'content':'staged'
+B new
+B factotum {'op':'revoke_all'}|'isError':false
+W kv_get {'key':'n'}|unauthorized
+W get_file {'path':'/w','source':'staged'}|unauthorized
+W commit {}|unauthorized
+X seal
+X kv_get {'key':'n'}|unauthorized
+A factotum {'op':'mint_cap','rights':1,'ns_mask':2}|cap_
+Y seal
+Y kv_get {'key':'n'}|'value':'2'"
+fn POWER()->S:"A new
+A factotum {'op':'pubkeys'}|'isError':false
+A put_file {'path':'/a','content':'one'}|'committed':false
+A system_power {'action':'reboot','commit':false}|'power_scheduled':true
+A get_file {'path':'/a','source':'staged'}|'isError':true
+A put_file {'path':'/a','content':'two'}|'committed':false
+A system_power {'action':'reboot'}|'power_scheduled':true
+A get_file {'path':'/a'}|'content':'two'
+A system_power {'action':'ab_upgrade'}|'isError':true
+A service_deploy {'route':'/api/add','handler_op':1,'module_sha256':'00','commit':true}|'isError':true
+A rcpu_eval {'handler_op':4,'param':6}|'isError':false
+A system_power {'action':'shutdown'}|'power_scheduled':true
+A get_file {'path':'/a'}|machine_off
+A status {}|machine_off
+A about {'topic':'changes'}|'isError':false
+A > {'jsonrpc':'2.0','id':1,'method':'initialize'}|It does not run now
+B new
+B get_file {'path':'/a'}|'content':'two'"
+
+; ---- several processes ----
+fn px(S Bytes)->(+ S Bytes) eff(net):(net_call (@cat "@proc:" $0) $1)
+; Answers of a new parley process to $3; $2 = more environment, each with a tab before it.
+fn serve(Jb S S Bytes)->(+ S Bytes) eff(net):
+  (@px (@cat5 "/usr/bin/env\tPARLEY_DIR=" (.1 $0) (@cat "/m" $2) (@cat3 "\t" (.0 $0) $1) "\tserve") $3)
+; Raise the counter by one, $2 times, each time from the version that was read; whoever is late reads again.
+fn raise(Pl I I)->(+ S I) eff(fs.read fs.write net clock) ~ (clamp $2 0 100000):
+  (if (<= $1 0) (ok $2) (if (<= $2 0) (err "no progress")
+    (let ((g (@line $0 (@call_line (@s "kv_get") (@s "{'key':'n'}")))) (f (@flat (.1 g))) (v (@u64 (@from f (+ (@find f (@s "'version':") 0) 10)))) (x (@u64 (@from f (+ (@find f (@s "'value':'") 0) 9))))
+          (p (@line (.0 g) (@call_line (@s "kv_put") (@s (@cat5 "{'key':'n','cas_mode':1,'commit':true,'expected_version':" (@i2 v) ",'value':'" (@i2 (+ x 1)) "'}"))))))
+      (@raise (.0 p) (if (>= (@find (@flat (.1 p)) (@s "'durable':true") 0) 0) (- $1 1) $1) (- $2 1)))))
+fn race(Jb)->(+ S S) eff(fs.read fs.write net clock):
+  (let ((_a (@play $0 "A new\nA kv_put {'key':'n','value':'0','commit':true}|'durable':true")?)
+        (o (@px (@cat5 "/usr/bin/xargs\t-P\t4\t-n\t1\t" (@env0 "@exe:") "\traise\t" (.1 $0) "/m") (@s "15\n15\n15\n15\n"))?)
+        (_b (@play $0 "A new\nA kv_get {'key':'n'}|'value':'60'")?))
+    (if (>= (@find o (@s "FAIL") 0) 0) (err (@txt o)) (ok "4 processes, 60 guarded increments, none lost")))
+fn born(Jb)->(+ S S) eff(fs.read fs.write net clock):
+  (let ((o (@px (@cat5 "/usr/bin/xargs\t-P\t6\t-I\t%\t/usr/bin/env\tPARLEY_DIR=" (.1 $0) "/m\t" (.0 $0) "/parley\t{\"jsonrpc\":\"2.0\",\"id\":%,\"method\":\"tools/call\",\"params\":{\"name\":\"adamant_kv_put\",\"arguments\":{\"key\":\"k%\",\"value\":\"%\",\"commit\":true}}}")
+             (@s "1\n2\n3\n4\n5\n6\n"))?)
+        (_a (@play $0 "A new\nA status {}|'kv_records':6")?) (l (@env0 (@cat3 "@dir:" (.1 $0) "/m"))))
+    (if (== l "machine\n") (ok "6 processes start the first machine at once: one machine, 6 commits") (err (@cat3 (@txt o) "left behind: " l))))
+
+; ---- a disk that dies or fails ----
+fn puts_l(I S)->S ~ (clamp (- 5 $0) 0 5):
+  (if (> $0 4) $1 (@puts_l (+ $0 1) (@cat $1 (@cat (@txt (@call_line (@s "kv_put") (@s (@cat3 "{'key':'n','value':'" (@i2 $0) "','commit':true}")))) "\n"))))
+; Last value that was answered as durable, and whether a later one was called unconfirmed.
+fn acked([Bytes] I I)->I ~ (clamp (- (list_len $0) $1) 0 1000):
+  (match (list_get $0 $1) ((_) $2) ((l) (@acked $0 (+ $1 1) (if (>= (@find (@flat l) (@s "'durable':true") 0) 0) (+ $1 1) $2))))
+fn count_l([Bytes] I S I)->I ~ (clamp (- (list_len $0) $1) 0 100000):
+  (match (list_get $0 $1) ((_) $3) ((l) (@count_l $0 (+ $1 1) $2 (+ $3 (if (@has l 0 (@s $2)) 1 0)))))
+; Four commits with step $1 hit in mode $2: k = killed before it, a = killed after it, e = it fails. What a new process finds is
+; the last value answered as durable or the one after it; it can go on writing, and no old record stays.
+fn cut1(Jb I S)->(+ S I) eff(fs.read fs.write net clock):
+  (let ((d (@cat5 (.1 $0) "/" (@i2 $1) $2 "")) (j (tup (.0 $0) d (.2 $0))) (_m (@px (@cat "/bin/mkdir\t-p\t" d) b"")?)
+        (o (@px (@cat5 (@cat5 "/usr/bin/env\tBAIFAI_FS_FLUSH=os\tPARLEY_DIR=" d "/m\tBF_FS_COUNT=" d "/n\tBF_FS_FAULT=") (@i2 $1) (@cat " " $2) "\t/bin/sh\t-c\texec 2>/dev/null; \"$0\" serve; :\t" (@cat (.0 $0) "/fault")) (@s (@puts_l 1 "")))?))
+    (if (== $1 0) (ok (@u64 (@s (@env0 (@cat d "/n")))))
+      (let ((a (@acked (@lines o 0 (list_new Bytes)) 0 0)) (at1 (@cat5 "step " (@i2 $1) $2 ": " ""))
+            (p (@open (@s (@cat d "/m")) (tup false b""))) (g (@line p (@call_line (@s "kv_get") (@s "{'key':'n'}")))) (f (@flat (.1 g)))
+            (v (if (>= (@find f (@s "'found':false") 0) 0) 0 (if (< (@find f (@s "'value':'") 0) 0) -1 (@u64 (@from f (+ (@find f (@s "'value':'") 0) 9)))))))
+        (if (| (< v a) (> v (+ a 1))) (err (@cat5 at1 (@i2 a) " was answered as durable, found " (@i2 v) (@cat " " (@txt f))))
+          (let ((w (@line (.0 g) (@call_line (@s "kv_put") (@s "{'key':'n','value':'77','commit':true}")))) (_w (@play j "A new\nA kv_get {'key':'n'}|'value':'77'")?)
+                (l (@lines (@s (@env0 (@cat3 "@dir:" d "/m/machine"))) 0 (list_new Bytes))))
+            (if (| (!= (@count_l l 0 "now." 0) 1) (!= (@count_l l 0 "disk." 0) 1)) (err (@cat at1 "old records left behind"))
+              (let ((_r (@px (@cat "/bin/rm\t-rf\t" d) b"")?)) (ok (- v a)))))))))
+fn cuts(Jb I I I)->(+ S I) eff(fs.read fs.write net clock) ~ (clamp (- (+ $2 8) $1) 0 100000):
+  (if (>= $1 $2) (ok $3) (let ((x (@cut1 $0 (+ (/ $1 3) 1) (case (% $1 3) (0 "k") (1 "a") (_ "e")))?)) (@cuts $0 (+ $1 8) $2 (+ $3 x))))
+fn crash(Jb)->(+ S S) eff(fs.read fs.write net clock):
+  (let ((n (@cut1 $0 0 "k")?) (w (@cuts $0 (- (.2 $0) 1) (* 3 n) 0)?))
+    (if (< n 20) (err (@cat "too few disk steps: " (@i2 n))) (ok (@cat5 "an eighth of " (@i2 (* 3 n)) " faults, " (@i2 w) " whole commits found that were not answered"))))
+fn b_put(S Bytes)->(+ S B) eff(fs.write):(fs_write $0 $1 true)
+fn one_name([Bytes] I S)->S ~ (clamp (- (list_len $0) $1) 0 100000):
+  (match (list_get $0 $1) ((_) "") ((l) (if (@has l 0 (@s $2)) (@txt l) (@one_name $0 (+ $1 1) $2))))
+; Flip bits of the record and of the key, cut the record off: the same machine is read, or none.
+fn flips(Jb S S I I)->(+ S I) eff(fs.read fs.write net clock) ~ (clamp $3 0 1000):
+  (if (<= $3 0) (ok $4)
+    (let ((f (if (== (% $3 5) 0) $1 $2)) (b (match (fs_read f) ((_) b"") ((x) x))) (n (bytes_len b)) (o (@rnd_i (.2 $0) $3 2 (if (== (% $3 5) 0) 32 (if (== (% $3 3) 0) 96 n))))
+          (x (if (== (% $3 7) 0) (@sl b 0 o) (@put b o (@b1 (bxor (@at b o) (shl 1 (@rnd_i (.2 $0) $3 3 8)))))))
+          (_w (@b_put f x)?) (g (@line (@open (@s (@cat (.1 $0) "/m")) (tup false b"")) (@call_line (@s "kv_put") (@s "{'key':'n','value':'8','cas_mode':2,'commit':true}")))) (a (@flat (.1 g)))
+          (same (>= (@find a (@s "cas") 0) 0)) (none (| (>= (@find a (@s "storage_") 0) 0) (>= (@find a (@s "commit_failed") 0) 0)))
+          (left (if none (== (match (fs_read f) ((_) b"") ((y) y)) x) true)) (_r (@b_put f b)?))
+      (if (& left (| same none)) (@flips $0 $1 $2 (- $3 1) (+ $4 (if none 1 0))) (err (@cat5 "damage to " f (@cat " at " (@i2 o)) ": " (@txt a))))))
+fn damage(Jb)->(+ S S) eff(fs.read fs.write net clock):
+  (let ((_a (@play $0 "A new\nA kv_put {'key':'n','value':'7','commit':true}|'durable':true\nA put_file {'path':'/a','content':'text','commit':true}|'durable':true")?) (m (@cat (.1 $0) "/m/machine/"))
+        (d (@cat m (@one_name (@lines (@s (@env0 (@cat "@dir:" m))) 0 (list_new Bytes)) 0 "disk."))) (n (@flips $0 (@cat m "key") d 30 0)?)
+        (_b (@play $0 "A new\nA kv_get {'key':'n'}|'value':'7'")?)
+        (_c (@px (@cat "/bin/rm\t" d) b"")?) (_d (@play $0 "A new\nA kv_put {'key':'n','value':'8','commit':true}|storage_unavailable\nA > {'jsonrpc':'2.0','id':1,'method':'initialize'}|It does not run now")?))
+    (ok (@cat3 "30 damaged states: " (@i2 n) " refused, the rest harmless; a missing record is refused")))
+
+; ---- hostile messages ----
+fn mut(I I Bytes I)->Bytes ~ (clamp $3 0 10):
+  (if (<= $3 0) $2
+    (let ((n (bytes_len $2)) (o (@rnd_i $0 $1 $3 (+ n 1))) (c (@rnd_i $0 $1 (+ $3 20) 6)) (e (+ o (if (< o n) (+ 1 (@rnd_i $0 $1 (+ $3 40) (if (< (- n o) 9) (- n o) 9))) 0))))
+      (@mut $0 $1 (@j (list Bytes (@sl $2 0 o) (case c (0 b"7b5b5b5b") (1 b"22") (2 b"5c7544383030") (3 b"") (4 b"2d3939393939393939393939393939393939393939393939") (_ (@b1 (+ 32 (@rnd_i $0 $1 (+ $3 60) 224))))) (@sl $2 (if (< c 3) o e) n))) (- $3 1))))
+fn seeds(I)->Bytes:
+  (@q (case $0 (0 "{'jsonrpc':'2.0','id':1,'method':'tools/call','params':{'name':'adamant_put_file','arguments':{'path':'/f','content':'x','commit':false}}}")
+    (1 "{'jsonrpc':'2.0','id':2,'method':'tools/call','params':{'name':'adamant_kv_put','arguments':{'key':'k','value':'5','cas_mode':1,'expected_version':3}}}")
+    (2 "{'jsonrpc':'2.0','id':3,'method':'resources/read','params':{'uri':'adamant://web/%41%zz'}}")
+    (3 "{'jsonrpc':'2.0','id':4,'method':'tools/call','params':{'name':'adamant_ns_walk','arguments':{'path':'/dump/0/web/a','op':'read'}}}")
+    (4 "{'jsonrpc':'2.0','id':'x','method':'initialize','params':{'protocolVersion':'2025-06-18','capabilities':{'a':[1,2,{'b':null}]}}}")
+    (_ "{'jsonrpc':'2.0','id':5,'method':'tools/call','params':{'name':'adamant_service_deploy','arguments':{'route':'/api/z','handler_op':2,'module_sha256':'00','kv_key':'k','plumb':true}}}")))
+fn fz(I I Bytes)->Bytes ~ (clamp $1 0 100000):
+  (if (<= $1 0) $2 (@fz $0 (- $1 1) (@j (list Bytes $2 (@no_nl (@mut $0 $1 (@seeds (@rnd_i $0 $1 0 6)) (+ 1 (@rnd_i $0 $1 99 3))) 0) b"0a7b226a736f6e727063223a22322e30222c226964223a39392c226d6574686f64223a2270696e67227d0a"))))
+fn no_nl(Bytes I)->Bytes ~ (clamp (- (bytes_len $0) $1) 0 100000):(if (>= $1 (bytes_len $0)) $0 (if (== (@at $0 $1) 10) (@sl $0 0 $1) (@no_nl $0 (+ $1 1))))
+fn all_json([Bytes] I I)->I ~ (clamp (- (list_len $0) $1) 0 100000):
+  (match (list_get $0 $1) ((_) $2) ((l) (if (@json_ok l) (@all_json $0 (+ $1 1) (+ $2 (if (== l (@q "{'jsonrpc':'2.0','id':99,'result':{}}")) 1 0))) -1)))
+fn fuzz(Jb)->(+ S S) eff(fs.read fs.write net clock):
+  (let ((_a (@play $0 "A new\nA kv_put {'key':'n','value':'7','commit':true}|'durable':true")?) (o (@lines (@serve $0 "/parley" "" (@fz (.2 $0) 400 b""))? 0 (list_new Bytes))) (n (@all_json o 0 0))
+        (_b (@play $0 "A new\nA kv_get {'key':'n'}|'value':'7'\nA status {}|'files':0")?))
+    (if (!= n 400) (err (@cat "answers to the 400 pings between damaged messages: " (@i2 n))) (ok (@cat3 "400 damaged messages, " (@i2 (- (list_len o) 400)) " answers, each one JSON object; every ping between them answered"))))
+; What the program does with its environment.
+fn environ(Jb)->(+ S S) eff(fs.read fs.write net clock):
+  (let ((c (bytes_concat (@call_line (@s "kv_scan") (@s "{}")) b"0a")) (a (@flat (@serve $0 "/parley" "" c)?)) (b (@flat (@serve $0 "/parley" "\tPARLEY_SEAL=" c)?)) (d (@flat (@serve $0 "/parley" "\tPARLEY_SEAL=cap_0" c)?))
+        (e (@flat (@px (@cat3 "/usr/bin/env\tPARLEY_DIR=here\t" (.0 $0) "/parley\tserve") c)?)) (f (@flat (@px (@cat5 "/usr/bin/env\t-u\tPARLEY_DIR\tHOME=" (.1 $0) "\t" (.0 $0) "/parley\tserve") c)?))
+        (m (@txt (@px (@cat3 "/bin/ls\t-ld\t" (.1 $0) "/m/machine") b"")?)))
+    (if (| (< (@find a (@s "'isError':false") 0) 0) (< (@find f (@s "'isError':false") 0) 0)) (err (@cat (@txt a) (@txt f)))
+      (if (| (< (@find b (@s "unauthorized") 0) 0) (< (@find d (@s "unauthorized") 0) 0)) (err "a wrong seal was accepted")
+        (if (< (@find e (@s "no_state_directory") 0) 0) (err (@txt e))
+          (if (! (@has (@s m) 0 (@s "drwx------"))) (err m) (ok "directory, seal and permissions of the state directory"))))))
+
+; ---- runner ----
+fn case1(S Jb)->(+ S S) eff(fs.read fs.write net clock):
+  (case $0 ("messages" (@play $1 (@MESSAGES))) ("resources" (@play $1 (@RESOURCES))) ("sessions" (@play $1 (@SESSIONS))) ("seals" (@play $1 (@SEALS))) ("power" (@play $1 (@POWER)))
+    ("race" (@race $1)) ("born" (@born $1)) ("crash" (@crash $1)) ("damage" (@damage $1)) ("fuzz" (@fuzz $1)) ("environ" (@environ $1)) (_ (err "no such case")))
+fn dir_of(Bytes I)->S ~ (clamp $1 0 4096):(if (<= $1 0) "" (if (== (@at $0 $1) 47) (@txt (@sl $0 0 $1)) (@dir_of $0 (- $1 1))))
+fn one(S S S)->Bytes eff(fs.read fs.write net clock):
+  (let ((b (@s $2)) (e (@find b b"3a" 0)) (n (@txt (@sl b 0 e))) (sd (@u64 (@from b (+ e 1)))) (d (@cat5 $1 "/" n (@i2 sd) "")) (t (clock_now)) (_m (@px (@cat "/bin/mkdir\t-p\t" d) b""))
+        (r (@case1 n (tup $0 d sd))) (ms (@cat3 " " (@i2 (- (clock_now) t)) " ms: ")))
+    (@s (match r ((x) (@cat5 "FAIL " $2 ms x "\n")) ((x) (@cat5 "ok   " $2 ms x "\n")))))
+fn ALL()->S:"messages:1\nresources:1\nsessions:1\nseals:1\npower:1\nrace:1\nborn:1\ndamage:1\ndamage:2\nfuzz:1\nfuzz:2\nenviron:1\ncrash:1\ncrash:2\ncrash:3\ncrash:4\ncrash:5\ncrash:6\ncrash:7\ncrash:8\n"
+fn cli_main([S])->(* I [FW] Bytes Bytes) eff(fs.read fs.write net clock):
+  (let ((exe (@env0 "@exe:")) (bin (@dir_of (@s exe) (bytes_len (@s exe)))) (none (list_new FW)))
+    (case (get_or $0 1 "")
+      ("one" (tup 0 none (@one bin (get_or $0 2 "") (get_or $0 3 "")) b""))
+      ("raise" (tup 0 none (match (@raise (@open (@s (get_or $0 2 "")) (tup false b"")) (@u64 (@s (get_or $0 3 "0"))) 3000) ((e) (@s (@cat3 "FAIL " e "\n"))) ((_) (@s "ok\n"))) b""))
+      (_ (match (@px "/usr/bin/mktemp\t-d\t/tmp/parley-check.XXXXXX" b"")
+           ((e) (tup 1 none b"" (@s e)))
+           ((t) (let ((d (@txt (@sl t 0 (- (bytes_len t) 1)))) (sel1 (get_or $0 1 "")) (o (match (@px (@cat5 "/usr/bin/xargs\t-P\t6\t-n\t1\t" exe "\tone\t" d "") (@s (if (== sel1 "") (@ALL) (@cat sel1 "\n")))) ((e) (@s (@cat "FAIL " e))) ((b) b)))
+                      (_r (@px (@cat "/bin/rm\t-rf\t" d) b"")) (bad (| (>= (@find o (@s "FAIL") 0) 0) (== (bytes_len o) 0))))
+                  (tup (if bad 1 0) none o (if bad (@s "check: FAILED\n") b""))))))))

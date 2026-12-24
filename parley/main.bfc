@@ -1,0 +1,5 @@
+; Command line of Parley. BAIFAI's stock host calls cli_main, or serve_init once and serve_line for every line.
+fn cli_main([S])->(* I [FW] Bytes Bytes) eff(fs.read fs.write net clock):
+  (if (!= (list_len $0) 2)
+    (tup 2 (list_new FW) b"" (@s "usage: parley serve        MCP on standard input and output, one JSON-RPC message a line\n       parley 'MESSAGE'    answer one message\nPARLEY_DIR   state directory, default $HOME/.parley\nPARLEY_SEAL  capability seal that limits this process; without it the process acts as the owner\n"))
+    (let ((r (@serve_line (@serve_init) (get_or $0 1 "")))) (tup 0 (list_new FW) (.2 r) b"")))

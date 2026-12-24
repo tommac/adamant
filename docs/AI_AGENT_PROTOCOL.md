@@ -13,6 +13,10 @@ through two complementary machine interfaces:
    Streamable HTTP Model Context Protocol (`2025-03-26`) for zero-client-code
    agent onboarding.
 
+Where only AI uses the machine, [`parley/`](../parley/README.md) offers the MCP
+tools without a web server, over standard input and output. It is a program for
+macOS so far, not a part of the bare-metal image; sections 1 and 2 are about the image.
+
 Port 80 answers discovery and `adamant_about` only. Every other control request
 there, and every request with an `Authorization` header, gets `403`
 (`tls_required`). A request carries one credential, once: the owner token or a

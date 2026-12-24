@@ -113,7 +113,7 @@ def arm64(tree: Path, seeds: list[int], jobs: int) -> None:
     text.write_text(build.run([sys.executable, "-B", build.HERE / "sync_text.py", "--arm64-text"]), encoding="utf-8")
     # The port keeps refusals and the mark of a service's write differently on purpose (ledger.bfc); everything else must match.
     swap = {"text": text, "ledger": build.HERE / "tests/ledger_arm64.bfc"}
-    sources = [build.ROOT / f"{m}.bfc" for m in build.KERNEL] + [swap.get(m, build.HERE / f"{m}.bfc") for m in build.HAL if m not in ("site", "ui")]
+    sources = [build.ROOT / f"{m}.bfc" for m in build.KERNEL] + [swap.get(m, build.HERE / f"{m}.bfc") for m in build.HAL if m not in ("tab", "site", "ui")]
     build.compile_module("arm64text", sources, WORK)
     todo = SLICES + [f"fuzz:{s}" for s in seeds]
     recs = [WORK / f"{n.replace(':', '-')}.json" for n in todo]

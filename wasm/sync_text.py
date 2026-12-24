@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Generate text.bfc and site.bfc from the ARM64 sources (`--check` only compares).
+"""Generate text.bfc, tab.bfc and site.bfc from the ARM64 sources (`--check` only compares).
 
 The protocol text (HTTP headers, JSON fragments, MCP catalogs) lives once, in
 hal/arm64/services_http_mcp.S and auth.S. The factory website lives once, in
 tools/default_fs.py. This script moves those bytes into BAIFAI literals; it
 does not compile anything. Text that states a hardware fact about this
 instance which is false in a browser is replaced through OVERRIDES and
-SITE_OVERRIDES. `--arm64-text` prints both modules without replacements, for
+SITE_OVERRIDES; the texts replaced that way are in tab.bfc, so that another
+build (../parley) can bring its own. `--arm64-text` prints both modules without replacements, for
 the byte-for-byte comparison with the ARM64 build.
 """
 from __future__ import annotations
@@ -23,7 +24,7 @@ sys.dont_write_bytecode = True
 import default_fs  # noqa: E402
 
 ASM = [ROOT / "hal/arm64/services_http_mcp.S", ROOT / "hal/arm64/auth.S"]
-USERS = ("hal.bfc", "ledger.bfc", "http.bfc", "ui.bfc")
+USERS = ("hal.bfc", "ledger.bfc", "json.bfc", "tools.bfc", "http.bfc", "ui.bfc")
 
 # label -> list of (exact old text, new text); both in assembler escape form.
 OVERRIDES: dict[str, list[tuple[str, str]]] = {
@@ -108,7 +109,8 @@ def handler_text() -> bytes:
     return form.group(0).encode()
 
 
-def text_module(override: bool = True) -> str:
+def text_module(override: bool = True, tab: bool | None = None) -> str:
+    """The texts; with `tab` only those in OVERRIDES (what an instance says about itself), or only the others."""
     used = set()
     for name in USERS:
         p = HERE / name
@@ -123,7 +125,7 @@ def text_module(override: bool = True) -> str:
         "; Browser-specific wording is listed in OVERRIDES in that script.",
     ]
     for label, value in have.items():
-        if label not in used:
+        if label not in used or (tab is not None and tab != (label in OVERRIDES)):
             continue
         for old, new in OVERRIDES.get(label, []) if override else []:
             if value.count(old) != 1:
@@ -133,6 +135,9 @@ def text_module(override: bool = True) -> str:
     stale = sorted(set(OVERRIDES) - used)
     if stale:
         raise SystemExit(f"overrides for unused labels: {stale}")
+    if tab is not True:
+        lines.append("; SHA-256 of the source text of the service handlers, app_exec_node (handler_text above).")
+        lines.append(f'fn handler_src()->Bytes:b"{hashlib.sha256(handler_text()).hexdigest()}"')
     return "\n".join(lines) + "\n"
 
 
@@ -146,8 +151,6 @@ def site_module(override: bool = True) -> str:
             content = content.replace(old.encode(), new.encode())
         lines.append(f'fn site_{i}()->Bytes:(@s "{lit(content)}")')
         rows.append(f'(@s "{lit(path.encode())}") (@site_{i})')
-    lines.append("; SHA-256 of the source text of the service handlers, app_exec_node (handler_text below).")
-    lines.append(f'fn handler_src()->Bytes:b"{hashlib.sha256(handler_text()).hexdigest()}"')
     lines.append("; Alternating path, content; sorted by path.")
     lines.append("fn site_files()->[Bytes]:(list Bytes " + " ".join(rows) + ")")
     lines.append("; Console stylesheet, from wasm/console.css.")
@@ -161,14 +164,14 @@ def main() -> None:
         # Unmodified wording, used only to compare responses with the ARM64 build.
         sys.stdout.write(text_module(override=False) + site_module(override=False))
         return
-    for name, body in (("text.bfc", text_module()), ("site.bfc", site_module())):
+    for name, body in (("text.bfc", text_module(tab=False)), ("tab.bfc", text_module(tab=True)), ("site.bfc", site_module())):
         p = HERE / name
         if check:
             if not p.exists() or p.read_text(encoding="utf-8") != body:
                 raise SystemExit(f"{name} is out of date: run python3 wasm/sync_text.py")
         else:
             p.write_text(body, encoding="utf-8")
-    print("text.bfc and site.bfc " + ("match the ARM64 sources" if check else "written"))
+    print("text.bfc, tab.bfc and site.bfc " + ("match the ARM64 sources" if check else "written"))
 
 
 if __name__ == "__main__":

@@ -4,7 +4,7 @@
   seeded_faults.py RECORDINGS OUT.json [--count 60] [--seed 20261223] [--jobs 4]
 
 RECORDINGS is target/wasm/check after `wasm/check.py --arm64 .` on the same sources. A fault changes one token of
-wasm/hal.bfc or wasm/http.bfc: a comparison, a connective, or an integer literal (n becomes n+1). Sites are drawn at random
+a module in FAULTY: a comparison, a connective, or an integer literal (n becomes n+1). Sites are drawn at random
 with a fixed seed, before anything is run. Each faulty port is guest-compiled and cross-checked like the real one, then given to
 
   replay   the recorded ARM64 exchanges (tests/replay.mjs)
@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "wasm"))
 import build  # noqa: E402
 
+FAULTY = ("hal", "json", "tools", "http")   # the recorded results are from before json and tools were split off http
 SWAP = {"==": "!=", "!=": "==", "<": "<=", "<=": "<", ">": ">=", ">=": ">", "&": "|", "|": "&"}
 SITE = re.compile(r'"(?:\\.|[^"\\])*"|;[^\n]*|\((==|!=|<=|>=|<|>|&|\|) |(?<![\w$.%#@"-])(\d+)(?![\w."])')
 
@@ -60,7 +61,7 @@ def trial(fault: dict | None, recs: list, text: Path) -> dict | None:
         arm = {"text": text, "ledger": build.HERE / "tests/ledger_arm64.bfc", **own}
         try:
             build.compile_module("units", kernel + port + [build.HERE / "tests/units.bfc"], d, unsupported_ok=True)
-            build.compile_module("arm64text", kernel + [arm.get(m, build.HERE / f"{m}.bfc") for m in build.HAL if m not in ("site", "ui")], d)
+            build.compile_module("arm64text", kernel + [arm.get(m, build.HERE / f"{m}.bfc") for m in build.HAL if m not in ("tab", "site", "ui")], d)
         except SystemExit:
             return None
         rc, out = command(["node", build.HERE / "tests/replay.mjs", d / "arm64text.wasm", d / "vol", *recs], 300)
@@ -80,7 +81,7 @@ def main() -> None:
     a = ap.parse_args()
     recs = sorted(p for p in a.recordings.glob("*.json") if p.name not in ("page.json", ".baifai-cache.json"))
     text = a.recordings / "arm64_text.bfc"
-    every = sites("hal") + sites("http")
+    every = [s for name in FAULTY for s in sites(name)]
     order = random.Random(a.seed).sample(every, len(every))
     base = trial(None, recs, text)
     if not base or base["replay"] or base["rules"]:
@@ -104,7 +105,7 @@ def main() -> None:
     both = lambda x, y: sum(f["replay"] == x and f["rules"] == y for f in done)
     res = {"seed": a.seed, "sites": len(every), "recordings": len(recs), "faults": len(done), "did_not_compile": len(broken), "seconds": round(time.time() - t0),
            "both": both(True, True), "only_replay": both(True, False), "only_rules": both(False, True), "neither": both(False, False),
-           "module_sources": {n: build.sha(build.HERE / f"{n}.bfc") for n in ("hal", "http", "ledger")}, "results": done, "not_compiled": sorted(broken, key=lambda f: f["draw"])}
+           "module_sources": {n: build.sha(build.HERE / f"{n}.bfc") for n in (*FAULTY, "ledger")}, "results": done, "not_compiled": sorted(broken, key=lambda f: f["draw"])}
     a.out.write_text(json.dumps(res, indent=1) + "\n")
     print({k: res[k] for k in ("faults", "did_not_compile", "both", "only_replay", "only_rules", "neither", "seconds")})
 

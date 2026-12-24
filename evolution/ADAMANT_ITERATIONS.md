@@ -24,6 +24,35 @@ SHA-256 `4542965b0d9f24e64b836ee3ffa89f052a994f8381b8c882ae52fd8ca6906fe0`).
 | 12 | `BFC-CLOBBERS-014` | The registers each compiled function overwrites, checked at every `invoke` | Unsigned proposal. Observed: an index in `x1` was lost across `invoke imds_body_char_ok` and the metadata token was stored as zeros |
 | 12 | `BFC-CONST-TABLE-015` | Constant tables with literal keys | Unsigned proposal. Observed: the authorization table is 53 nested `sel`; a duplicate or missing operation is not an error |
 | 12 | `BFC-CHECK-CERT-016` | Certificates bound to source and code, and a checker that shares no code with the compiler | Unsigned proposal. Observed: checking the evidence needed a second front end (`proof/bfc.py`), because a stale or exchanged certificate looks well formed |
+| 13 | `BFC-NATIVE-BYTES-019` | Byte strings, lists and sums in the ARM64 backend, one arena per request | Unsigned proposal. Observed: Parley is all BAIFAI, but only hosted; on the image the same protocol stays assembly |
+| 13 | `BFC-FS-MODE-020` | An effect that creates a private directory | Unsigned proposal. Observed: Parley starts `/bin/mkdir -m 700` once per new machine |
+| 13 | `BFC-HOST-ARENA-021` | The stock host collects between requests in proportion to live data | Unsigned proposal. Observed: 0.32 to 0.75 GB resident for a machine with 1.1 MB on disk |
+| 13 | `BFC-DEC-STATIC-022` | Report a measure that is passed on unchanged at compile time | Unsigned proposal. Observed: a loop between two functions built without a warning and stopped every new machine at run time |
+
+## Iteration 13: Parley, an MCP server without a web server
+
+[`parley/`](../parley/README.md) serves MCP over standard input and output. `wasm/http.bfc` was split for it: `json.bfc` and `tools.bfc` now
+hold what both builds use, and the browser build's own texts are in `tab.bfc`. The kernel modules and the ARM64 image are unchanged.
+Everything here ran on macOS on an Apple computer as a hosted program, not on the image.
+
+- **Visible source tokens (`o200k_base`):** 11,906 for the server (`parley.bfc`, `main.bfc`) and 10,414 for its tests, all BAIFAI. It reuses 18,628
+  in `json.bfc` and `tools.bfc`.
+- **Provider totals:** not known here.
+- **Compiler:** guest compiler `e1ecab69...`, cross-checked with the native host; not the compiler `4542965b...` pinned for the image, which does not
+  know the effect `fs.write`.
+
+Attempts that failed:
+
+- **The first complete version refused the first record of every new machine** with `quota_exceeded`. Only a commit reserves the versions
+  that records get, and a new machine had none. The first manual run had stored a file first, so it did not show. The first commit is now part
+  of the first start.
+- **The fix for that did not run at all.** See `BFC-DEC-STATIC-022`.
+- **A rollback kept uncommitted records visible** in the process that had written them. The kernel's rule drops staged files; records are
+  live at once. Parley now loads the committed state again.
+- **A revoked seal still worked in a process with staged changes,** because such a process keeps its state until it commits. It now takes
+  over the seal epoch before every call.
+- **A file with a control character came back changed** as a resource. It is now sent as base64.
+- **The first version hashed its own program at every start,** which took half a second. Volumes written by Parley name no image digest.
 
 ## Iteration 12: the security review
 

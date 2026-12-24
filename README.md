@@ -27,6 +27,10 @@ Of the 170,504 executable bytes in the image, 72,320 (42.4%) are BAIFAI function
 
 **<https://adamant-wasm.baifai.dev>** runs the WebAssembly port inside your own tab, with nothing to install. You can edit its website, take snapshots and let an AI agent operate it over MCP. [`docs/TRY_IN_BROWSER.md`](docs/TRY_IN_BROWSER.md) has a tested prompt and what to expect; [`wasm/README.md`](wasm/README.md) describes the port.
 
+### Adamant Without a Web Server: Parley
+
+Websites are for people. For a machine that only AI uses, [`parley/`](parley/README.md) is the whole front door: an MCP server over standard input and output, written in BAIFAI, with the same kernel policy, files, key-value store, snapshots, seals and audit log. It has no port and no page. It runs as a program on macOS and is experimental: tested, not proven. On the bare-metal image, MCP is still served by Beacon at `POST /mcp`.
+
 ### Try the Open Public Adamant MCP Right Now (Zero Auth Token Needed)
 
 [![Adamant OS MCP connector](https://glama.ai/mcp/connectors/dev.baifai/adamant/badges/score.svg)](https://glama.ai/mcp/connectors/dev.baifai/adamant)
@@ -100,6 +104,7 @@ flowchart LR
 | [`fs/`](fs/) & [`db/`](db/) | Pure BAIFAI volume admission, choice of the ring, 8-slot snapshots, and CAS KV rules |
 | [`net/`](net/) & [`services/`](services/) | Pure BAIFAI TCP/IPv4/IPv6/ARP/DHCP/IMDSv2 classifiers, token-bucket firewall, Beacon v2 router, built-in handler VM, and 23-tool MCP/ACP control plane |
 | [`hal/arm64/`](hal/arm64/) | Bare-metal ARM64 UEFI boot handoff, 4-level MMU builder, `VBAR_EL1` & PSCI vectors, RFC 8446 TLS 1.3 runtime, AWS Nitro ENA & NVMe drivers, and HTTP/MCP/ACP engine |
+| [`parley/`](parley/) | MCP server without a web server, in BAIFAI, with its tests; shares the storage and tool modules of [`wasm/`](wasm/) |
 | [`proof/`](proof/) | Independent AArch64 machine-code decoder (`validate.py`) and Lean 4 (`v4.37.1`) equivalence theorem generator (`prove.py`, `Arm64.lean`) |
 | [`tools/`](tools/) | Self-hosted build pipeline (`build.py`), `fsck_msdos`-verified GPT+FAT32+Merkle image builder (`disk.py`), ARM64 emulation + live OpenSSL TLS 1.3 test harness (`check_emulation.py`), and zero-dependency Agent SDK (`adamantctl.py`) |
 | [`cloud/aws/`](cloud/aws/) | AWS EBS Direct 1 GiB sparse AMI builder, launch, claim and live qualification on EC2 Graviton (`deploy_ec2.py`; `live_qualification.json` is the record of an earlier image), and AWS Marketplace CloudFormation & Catalog kit |

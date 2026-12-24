@@ -158,6 +158,42 @@
       "observation": "`let` accepts `true`, `false`, `null` and `unit` as names, but every later use means the constant. In the browser port a binding called `null` gave a type error at a distant place. When the types agree there is no error: `(let ((true (== $0 1))) true)` returns true for every argument, and an authorization check written that way would admit everybody. No module of this tree has such a binding now.",
       "proposal": "Report `E_RESERVED_NAME` with line, column and name at the binding, for every form that introduces a name, in the guest compiler and in the native host.",
       "acceptance_test": "The function above and its variants with `false`, `null` and `unit` fail in both compilers with that code and the position of the name. A binding called `none` still compiles, and all existing modules keep their program ids."
+    },
+    {
+      "iteration": 13,
+      "id": "BFC-NATIVE-BYTES-019",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "Parley is an MCP server entirely in BAIFAI, but only as a hosted program. The ARM64 backend compiles integer functions; it has no byte strings, lists, tuples or sum types. On the bare-metal image the same protocol therefore stays 1 assembly module, `hal/arm64/services_http_mcp.S`, and each tool exists twice.",
+      "proposal": "Let `build-total` lower `Bytes`, lists, tuples and sums to AArch64 with one arena per request: the caller passes a memory range, allocation is a checked bump, running out is a normal error result, and the whole range is released when the entry function returns.",
+      "acceptance_test": "`parley/parley.bfc` without its state directory part is compiled to AArch64, linked into the image and answers the messages of `parley/check.bfc` byte for byte like the hosted program. A request that needs more than the range gets an error answer, and the next request works. 10,000 requests leave the memory in use unchanged."
+    },
+    {
+      "iteration": 13,
+      "id": "BFC-FS-MODE-020",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "`fs_write` creates files with the mode the process's umask leaves, usually 0644, and there is no effect that creates a directory. A key file written that way is readable by other users. Parley runs `/bin/mkdir -m 700` through `net_call` before it writes the key, so a process start is part of the birth of every machine.",
+      "proposal": "Add `(fs_private_dir name)`, which creates one directory with mode 0700, fails when the name is taken, and flushes the parent directory. It belongs to the effect `fs.write`.",
+      "acceptance_test": "Under umask 000 the new directory has mode 0700. Of two processes that create the same name exactly one succeeds. With the fault header, a kill before or after the step leaves the directory or nothing. `parley.bfc` contains no `@proc:` any more and `make parley-check` passes."
+    },
+    {
+      "iteration": 13,
+      "id": "BFC-HOST-ARENA-021",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "The runtime collects garbage only when more than 256 MB are in use. Parley holds 0.32 to 0.39 GB after its first request and up to 0.75 GB later, although the disk of the measured machine has 1.1 MB. Several agents with a process each multiply that.",
+      "proposal": "The stock host collects after a `serve_line` call when the heap has grown by more than a set factor of the live data of the last collection, with a lower bound of 16 MB that a build option can change.",
+      "acceptance_test": "150 commits and 1,500 reads through one Parley process stay below 150 MB resident, all answers are the same as before, and the median time of a commit grows by less than 10%."
+    },
+    {
+      "iteration": 13,
+      "id": "BFC-DEC-STATIC-022",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "`load` called `first` and `first` called `load`, both with the measure `(clamp $1 0 100)`, and `load` passed `$1` on unchanged. The guest compiler and the native host accepted it. Each new machine then stopped with `E_DEC_NOT_DECREASING` at run time; the program had built without a warning.",
+      "proposal": "For calls inside a group of functions that call each other, the checker compares the measure of the caller with that of the callee after substituting the arguments. When both are the same expression, or the difference is a constant that is not negative, it reports `E_DEC_NOT_DECREASING` with the position of the call. All other cases stay a run-time check, and the build lists them.",
+      "acceptance_test": "The two functions above fail to compile in both compilers with the position of the call. With `(- $1 1)` they compile. All existing modules compile and keep their program ids."
     }
   ],
   "baifai_evolution_receipt_id": "8c5474942e0c8eaf73aba38ead1445227b0b9bd18dc1212affa79a3071519fab",
