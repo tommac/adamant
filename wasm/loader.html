@@ -16,7 +16,7 @@
 // stores the disk, supplies time and entropy, and puts returned HTML on screen.
 'use strict';
 const $ = id => document.getElementById(id), LEN = 0xffffffffn, PTR = 0x7fffffffn;
-let ex, state = null, commits = 0n, started = 0, db = null;
+let ex, state = null, commits = 0n, db = null;
 
 const span = h => { h = BigInt.asUintN(64, h); return [Number(h >> 32n & PTR), Number(h & LEN)]; };
 const read = h => { const [p, n] = span(h); return new Uint8Array(ex.memory.buffer).slice(p, p + n); };
@@ -26,7 +26,8 @@ const put = v => {
   new Uint8Array(ex.memory.buffer).set(b, span(h)[0]);
   return h;
 };
-const ticks = () => BigInt(Math.floor((performance.now() - started) * 1000));
+// Microseconds since 1970, by this computer's clock. The audit log dates its entries with it.
+const ticks = () => BigInt(Date.now()) * 1000n;
 const fault = m => { $('fault').textContent = m; $('fault').hidden = !m; };
 
 // Disk and instance id live in IndexedDB; without it the disk lasts until reload.
@@ -79,8 +80,8 @@ async function boot() {
   let iid = await load('iid');
   if (!iid) await save('iid', iid = 'i-' + [...crypto.getRandomValues(new Uint8Array(9))].map(b => b.toString(16).padStart(2, '0')).join('').slice(1));
   const disk = await load('disk') || new Uint8Array(0);
-  started = performance.now(); commits = 0n;
-  state = ex.rt_compact(ex.os_boot(put(disk), put(crypto.getRandomValues(new Uint8Array(48))), put(iid), 0n));
+  commits = 0n;
+  state = ex.rt_compact(ex.os_boot(put(disk), put(crypto.getRandomValues(new Uint8Array(48))), put(iid), ticks()));
   await ui('');
 }
 

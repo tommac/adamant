@@ -253,9 +253,9 @@ fn au_rows(Bytes I I Bytes)->Bytes ~ (clamp (- 64 $1) 0 64):
   (let ((o (@log_next $0 $2)))
     (if (| (>= $1 64) (< o 0)) $3
       (@au_rows $0 (+ $1 1) o
-        (@j (list Bytes (@s "<tr><td class=\"n\">") (@dec (@ld64 $0 o)) (@s "</td><td>") (@h (@rec_name $0 o 28)) (@s "</td><td class=\"n\">") (@dec (@ld32 $0 (w+ o 24))) (@s "</td><td><code>") (@hex64 (@ld64 $0 (w+ o 16))) (@s "</code></td></tr>") $3)))))
+        (@j (list Bytes (@s "<tr><td class=\"n\">") (@dec (@ld64 $0 o)) (@s "</td><td>") (@h (@log_word (@rec_name $0 o 28) 0)) (@s "</td><td>") (@h (@log_word (@rec_name $0 o 28) 1)) (@s "</td><td><code>") (@h (@log_word (@rec_name $0 o 28) 2)) (@s "</code></td><td class=\"n\">") (@dec (@ld32 $0 (w+ o 24))) (@s "</td><td><code>") (@hex64 (@ld64 $0 (w+ o 16))) (@s "</code></td></tr>") $3)))))
 fn audit_tab(Os)->Bytes:
-  (@j (list Bytes (@s "<table><thead><tr><th class=\"n\">Entry</th><th>Event</th><th class=\"n\">Status</th><th>Chain hash</th></tr></thead><tbody>") (@au_rows (.1 $0) 0 -1 b"") (@s "</tbody></table>")))
+  (@j (list Bytes (@s "<table><thead><tr><th class=\"n\">Entry</th><th>Event</th><th>By</th><th>Target</th><th class=\"n\">Status</th><th>Chain hash</th></tr></thead><tbody>") (@au_rows (.1 $0) 0 -1 b"") (@s "</tbody></table>")))
 fn exb(I S)->Bytes:(@btn "example" "n" (@dec $0) $1 "quiet")
 fn mcp_tab(Os)->Bytes:
   (@j (list Bytes (@s "<div class=\"examples\">") (@exb 0 "List tools") (@exb 1 "Status") (@exb 2 "Mint capability") (@exb 3 "Sign") (@exb 4 "Walk /dump") (@exb 5 "Evaluate")

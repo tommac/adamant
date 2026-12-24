@@ -5,16 +5,37 @@
 ; Entries 0..47 hold what the OS did and 48..63 hold what it refused. A caller without rights
 ; can therefore only push out older refusals, never the record of a change.
 ; tests/ledger_arm64.bfc is the ARM64 behaviour, used only to compare the two builds.
+;
+; The message is "event", "event caller" or "event caller target". Caller and target are set
+; once per request in registers 944..1023, so none of the log calls has to pass them on.
+; 28 (longest event) + 1 + 16 + 1 + 48 bytes fit the 95 that an entry can hold.
+fn ours()->B:true
+fn plain_r(Bytes I I)->Bytes ~ (clamp (- $2 $1) 0 64):
+  (if (>= $1 $2) b""
+    (let ((c (@at $0 $1)))
+      (bytes_concat (@b1 (sel (& (> c 32) (< c 127)) c 63)) (@plain_r $0 (+ $1 1) $2))))
+; At most $1 bytes of $0. A byte that is not printable ASCII becomes '?', so a target can
+; neither split the message nor break the JSON.
+fn plain(Bytes I)->Bytes:(let ((b (@sl $0 0 (sel (< (bytes_len $0) $1) (bytes_len $0) $1)))) (@plain_r b 0 (bytes_len b)))
+fn aim(Os Bytes)->Os:(let ((t (@plain $1 48))) (@wb (@w $0 968 (bytes_len t)) 976 t))
+fn note(Os Bytes Bytes)->Os:(let ((b (@plain $1 16))) (@aim (@wb (@w $0 944 (bytes_len b)) 952 b) $2))
+fn noted(Os Bytes)->Bytes:
+  (let ((b (@r $0 944)) (t (@r $0 968)))
+    (if (== b 0) $1
+      (@j (list Bytes $1 b"20" (@rb $0 952 b) (if (== t 0) b"" b"20") (@rb $0 976 t)))))
 fn log_seq(Bytes I)->I:(@ld64 $0 (w+ 45312 (w* $1 128)))
 ; Oldest or empty entry of $1..$2; $3 is the best one so far.
 fn log_slot(Bytes I I I)->I ~ (clamp (- $2 $1) 0 64):
   (if (>= $1 $2) $3
     (@log_slot $0 (+ $1 1) $2 (if (< (@log_seq $0 $1) (@log_seq $0 $3)) $1 $3)))
+; Time and status in one word of the hash chain. Microseconds since 1970 need 51 bits, so the
+; bits that a shift by 16 would drop go between the status (10 bits) and the time.
+fn log_mark(I I)->I:(bor (shl $0 16) (bor (shl (band (ushr $0 48) 63) 10) (band $1 1023)))
 fn log_put(Os Bytes I I I)->Os:
-  (let ((now (@r $0 264)) (n (@r $0 128))
-        (ch (@audit_chain_step (@r $0 136) (bor (shl now 16) (band $2 65535)) (@fnv $1)))
+  (let ((now (@r $0 264)) (n (@r $0 128)) (m (@noted $0 $1))
+        (ch (@audit_chain_step (@r $0 136) (@log_mark now $2) (@fnv m)))
         (at (w+ 45312 (w* (@log_slot (.1 $0) $3 $4 $3) 128)))
-        (e (@j (list Bytes (@st64 (w+ n 1)) (@st64 now) (@st64 ch) (@st32 $2) (@st32 (bytes_len $1)) $1 b"00")))
+        (e (@j (list Bytes (@st64 (w+ n 1)) (@st64 now) (@st64 ch) (@st32 $2) (@st32 (bytes_len m)) m b"00")))
         (o1 (@w (@w $0 136 ch) 128 (w+ n 1))))
     (@wstage (@wlive o1 (@put (.1 o1) at e)) (@put (.2 o1) at e)))
 fn audit(Os S I)->Os:(@log_put $0 (@s $1) $2 0 48)

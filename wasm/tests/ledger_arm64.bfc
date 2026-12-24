@@ -2,6 +2,10 @@
 ; For the byte-for-byte comparison only, in place of wasm/ledger.bfc. Known defects of this
 ; version: a restored snapshot brings back its own log, refusals are not recorded, an entry
 ; about a commit is written after that commit, and a full snapshot table is logged as 200.
+; ours() is false: http.bfc then also answers like that build where the port differs on purpose.
+fn ours()->B:false
+fn aim(Os Bytes)->Os:$0
+fn note(Os Bytes Bytes)->Os:$0
 fn audit(Os S I)->Os:
   (let ((msg (@s $1)) (now (@r $0 264)) (n (@r $0 128))
         (ch (@audit_chain_step (@r $0 136) (bor (shl now 16) (band $2 65535)) (@fnv msg)))

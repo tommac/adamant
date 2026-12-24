@@ -49,6 +49,24 @@ OVERRIDES: dict[str, list[tuple[str, str]]] = {
          "KV records, services, snapshots, audit chain and SHA-256 Merkle root. MMU, SMP and TLS fields read "
          "false or zero because a browser tab has none."),
     ],
+    "mcp_tools_res": [
+        ("Discard uncommitted staged changes and revert to the live committed Merkle root.",
+         "Discard staged file, service and settings changes. Records written with adamant_kv_put are live at once "
+         "and are not undone."),
+        ("Create an O(1) SHA-256 Merkle Copy-on-Write snapshot (persisted to RAM and NVMe).",
+         "Copy the whole live volume into the lowest free slot (0..7) and store it in this browser. Staged changes are "
+         "not in the snapshot, but they are committed with it."),
+        ("a record in the ACID Key-Value store.", "a record in the Key-Value store. The write is live at once; without "
+         "commit it is lost when the page reloads."),
+        ("Deploy a proof-carrying pure-BAIFAI dynamic microservice at /api/<name> backed by KV state.",
+         "Bind one of seven built-in handlers (handler_op 1..7) to /api/<name>, optionally with a KV record as state. "
+         "No code is uploaded, and proven_total is your own statement: nothing checks a proof."),
+        ("Retrieve tamper-evident hash-chained security audit ledger entries.",
+         "Read the audit log: changes and refusals with status, caller, target and time. Reads that succeed are not "
+         "logged. The 64-bit hash chain shows gaps and accidents but is not cryptographic. unsaved_entries counts the "
+         "newest entries that a page reload would lose; a commit stores them."),
+        ("Zero-key-exposure cryptographic enclave: read", "Key service that never returns a private key: read"),
+    ],
     "about_overview": [
         ('{\\"topic\\":\\"overview\\",',
          '{\\"topic\\":\\"overview\\",\\"this_instance\\":\\"WebAssembly port in a browser tab; '

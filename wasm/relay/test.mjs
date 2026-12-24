@@ -117,6 +117,8 @@ try {
   check('restoring a snapshot keeps the audit log', undone && full.entries.length === full.total_entries && full.entries.slice(-3).map(e => e.event.slice(12)).join() === 'snapshot_create,kv_put,snapshot_restore', full);
   await a.press('Audit');
   check('the visitor sees the same log in the console', await a.until(`document.querySelectorAll('#os tbody tr').length === ${full.entries.length} && document.querySelector('#os tbody tr').textContent.includes('snapshot_restore')`));
+  check('the console shows who asked and for what', await a.run(`return [...document.querySelector('#os tbody tr').cells].slice(1, 4).map(c => c.textContent).join()`) === 'mcp:adamant_snapshot_restore,owner,slot:0' && refusals.entries.filter(e => e.by === 'anonymous' && e.target === '/x.html').length === 3, refusals);
+  check('entries carry the time of this computer', full.entries.every(e => Math.abs(Date.now() - e.time_ms) < 300_000), full.entries[0]);
   const id = a.url.split('/')[4];
   check('knowing the address is not enough to take it over', !await fakeTab({ id }).open && !await fakeTab({ id, protocols: ['adamant'] }).open && !await fakeTab({ id, protocols: ['adamant', id] }).open);
   check('a page on another site cannot connect as a tab', !await fakeTab({ origin: 'https://example.com' }).open);

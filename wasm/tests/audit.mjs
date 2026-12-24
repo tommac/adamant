@@ -5,7 +5,7 @@ const IID = 'i-0audit', enc = new TextEncoder(), dec = new TextDecoder();
 let failed = 0, passed = 0;
 const check = (name, ok, seen) => { ok ? passed++ : failed++; if (!ok) console.log(`FAIL ${name}  saw: ${JSON.stringify(seen)?.slice(0, 600)}`); };
 
-const boot = (disk = new Uint8Array(0)) => { const os = new Os(process.argv[2]); os.boot(disk, new Uint8Array(48).fill(7), IID, 5n); os.now = 5n; return os; };
+const boot = (disk = new Uint8Array(0), now = 5n) => { const os = new Os(process.argv[2]); os.boot(disk, new Uint8Array(48).fill(7), IID, now); os.now = now; return os; };
 const disk = os => { const d = os.get(os.ex.os_disk(os.state)); return d; };
 function http(os, method, path, body = '', token = IID) {
   const b = typeof body === 'string' ? enc.encode(body) : body;
@@ -39,7 +39,7 @@ function chained(os) {
   for (let o = 45312; o < 53504; o += 128) {
     const n = d.getUint32(o + 28, true), seq = d.getBigUint64(o, true); if (!seq) continue;
     let f = 0xcbf29ce484222325n; for (const c of v.slice(o + 32, o + 32 + n)) f = step(f, BigInt(c));
-    at[seq] = { hash: d.getBigUint64(o + 16, true), word: (d.getBigUint64(o + 8, true) << 16n | BigInt(d.getUint32(o + 24, true) & 65535)) & M, f };
+    at[seq] = { hash: d.getBigUint64(o + 16, true), word: (d.getBigUint64(o + 8, true) << 16n | (d.getBigUint64(o + 8, true) >> 48n) << 10n | BigInt(d.getUint32(o + 24, true))) & M, f };
   }
   const pairs = Object.keys(at).filter(q => at[q - 1]);
   return pairs.length >= 5 && pairs.every(q => step(step(at[q - 1].hash, at[q].word), at[q].f) === at[q].hash);
@@ -137,6 +137,67 @@ function chained(os) {
   }
   for (let i = 0; i < 8; i++) tool(os, 'snapshot_create');
   check('a snapshot refused for lack of space is logged as 507', tool(os, 'snapshot_create').error && log(os).entries.at(-1).status === 507, log(os).entries.at(-1));
+}
+
+// Who asked, for what and when; and what the log must not contain.
+const NOW = 1766500000000000n;
+{
+  const os = boot(undefined, NOW), reader = seal(os, 3, 1), last = () => log(os).entries.at(-1);
+  const is = (name, by, target, event) => { const e = last(); check(name, e.by === by && e.target === target && (!event || e.event === event), e); };
+  check('boot has no caller', !('by' in log(os).entries[0]) && !('target' in log(os).entries[0]), log(os).entries[0]);
+  is('a mint names the new seal', 'owner', 'seal:3:1', 'factotum:mint_cap');
+  tool(os, 'put_file', { path: '/a.html', content: 'SECRET-BODY' }); is('put_file names the path', 'owner', '/a.html');
+  tool(os, 'put_file', { path: '/a.html', content: 'x' }, reader); is('a refused seal is named', 'seal:3:1', '/a.html');
+  tool(os, 'put_file', { path: '/a.html', content: 'x' }, null); is('a caller without a token is anonymous', 'anonymous', '/a.html');
+  tool(os, 'kv_put', { key: 'tom/mood', value: 'SECRET-VALUE' }); is('kv_put names the key', 'owner', 'tom/mood');
+  http(os, 'PUT', '/_adamant/kv/rest?q=SECRET-QUERY', 'SECRET-VALUE', null); is('REST names the path without its query', 'anonymous', '/_adamant/kv/rest', 'rest:kv_put');
+  acp(os, 3, { flags: 1, a0: 3n, payload: 'binSECRET-VALUE' }); is('ACP names the key', 'owner', 'bin', 'acp:kv_put_cas');
+  tool(os, 'snapshot_create'); is('no target when there is none', 'owner', undefined, 'mcp:adamant_snapshot_create');
+  tool(os, 'snapshot_restore', { slot: 0 }); is('a restore names the slot', 'owner', 'slot:0');
+  tool(os, 'put_file', { path: '/a b"\\\n\u00e9' + 'z'.repeat(100), content: 'x' }, null);
+  const e = last(); check('a hostile path is cut and made harmless', e.by === 'anonymous' && /^\/a\?b[!-~]+$/.test(e.target) && e.target.length === 48, e);
+  tool(os, 'put_file', { path: '/b.html', content: 'x' }); is('nothing is left over from the request before', 'owner', '/b.html');
+  tool(os, 'configure', { rotate_token: 'SECRET-TOKEN-1' });
+  const text = JSON.stringify(tool(os, 'audit_logs', {}, 'SECRET-TOKEN-1').data);
+  check('no content, value, query or token is in the log', text.includes('adamant_configure') && !/SECRET|cap_|i-0audit/.test(text) && !/SECRET/.test(Buffer.from(ring(volumes(os)[0]), 'base64').toString('latin1')), text);
+  const l = JSON.parse(text).entries;
+  check('entries carry the time', l.every((x, i) => Math.abs(x.time_ms - Number(NOW / 1000n)) < 1000 && (!i || x.time_ms >= l[i - 1].time_ms)), l[1]);
+  check('hashes cover a present-day clock', chained(os));
+  const old = boot(); tool(old, 'kv_put', { key: 'k', value: 'v' });
+  check('an entry timed from boot shows no date', log(old).entries.every(x => !('time_ms' in x)), log(old).entries.at(-1));
+}
+
+// How much of the log a reload would lose.
+{
+  const os = boot(undefined, NOW);
+  tool(os, 'commit'); check('nothing is unsaved after a commit', log(os).unsaved_entries === 0, log(os).unsaved_entries);
+  tool(os, 'kv_put', { key: 'k', value: 'v' }); tool(os, 'put_file', { path: '/x', content: 'x' }, null);
+  const l = log(os), back = log(boot(disk(os), NOW));
+  check('unsaved entries are counted', l.unsaved_entries === 2, l.unsaved_entries);
+  check('exactly those are lost by a reload', back.total_entries === l.total_entries - 2 + 1 && back.entries.at(-1).event === 'boot:adamant_live' && back.unsaved_entries === 1, back);
+}
+
+// JSON-RPC ids, and the tools a seal is shown.
+{
+  const os = boot(), rpc = (id, method, params, token = IID) => JSON.parse(http(os, 'POST', '/mcp', JSON.stringify({ jsonrpc: '2.0', id, method, params }), token).body);
+  const call = { name: 'adamant_list_files', arguments: {} };
+  for (const id of [6, 'abc', '3f0c2a52-7d5e-4a51-9a55-0f6d2c1b7e11', 'x'.repeat(127)]) {
+    check(`id ${String(id).slice(0, 40)} comes back`, rpc(id, 'ping').id === id, rpc(id, 'ping'));
+    const r = rpc(id, 'tools/call', call, null); check(`id ${String(id).slice(0, 40)} comes back with a 401`, r.id === id && r.error.code === -32001, r);
+  }
+  check('an id that is too long becomes null, not broken JSON', rpc('y'.repeat(300), 'ping').id === null);
+  const names = token => rpc(1, 'tools/list', {}, token).result.tools.map(t => t.name.slice(8)), all = names(IID);
+  check('the owner sees all tools', all.length === 23 && new Set(all).size === 23, all);
+  check('without a token only the public tools are listed', names(null).length === 2, names(null));
+  for (const [ns, rights] of [[3, 1], [1, 1], [2, 3], [64, 0], [255, 65535], [255, 1]]) {
+    const token = seal(os, ns, rights), seen = names(token), open = [];
+    for (const n of all) {   // without arguments a permitted tool fails on its arguments, not on rights
+      const r = rpc(1, 'tools/call', { name: 'adamant_' + n, arguments: {} }, token), text = r.result ? r.result.content[0].text : JSON.stringify(r);
+      const logged = log(os).entries.at(-1);
+      if (!(r.result?.isError && /forbidden_by_factotum|unnameable_in_agent/.test(text) && [403, 404].includes(logged.status) && logged.event === 'mcp:adamant_' + n)) open.push(n);
+    }
+    check(`seal ${ns}/${rights} sees exactly the tools it may call`, seen.join() === open.join(), { seen, open });
+  }
 }
 console.log(JSON.stringify({ passed, failed }));
 process.exit(failed ? 1 : 0);

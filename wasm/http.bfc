@@ -61,13 +61,15 @@ fn id_raw(Bytes I I)->I ~ (clamp (- 28 $2) 0 28):
   (if (| (>= $1 (bytes_len $0)) (>= $2 28)) $2
     (let ((c (@at $0 $1)))
       (if (| (<= c 32) (| (== c 44) (== c 125))) $2 (@id_raw $0 (+ $1 1) (+ $2 1)))))
-fn id_str(Bytes I I)->I ~ (clamp (- 26 $2) 0 26):
-  (if (| (>= $1 (bytes_len $0)) (>= $2 26)) $2
+fn id_str(Bytes I I)->I ~ (clamp (- 128 $2) 0 128):
+  (if (| (>= $1 (bytes_len $0)) (>= $2 (if (@ours) 128 26))) $2
     (if (== (@at $0 $1) 34) (w+ $2 1) (@id_str $0 (+ $1 1) (+ $2 1))))
 fn jid(Bytes)->Bytes:
   (let ((p (@jpos $0 (@t_jkey_id))))
     (if (| (< p 0) (>= p (bytes_len $0))) (@s "null")
-      (if (== (@at $0 p) 34) (@sl $0 p (w+ (w+ p 1) (@id_str $0 (w+ p 1) 0)))
+      (if (== (@at $0 p) 34)
+        (let ((v (@sl $0 p (w+ (w+ p 1) (@id_str $0 (w+ p 1) 0)))))
+          (if (& (@ours) (!= (@at v (w- (bytes_len v) 1)) 34)) (@s "null") v))
         (let ((n (@id_raw $0 p 0))) (if (== n 0) (@s "null") (@sl $0 p (w+ p n)))))))
 
 ; --- response writer --------------------------------------------------------------
@@ -144,6 +146,20 @@ fn status(Os I I)->Bytes:
       (@t_st_p10) (@dec (@r $0 200)) (@t_st_p11) (@dec (@r $0 176))
       (@opt (== $1 1) (bytes_concat (@cat_l (.1 $0) 0 0 (@t_st_cat_open)) (@s "]")))
       (@s "}"))))
+; Word $1 of a log message: 0 event, 1 caller, 2 target; empty when absent.
+fn gap(Bytes I)->I:(let ((p (@find $0 b"20" $1))) (if (< p 0) (bytes_len $0) p))
+fn log_word(Bytes I)->Bytes:
+  (let ((a (@gap $0 0)) (b (if (>= a (bytes_len $0)) a (@gap $0 (w+ a 1)))))
+    (case $1 (0 (@sl $0 0 a)) (1 (@from (@sl $0 0 b) (w+ a 1))) (_ (@from $0 (w+ b 1)))))
+fn aud_key(S Bytes)->Bytes:
+  (@opt (> (bytes_len $1) 0) (@j (list Bytes (@s ",\"") (@s $0) (@s "\":\"") (@esc $1) (@s "\""))))
+; The host clock counts microseconds since 1970; entries of older versions count from boot.
+fn aud_time(I)->Bytes:(@opt (> $0 1000000000000000) (bytes_concat (@s ",\"time_ms\":") (@dec (/ $0 1000))))
+fn aud_ev(Bytes I Bytes)->Bytes:
+  (let ((m (@rec_name $0 $1 28)))
+    (if (! (@ours)) (bytes_concat (@esc m) $2)
+      (@j (list Bytes (@esc (@log_word m 0)) (@s "\"") (@aud_key "by" (@log_word m 1)) (@aud_key "target" (@log_word m 2))
+        (@aud_time (@ld64 $0 (w+ $1 8))) (@s "}")))))
 ; $1 = entries so far, $2 = offset of the last one.
 fn aud_l(Bytes I I Bytes)->Bytes ~ (clamp (- 64 $1) 0 64):
   (let ((o (@log_next $0 $2)))
@@ -151,10 +167,11 @@ fn aud_l(Bytes I I Bytes)->Bytes ~ (clamp (- 64 $1) 0 64):
       (@aud_l $0 (+ $1 1) o
         (bytes_concat $3 (@j (list Bytes (@opt (> $1 0) b"2c")
           (@t_aud_e1) (@dec (@ld64 $0 o)) (@t_aud_e2) (@dec (@ld32 $0 (w+ o 24)))
-          (@t_aud_e3) (@hex64 (@ld64 $0 (w+ o 16))) (@t_aud_e4) (@esc (@rec_name $0 o 28)) (@t_cat_item_p4)))))))
+          (@t_aud_e3) (@hex64 (@ld64 $0 (w+ o 16))) (@t_aud_e4) (@aud_ev $0 o (@t_cat_item_p4))))))))
 fn audit_json(Os)->Bytes:
   (bytes_concat
-    (@aud_l (.1 $0) 0 -1 (@j (list Bytes (@t_aud_open) (@dec (@r $0 128)) (@t_aud_head) (@hex64 (@r $0 136)) (@t_aud_arr))))
+    (@aud_l (.1 $0) 0 -1 (@j (list Bytes (@t_aud_open) (@dec (@r $0 128)) (@t_aud_head) (@hex64 (@r $0 136))
+      (if (@ours) (@j (list Bytes (@s "\",\"unsaved_entries\":") (@dec (w- (@r $0 128) (@r $0 1024))) (@from (@t_aud_arr) 1))) (@t_aud_arr)))))
     (@s "]}"))
 fn srv_l(Bytes I I Bytes)->Bytes ~ (clamp (- 16 $1) 0 16):
   (if (>= $1 16) $3
@@ -218,6 +235,10 @@ fn tgt_end(Bytes I I I)->I ~ (clamp (- $2 $1) 0 4611686018427387904):
       (if (| (| (== c 32) (<= c 13)) (& (== c 63) (== $3 1))) $1
         (@tgt_end $0 (+ $1 1) $2 $3))))
 fn anon()->Au:(tup 0 1 0 0)
+; Names in the audit log. Seals with equal rights are one and the same seal.
+fn seal_name(I I)->Bytes:(@j (list Bytes (@s "seal:") (@dec $0) (@s ":") (@dec $1)))
+fn by(Au)->Bytes:
+  (if (== (.0 $0) 0) (@s "anonymous") (if (== (.3 $0) 1) (@s "owner") (@seal_name (.1 $0) (.2 $0))))
 ; Bearer owner token or Factotum capability seal: (authed, namespace mask, rights, is the owner).
 fn caller(Os Bytes Bytes)->Au:
   (let ((p (@hdr_pos $1 (@t_hdr_auth))) (n (bytes_len $1)))
@@ -436,6 +457,9 @@ fn acp_op(Os I Bytes Bytes I I)->Ar:
       (_ (if (== (bits rt 3 1) 0) (@acp_deny $0 6 403)
            (let ((o1 (@late (@commit_os (@early $0 "acp:commit_merkle" 200)) "acp:commit_merkle" 200)))
              (tup o1 200 (bits (@x21 o1) 32 15) b""))))))
+; The record a frame is about: header $0, payload $1.
+fn acp_aim(Bytes Bytes)->Bytes:
+  (case (@ld32 $0 8) (2 $1) (3 (@sl $1 0 (clamp (@ld64 $0 32) 0 (bytes_len $1)))) (_ b""))
 fn acp_run(Os Bytes Au)->Ar:
   (let ((n (bytes_len $1)) (pl (@ld64 $1 56)) (cm (@ld64 $1 16)))
     (if (< n 64) (@acp_err $0 400)
@@ -444,7 +468,7 @@ fn acp_run(Os Bytes Au)->Ar:
         (if (| (< pl 0) (> pl (w- n 64))) (@acp_err $0 400)
           (let ((d (@acp_frame_decide (if (@has $1 0 (@s "ADMNTACP")) 1 0) (@ld32 $1 8) (.0 au) (@m32 pl))))
             (if (!= d 200) (if (== d 401) (@acp_deny $0 (@ld32 $1 8) d) (@acp_err $0 d))
-              (@acp_op $0 (@ld32 $1 8) $1 (@sl $1 64 (w+ 64 pl)) (.1 au) (.2 au))))))))
+              (@acp_op (@note $0 (@by au) (@acp_aim $1 (@sl $1 64 (w+ 64 pl)))) (@ld32 $1 8) $1 (@sl $1 64 (w+ 64 pl)) (.1 au) (.2 au))))))))
 fn acp(Os Rq Bytes)->Rp:
   (let ((a (@acp_run $0 $2 (.6 $1))) (o (.0 a)) (st (.1 a)) (pl (.3 a)))
     (@reply o (@beacon_reply_pack st 29 1 (@beacon_headers st 1 1 (.5 $1))) (@t_mime_bin)
@@ -601,7 +625,7 @@ fn t_mint(Os Bytes Au)->Tr:
   (let ((ns (band (band (@jdef $1 (@t_jkey_nsmask) 1) (.1 $2)) 255))
         (rt (band (band (@jdef $1 (@t_jkey_rights) 11) (.2 $2)) 65535))
         (m (@cap_pack rt 9 ns (@r $0 24))) (mac (@cap_compute_mac m (@r $0 8) (@r $0 16))))
-    (@ok (@audit $0 "factotum:mint_cap" 200)
+    (@ok (@audit (@aim $0 (@seal_name ns rt)) "factotum:mint_cap" 200)
       (@j (list Bytes (@t_fac_mnt1) (@hex64 m) (@s "_") (@hex64 mac) (@t_fac_mnt2) (@dec ns) (@t_fac_mnt3) (@dec rt)
         (@t_fac_mnt4) (@dec (@r $0 24)) (@s "}")))))
 fn t_sign(Os Bytes)->Tr:
@@ -709,19 +733,43 @@ fn tool(Os I Bytes Au)->Tr:
       (26 (@t_cert $0 $2))
       (_ (@ok $0 (@about (.1 (@jstr $2 (@t_jkey_topic) 48)))))))
     (_ (@args $0)))
+; What tool $0 is asked to act on; never a value, a token or a challenge.
+fn tool_aim(I Bytes)->Bytes:
+  (case $0
+    (7 (.1 (@jstr $1 (@t_jkey_path) 140))) (8 (.1 (@jstr $1 (@t_jkey_path) 140))) (9 (.1 (@jstr $1 (@t_jkey_path) 140)))
+    (21 (.1 (@jstr $1 (@t_jkey_path) 140))) (15 (.1 (@jstr $1 (@t_jkey_key) 63))) (16 (.1 (@jstr $1 (@t_jkey_key) 63)))
+    (17 (.1 (@jstr $1 (@t_jkey_route) 63))) (23 (.1 (@jstr $1 (@t_jkey_kvkey) 63))) (20 (.1 (@jstr $1 (@t_jkey_action) 32)))
+    (14 (let ((n (@jint $1 (@t_jkey_slot)))) (if (< n 0) b"" (bytes_concat (@s "slot:") (@dec n)))))
+    (_ b""))
+; The tool list for a seal: only what its namespaces and rights let through. $1 = offset of an
+; item, $2 = items so far.
+fn list_for(Bytes I I Bytes Au)->Bytes ~ (clamp (- 40 $2) 0 40):
+  (let ((n (@find $0 (@s ",{\"name\":\"adamant_") $1)) (e (if (< n 0) (w- (bytes_len $0) 2) n)) (it (@sl $0 $1 e))
+        (id (@tool_id (@sl it 9 (@find it b"22" 9)))) (keep (== (@agent_tool_decide id (.1 $4) (.2 $4) 1) 200))
+        (acc (if keep (@j (list Bytes $3 (@opt (> (bytes_len $3) 0) (@s ",")) it)) $3)))
+    (if (| (< n 0) (>= $2 39)) acc (@list_for $0 (w+ n 1) (+ $2 1) acc $4)))
+fn tools_for(Au)->Bytes:
+  (if (== (.0 $0) 0) (@t_mcp_pub_tools_res)
+    (if (| (== (.3 $0) 1) (! (@ours))) (@t_mcp_tools_res)
+      (@j (list Bytes (@s "{\"tools\":[") (@list_for (@t_mcp_tools_res) 10 0 b"" $0) (@s "]}")))))
+; The 401 answer names the request it answers.
+fn err_401(Bytes)->Bytes:
+  (if (@ours) (@j (list Bytes (@t_rpc_open) (@jid $0) (@from (@t_rpc_err_401) 26))) (@t_rpc_err_401))
 fn mcp(Os Rq Bytes)->Rp:
+  (@mcp_do (@aim $0 (if (== (.4 $1) 3) (@tool_aim (@rpc_id $2) $2) b"")) $1 $2)
+fn mcp_do(Os Rq Bytes)->Rp:
   (let ((au (.6 $1)) (id (if (== (.4 $1) 3) (@rpc_id $2) 0)) (wd (@mcp_route_v2 (.4 $1) id (.0 au) (.5 $1)))
         (open (@j (list Bytes (@t_rpc_open) (@jid $2) (@t_rpc_res_key)))))
     (case (bits wd 16 8)
       (19 (@bare $0 wd))
       (20 (@json $0 wd (@t_rpc_err_405)))
-      (23 (@json (@refuse $0 (@tool_name id) 401) wd (@t_rpc_err_401)))
+      (23 (@json (@refuse $0 (@tool_name id) 401) wd (@err_401 $2)))
       (24 (@json $0 wd (@t_rpc_err_400)))
       (_ (case id
         (2 (@bare $0 wd))
         (1 (@json $0 wd (@j (list Bytes open (@t_mcp_init_res) (@s "}")))))
         (3 (@json $0 wd (@j (list Bytes open (@t_empty_obj) (@s "}")))))
-        (4 (@json $0 wd (@j (list Bytes open (if (== (.0 au) 1) (@t_mcp_tools_res) (@t_mcp_pub_tools_res)) (@s "}")))))
+        (4 (@json $0 wd (@j (list Bytes open (@tools_for au) (@s "}")))))
         (28 (@json $0 wd (@j (list Bytes open (@t_mcp_res_list) (@s "}")))))
         (29 (@json $0 wd (@j (list Bytes open (@res_read $2) (@s "}")))))
         (_ (let ((t (@tool $0 id $2 au)))
@@ -750,15 +798,16 @@ fn exchange(Os Bytes I)->Rp:
             (m (@method hdr)) (a (.1 m)) (pe (@tgt_end hdr a he 1)) (p (@sl hdr a pe))
             (qs (if (== (@at hdr pe) 63) (@sl hdr (w+ pe 1) (@tgt_end hdr (w+ pe 1) he 0)) b"")))
         (if (| (!= (@at hdr a) 47) (> (bytes_len p) 140)) (@malformed o $2)
-          (@route o (tup hdr lo p (@sl qs 0 (sel (< (bytes_len qs) 60) (bytes_len qs) 60)) (.0 m) $2 (@caller o lo hdr)) body)))))
+          (let ((au (@caller o lo hdr)))
+            (@route (@note o (@by au) p) (tup hdr lo p (@sl qs 0 (sel (< (bytes_len qs) 60) (bytes_len qs) 60)) (.0 m) $2 au) body))))))
 
 ; --- host entry points -------------------------------------------------------------------------------------
 ; Every value crossing the boundary is one byte string.
 fn out(Rp)->Bytes:
   (let ((st (@pack (.0 $0)))) (@j (list Bytes (@st32 (bytes_len st)) st (.1 $0))))
-; $0 disk image or empty, $1 entropy, $2 instance id, $3 ticks since boot -> state
+; $0 disk image or empty, $1 entropy, $2 instance id, $3 microseconds since 1970 -> state
 fn os_boot(Bytes Bytes Bytes I)->Bytes:(@pack (@boot (@disk_banks $0) $1 $2 $3))
-; $0 state, $1 raw HTTP request, $2 is_tls, $3 ticks since boot -> u32 length, state, raw response
+; $0 state, $1 raw HTTP request, $2 is_tls, $3 microseconds since 1970 -> u32 length, state, raw response
 fn os_handle(Bytes Bytes I I)->Bytes:
   (@out (@exchange (@w (@unpack $0) 264 $3) $1 (band $2 1)))
 fn os_disk(Bytes)->Bytes:(@disk_image (@unpack $0))

@@ -19,12 +19,14 @@ type Os = (* Bytes Bytes Bytes [Bytes] Bytes Bytes Bytes)
 ;   144 fw_deny_ip   152 fw_deny_mask   160 syn_tokens   168 syn_cap
 ;   176 http_reqs   184 fw_drops   192 fault_isolations   200 nvme_commits
 ;   208 ab_slot_a   216 ab_slot_b   224 crypto_post_ok   232 tls_custom
-;   240 tls_count   248 tls_alg   256 pending_power   264 now (ticks since boot)
+;   240 tls_count   248 tls_alg   256 pending_power   264 now (us since 1970)
 ;   272 auth_ready   280 storage_ready
 ;   320 x25519_pub (32)   352 ed25519_pub (32)   384 ed25519_expanded (64)
 ;   448 p256_priv (32, big-endian)   480 p256_pub (65, padded to 72)
 ;   552 acme_token_len   560 acme_value_len   568 acme_token (120)   688 acme_value (256)
-;   total 944 bytes
+;   944 caller_len   952 caller (16)   968 target_len   976 target (48), see ledger.bfc
+;   1024 audit_count on disk
+;   total 1032 bytes
 
 fn r(Os I)->I:(@ld64 (.0 $0) $1)
 fn rb(Os I I)->Bytes:(@sl (.0 $0) $1 (w+ $1 $2))
@@ -278,7 +280,7 @@ fn commit(Os)->(* Os I):
         (nv (bytes_concat hdr (@from v2 256)))
         (ring (@cow_target_ring (@r $0 96)))
         (o1 (@wdisk (@wlive (@wstage $0 nv) nv) (w- ring 1) (@sl nv 0 end)))
-        (o2 (@w (@w (@w o1 96 ring) 112 nk) 120 ns)))
+        (o2 (@w (@w (@w (@w o1 96 ring) 112 nk) 120 ns) 1024 (@r $0 128))))
     (tup (@bump (@w o2 0 (@sys_commit_state x 3 nf)) 200) 1))
 fn commit_os(Os)->Os:(.0 (@commit $0))
 
@@ -334,7 +336,7 @@ fn fac_loop([Bytes] I Os)->Os ~ (clamp (- (list_len $0) $1) 0 461168601842738790
 ; The volume tools/default_fs.py builds for the ARM64 image, built here from site.bfc.
 fn factory()->Bytes:
   (let ((e (@zeros 61696))
-        (os (@fac_loop (@site_files) 0 (tup (@zeros 944) e e (list_new Bytes) b"" b"" b"")))
+        (os (@fac_loop (@site_files) 0 (tup (@zeros 1032) e e (list_new Bytes) b"" b"" b"")))
         (v (.2 os)) (ab (@used v)) (n (@ino_count v))
         (h (@put (@put (@put v 0 (@s "ADMNTCOW")) 8 (@st64 (bor (bor 32769 (shl n 16)) (shl 1 40)))) 16 (@st64 ab)))
         (h2 (@put h 104 (@st64 3145729))))
@@ -376,18 +378,18 @@ fn set_iid(Os Bytes)->Os:
       (let ((o1 (@wb (@w $0 48 n) 56 (@fit $1 40))) (h (@tok128 $1)))
         (if (== (bits (@x21 o1) 20 4) 3) o1
           (@w (@w (@w (@w o1 32 (.0 h)) 40 (.1 h)) 272 1) 0 (putbits (@x21 o1) 20 4 1))))))
-; $0 = disk banks, $1 = host entropy, $2 = instance id, $3 = ticks since boot.
+; $0 = disk banks, $1 = host entropy, $2 = instance id, $3 = microseconds since 1970.
 ; MMU, interrupt and network stages advance with ok = 0: a tab has none of them.
 fn boot([Bytes] Bytes Bytes I)->Os:
   (let ((x0 (putbits (@os_initial) 61 1 0))
-        (o0 (@w (@w (@w (@w (tup (@zeros 944) b"" b"" $0 b"" b"" b"") 0 x0) 160 256) 168 256) 208 3145729))
+        (o0 (@w (@w (@w (@w (tup (@zeros 1032) b"" b"" $0 b"" b"" b"") 0 x0) 160 256) 168 256) 208 3145729))
         (o1 (@uart (@w o0 264 $3) (@s "Adamant OS 1.0 on WebAssembly (kernel and HAL compiled by BAIFAI)")))
         (ok (@post))
         (o2 (@keys (@w o1 224 ok) $1))
         (x1 (@os_boot_advance (@os_boot_advance (@os_boot_advance x0 1 2 0) 2 4 0) 6 32 ok))
         (o3 (@uart (@w o2 0 (@os_boot_advance x1 4 8 1))
               (@j (list Bytes (@s "[CRYPTO] self-test ok=") (@dec ok) (@s " (SHA-256, HMAC, P-256, Ed25519)")))))
-        (o4 (@recover (@w o3 280 1)))
+        (o4 (let ((x (@recover (@w o3 280 1)))) (@w x 1024 (@r x 128))))
         (o5 (@uart o4 (@j (list Bytes (@s "[MERKLE-COW] ring=") (@dec (@r o4 96)) (@s " gen=") (@dec (bits (@x21 o4) 32 15))
               (@s " files=") (@dec (bits (@x21 o4) 48 8)) (@s " root=") (@hexb (@sl (.1 o4) 128 160))))))
         (o6 (@set_iid o5 $2))

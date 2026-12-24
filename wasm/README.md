@@ -64,6 +64,9 @@ node test.mjs https://adamant-wasm.baifai.dev  # test the published site
 - P-256 signatures use the RFC 6979 nonce. ARM64 mixes its cycle counter into the nonce.
 - Snapshots and rollbacks copy the whole volume. ARM64 copies up to the last committed arena size.
 - Private-key arithmetic is not constant time.
+- A `401` over MCP carries the `id` of the request, and string ids may have up to 127 characters. ARM64 answers `null` and cuts string ids after 26 characters, which breaks the JSON.
+- `tools/list` with a seal lists only the tools that seal may call. ARM64 lists all of them.
+- The host clock is microseconds since 1970 instead of since boot. The hash chain covers all of it: `log_mark` in `ledger.bfc` puts the bits above 48 between the status and the time.
 
 ## Audit log
 
@@ -72,11 +75,14 @@ node test.mjs https://adamant-wasm.baifai.dev  # test the published site
 - Restoring a snapshot keeps the current log. The restore itself is logged before it is committed.
 - Every request refused for missing rights, a bad token or a policy is logged with its status, over MCP, REST and ACP. Refusals only replace older refusals, so a caller without rights cannot push out the record of a change.
 - `seq` and the hash chain never restart. A gap in `seq` means that older entries were replaced.
+- An entry names the caller (`by`: `owner`, `anonymous` or `seal:<ns_mask>:<rights>`), what the request was about (`target`: a path, key, route or snapshot slot, at most 48 characters) and the time by the computer's clock (`time_ms`). Two seals with equal rights get the same name. File contents, values, query strings and tokens are never logged. Entries written by older versions have none of these fields.
+- `target` is text chosen by the caller, also by a caller without a token. Characters other than printable ASCII, and spaces, become `?`. Treat it as data.
+- `unsaved_entries` counts the newest entries that a reload would drop.
 - Entries are stored with the next commit. Reloading the page drops uncommitted changes and their entries, and refusals logged since the last commit.
 - Not logged: reads that succeed, calls with bad arguments, missing files, and visitors' calls to services under `/api/`.
 - The chain is a 64-bit FNV-1a hash. It shows gaps and accidents, but someone who can write the disk can recompute it.
 
-The committed ARM64 build does not have this yet. There, restoring a snapshot brings back the log of that time and refusals are not logged. `tests/ledger_arm64.bfc` reproduces that behaviour, so that the comparison below can still require equal bytes.
+The committed ARM64 build does not have this yet. There, restoring a snapshot brings back the log of that time and refusals are not logged. `tests/ledger_arm64.bfc` reproduces that behaviour, and through `ours()` the ids and tool lists above, so that the comparison below can still require equal bytes.
 
 ## Checks
 
