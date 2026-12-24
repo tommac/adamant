@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Adamant OS 1.0 — Zero-Shell AI Agent SDK & Binary ACP / 21-Tool MCP Client (`adamantctl`).
+"""Adamant OS 1.1 — Zero-Shell AI Agent SDK & Binary ACP / 21-Tool MCP Client (`adamantctl`).
 
 Designed for autonomous AI agents operating bare-metal Adamant OS instances over Native TLS 1.3 (:443):
   - Binary Machine-to-Machine ACP Frames (`POST /_acp`, 64-byte `ADMNTACP` state-vector & Merkle protocol)
@@ -986,7 +986,7 @@ class _RefuseArgvToken(argparse.Action):
 
 def main(argv: list[str] | None = None) -> int:
     # Abbreviations are off so that a misremembered option cannot take a token as its value.
-    p = argparse.ArgumentParser(description="Adamant OS 1.0 Zero-Shell AI Agent SDK & Control Client", allow_abbrev=False)
+    p = argparse.ArgumentParser(description="Adamant OS 1.1 Zero-Shell AI Agent SDK & Control Client", allow_abbrev=False)
     p.add_argument("--endpoint", required=True, help="Target Adamant host or URL (defaults to https://<host>)")
     p.add_argument(
         "--token-file",

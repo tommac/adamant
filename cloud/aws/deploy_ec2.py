@@ -253,7 +253,7 @@ def _upload_snapshot(region: str, blocks: dict[int, bytes], tags: dict[str, str]
 
 
 def register_ami(
-    region: str, name_prefix: str = "adamant-os-experimental-1.0-arm64", reuse_snapshot_id: str | None = None, *, allow_local_build: bool = False
+    region: str, name_prefix: str = "adamant-os-experimental-1.1-arm64", reuse_snapshot_id: str | None = None, *, allow_local_build: bool = False
 ) -> dict:
     """Snapshot and AMI of the verified image, bound to its digest by tags and by reading the blocks back."""
     manifest, efi_bytes, efi_sha = ensure_verified_boot_artifacts(allow_local_build=allow_local_build)
@@ -269,7 +269,7 @@ def register_ami(
     blocks = disk.build_ebs_1gib_blocks(efi_bytes, (ROOT / "LICENSE").read_bytes())
     content = policy.content_sha256(blocks)
     ami_name = f"{name_prefix}-{efi_sha[:12]}-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}"
-    desc = f"EXPERIMENTAL, not for production. Adamant OS 1.0 for ARM64 UEFI, no shell and no SSH (EFI {efi_sha[:12]})"
+    desc = f"EXPERIMENTAL, not for production. Adamant OS 1.1 for ARM64 UEFI, no shell and no SSH (EFI {efi_sha[:12]})"
     tags = policy.lineage_tags(ami_name, efi_sha, content)
     snap_id = reuse_snapshot_id or _upload_snapshot(region, blocks, tags, desc)
     policy.check_snapshot(_snapshot(region, snap_id), efi_sha256=efi_sha, content=content)
@@ -664,7 +664,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p_reg = sub.add_parser("register-ami", help="snapshot and AMI of the pinned release, or of a verified local build")
-    p_reg.add_argument("--name-prefix", default="adamant-os-experimental-1.0-arm64")
+    p_reg.add_argument("--name-prefix", default="adamant-os-experimental-1.1-arm64")
     p_reg.add_argument("--reuse-snapshot-id", default=None, help="a snapshot of this account that holds exactly this image")
     p_launch = sub.add_parser("launch", help="start an instance and claim it (registers the AMI first if there is none)")
     p_launch.add_argument("--name", default="adamant-os")

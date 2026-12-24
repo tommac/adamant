@@ -1,4 +1,4 @@
-# Adamant OS 1.0 — System Architecture
+# Adamant OS 1.1 — System Architecture
 
 > **Experimental.** Adamant OS is research software. Do not use it for production workloads or sensitive data. Interfaces and on-disk formats may change without notice.
 
@@ -32,7 +32,7 @@ machine over capability-sealed TLS 1.3 channels.
 Adamant adapts four foundational concepts from Bell Labs Plan 9 and 9front,
 re-engineered for machine-to-machine operation:
 
-| Plan 9 / 9front Idea | Adamant OS 1.0 Adaptation |
+| Plan 9 / 9front Idea | Adamant OS 1.1 Adaptation |
 | :--- | :--- |
 | **Per-process private namespaces (`rfork RFNAMEG`)** | Every delegated agent capability seal (`cap_<16 hex>_<16 hex>_<32 hex>`) carries an attenuated 8-bit `ns_mask`. Subsystems outside that mask do not return "permission denied"—they are **unnameable (`404`)** in that agent's universe. |
 | **Unified synthetic file trees (`9P`)** | Eight typed kernel trees (`/web`, `/kv`, `/dump`, `/factotum`, `/net`, `/srv`, `/plumb`, `/sys`) exposed deterministically over TLS 1.3 (`adamant_ns_walk` and binary `/_acp`). |

@@ -563,7 +563,7 @@ fn boot(Bytes Bytes Bytes I Bytes Bytes)->Os:
         (mine (@has $0 0 (@s "ADMNTDS2"))) (bl (@blank)) (fv (@factory (@site_files)))
         (o0 (@w (@w (@w (@w (@w (@w bl 0 x0) 160 256) 168 256) 208 3145729) 1544 1000000) 264 $3))
         (o1 (tup (.0 o0) fv fv (if mine (@cut_l $0 0 11 52 (list_new Bytes)) (@banks 0 (list_new Bytes))) b"" b"" b"" (.7 o0)))
-        (oi (@uart (@wb (@restore_rt o1 fv) 1264 (@fit $5 32)) (@s "Adamant OS 1.0 on WebAssembly (kernel and HAL compiled by BAIFAI)")))
+        (oi (@uart (@wb (@restore_rt o1 fv) 1264 (@fit $5 32)) (@s "Adamant OS 1.1 on WebAssembly (kernel and HAL compiled by BAIFAI)")))
         (o2 (if (== (bytes_len $5) 32) (@uart oi (bytes_concat (@s "[IMAGE] sha256=") (@hexb $5))) oi))
         (ok (@post))
         (o3 (@keys (@wb (@w (@wb (@w o2 224 ok) 1296 (@handlers 1 b"")) 48 (sel (> n 38) 38 n)) 56 (@fit $2 38)) $1))

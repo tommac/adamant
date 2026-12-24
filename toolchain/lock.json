@@ -1,6 +1,6 @@
 {
   "os_name": "Adamant",
-  "os_version": "1.0.0",
+  "os_version": "1.1.0",
   "stack_name": "Beacon on Adamant",
   "source_date_epoch": 0,
   "baifai_guest_compiler": {

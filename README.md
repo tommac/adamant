@@ -1,4 +1,4 @@
-# Adamant OS 1.0 (Experimental)
+# Adamant OS 1.1 (Experimental)
 
 > **Experimental.** Adamant OS is research software. Do not use it for production workloads or sensitive data. Interfaces and on-disk formats may change without notice.
 
@@ -54,7 +54,7 @@ flowchart LR
     Agent["Authorized AI Agent<br/>(Anywhere)"]
     Browser["Web & API Clients<br/>(Browsers / Microservices)"]
 
-    subgraph Adamant["Adamant OS 1.0 (ARM64 UEFI Bare-Metal — 0B C / 0B Rust)"]
+    subgraph Adamant["Adamant OS 1.1 (ARM64 UEFI Bare-Metal — 0B C / 0B Rust)"]
         FW["ENA Dual-Stack IPv4/IPv6<br/>+ Token-Bucket Firewall"]
         TLS["Native TLS 1.3 (:443)<br/>X25519 + ECDSA-P256 + ChaCha20-Poly1305"]
         FAC["/factotum Enclave<br/>P-256 ACME Signing & Scoped cap_* Seals"]

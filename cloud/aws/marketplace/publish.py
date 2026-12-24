@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate or submit an AWS Marketplace Catalog API `StartChangeSet` payload for Adamant OS 1.0.
+"""Generate or submit an AWS Marketplace Catalog API `StartChangeSet` payload for Adamant OS 1.1.
 
 Without --submit it prints the payload. With --submit the build in target/ has to pass the Marketplace checks and
 tools/release_gate.py, and the AMI and its snapshot have to be made from exactly that image.
@@ -21,7 +21,7 @@ import deploy_ec2  # noqa: E402
 import verify_ami  # noqa: E402
 
 
-def build_changeset(ami_id: str, role_arn: str, version_title: str = "1.0.0") -> dict:
+def build_changeset(ami_id: str, role_arn: str, version_title: str = "1.1.0") -> dict:
     return {
         "Catalog": "AWSMarketplace",
         "ChangeSetName": f"AdamantOS-{version_title.replace('.', '-')}",
@@ -30,7 +30,7 @@ def build_changeset(ami_id: str, role_arn: str, version_title: str = "1.0.0") ->
                 "ChangeType": "CreateProduct",
                 "Entity": {"Type": "AmiProduct@1.0"},
                 "DetailsDocument": {
-                    "ProductTitle": "Adamant OS 1.0 (Experimental) — Zero-Shell Bare-Metal Cloud OS (ARM64)",
+                    "ProductTitle": "Adamant OS 1.1 (Experimental) — Zero-Shell Bare-Metal Cloud OS (ARM64)",
                     "ShortDescription": (
                         "Experimental, not for production. 100% pure BAIFAI bare-metal ARM64 operating system with native TLS 1.3 Beacon web/API "
                         "server, ACID KV database, Factotum enclave, and zero-shell MCP/ACP agent control."

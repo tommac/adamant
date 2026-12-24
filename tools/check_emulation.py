@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Full ARM64 Hardware Emulation, 4-Level MMU W^X Enforcement, Live OpenSSL 3.6.2 TLS 1.3,
-Binary ACP, & Namespace Security Verification Suite for Adamant OS 1.0 (`BOOTAA64.EFI`).
+Binary ACP, & Namespace Security Verification Suite for Adamant OS 1.1 (`BOOTAA64.EFI`).
 
 The machine model is tools/sim.py. ADAMANT_SIM selects its CPU backend (unicorn, hvf or auto).
 """

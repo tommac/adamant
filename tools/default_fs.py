@@ -112,12 +112,12 @@ a:hover { text-decoration: underline; }
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Adamant OS 1.0 &mdash; Beacon Web &amp; Server Runtime</title>
+  <title>Adamant OS 1.1 &mdash; Beacon Web &amp; Server Runtime</title>
   <link rel="stylesheet" href="/assets/adamant.css">
 </head>
 <body>
   <main>
-    <span class="badge">Experimental &bull; Adamant OS 1.0 &bull; BAIFAI policy, AArch64 assembly &bull; 0B C / 0B Rust &bull; Native TLS 1.3</span>
+    <span class="badge">Experimental &bull; Adamant OS 1.1 &bull; BAIFAI policy, AArch64 assembly &bull; 0B C / 0B Rust &bull; Native TLS 1.3</span>
     <h1>Zero-Shell Bare-Metal Cloud OS</h1>
     <p class="lead">
       This instance runs directly on bare-metal ARM64 hardware without Linux, C, Rust, SSH, or a human shell.
@@ -153,7 +153,7 @@ a:hover { text-decoration: underline; }
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Adamant OS 1.0 &mdash; Agent &amp; Runtime Specification</title>
+  <title>Adamant OS 1.1 &mdash; Agent &amp; Runtime Specification</title>
   <link rel="stylesheet" href="/assets/adamant.css">
 </head>
 <body>

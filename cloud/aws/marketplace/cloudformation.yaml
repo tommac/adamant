@@ -1,13 +1,13 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
-  EXPERIMENTAL, not for production. Adamant OS 1.0 — Zero-Shell AI-Native Bare-Metal ARM64 Operating System & Beacon TLS 1.3 Server
+  EXPERIMENTAL, not for production. Adamant OS 1.1 — Zero-Shell AI-Native Bare-Metal ARM64 Operating System & Beacon TLS 1.3 Server
   (BAIFAI policy, AArch64 assembly, 0B C, 0B Rust, No SSH/Shell; operated over TLS 1.3 /mcp & binary /_acp).
 
 Parameters:
   AdamantAmiId:
     Type: AWS::EC2::Image::Id
     Description: >-
-      Adamant OS 1.0 (experimental) ARM64 UEFI AMI of your account. Its tag EfiSha256 names the image it was made from.
+      Adamant OS 1.1 (experimental) ARM64 UEFI AMI of your account. Its tag EfiSha256 names the image it was made from.
   InstanceType:
     Type: String
     Default: t4g.nano

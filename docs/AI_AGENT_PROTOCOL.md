@@ -1,4 +1,4 @@
-# Adamant OS 1.0 — Zero-Shell AI Agent Protocol (`ACP` & `MCP`)
+# Adamant OS 1.1 — Zero-Shell AI Agent Protocol (`ACP` & `MCP`)
 
 > **Experimental.** Adamant OS is research software. Do not use it for production workloads or sensitive data. Interfaces and on-disk formats may change without notice.
 

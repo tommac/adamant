@@ -1,4 +1,4 @@
-# Adamant OS 1.0 (Experimental) — TL;DR
+# Adamant OS 1.1 (Experimental) — TL;DR
 
 > **Experimental.** Adamant OS is research software. Do not use it for production workloads or sensitive data. Interfaces and on-disk formats may change without notice.
 
