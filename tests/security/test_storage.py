@@ -1395,7 +1395,7 @@ def test_l04_changed_cut_and_reordered_records_are_found():
     count = m.state("ST_AUDIT_COUNT")
     tab = m.workspace(LIVE, cf.DATA_OFF)
     a, b = cf.AUDIT_OFF + 5 * 128, cf.AUDIT_OFF + 6 * 128
-    for what, at, data in (("text", a + 0x20, b"E"), ("status", a + 0x18, b"\1"), ("time", a + 8, b"\xff"), ("principal", a + 0x70, b"\7"), ("request", a + 0x78, b"\7"), ("chain field", a + 0x10, b"\1\2"),
+    for what, at, data in (("text", a + 0x20, b"E"), ("status", a + 0x18, b"\1"), ("time", a + 8, bytes([tab[a + 8] ^ 0xFF])), ("principal", a + 0x70, b"\7"), ("request", a + 0x78, b"\7"), ("chain field", a + 0x10, b"\1\2"),
                            ("two records swapped", a, tab[b : b + 128] + tab[a : a + 128]), ("a record removed", a, bytes(128)), ("the base", cf.AUDBASE_OFF, b"\1\2")):
         m.sim.cpu.mem_write(base + at, data)
         check(m.sim.call("audit_verify_live") == 0, f"not noticed: {what}")

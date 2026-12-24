@@ -334,7 +334,8 @@ def test_h10_server_sequence_numbers_are_unpredictable():
         check(not m.slots(), f"the resets did not free the slots: {len(m.slots())}")
     check(len(set(isns)) == len(isns), "a sequence number was used twice")
     near = [min((a - b) & M32, (b - a) & M32) for a, b in zip(isns, isns[1:])]
-    check(sum(g < 1 << 24 for g in near) <= 4, f"neighbours differ by little: {sorted(near)[:8]}")
+    # random numbers give 1.1 on average and more than 10 once in 30 million runs; a counter gives all 143
+    check(sum(g < 1 << 24 for g in near) <= 10, f"neighbours differ by little: {sorted(near)[:8]}")
     check(len({i >> 24 for i in isns}) > 80, f"the high byte takes only {len({i >> 24 for i in isns})} values")
     bits = [sum(i >> b & 1 for i in isns) / len(isns) for b in range(32)]
     check(all(0.3 < b < 0.7 for b in bits), f"biased bits: {[round(b, 2) for b in bits]}")
