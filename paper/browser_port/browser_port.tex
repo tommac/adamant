@@ -1,0 +1,242 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{array}
+
+\setlength{\emergencystretch}{3em}
+\hypersetup{colorlinks=true, linkcolor=blue!60!black, citecolor=blue!60!black, urlcolor=blue!60!black}
+\input{numbers} % every measured number, written by make_numbers.py
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\title{%
+  {\normalsize\textbf{Unpublished draft}}\\[6pt]
+  \textbf{Equal Is Not Correct: Shared Defects in a Browser Port of an Experimental Operating System}%
+}
+
+\author{
+  Tom Maciejewski\\
+  \small certXiv Editorial \& Verification Lab\\
+  \small \texttt{tom@certXiv.org}
+}
+
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+A port of a program is often tested by comparing it with the original. We report what such a comparison found and missed when Adamant OS, an experimental ARM64 server written largely in assembly, was ported to WebAssembly so that it runs in a browser tab. We recorded requests to the original in an emulator, replayed them on the port, and compared responses, internal state and disk contents. The first published port agreed with the original on all \firstExchanges{} recorded exchanges. It also failed \firstRulesFailed{} of \firstRules{} checks that state rules for the audit log, because both versions erased log entries when a snapshot was restored and recorded no refused requests. In all, we describe six defects that both versions had and that the comparison did not report, including one that let a credential without rights replace the owner's. We then planted \faults{} random single-token faults in the current port only. The comparison noticed \faultReplay{} of them and the rule-based tests \faultRules{}. Of the \faultNeither{} that neither noticed, \faultNoEffect{} have no effect and \faultGap{} exposed gaps in the tests. Comparison is a strong check that a port is faithful. It says nothing about defects that the port reproduces, and it needs a second set of tests that state what must hold in either version. All ARM64 results come from emulation, and the study covers one system.
+\end{abstract}
+
+\section{Introduction}
+
+Suppose that a program has to run on a new platform and that its code cannot be reused. One way to test the new version is to run both on the same inputs and to compare the results. This is differential testing \cite{mckeeman1998differential}. It needs no specification, since the old version supplies the expected answers, and it has found hundreds of defects in compilers \cite{yang2011csmith}.
+
+The method has a known blind spot. If both versions are wrong in the same way, they agree. This is one form of the oracle problem \cite{barr2015oracle}. In an experiment with $27$ independently written versions of one program, Knight and Leveson found that failures on the same input were far more frequent than independence would predict \cite{knight1986nversion}. A port is a harder case, because it is not independent at all. Its author reads the original and copies its behaviour on purpose.
+
+This paper is a case study of that blind spot. Adamant OS \cite{certxiv_2612_00177v1} is an experimental server operating system for ARM64 without a shell, which programs and software agents operate through typed requests. We ported it to WebAssembly \cite{haas2017wasm}. The result boots in a browser tab, serves a website, keeps a disk in the browser's storage, and can be operated by an agent through a relay. The port was compared with the original in detail and is, by that measure, faithful. Around its publication we found six defects that both versions shared. This paper describes:
+\begin{enumerate}[leftmargin=1.6em]
+  \item the port and the comparison (\S\ref{sec:port}, \S\ref{sec:compare});
+  \item six shared defects, how each was found, and why the comparison was silent (\S\ref{sec:shared});
+  \item an experiment with planted faults, which measures the comparison and the rule-based tests on the same port (\S\ref{sec:planted}); and
+  \item the practice that we draw from this (\S\ref{sec:practice}).
+\end{enumerate}
+
+We do not claim a new testing method. The contribution is a documented example with its data, including the parts that reflect badly on the system.
+
+\section{The Port}
+\label{sec:port}
+
+On ARM64, Adamant's policy decisions are small functions in BAIFAI \cite{certxiv_2612_00132v1}, a language with its own self-hosted compiler. Drivers, network protocols, storage and request handling are assembly. For the port, \curKernel{} policy modules are compiled to WebAssembly without a change. What the assembly did above the level of the hardware was written again in BAIFAI. Table~\ref{tab:parts} lists the parts of the current version.
+
+\begin{table}[ht]
+\centering
+\caption{Parts of the current port. The module has \curNodes{} functions and \curBytes{} bytes.}
+\label{tab:parts}
+\footnotesize
+\begin{tabular}{@{}L{0.52\linewidth}L{0.40\linewidth}@{}}
+\toprule
+\textbf{Part} & \textbf{Source} \\
+\midrule
+Policy: rights, seals, snapshots, record versions, routing & \curKernel{} BAIFAI modules, shared with ARM64 \\
+Storage, HTTP, REST, MCP, binary protocol, audit log, cryptography, console & \curLines{} lines of BAIFAI, new for the port \\
+Fixed texts and the initial website & \curGenerated{} lines, generated from the ARM64 sources \\
+Page loader: time, random numbers, browser storage & \curLoader{} bytes of JavaScript \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The port has no network stack, TLS, memory protection or disk driver, because a browser tab offers no access to such hardware. Requests enter through one exported function that takes the bytes of an HTTP request and returns the bytes of the answer. Status fields that describe missing hardware are zero, false or null, with exceptions that keep their ARM64 names, such as \texttt{nvme\_ready} for the disk in the browser.
+
+An agent outside the browser reaches the system through a relay. The page opens a WebSocket, the relay passes each request to it, and the system in the tab checks the credential and answers. The relay is JavaScript and takes no decision about rights.
+
+The compiler proves the policy modules total. It did not finish this proof for the new parts of the port, so these are type-checked, compiled by the self-hosted compiler, cross-checked by a second implementation, and tested.
+
+\section{Comparing the Port with the Original}
+\label{sec:compare}
+
+The original runs in a CPU emulator with simulated devices. A script sends it scenarios: website and record operations, credentials of several kinds, snapshots, restarts, malformed input, and random sequences with fixed seeds. For each request it records the bytes of the request and of the response, and the state afterwards. The port then starts with the same keys, clock and random input, receives the same requests, and has to give the same results.
+
+In the current version, equality is required for each response, for \curFieldsEach{} fields of the internal state and for both working volumes after every request, and at the end for every bank on the disk. The exceptions are listed in the comparison script. ECDSA signatures use different nonces, so both are verified instead. Values that depend on a random salt are checked by a separate program that reads the disk format. The port also keeps refused requests in a list of its own. For the comparison, that module is replaced by one that follows ARM64.
+
+Table~\ref{tab:compare} gives the results for the first published port and for the current one. Between the two lies a revision of both systems after a security review.
+
+\begin{table}[ht]
+\centering
+\caption{Comparison with the emulated ARM64 system, and the rules of the audit log on the same ports. The rules for the first port are those written for its repair. The current rules are a later, longer set.}
+\label{tab:compare}
+\footnotesize
+\begin{tabular}{@{}lrr@{}}
+\toprule
+ & \textbf{First port} & \textbf{Current port} \\
+\midrule
+Recorded scenarios & \firstRecordings{} & \curRecordings{} \\
+Exchanges compared & \firstExchanges{} & \curExchanges{} \\
+Exchanges that differ & \firstDifferent{} & 0 \\
+Audit log rules that hold & 57 of \firstRules{} & \curRules{} of \curRules{} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The comparison was useful. Two examples show the kind of defect that it finds:
+\begin{itemize}[leftmargin=1.6em]
+  \item \textbf{A defect in the original.} The ARM64 code marked committed volumes with \texttt{ADMNCTOW}, where the documentation and the initial volume say \texttt{ADMNTCOW}. As a consequence, the original could not create a snapshot before its first commit. The port had used the documented name.
+  \item \textbf{A defect in the port.} During the later revision, the port refused a malformed record key too early, so that the refusal was missing from the log. In the scenario written for this, \acpDifferent{} of \acpExchanges{} exchanges differed. After the repair none did.
+\end{itemize}
+In both cases the two versions had been written differently. That is the condition under which a comparison can speak.
+
+\section{Six Defects That Both Versions Had}
+\label{sec:shared}
+
+Table~\ref{tab:shared} lists defects that were present in the original and in the port at the same time. None was reported by the comparison. The third and fourth are the reason for the failed rules in Table~\ref{tab:compare}.
+
+\begin{table}[ht]
+\centering
+\caption{Shared defects and how they were found.}
+\label{tab:shared}
+\footnotesize
+\begin{tabular}{@{}lL{0.47\linewidth}L{0.37\linewidth}@{}}
+\toprule
+ & \textbf{Defect} & \textbf{Found by} \\
+\midrule
+1 & REST routes checked that a caller was known, but not what the caller was allowed to do. A credential without rights could replace the owner's. & Reading the ARM64 source, then the port \\
+\addlinespace[2pt]
+2 & A delegated administrator could still replace the owner's credential after defect 1 was repaired. & Reading the repaired code \\
+\addlinespace[2pt]
+3 & Restoring a snapshot erased all log entries written since the snapshot. & A six-step walkthrough written for agents \\
+\addlinespace[2pt]
+4 & Refused requests left no trace in the log. & The same walkthrough \\
+\addlinespace[2pt]
+5 & The default owner credential was the machine's instance identifier, which is not a secret. & Security review of the source \\
+\addlinespace[2pt]
+6 & \texttt{rollback} promised to discard uncommitted changes but left uncommitted records in place. & Repeating the walkthrough on the published site \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Missing authorization (1 and 2).} The kernel has a verified function that decides whether a credential allows an operation. The REST routes of the ARM64 system never called it. The port's router was new code in another language, and it had the same omission. At that time, before the port was published, both sides agreed on \authBefore{} exchanges, none of which used a delegated credential on these routes. After the original was repaired and scenarios for delegated credentials were added, the unrepaired port differed in \authMismatch{} places over \authNew{} new exchanges. The repaired port agreed on all \authAfter{}. The comparison could see the defect only after one side had been repaired and somebody had thought of the scenario.
+
+The second defect remained in both. The scenario that now covers it states the expected answers itself, because two systems with the same defect would compare equal.
+
+\paragraph{The audit log (3 and 4).} The log was stored inside the volume that a snapshot copies. Restoring the snapshot therefore put back the old log. After \emph{write, snapshot, delete, restore}, the system reported one more entry than it could show, and the missing entry was the deletion. An operator who restores a snapshot after an incident would lose the record of the incident. The port reproduced this byte for byte, as intended.
+
+Both defects came to light in a walkthrough, a short text that asks an agent to try the system: change the home page, take a snapshot, delete the page, restore it, attempt a write that must be refused, and at the end compare the audit log with what was done. The last step is what mattered. The recorded scenarios also contain snapshots, restores and reads of the log, and no one had stated that the log must not shrink.
+
+The repaired port keeps the log across a restore and records refusals. Since a refused request costs the caller nothing, refusals get a limited share of the log. Otherwise anyone could push out the record of real changes. The first revision of the ARM64 system limited only their rate. We sent \slowRefusals{} refused requests, \slowApart{} seconds apart in simulated time, and no record of a change was left in its $64$ entries. The test that accompanied the rate limit had sent only a quick burst. ARM64 now also limits refusals to $16$ of the $64$ entries.
+
+\paragraph{Default credential (5).} The instance identifier of a cloud machine appears in consoles and logs. The port copied its use as the owner's credential. Now a new machine creates a random token, and the page exchanges it at once for a random credential of $192$ bits.
+
+\paragraph{A false description (6).} Here the behaviour was kept and the text was changed, so that \texttt{rollback} now promises less. The answer to a write also says whether the record has been committed. We count this as a defect because an agent has only the description to go by.
+
+A security review of the ARM64 source found \findings{} problems in all, and a second pass over the repairs found \secondPass{} more. Those that can apply to a browser tab applied to the port as well.
+
+\section{Planted Faults}
+\label{sec:planted}
+
+The shared defects show what the comparison cannot see. To measure what it can see, we planted faults in the current port alone. This is mutation testing \cite{demillo1978hints}, applied to two groups of tests. We listed \faultSites{} places in its two central modules where a comparison, a logical connective or an integer constant can be changed, and drew places at random with a fixed seed. Each fault changes one token: \texttt{<} becomes \texttt{<=}, \texttt{==} becomes \texttt{!=}, \emph{and} becomes \emph{or}, or $n$ becomes $n+1$. Every faulty port was compiled in the normal way and given to two groups of tests:
+\begin{itemize}[leftmargin=1.6em]
+  \item the \textbf{comparison} with the \curRecordings{} recorded ARM64 scenarios; and
+  \item the \textbf{rule-based tests}: the \curRules{} checks of the audit log, and the \curAttack{} attack tests that apply to a tab. Most of the latter were written for the ARM64 system, and they state the correct outcome of an attack.
+\end{itemize}
+
+\begin{table}[ht]
+\centering
+\caption{Planted faults in the current port, by the tests that noticed them.}
+\label{tab:planted}
+\footnotesize
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+ & & \multicolumn{4}{c}{\textbf{Noticed by}} \\
+\cmidrule(l){3-6}
+\textbf{Kind of fault} & \textbf{Planted} & \textbf{Comparison} & \textbf{Rules} & \textbf{Both} & \textbf{Neither} \\
+\midrule
+Comparison operator & \faultComparisonAll{} & \faultComparisonReplay{} & \faultComparisonRules{} & \faultComparisonBoth{} & \faultComparisonNeither{} \\
+Logical connective & \faultConnectiveAll{} & \faultConnectiveReplay{} & \faultConnectiveRules{} & \faultConnectiveBoth{} & \faultConnectiveNeither{} \\
+Integer constant & \faultLiteralAll{} & \faultLiteralReplay{} & \faultLiteralRules{} & \faultLiteralBoth{} & \faultLiteralNeither{} \\
+\midrule
+All & \faults{} & \faultReplay{} & \faultRules{} & \faultBoth{} & \faultNeither{} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:planted} gives the result. A further \faultBroken{} faults did not compile and were replaced by the next ones drawn. At least one group noticed \faultAny{} of the \faults{}. The comparison noticed \faultReplay{} and the rules \faultRules{}, a difference too small to rank the two (exact McNemar test, $p = \faultP{}$). They are not redundant. The comparison alone noticed \faultOnlyReplay{} faults, such as a changed response header. The rules alone noticed \faultOnlyRules{}, among them one in the check of a damaged disk and two in the handling of unusual JSON strings.
+
+We then read the \faultNeither{} faults that neither group had noticed:
+\begin{itemize}[leftmargin=1.6em]
+  \item \textbf{\faultNoEffect{} cannot change any result.} One of them, for example, sets a bit that is already set.
+  \item \textbf{\faultGap{} are gaps in the tests.} A single targeted request, or a series of the same request, tells the faulty port from the right one. One faulty port accepted the owner's credential under a wrong authentication scheme, and one did not count malformed credentials as failed attempts. Neither gave access to a caller without a valid credential. The other two concern the type of \texttt{.zip} files and the text of an error. Each now has a test.
+  \item \textbf{\faultUndecided{} are undecided.} A few targeted requests showed no difference, and we have no argument that there is none.
+\end{itemize}
+
+Against faults in one version only, the comparison thus did about as well as tests that somebody had to think of. Against the defects of \S\ref{sec:shared}, the same method reported nothing. The difference lies in where the fault is and not in how well the comparison was made.
+
+\section{What We Do Now}
+\label{sec:practice}
+
+\begin{enumerate}[leftmargin=1.6em]
+  \item \textbf{Keep the comparison.} It is cheap once recorded, and it checks details that nobody would write down as a rule.
+  \item \textbf{State rules that hold for both versions, and run them on both.} The attack tests of the ARM64 system now run unchanged on the port wherever they can apply. A test that does not apply is listed with the reason.
+  \item \textbf{Give each scenario an expected outcome.} A recording says what happened. For anything that concerns rights or records, the scenario should also say what must happen.
+  \item \textbf{Compare the system's account of itself with what was done.} Three of the six defects were found by reading the audit log or a tool's description after a few ordinary steps.
+  \item \textbf{After repairing a defect in one version, look for it in the other before trusting the comparison.} The repair creates a difference only if a scenario reaches it.
+\end{enumerate}
+
+Some of these rules could be enforced by the language. We have proposed, and not implemented, types that would reject a request handler that does not consult the authorization function, and storage regions that a function may extend but not replace. They are meant to turn defects 1 and 3 into compile errors.
+
+\section{Related Work}
+
+McKeeman introduced differential testing for compilers \cite{mckeeman1998differential}, and Csmith showed its strength with random programs \cite{yang2011csmith}. Both rely on several implementations whose faults differ. Knight and Leveson tested that assumption for independently written programs and rejected it \cite{knight1986nversion}. Barr et al.\ survey ways to decide whether an output is correct, of which comparison with another version is one \cite{barr2015oracle}. Our rules correspond to what they call specified oracles.
+
+Schneier and Kelsey describe audit logs that an attacker who takes over a machine cannot alter unnoticed for the time before the attack \cite{schneier1999audit}. Adamant's log is weaker. Its entries are chained with a keyed hash \cite{krawczyk1997hmac}, and whoever holds the key can rewrite them. Defect 3 required no attacker at all.
+
+Browsix brings Unix processes, files and pipes to web pages, so that existing programs can run there \cite{powers2017browsix}. Our port has a different aim. It runs one specific system, with the same decisions, protocols and disk format as on the server.
+
+\section{Limitations}
+
+\begin{itemize}[leftmargin=1.6em]
+  \item \textbf{One case.} We studied one system and one port of it. The number of shared defects says nothing about other systems, and there may be more in this one.
+  \item \textbf{Rules written with hindsight.} The checks of the audit log were written after defects 3 and 4 were known. That \firstRulesFailed{} of them fail on the first port shows the defects, not the power of an independent test.
+  \item \textbf{Not independent.} The original, the port and both groups of tests come from one project. There has been no external audit.
+  \item \textbf{Simple faults.} Planted faults are a usable substitute for real ones in many cases, but not in all \cite{just2014mutants}. Ours change one token each and were planted in two modules. For \faultUndecided{} of them we do not know whether they change anything.
+  \item \textbf{Emulation.} In this study the ARM64 system ran only on an emulated or virtual processor. The revised image has not run on a physical server.
+  \item \textbf{Random scenarios.} Six scenarios stop after a fixed time, so a new recording has a slightly different number of exchanges.
+  \item \textbf{Browsers.} The automated tests of the finished page run only in Chrome.
+\end{itemize}
+
+\section{Availability}
+
+The sources, tests and results are at \url{https://github.com/tommac/adamant} under the MIT licence. The port is in \path{wasm/}, and this paper, its data and the experiment are in \path{paper/browser_port/}. The first published port is commit \texttt{7ac7ecf} and the current one is \texttt{c5ff56a}. The command \texttt{wasm/check.py -{}-arm64 .} records and compares, and \path{seeded_faults.py} repeats \S\ref{sec:planted}. The port runs at \url{https://adamant-wasm.baifai.dev}. It is experimental and should not hold private data.
+
+\section{Conclusion}
+
+The first port of Adamant OS equalled the original on every recorded exchange, down to the bytes on its disk, and in both of them restoring a snapshot erased the evidence of what had happened since. The two statements do not conflict. A comparison establishes that a port is faithful, and a faithful port keeps the defects. To learn whether either version is right, somebody has to say what right means, and test that.
+
+\bibliographystyle{plain}
+\bibliography{references}
+
+\end{document}

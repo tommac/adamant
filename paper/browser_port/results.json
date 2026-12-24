@@ -1,0 +1,25 @@
+{
+ "note": "Measured results used in browser_port.tex. ARM64 always means emulation, never physical hardware.",
+ "first_port": {
+  "commit": "7ac7ecf", "module_sha256": "007d2547c58ebad6", "nodes": 796, "module_bytes": 201317, "port_lines": 2024,
+  "comparison": {"recordings": 28, "exchanges": 1217, "different": 0, "volumes": 56, "signatures": 4, "known": 1,
+   "how": "wasm/check.py of 7ac7ecf: replay.mjs on 28 recordings of the ARM64 build of 7ac7ecf (Unicorn)"},
+  "audit_rules": {"passed": 57, "failed": 37, "how": "wasm/tests/audit.mjs of bd3c3df on the module of 7ac7ecf"}
+ },
+ "repaired_port": {"commit": "bd3c3df", "module_sha256": "772b8989b291e4da", "audit_rules": {"passed": 94, "failed": 0},
+  "comparison": {"exchanges": 1217, "different": 0, "how": "the same 28 recordings, with the log module replaced by tests/ledger_arm64.bfc"}},
+ "current_port": {
+  "commit": "c5ff56a", "module_sha256": "f72797602c230cfd", "nodes": 1105, "module_bytes": 288046, "port_lines": 2841, "generated_lines": 390, "kernel_modules": 15,
+  "loader_bytes": 9201, "relay_bytes": 10914, "agent_box_bytes": 6551,
+  "comparison": {"recordings": 33, "exchanges": 2237, "different": 0, "state_fields_per_exchange": 39, "state_fields": 88530, "volumes": 66, "banks": 85, "signatures": 4, "seconds": 349,
+   "how": "wasm/check.py --arm64 . at c5ff56a, ARM64 image payload f5ce2af578bcb0b2 on Unicorn"},
+  "audit_rules": {"passed": 117, "failed": 0}, "attack_tests": {"passed": 121, "failed": 0, "not_applicable": 62},
+  "arm64_attack_tests": {"passed": 271, "failed": 0, "how": "tests/security/run.py on Apple's Hypervisor framework"},
+  "page_checks": {"passed": 48, "failed": 0}, "relay_checks_published_site": {"passed": 56, "failed": 0, "commit": "1a51514"}
+ },
+ "authorization_defect": {"exchanges_with_defect_on_both_sides": 1240, "different": 0, "exchanges_after_fix": 1451, "new_seal_exchanges": 184, "mismatches_of_unfixed_port": 332,
+  "how": "tommac/baifai evolution/ITERATIONS.md, row 'Adamant in the browser: authorization witness'"},
+ "acp_defect_found_by_comparison": {"exchanges": 132, "different_before": 113, "different_after": 0, "how": "recorded during the port to volume format 2"},
+ "slow_refusals": {"refusals": 70, "seconds_apart": 9, "ring": 64, "changes_left": 0, "how": "services branch of the ARM64 rewrite at 95079cd, emulated clock"},
+ "review": {"findings": 54, "second_pass": 7, "how": "docs/REVIEW_STATUS.md"}
+}

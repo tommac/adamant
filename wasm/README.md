@@ -123,6 +123,7 @@ python3 wasm/check.py
 |---|---|
 | `tests/units.bfc` | Known-answer vectors and digests of the whole state, on the BAIFAI VM and in WebAssembly (Node). The results must be equal. |
 | `tests/audit.mjs` | Rules of the audit log over MCP, REST and ACP. |
+| `tests/gaps.mjs` | Four requests that no other test sent. Planted faults that every test had missed led to them. |
 | `tests/security.py` | The kernel's own adversarial suites from `tests/security/`, unchanged, against the module. It lists every test that cannot apply to a tab, with the reason. |
 | `tests/page.mjs` | The finished page in headless Chrome: storage that fails, two tabs, damaged and old disks. `tools/cow_format.py` then verifies the disk that the browser stored. |
 
@@ -131,5 +132,7 @@ target/venv/bin/python wasm/check.py --arm64 .
 ```
 
 This also records traffic from the emulated ARM64 build and replays it on the port. After every request it compares the response, 39 state fields and both volumes, and at the end every bank on the disk. Two things cannot be equal. Values that follow from the random salt of the sealed credentials are left out, and `tools/cow_format.py` verifies them on both disks. P-256 signatures use different nonces, so both are verified instead. The ARM64 build in `target/` must come from the current sources.
+
+The comparison shows that the port does what the ARM64 build does, not that either is right. Both had the same defects in authorization and in the audit log, and the comparison reported none of them. An unpublished draft paper describes this and measures both kinds of test: [`paper/browser_port/browser_port.pdf`](../paper/browser_port/browser_port.pdf).
 
 The kernel modules keep their `build-total` proof. The new HAL, crypto and console modules are type-checked, cross-checked and tested, but not proven total: `build-total` did not finish on them.

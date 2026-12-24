@@ -1,0 +1,145 @@
+{
+ "note": "The planted faults that neither the comparison nor the rule-based tests noticed, read by hand. Every gap now has a test in wasm/tests/gaps.mjs, which passes on the right port and fails on the faulty one.",
+ "faults": [
+  {
+   "draw": 2,
+   "file": "http",
+   "line": 408,
+   "function": "headers",
+   "old": "1",
+   "new": "2",
+   "verdict": "no effect",
+   "reason": "The condition also requires bit 5 to be 0, so reading bits 4 and 5 gives the same value as reading bit 4."
+  },
+  {
+   "draw": 9,
+   "file": "hal",
+   "line": 295,
+   "function": "mime_id",
+   "old": "11",
+   "new": "12",
+   "verdict": "gap",
+   "reason": "A .zip file is served as application/xml."
+  },
+  {
+   "draw": 10,
+   "file": "hal",
+   "line": 318,
+   "function": "file_put",
+   "old": "0",
+   "new": "1",
+   "verdict": "no effect",
+   "reason": "The operand is the offset of a file record, which is at least 256, or negative if there is none."
+  },
+  {
+   "draw": 16,
+   "file": "hal",
+   "line": 163,
+   "function": "svr_ok",
+   "old": "0",
+   "new": "1",
+   "verdict": "undecided",
+   "reason": "No difference was found with a few targeted requests, and no argument that there is none."
+  },
+  {
+   "draw": 33,
+   "file": "http",
+   "line": 31,
+   "function": "utf8_ok",
+   "old": ">=",
+   "new": ">",
+   "verdict": "no effect",
+   "reason": "One byte past the end reads as 0, a valid character, and the next step ends with the same answer."
+  },
+  {
+   "draw": 39,
+   "file": "hal",
+   "line": 437,
+   "function": "svc_run",
+   "old": "<",
+   "new": "<=",
+   "verdict": "no effect",
+   "reason": "The operand is the offset of a key record, which is at least 24832, or negative if there is none."
+  },
+  {
+   "draw": 40,
+   "file": "hal",
+   "line": 565,
+   "function": "boot",
+   "old": "0",
+   "new": "1",
+   "verdict": "undecided",
+   "reason": "No difference was found with a few targeted requests, and no argument that there is none."
+  },
+  {
+   "draw": 42,
+   "file": "http",
+   "line": 266,
+   "function": "line",
+   "old": "4",
+   "new": "5",
+   "verdict": "no effect",
+   "reason": "The value is combined by bitwise or with 9, whose bit 0 is already set."
+  },
+  {
+   "draw": 44,
+   "file": "http",
+   "line": 1106,
+   "function": "exchange_1",
+   "old": "505",
+   "new": "506",
+   "verdict": "gap",
+   "reason": "A request with HTTP/2.0 gets status 505 with the reason invalid_arguments and status 400 in the body."
+  },
+  {
+   "draw": 45,
+   "file": "hal",
+   "line": 156,
+   "function": "kvr_ok",
+   "old": "64",
+   "new": "65",
+   "verdict": "no effect",
+   "reason": "A length of 65 is refused by cow_kv_ok, which allows at most 64."
+  },
+  {
+   "draw": 49,
+   "file": "http",
+   "line": 1058,
+   "function": "wrap",
+   "old": "|",
+   "new": "&",
+   "verdict": "undecided",
+   "reason": "No difference was found with a few targeted requests, and no argument that there is none."
+  },
+  {
+   "draw": 53,
+   "file": "http",
+   "line": 343,
+   "function": "token_of",
+   "old": "|",
+   "new": "&",
+   "verdict": "gap",
+   "reason": "The owner token is accepted under the scheme Digest. The right port answers 401."
+  },
+  {
+   "draw": 56,
+   "file": "http",
+   "line": 334,
+   "function": "seal_text",
+   "old": "0",
+   "new": "1",
+   "verdict": "gap",
+   "reason": "A delegated credential of the wrong length is refused but not counted as a wrong attempt: 200 attempts never give 429. The right port gives 429 from the 11th."
+  },
+  {
+   "draw": 65,
+   "file": "http",
+   "line": 631,
+   "function": "api",
+   "old": "0",
+   "new": "1",
+   "verdict": "undecided",
+   "reason": "No difference was found with a few targeted requests, and no argument that there is none."
+  }
+ ]
+}

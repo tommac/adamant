@@ -59,6 +59,7 @@ def units() -> None:
 
 def rules(jobs: int) -> None:
     print("audit log", build.run(["node", build.HERE / "tests/audit.mjs", WORK / "units.wasm"]).strip(), flush=True)
+    print("former gaps", build.run(["node", build.HERE / "tests/gaps.mjs", WORK / "units.wasm"]).strip(), flush=True)
     if subprocess.run([sys.executable, "-B", build.HERE / "tests/security.py", WORK / "units.wasm", "-j", str(jobs)]).returncode:
         raise SystemExit("a security suite failed")
 
