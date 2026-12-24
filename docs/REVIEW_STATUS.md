@@ -161,7 +161,7 @@ All runs were on temporary `t4g.nano` instances (Graviton2) in `us-east-1` on 24
 
 **The image described here** (`aa7423a5c6d7c137…`, commit `53692ce`). [Record](../cloud/aws/live_qualification_v1.1.0.json).
 
-- `deploy_ec2.py verify-live` passed all of its 23 checks: key and bootstrap token from the serial console, TLS 1.3, attestation, seals, a
+- `deploy_ec2.py verify-live` passed the 23 checks it had then (now 25: two of them were split): key and bootstrap token from the serial console, TLS 1.3, attestation, seals, a
   service, a snapshot, and key, owner, files, records and audit log after a reboot of 2.83 s.
 - Then the instance was stopped and started. Key, owner, generation, content hash, page, record, service and
   snapshot were unchanged, and commits worked. The stop took 253 s, the start 6.4 s. The console printed no new bootstrap token.
