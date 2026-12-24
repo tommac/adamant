@@ -40,6 +40,9 @@ R-21). All evidence is from the build and from emulation; the image of this iter
 
 - **Visible source tokens (`o200k_base`):** 14,157 to 14,252 in the two changed policy modules, 41,673 to 41,949 in the three changed modules of the
   browser port, 171,891 to 172,806 in five assembly files.
+- **Lean for Linux is pinned** (M-24). Two programs computed the digest of its 5,916 libraries and modules, one from the unpacked files and one
+  from the archive. They agree. Nothing was run on Linux. No BAIFAI source changed for this. The first full run of the unit tests failed: a test
+  wants every platform to list all tools. It now names this one exception, and another test shows that such a platform builds nothing.
 - **Provider totals:** not measured.
 
 Attempts that failed:
