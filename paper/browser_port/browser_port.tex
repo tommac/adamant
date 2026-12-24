@@ -14,7 +14,6 @@
 \newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
 
 \title{%
-  {\normalsize\textbf{Unpublished draft}}\\[6pt]
   \textbf{Equal Is Not Correct: Shared Defects in a Browser Port of an Experimental Operating System}%
 }
 
@@ -230,13 +229,18 @@ Browsix brings Unix processes, files and pipes to web pages, so that existing pr
 
 \section{Availability}
 
-The sources, tests and results are at \url{https://github.com/tommac/adamant} under the MIT licence. The port is in \path{wasm/}, and this paper, its data and the experiment are in \path{paper/browser_port/}. The first published port is commit \texttt{7ac7ecf} and the current one is \texttt{c5ff56a}. The command \texttt{wasm/check.py -{}-arm64 .} records and compares, and \path{seeded_faults.py} repeats \S\ref{sec:planted}. The port runs at \url{https://adamant-wasm.baifai.dev}. It is experimental and should not hold private data.
+The sources, tests and results are at \url{https://github.com/tommac/adamant} under the MIT licence. The port is in \path{wasm/}, and this paper, its data and the experiment are in \path{paper/browser_port/}. The first published port is commit \texttt{7ac7ecf}, and the one that we call current is \texttt{c5ff56a}. The repository has changed since then. At commit \texttt{3a79cbb}, where the port is still that of \texttt{c5ff56a}, the command \texttt{wasm/check.py -{}-arm64 .} records and compares, and \path{seeded_faults.py} repeats \S\ref{sec:planted}. Both need the BAIFAI compiler, Node.js and an ARM64 emulator.
+
+The script \path{verify_browser_port.py} needs only Python. It checks that the planted faults are the first ones of the seeded draw, with none left out, and that the numbers in this paper agree with the recorded results. It does not repeat the comparison or the experiment.
+
+The port runs at \url{https://adamant-wasm.baifai.dev}. It is experimental and should not hold private data.
 
 \section{Conclusion}
 
 The first port of Adamant OS equalled the original on every recorded exchange, down to the bytes on its disk, and in both of them restoring a snapshot erased the evidence of what had happened since. The two statements do not conflict. A comparison establishes that a port is faithful, and a faithful port keeps the defects. To learn whether either version is right, somebody has to say what right means, and test that.
 
+{\small
 \bibliographystyle{plain}
-\bibliography{references}
+\bibliography{references}}
 
 \end{document}
