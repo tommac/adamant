@@ -310,8 +310,9 @@ fn path_ok(Bytes)->I:
             (if (| (>= (@find $0 (@s "//") 0) 0) (>= (@find $0 (@s "..") 0) 0)) 0
               (if (@printable $0 0 (@s "\\?#\"")) 1 0)))))))
 
-; Stage a file: (state, HTTP status, etag).
-fn file_put(Os Bytes Bytes)->(* Os I I):
+; Stage a file: (state, HTTP status, etag). Here and below, the last two parameters are the operation that was allowed and
+; the caller it was allowed to (authority.bfc).
+fn file_put(Os Bytes Bytes I Au)->(* Os I I) ? (@allowed 8 $3 $4):
   (let ((v (.2 $0)) (o (@ino_find v $1)) (n (@ino_count v)) (nl (bytes_len $2))
         (old (if (< o 0) 0 (@al8 (@ld32 v (w+ o 12)))))
         (word (bor (bor (band (bytes_len $1) 65535) (shl (@path_ok $1) 16))
@@ -325,7 +326,7 @@ fn file_put(Os Bytes Bytes)->(* Os I I):
         (tup (@dirty (@wstage $0 (@put (@arena_add v1 off $2) slot (@fit rec 192)))) st tag))
       (tup $0 st 0)))
 ; Stage a deletion: (state, 1 when the file existed).
-fn file_del(Os Bytes)->(* Os I):
+fn file_del(Os Bytes I Au)->(* Os I) ? (@allowed 9 $2 $3):
   (let ((o (@ino_find (.2 $0) $1)))
     (if (< o 0) (tup $0 0)
       (tup (@dirty (@wstage $0 (@rec_del (.2 $0) o 192))) 1)))
@@ -339,7 +340,7 @@ fn on_disk(Os Bytes I)->Os:
 ; changes that nobody has committed (storage_commit_bank). The bank is a value, so there is no torn write to
 ; read back here: the host stores the disk and the floor in one IndexedDB transaction before it answers, and runs the
 ; request again with register 272 set when that failed.
-fn commit_bank(Os Bytes)->(* Os I):
+fn commit_bank(Os Bytes I Au)->(* Os I) ? (@commits $2 $3):
   (let ((mode (@r $0 32)) (gen (@cow_gen_next (@r $0 288))) (ring (@cow_target_ring (@r $0 96))) (q (@rnd $0)))
     (if (| (== mode 2) (== gen 0)) (tup $0 0)
       (let ((v (@finish $0 (@j (list Bytes (@sl $1 0 53504) (@inst_area $0 (.1 q) ring gen) (@from $1 61696))) ring gen)))
@@ -350,8 +351,8 @@ fn commit_bank(Os Bytes)->(* Os I):
                 (x (@x21 $0)) (x1 (@sys_commit_state x 3 (@at v 10))))
             (tup (@bump (@w o3 0 (putbits (putbits x1 32 16 (band gen 32767)) 56 1 0)) 200) 1))))))
 ; Commit what is staged; on success nothing is uncommitted any more.
-fn commit(Os)->(* Os I):
-  (let ((c (@commit_bank $0 (.2 $0)))) (if (== (.1 c) 1) (tup (@w (.0 c) 1000 0) 1) c))
+fn commit(Os I Au)->(* Os I) ? (@commits $1 $2):
+  (let ((c (@commit_bank $0 (.2 $0) $1 $2))) (if (== (.1 c) 1) (tup (@w (.0 c) 1000 0) 1) c))
 ; The versions that the last volume reserved are used up: reserve more, and make nothing else durable. What goes to the
 ; other ring is the last committed volume as it is on the disk, with a new bank, generation, reservation and encryption of
 ; its credentials: (state, 1), or (state as it was, 0). Live keeps the superblock of the last commit, so a volume that
@@ -369,7 +370,7 @@ fn reserve(Os)->(* Os I):
         (tup (@w (@wlive o (@put (.1 o) 0 (@sl v 0 256))) 0 (putbits (@x21 o) 32 16 (band gen 32767))) 1))))
 ; Versions issued so far are not issued again after a rollback or restore.
 fn kv_raise(Os)->Os:(let ((a (@r $0 304)) (b (@r $0 312))) (@w $0 312 (sel (> a b) a b)))
-fn rollback(Os)->Os:(@kv_raise (@w (@wstage $0 (.1 $0)) 0 (putbits (@x21 $0) 56 1 0)))
+fn rollback(Os I Au)->Os ? (@allowed 12 $1 $2):(@kv_raise (@w (@wstage $0 (.1 $0)) 0 (putbits (@x21 $0) 56 1 0)))
 
 ; --- key-value store ----------------------------------------------------------------
 fn slack(Bytes I)->I:(if (< $1 0) 0 (@al8 (@ld32 $0 (w+ $1 12))))
@@ -391,7 +392,7 @@ fn kv_store(Bytes Bytes Bytes I)->Bytes:
     (@put (@arena_add v off $2) slot
       (@fit (@j (list Bytes (@st32 1) (@st32 $3) (@st32 off) (@st32 (bytes_len $2)) (@st32 (bytes_len $1)) (@zeros 12) $1)) 256)))
 ; Put a record into the running and the staged volume, or into neither: (state, status, version). (kv_put_tx)
-fn kv_tx(Os Bytes Bytes I I)->(* Os I I):
+fn kv_tx(Os Bytes Bytes I I I Au)->(* Os I I) ? (@allowed 16 $5 $6):
   (let ((n (bytes_len $2)) (fl (@r $0 312)) (a (@kv_decide (.2 $0) $1 n $3 $4 fl)) (b (@kv_decide (.1 $0) $1 n $3 $4 fl)))
     (if (! (@is2xx (.0 a))) (tup $0 (.0 a) (.1 a))
       (if (!= (.0 a) (.0 b)) (tup $0 (if (@is2xx (.0 b)) 409 (.0 b)) (.1 b))
@@ -409,47 +410,63 @@ fn kv_tx(Os Bytes Bytes I I)->(* Os I I):
 fn handler_sha(Os I)->Bytes:(if (| (< $1 1) (> $1 7)) b"" (@rb $0 (w+ 1264 (w* $1 32)) 32))
 ; Slot for route $1 in volume $0: its own, or a free one, or -1.
 fn svc_slot(Bytes Bytes)->I:(let ((f (@svc_find $0 $1))) (if (< f 0) (@rec_free $0 41216 256 16 0) f))
-; $1 route, $2 operation, $3 KV key, $4 flags (1 public, 2 plumb, 4 kv read, 8 kv write), $5 module digest.
-; Every authorization row has been passed. 200, 400, 422 (not this image's handler) or 507. (svc_deploy_module)
-fn svc_deploy(Os Bytes I Bytes I Bytes)->(* Os I):
-  (let ((ok (if (== (@svc_entry_admit $2 (bytes_len $1) (bytes_len $3) $4) 0) 0
+; Flags of a service: public, plumb, kv read, kv write.
+fn svc_flags(B B B B)->I:(bor (bor (sel $0 1 0) (sel $1 2 0)) (bor (sel $2 4 0) (sel $3 8 0)))
+; $1 route, $2 handler, $3 KV key, $4..$7 what svc_flags takes: the deployer has to hold every power handed to the
+; service. $8 module digest. 200, 400, 422 (not this image's handler) or 507. (svc_deploy_module)
+fn svc_deploy(Os Bytes I Bytes B B B B Bytes I Au)->(* Os I)
+  ? (& (@allowed 17 $9 $10) (& (& (== (@may_if 53 $4 $10) 200) (== (@may_if 54 $5 $10) 200)) (& (== (@may_if 15 $6 $10) 200) (== (@may_if 16 $7 $10) 200)))):
+  (let ((fl (@svc_flags $4 $5 $6 $7))
+        (ok (if (== (@svc_entry_admit $2 (bytes_len $1) (bytes_len $3) fl) 0) 0
               (if (@has $1 0 (@s "/api/")) (@path_ok (@from $1 4)) 0)))
-        (st (@app_admit_module ok 1 (if (== (@handler_sha $0 $2) $5) 1 0) 0))
+        (st (@app_admit_module ok 1 (if (== (@handler_sha $0 $2) $8) 1 0) 0))
         (a (@svc_slot (.2 $0) $1)) (b (@svc_slot (.1 $0) $1))
-        (rec (@fit (@j (list Bytes (@st32 1) (@st32 $2) (@zeros 12) (@st32 (bytes_len $1)) (@st32 (bytes_len $3)) (@st32 $4)
-                                   (@fit $1 64) (@fit $3 64) $5)) 256)))
+        (rec (@fit (@j (list Bytes (@st32 1) (@st32 $2) (@zeros 12) (@st32 (bytes_len $1)) (@st32 (bytes_len $3)) (@st32 fl)
+                                   (@fit $1 64) (@fit $3 64) $8)) 256)))
     (if (!= st 200) (tup $0 st)
       (if (| (< a 0) (< b 0)) (tup $0 507)
         (let ((lv (@put (.1 $0) b rec)))
           (tup (@note (@dirty (@w (@wstage (@wlive $0 lv) (@put (.2 $0) a rec)) 120 (@svc_count lv))) 32) 200)))))
 fn live64(Os I)->Os:(@wlive $0 (@put64 (.1 $0) $1 (w+ (@ld64 (.1 $0) $1) 1)))
-; Run the live entry at $1 with parameter $2; $3 = fault probe: (state, status, result, version written, error text).
-; What the owner granted is checked again: the entry, its flags, and that the handler is still the one admitted. (svc_run)
-fn svc_run(Os I I I)->(* Os I I I Bytes):
-  (let ((v (.1 $0)) (o $1) (op (@ld32 v (w+ o 4))) (kl (@ld32 v (w+ o 24))) (fl (@ld32 v (w+ o 28)))
-        (st (@app_admit_module (@svc_entry_admit op (@ld32 v (w+ o 20)) kl fl) 1
-              (if (== (@handler_sha $0 op) (@sl v (w+ o 160) (w+ o 192))) 1 0) 0)))
-    (if (!= st 200) (tup $0 422 0 0 (@t_err_module))
-      (if (== $3 1)
-        (tup (@bump (@wlive $0 (@put32 v (w+ o 16) (w+ (@ld32 v (w+ o 16)) 1))) 192) 500 0 0 b"")
-        (let ((key (@sl v (w+ o 96) (w+ (w+ o 96) kl)))
-              (k (if (== (band fl 4) 0) -1 (@kv_find v key)))
-              (res (@app_exec_node op $2 (if (< k 0) 0 (@u64 (@rec_data v k))))))
-          (if (| (== (band fl 8) 0) (== (@app_op_persists op) 0)) (tup (@live64 $0 (w+ o 8)) 200 res 0 b"")
-            (let ((t (@kv_tx $0 key (@dec res) 0 0)))
-              (if (@is2xx (.1 t)) (tup (@live64 (@note (.0 t) 256) (w+ o 8)) 200 res (.2 t) b"")
-                (tup (.0 t) 507 0 0 (@t_err_kv_write)))))))))
+; Handler, flags and key of the entry at $1 of volume $0.
+fn svc_entry(Bytes I)->(* I I Bytes):
+  (tup (@ld32 $0 (w+ $1 4)) (@ld32 $0 (w+ $1 28)) (@sl $0 (w+ $1 96) (w+ (w+ $1 96) (@ld32 $0 (w+ $1 24)))))
+; What the owner granted is checked again: the entry, its flags, and that the handler is still the one admitted.
+fn svc_check(Os I)->I:
+  (let ((v (.1 $0)) (o $1) (op (@ld32 v (w+ o 4))))
+    (@app_admit_module (@svc_entry_admit op (@ld32 v (w+ o 20)) (@ld32 v (w+ o 24)) (@ld32 v (w+ o 28))) 1
+      (if (== (@handler_sha $0 op) (@sl v (w+ o 160) (w+ o 192))) 1 0) 0))
+; Run handler .0 of entry $1 with parameter $2 and what its key holds.
+fn svc_result(Bytes (* I I Bytes) I)->I:
+  (let ((k (if (== (band (.1 $1) 4) 0) -1 (@kv_find $0 (.2 $1))))) (@app_exec_node (.0 $1) $2 (if (< k 0) 0 (@u64 (@rec_data $0 k)))))
+; Run handler $0 with parameter $1 and stored value $2 for a caller who names it.
+fn evaluate(I I I I Au)->I ? (@allowed 23 $3 $4):(@app_exec_node $0 $1 $2)
+; The fault probe: a service that stops on purpose, which is counted. (state, status, result, version written, error text)
+fn svc_probe(Os I I Au)->(* Os I I I Bytes) ? (@allowed 23 $2 $3):
+  (if (!= (@svc_check $0 $1) 200) (tup $0 422 0 0 (@t_err_module))
+    (tup (@bump (@wlive $0 (@put32 (.1 $0) (w+ $1 16) (w+ (@ld32 (.1 $0) (w+ $1 16)) 1))) 192) 500 0 0 b""))
+; Run the live entry at $1 with parameter $2: the same answer. $3, $4 = the call that was allowed. (svc_run)
+fn svc_run(Os I I I Au)->(* Os I I I Bytes) ? (@runs $3 $4):
+  (if (!= (@svc_check $0 $1) 200) (tup $0 422 0 0 (@t_err_module))
+    (let ((e (@svc_entry (.1 $0) $1)) (res (@svc_result (.1 $0) e $2)))
+      (if (| (== (band (.1 e) 8) 0) (== (@app_op_persists (.0 e)) 0)) (tup (@live64 $0 (w+ $1 8)) 200 res 0 b"")
+        (@svc_keep $0 $1 (.2 e) res $3 $4))))
+; Its result $3 goes to its key $2.
+fn svc_keep(Os I Bytes I I Au)->(* Os I I I Bytes) ? (@runs $4 $5):
+  (let ((t (@kv_tx $0 $2 (@dec $3) 0 0 16 (@own_grant))))
+    (if (@is2xx (.1 t)) (tup (@live64 (@note (.0 t) 256) (w+ $1 8)) 200 $3 (.2 t) b"")
+      (tup (.0 t) 507 0 0 (@t_err_kv_write))))
 
 ; --- snapshots -------------------------------------------------------------------------
 ; A slot is in use exactly when the running volume's registry names the MAC of the snapshot in it.
 ; Commit what is staged and keep it in the lowest free slot, in one step: (state, slot), or (state as it was, -1).
-fn snap_create(Os)->(* Os I):
+fn snap_create(Os I Au)->(* Os I) ? (@allowed 13 $1 $2):
   (let ((slot (@snap_find_free (@r $0 104))) (gen (@cow_gen_next (@r $0 288))) (sg (.2 $0))
         (sv (if (| (== (@r $0 32) 2) (| (< slot 0) (== gen 0))) b""
               (@finish $0 (@j (list Bytes (@sl sg 0 45312) (@zeros 16384) (@from sg 61696))) (w+ 16 slot) gen))))
     (if (== (bytes_len sv) 0) (tup $0 -1)
       (let ((o1 (@w (@wdisk $0 (w+ slot 2) sv) 104 (@snap_mark_used (@r $0 104) slot)))
-            (c (@commit (@wlive o1 (@put (.1 $0) (w+ 59904 (w* slot 32)) (@sl sv 224 256))))))
+            (c (@commit (@wlive o1 (@put (.1 $0) (w+ 59904 (w* slot 32)) (@sl sv 224 256))) $1 $2)))
         (if (== (.1 c) 1) (tup (.0 c) slot) (tup $0 -1)))))
 ; The verified snapshot in slot $1, or empty: not in use, damaged, or not the one that was registered.
 fn snap_load(Os I)->Bytes:
@@ -459,20 +476,21 @@ fn snap_load(Os I)->Bytes:
         (if (== (@sl b 224 256) (@sl (.1 $0) g (w+ g 32))) b b""))))
 ; Make snapshot $1 the running volume: (state, 1), or (state as it was, 0). Credentials, certificates, firewall,
 ; configuration, audit log and the other snapshots stay as they are.
-fn snap_restore(Os I)->(* Os I):
+fn snap_restore(Os I I Au)->(* Os I) ? (@allowed 14 $2 $3):
   (let ((b (@snap_load $0 $1)))
     (if (== (bytes_len b) 0) (tup $0 0)
-      (let ((c (@commit_bank $0 (@put b 45312 (@sl (.1 $0) 45312 53504)))))
+      (let ((c (@commit_bank $0 (@put b 45312 (@sl (.1 $0) 45312 53504)) $2 $3)))
         (if (== (.1 c) 1) (tup (@w (@kv_raise (.0 c)) 1000 0) 1) (tup $0 0)))))
 
 ; --- factory volume ----------------------------------------------------------------------
 fn blank()->Os:(let ((e (@zeros 61696))) (tup (@zeros 1584) e e (list_new Bytes) b"" b"" b"" (@refusals_new)))
-fn fac_loop([Bytes] I Os)->Os ~ (clamp (- (list_len $0) $1) 0 4611686018427387904):
-  (match (list_get $0 $1)
-    ((_) $2)
-    ((p) (match (list_get $0 (w+ $1 1))
-           ((_) $2)
-           ((c) (@fac_loop $0 (+ $1 2) (.0 (@file_put $2 p c)))))))
+fn fac_loop([Bytes] I Os)->Os ~ (ssub (list_len $0) $1):
+  (if (| (< $1 0) (>= $1 (ssub (list_len $0) 1))) $2
+    (match (list_get $0 $1)
+      ((_) $2)
+      ((p) (match (list_get $0 (w+ $1 1))
+             ((_) $2)
+             ((c) (@fac_loop $0 (+ $1 2) (.0 (@file_put $2 p c 8 (@own_grant)))))))))
 ; Bank 0, generation 1, csp_strict, slot A version 1: what tools/default_fs.py builds, from the files $0.
 fn factory([Bytes])->Bytes:
   (let ((v (.2 (@fac_loop $0 0 (@blank)))) (ab (@used v)))

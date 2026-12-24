@@ -59,19 +59,19 @@ fn h_reboot()->Bytes:
     (if (& (& (== (@hst e) 200) (== (@hst f) 200)) (& (& (== (@r o2 32) 1) (== (@r old 32) 2)) (== (bor (@r old 40) (@r twin 40)) 2))) (@hdig (.0 f)) b""))
 ; When the reserved versions are used up, a put writes a new volume to the disk, but commits nothing that was uncommitted.
 fn h_reserve()->Bytes:
-  (let ((a (.0 (@hgo (@hnew) "PUT" "/_adamant/site/draft.txt" "hello"))) (p (@kv_tx a (@s "draft") (@s "1") 0 0))
-        (b (@kv_tx (@w (.0 p) 312 (@r (.0 p) 944)) (@s "n") (@s "2") 0 0)) (o (.0 b)) (o2 (@hboot (@disk_image o) (@hfloor o))))
+  (let ((a (.0 (@hgo (@hnew) "PUT" "/_adamant/site/draft.txt" "hello"))) (p (@kv_tx a (@s "draft") (@s "1") 0 0 16 (@own_grant)))
+        (b (@kv_tx (@w (.0 p) 312 (@r (.0 p) 944)) (@s "n") (@s "2") 0 0 16 (@own_grant))) (o (.0 b)) (o2 (@hboot (@disk_image o) (@hfloor o))))
     (if (& (& (== (.1 b) 201) (== (.2 b) (w+ (@r a 944) 1))) (& (& (== (@r o 288) (w+ (@r a 288) 1)) (== (@r o 200) (@r a 200)))
           (& (== (bits (@x21 o) 56 1) 1) (& (== (@r o2 32) 1) (& (== (@r o2 112) 0) (< (@ino_find (.1 o2) (@s "/draft.txt")) 0))))))
       (@hdig o) b""))
 ; A snapshot holds KV writes that were never committed.
 fn h_snapkv()->Bytes:
-  (let ((big (@zeros 5000)) (a (@kv_tx (@hnew) (@s "big") big 0 0)) (s1 (@snap_create (.0 a))) (b (@kv_tx (.0 s1) (@s "big") (@s "z") 0 0)) (rr (@snap_restore (.0 b) 0)) (k (@kv_find (.1 (.0 rr)) (@s "big"))))
+  (let ((big (@zeros 5000)) (a (@kv_tx (@hnew) (@s "big") big 0 0 16 (@own_grant))) (s1 (@snap_create (.0 a) 13 (@own_grant))) (b (@kv_tx (.0 s1) (@s "big") (@s "z") 0 0 16 (@own_grant))) (rr (@snap_restore (.0 b) 0 14 (@own_grant))) (k (@kv_find (.1 (.0 rr)) (@s "big"))))
     (if (& (& (== (.1 s1) 0) (== (.1 rr) 1)) (== (@rec_data (.1 (.0 rr)) k) big)) (@hdig (.0 rr)) b""))
 ; A hundred refusals leave the ring of changes alone, the newest 16 of them are kept, and a restore keeps both logs.
 fn deny_n(Os I)->Os ~ (clamp $1 0 100):(if (<= $1 0) $0 (@deny_n (@refuse $0 (@s "x") 403) (- $1 1)))
 fn h_audit()->Bytes:
-  (let ((s1 (@snap_create (@audit (@hnew) "a" 200))) (n (@r (.0 s1) 128)) (o1 (@deny_n (@audit (.0 s1) "b" 200) 100)) (rr (@snap_restore o1 0)) (o2 (.0 rr)) (g (.7 o2)))
+  (let ((s1 (@snap_create (@audit (@hnew) "a" 200) 13 (@own_grant))) (n (@r (.0 s1) 128)) (o1 (@deny_n (@audit (.0 s1) "b" 200) 100)) (rr (@snap_restore o1 0 14 (@own_grant))) (o2 (.0 rr)) (g (.7 o2)))
     (if (& (& (== (.1 rr) 1) (== (@r o2 128) (w+ n 1))) (& (@ring_ok (@rb o2 1104 32) (.1 o2) (@r o2 128) (@rb o2 1200 32)) (& (== (@ld64 g 64) 100) (== (@ld64 g (w+ 72 (w* 3 128))) 100)))) (@hdig o2) b""))
 ; Called by the Python tests: a seal over any word, with the machine's own key, and the check of a seal.
 fn x_mint(Bytes I I)->Bytes:
@@ -82,9 +82,9 @@ fn x_accept(Bytes I I Bytes)->I:(.1 (@seal_accept (@unpack $0) $1 $2 $3))
 ; as it would be restored, an audit record, and whether the running audit chain verifies.
 fn x_two((* Os I))->Bytes:(bytes_concat (@st64 (.1 $0)) (@pack (.0 $0)))
 fn x_bank(Bytes Bytes I)->I:(.0 (@bank_check (@unpack $0) $1 $2))
-fn x_commit(Bytes)->Bytes:(@x_two (@commit (@unpack $0)))
+fn x_commit(Bytes)->Bytes:(@x_two (@commit (@unpack $0) 11 (@own_grant)))
 fn x_reserve(Bytes)->Bytes:(@x_two (@reserve (@unpack $0)))
-fn x_snap(Bytes)->Bytes:(@x_two (@snap_create (@unpack $0)))
+fn x_snap(Bytes)->Bytes:(@x_two (@snap_create (@unpack $0) 13 (@own_grant)))
 fn x_snapv(Bytes I)->Bytes:(@snap_load (@unpack $0) $1)
 fn x_audit(Bytes Bytes I)->Bytes:(@pack (@aud_ring (@unpack $0) $1 $2))
 fn x_factory()->Bytes:(@factory (@site_files))

@@ -36,17 +36,17 @@ fn why_err(I)->Bytes:
 fn why(I)->Bytes:
   (case $0 (1 (@t_why_1)) (2 (@t_why_2)) (3 (@t_why_3)) (4 (@t_why_4)) (5 (@t_why_5)) (6 (@t_why_6))
     (7 (@t_why_7)) (8 (@t_why_8)) (9 (@t_why_9)) (_ (@t_why_0)))
-; The one decision: may the caller do operation $1 now? 200, or the refusal with its text; 1000 + reason in .3.
-fn authz(Os I)->Vr:
-  (let ((row (@authz_row $1)) (who (bor (bor (@r $0 952) (shl (@r $0 992) 2)) (shl (band (@r $0 1000) 255) 8)))
-        (d (@authz_decide row (@r $0 960) who)) (st (bits d 0 16)) (y (bits d 16 8)))
+; The one decision: may caller $2 do operation $1? 200, or the refusal with its text and its reason. Whoever sees 200 here
+; holds what the actions for $1 require.
+fn authz(Os I Au)->Vr ! (== (.1 $ret) (@may $1 $2)):
+  (let ((st (@may $1 $2)) (y (bits (@decision $1 $2) 16 8)))
     (if (== st 200) (tup $0 200 b"" 0)
-      (tup (if (== (@authz_audited row) 0) $0
+      (tup (if (== (@authz_audited (@authz_row $1)) 0) $0
              (@refuse $0 (@j (list Bytes (@t_aud_denied) (@dec $1) (@t_aud_why) (@why y))) st))
            st (@why_err y) y)))
-fn az(Os I)->Tr:(let ((a (@authz $0 $1))) (tup (.0 a) (.1 a) (.2 a)))
+fn az(Os I Au)->Tr ! (== (.1 $ret) (@may $1 $2)):(let ((a (@authz $0 $1 $2))) (tup (.0 a) (.1 a) (.2 a)))
 ; The same only when $2 holds.
-fn az_if(Os I B)->Tr:(if $2 (@az $0 $1) (tup $0 200 b""))
+fn az_if(Os I B Au)->Tr ! (== (.1 $ret) (@may_if $1 $2 $3)):(if $2 (@az $0 $1 $3) (tup $0 200 b""))
 fn authed(Os)->I:(let ((c (@r $0 952))) (sel (| (== c 1) (== c 2)) 1 0))
 fn owner(Os)->I:(sel (== (@r $0 952) 1) 1 0)
 
@@ -115,46 +115,51 @@ fn kv_json(Bytes I)->Bytes:
   (@j (list Bytes (@t_kv_get1) (@dec (@ld32 $0 (w+ $1 4))) (@t_kv_get2) (@esc (@rec_data $0 $1)) (@t_cat_item_p4)))
 
 ; --- operations shared by MCP, REST and ACP ------------------------------------------------
-; Each one has passed authz before it is called, records its event with the status it had, and reports a commit
+; Each one requires that authz has allowed it, records its event with the status it had, and reports a commit
 ; that failed as a failure. $S = event.
 fn commit_failed(Os S)->Tr:
   (let ((st (if (== (@r $0 32) 2) 503 507)))
     (tup (@audit $0 $1 st) st (if (== st 503) (@t_err_storage) (@t_err_commit))))
-fn op_commit(Os S)->Tr:
-  (let ((c (@commit (@audit $0 $1 200)))) (if (== (.1 c) 1) (tup (.0 c) 200 b"") (@commit_failed (.0 c) $1)))
+fn op_commit(Os S I Au)->Tr ? (@allowed 11 $2 $3):
+  (let ((c (@commit (@audit $0 $1 200) $2 $3))) (if (== (.1 c) 1) (tup (.0 c) 200 b"") (@commit_failed (.0 c) $1)))
 ; The commit that an operation was asked to add, $1. What it staged stays staged when this fails.
-fn op_flag(Os B S)->Tr:
+fn op_flag(Os B S Au)->Tr ? (== (@may_if 32 $1 $3) 200):
   (if (! $1) (tup $0 200 b"")
-    (let ((c (@commit $0))) (if (== (.1 c) 1) (tup (.0 c) 200 b"") (@commit_failed (.0 c) $2))))
+    (let ((c (@commit $0 32 $3))) (if (== (.1 c) 1) (tup (.0 c) 200 b"") (@commit_failed (.0 c) $2))))
 fn store_err(I)->Bytes:
   (case $0 (507 (@t_err_quota)) (409 (@t_err_cas_409)) (413 (@t_err_http_413)) (_ (@t_err_bad_put)))
-fn op_put(Os Bytes Bytes S)->Vr:
-  (let ((p (@file_put $0 $1 $2)) (st (.1 p)) (o (@audit (.0 p) $3 st)))
+fn op_put(Os Bytes Bytes S I Au)->Vr ? (@allowed 8 $4 $5):
+  (let ((p (@file_put $0 $1 $2 $4 $5)) (st (.1 p)) (o (@audit (.0 p) $3 st)))
     (if (@is2xx st) (tup (@note o 1) st b"" (.2 p)) (tup o st (@store_err st) 0)))
-fn op_del(Os Bytes S)->Tr:
-  (let ((d (@file_del $0 $1)))
+fn op_del(Os Bytes S I Au)->Tr ? (@allowed 9 $3 $4):
+  (let ((d (@file_del $0 $1 $3 $4)))
     (if (== (.1 d) 1) (tup (@note (@audit (.0 d) $2 200) 1) 200 (@t_del_ok))
       (tup (@audit (.0 d) $2 404) 404 (@t_err_not_found))))
 ; Staged becomes Live again. Keys and services change both volumes at once: what they still have to commit stays marked.
-fn op_rollback(Os S)->Tr:
-  (let ((o (@rollback $0)) (m (band (@r o 1000) -2)))
+fn op_rollback(Os S I Au)->Tr ? (@allowed 12 $2 $3):
+  (let ((o (@rollback $0 $2 $3)) (m (band (@r o 1000) -2)))
     (tup (@audit (@w (@w o 1000 m) 0 (putbits (@x21 o) 56 1 (sel (== m 0) 0 1))) $1 200) 200 (@t_rollback_ok)))
-fn op_kv(Os Bytes Bytes I I S)->Vr:
-  (let ((t (@kv_tx $0 $1 $2 $3 $4)) (st (.1 t)) (o (@audit (.0 t) $5 st)))
+fn op_kv(Os Bytes Bytes I I S I Au)->Vr ? (@allowed 16 $6 $7):
+  (let ((t (@kv_tx $0 $1 $2 $3 $4 $6 $7)) (st (.1 t)) (o (@audit (.0 t) $5 st)))
     (if (@is2xx st) (tup (@note o 2) st b"" (.2 t)) (tup o st (@store_err st) 0)))
-; {"action": "reboot" | "shutdown" | "ab_upgrade", "commit": bool, default true}. Without a commit the restart drops what
-; is uncommitted, so it needs the same rights.
-fn op_power(Os Bytes)->Tr:
-  (let ((a (@jstr $1 (@t_jkey_action) 24)) (act (.1 a)) (c (@jb $1 (@t_jkey_commit)))
-        (op (if (== act (@t_act_shutdown)) 2 (if (== act (@t_act_reboot)) 3 0))))
-    (if (@asserts $1) (tup $0 400 (@t_err_assertion))
-      (if (!= (.0 a) 1) (tup $0 400 (@t_err_bad_args))
-        (if (== act (@t_act_ab_upg)) (tup (@audit $0 "mcp:adamant_ab_upgrade" 501) 501 (@t_err_ab))
-          (if (| (== op 0) (== c 2)) (tup $0 400 (@t_err_bad_args))
-            (let ((z (@az_if $0 32 (| (!= c 0) (!= (band (@r $0 1000) 255) 0)))))
-              (if (!= (.1 z) 200) z
-                (let ((f (@op_flag (@audit (.0 z) "sys:power" 200) (!= c 0) "sys:power")))
-                  (if (!= (.1 f) 200) f (tup (@w (.0 f) 256 op) 200 (@t_pwr_ok)))))))))))
+; Stop ($1 = 2) or restart (3) after the answer. $2 = what happens to uncommitted changes: 0 there are none, 1 they are
+; dropped, 2 everything is committed before.
+fn power_set(Os I I I Au)->Tr ? (& (@allowed 20 $3 $4) (== (@may_if 32 (> $2 0) $4) 200)):
+  (let ((f (@op_flag (@audit $0 "sys:power" 200) (> $2 1) "sys:power" $4)))
+    (if (!= (.1 f) 200) f (tup (@w (.0 f) 256 $1) 200 (@t_pwr_ok))))
+; {"action": "reboot" | "shutdown" | "ab_upgrade", "commit": bool, default true}: ($1 of power_set, or 0 for a mistake,
+; 1 for the upgrade, -1 for an assertion; its $2).
+fn power_args(Os Bytes)->(* I I):
+  (let ((a (@jstr $1 (@t_jkey_action) 24)) (act (.1 a)) (c (@jb $1 (@t_jkey_commit))))
+    (tup (if (@asserts $1) -1 (if (!= (.0 a) 1) 0 (if (== act (@t_act_ab_upg)) 1
+           (if (== c 2) 0 (if (== act (@t_act_shutdown)) 2 (if (== act (@t_act_reboot)) 3 0))))))
+      (if (!= c 0) 2 (if (== (band (@r $0 1000) 255) 0) 0 1))))
+; Without a commit the restart drops what is uncommitted, so it needs the same rights.
+fn op_power(Os Bytes I Au)->Tr ? (@allowed 20 $2 $3):
+  (let ((n (@power_args $0 $1)) (z (@az_if $0 32 (> (.1 n) 0) $3)))
+    (if (< (.0 n) 2)
+      (case (.0 n) (1 (tup (@audit $0 "mcp:adamant_ab_upgrade" 501) 501 (@t_err_ab))) (0 (tup $0 400 (@t_err_bad_args))) (_ (tup $0 400 (@t_err_assertion))))
+      (if (!= (.1 z) 200) z (@power_set (.0 z) (.0 n) (.1 n) $2 $3))))
 ; Row of the matrix for a configuration: a new owner token is not an ordinary setting, and nothing else is open
 ; to the bootstrap token.
 fn config_row(Os Bytes)->I:(if (| (>= (@jpos $1 (@t_jkey_rot)) 0) (== (@r $0 952) 3)) 37 10)
@@ -168,45 +173,47 @@ fn url64(Bytes I)->B ~ (clamp (- (bytes_len $0) $1) 0 128):
     (let ((c (@at $0 $1)) (l (bor c 32)))
       (if (| (| (@is_dig c) (& (>= l 97) (<= l 122))) (| (== c 45) (== c 95))) (@url64 $0 (+ $1 1)) false)))
 ; A new owner token, given twice. Until the commit has succeeded the old credential stays the valid one.
-fn rotate(Os Bytes S)->Tr:
+fn op_rotate(Os Bytes S I Au)->Tr ? (@allowed 37 $3 $4):
+  (if (== (@jb $1 (@t_jkey_commit)) 2) (@cfg_no $0 $2 400 (@t_err_bad_args)) (@rotate $0 $1 $2 $3 $4))
+fn rotate(Os Bytes S I Au)->Tr ? (@allowed 37 $3 $4):
   (let ((a (@jstr $1 (@t_jkey_rot) 95)) (b (@jstr $1 (@t_jkey_rot2) 95)) (tok (.1 a)) (v (@verifier tok))
         (known (w+ (w+ (sel (== (.0 a) 0) 0 1) (sel (== (.0 b) 0) 0 1)) (if (< (@jpos $1 (@t_jkey_commit)) 0) 0 1))))
     (if (!= (@jcount $1 1 0) known)
       (if (== (@r $0 952) 3) (@cfg_no $0 $2 401 (@t_err_boot)) (@cfg_no $0 $2 422 (@t_err_cfg)))
       (if (| (| (!= (.0 a) 1) (!= (.0 b) 1)) (| (!= tok (.1 b)) (| (! (@owner_token_ok tok)) (== v (@rb $0 1168 32)))))
         (@cfg_no $0 $2 422 (@t_err_cfg))
-        (let ((o (@audit $0 $2 200)) (c (@commit (@auth_mode (@wb o 1168 v) 3))))
+        (let ((o (@audit $0 $2 200)) (c (@commit (@auth_mode (@wb o 1168 v) 3) $3 $4)))
           (if (== (.1 c) 1) (tup (.0 c) 200 b"")
             (let ((f (@commit_failed (@auth_mode (@wb (.0 c) 1168 (@rb o 1168 32)) (@r o 24)) $2)))
               (tup (.0 f) (.1 f) (@t_err_rotate))))))))
-; Apply a configuration object; everything is checked before anything is applied. $2 = its config_row, passed.
-fn op_config(Os Bytes I S)->Tr:
-  (let ((c (@jb $1 (@t_jkey_commit))))
-    (if (== c 2) (@cfg_no $0 $3 400 (@t_err_bad_args))
-      (if (== $2 37) (@rotate $0 $1 $3)
-        (let ((z (@az_if $0 32 (== c 1))) (p (@jb $1 (@t_jkey_csp))) (q (@ju $1 (@t_jkey_cache) 10)) (f (@jb $1 (@t_jkey_fw_en))))
-          (if (!= (.1 z) 200) (@cfg_no (.0 z) $3 (.1 z) (.2 z))
-            (if (>= (@jpos $1 (@t_jkey_diskenc)) 0) (@cfg_no (.0 z) $3 422 (@t_err_cfg))
-              (if (| (== p 2) (== (.0 q) 2)) (@cfg_no (.0 z) $3 400 (@t_err_bad_args))
-                (if (> (.1 q) 3) (@cfg_no (.0 z) $3 422 (@t_err_cfg))
-                  (if (== f 2) (@cfg_no (.0 z) $3 400 (@t_err_bad_args))
-                    (let ((y (@az_if (.0 z) 38 (>= f 0))))
-                      (if (!= (.1 y) 200) (@cfg_no (.0 y) $3 (.1 y) (.2 y))
-                        (@config_do (.0 y) $1 $3 (== c 1)
-                          (bor (bor (sel (>= p 0) 1 0) (sel (== (.0 q) 1) 2 0)) (sel (>= f 0) 8 0))
-                          (bor (bor (sel (== p 1) 1 0) (shl (.1 q) 1)) (sel (== f 1) 8 0))))))))))))))
-; $4 = settings given, $5 = their values (sys_apply_config). The two ACME members come together or not at all.
-fn config_do(Os Bytes S B I I)->Tr:
-  (let ((k (@jstr $1 (@t_jkey_acme_tok) 120)) (v (@jstr $1 (@t_jkey_acme_val) 250)) (kl (bytes_len (.1 k))) (vl (bytes_len (.1 v))))
+; A configuration: `commit` as jb reads it; 0, or the status of a mistake; the firewall is among the settings given; the
+; others that are; the values of all.
+fn cfg_args(Bytes)->(* I I B I I):
+  (let ((p (@jb $0 (@t_jkey_csp))) (q (@ju $0 (@t_jkey_cache) 10)) (f (@jb $0 (@t_jkey_fw_en))))
+    (tup (@jb $0 (@t_jkey_commit))
+      (if (>= (@jpos $0 (@t_jkey_diskenc)) 0) 422 (if (| (== p 2) (== (.0 q) 2)) 400 (if (> (.1 q) 3) 422 (if (== f 2) 400 0))))
+      (>= f 0) (bor (sel (>= p 0) 1 0) (sel (== (.0 q) 1) 2 0)) (bor (bor (sel (== p 1) 1 0) (shl (.1 q) 1)) (sel (== f 1) 8 0))))
+; Apply a configuration object; everything is checked before anything is applied.
+fn op_config(Os Bytes S I Au)->Tr ? (@allowed 10 $3 $4):
+  (let ((n (@cfg_args $1)) (z (@az_if $0 32 (> (.0 n) 0) $4)) (y (@az_if (.0 z) 38 (.2 n) $4)))
+    (if (== (.0 n) 2) (@cfg_no $0 $2 400 (@t_err_bad_args))
+      (if (!= (.1 z) 200) (@cfg_no (.0 z) $2 (.1 z) (.2 z))
+        (if (!= (.1 n) 0) (@cfg_no (.0 z) $2 (.1 n) (if (== (.1 n) 400) (@t_err_bad_args) (@t_err_cfg)))
+          (if (!= (.1 y) 200) (@cfg_no (.0 y) $2 (.1 y) (.2 y))
+            (@config_do (.0 y) $1 $2 (> (.0 n) 0) (.2 n) (.3 n) (.4 n) $3 $4))))))
+; $4 = the firewall is among the settings given, $5 = the others, $6 = their values (sys_apply_config). The two ACME
+; members come together or not at all.
+fn config_do(Os Bytes S B B I I I Au)->Tr ? (& (@allowed 10 $7 $8) (& (== (@may_if 32 $3 $8) 200) (== (@may_if 38 $4 $8) 200))):
+  (let ((set (bor $5 (sel $4 8 0))) (k (@jstr $1 (@t_jkey_acme_tok) 120)) (v (@jstr $1 (@t_jkey_acme_val) 250)) (kl (bytes_len (.1 k))) (vl (bytes_len (.1 v))))
     (if (| (| (== (.0 k) 2) (!= (.0 k) (.0 v))) (& (== (.0 k) 1) (| (== kl 0) (== vl 0)))) (@cfg_no $0 $2 422 (@t_err_cfg))
       (let ((a (if (== (.0 k) 0) $0
                  (@wb (@wb (@w (@w $0 552 kl) 560 vl) 568 (@fit (.1 k) 120)) 688 (@fit (.1 v) 256))))
-            (b (if (== $4 0) a (@note (@w a 0 (@sys_apply_config (@x21 a) $4 $5)) (bor 128 (sel (== (band $4 8) 0) 0 16))))))
-        (@op_flag (@audit b $2 200) $3 $2))))
+            (b (if (== set 0) a (@note (@w a 0 (@sys_apply_config (@x21 a) set $6)) (bor 128 (sel $4 16 0))))))
+        (@op_flag (@audit b $2 200) $3 $2 $8))))
 
 ; --- tools of MCP -------------------------------------------------------------------------
 ; Signature of the attestation key over a prefix that no other protocol uses, the length and the message.
-fn attest(Os Bytes)->Bytes:(@ed_sign (@rb $0 384 64) (@rb $0 352 32) (@attest_msg $1))
+fn attest(Os Bytes I Au)->Bytes ? (@allowed 33 $2 $3):(@ed_sign (@rb $0 384 64) (@rb $0 352 32) (@attest_msg $1))
 fn tool_id(Bytes)->I:
   (let ((t (if (& (== (@at $0 0) 97) (== (@at $0 7) 95)) (@from $0 8)
              (if (& (== (@at $0 0) 98) (== (@at $0 6) 95)) (@from $0 7) b""))))
@@ -285,73 +292,87 @@ fn one_file(Os Bytes Bytes)->Tr:
       (if (! (@fits (@ld32 $1 (w+ o 12)))) (@bad $0 (@t_err_too_large))
         (if (! (@text_ok (@rec_data $1 o) 0)) (@bad $0 (@t_err_not_text))
           (let ((t (@file_json $1 o $2))) (if (> (bytes_len t) 3735554) (@bad $0 (@t_err_too_large)) (@ok $0 t)))))))
-fn t_put(Os Bytes B)->Tr:
+fn t_put(Os Bytes B I Au)->Tr ? (& (@allowed 8 $3 $4) (== (@may_if 32 $2 $4) 200)):
   (let ((p (@jstr $1 (@t_jkey_path) 140)) (c (@jstr $1 (@t_jkey_content) 192512)))
     (if (| (!= (.0 p) 1) (!= (.0 c) 1)) (@args $0)
-      (let ((f (@op_put $0 (.1 p) (.1 c) "mcp:adamant_put_file")))
+      (let ((f (@op_put $0 (.1 p) (.1 c) "mcp:adamant_put_file" $3 $4)))
         (if (! (@is2xx (.1 f))) (@bad (.0 f) (.2 f))
-          (@finished (@op_flag (.0 f) $2 "mcp:adamant_put_file") $2
+          (@finished (@op_flag (.0 f) $2 "mcp:adamant_put_file" $4) $2
             (@j (list Bytes (@t_put_ok_p1) (@dec (bytes_len (.1 c))) (@t_put_ok_p2) (@hex64 (.3 f)) (@t_put_ok_p3))))))))
-fn t_del(Os Bytes B)->Tr:
+fn t_del(Os Bytes B I Au)->Tr ? (& (@allowed 9 $3 $4) (== (@may_if 32 $2 $4) 200)):
   (let ((p (@jstr $1 (@t_jkey_path) 140)))
     (if (!= (.0 p) 1) (@args $0)
-      (let ((d (@op_del $0 (.1 p) "mcp:adamant_delete_file")))
+      (let ((d (@op_del $0 (.1 p) "mcp:adamant_delete_file" $3 $4)))
         (if (!= (.1 d) 200) d
-          (let ((f (@op_flag (.0 d) $2 "mcp:adamant_delete_file"))) (if (== (.1 f) 200) (@ok (.0 f) (@t_del_ok)) f))))))
+          (let ((f (@op_flag (.0 d) $2 "mcp:adamant_delete_file" $4))) (if (== (.1 f) 200) (@ok (.0 f) (@t_del_ok)) f))))))
 fn t_kvget(Os Bytes)->Tr:
   (let ((k (@jstr $1 (@t_jkey_key) 64)) (o (@kv_find (.1 $0) (.1 k))))
     (if (!= (.0 k) 1) (@args $0) (@ok $0 (if (< o 0) (@t_kv_miss) (@kv_json (.1 $0) o)))))
-fn t_kvput(Os Bytes B)->Tr:
+fn t_kvput(Os Bytes B I Au)->Tr ? (& (@allowed 16 $3 $4) (== (@may_if 32 $2 $4) 200)):
   (let ((k (@jstr $1 (@t_jkey_key) 64)) (v (@jstr $1 (@t_jkey_value) 16384)) (m (@jn $1 (@t_jkey_cas) 0 2))
         (x (@jn $1 (@t_jkey_expver) 0 4294967295)))
     (if (| (| (!= (.0 k) 1) (!= (.0 v) 1)) (| (< m 0) (< x 0))) (@args $0)
-      (let ((t (@op_kv $0 (.1 k) (.1 v) m x "mcp:adamant_kv_put")))
+      (let ((t (@op_kv $0 (.1 k) (.1 v) m x "mcp:adamant_kv_put" $3 $4)))
         (if (! (@is2xx (.1 t))) (@bad (.0 t) (.2 t))
-          (@finished (@op_flag (.0 t) $2 "mcp:adamant_kv_put") $2 (@j (list Bytes (@t_kv_ok1) (@dec (.3 t)) (@t_tlsc_ok3))))))))
+          (@finished (@op_flag (.0 t) $2 "mcp:adamant_kv_put" $4) $2 (@j (list Bytes (@t_kv_ok1) (@dec (.3 t)) (@t_tlsc_ok3))))))))
 ; "module_sha256": (0 absent, 1 read, 2 malformed; its 32 bytes)
 fn module_arg(Bytes)->(* I Bytes):
   (let ((m (@jstr $0 (@t_jkey_module) 64)) (h (@unhex (.1 m))))
     (if (== (.0 m) 0) (tup 0 b"") (if (== (.0 h) 32) (tup 1 (.1 h)) (tup 2 b""))))
-; Powers handed to a service: the deployer has to hold every one of them. $2 = next one, $3 = flags so far: flags, or the
-; refusal; status 400 with no text = not a flag.
-fn grants(Os Bytes I I)->Vr ~ (clamp (- 4 $2) 0 4):
-  (if (>= $2 4) (tup $0 200 b"" $3)
-    (let ((v (@jb $1 (@s (case $2 (0 "\"public\"") (1 "\"plumb\"") (2 "\"kv_read\"") (_ "\"kv_write\""))))))
-      (if (== v 2) (tup $0 400 (@t_err_bad_args) 0)
-        (if (!= v 1) (@grants $0 $1 (+ $2 1) $3)
-          (let ((z (@az $0 (case $2 (0 53) (1 54) (2 15) (_ 16)))))
-            (if (!= (.1 z) 200) (tup (.0 z) (.1 z) (.2 z) 0) (@grants (.0 z) $1 (+ $2 1) (bor $3 (shl 1 $2)))))))))
-fn t_deploy(Os Bytes B)->Tr:
-  (let ((rt (@jstr $1 (@t_jkey_route) 63)) (kk (@jstr $1 (@t_jkey_kvkey) 63)) (op (@ju $1 (@t_jkey_hop) 10)) (m (@module_arg $1)))
-    (if (@asserts $1) (@bad (@audit $0 "mcp:adamant_service_deploy" 400) (@t_err_assertion))
-      (if (| (| (!= (.0 rt) 1) (== (.0 kk) 2)) (| (| (!= (.0 op) 1) (> (.1 op) 255)) (!= (.0 m) 1))) (@args $0)
-        (let ((g (@grants $0 $1 0 0)))
-          (if (!= (.1 g) 200) (tup (.0 g) (.1 g) (.2 g))
-            (let ((d (@svc_deploy (.0 g) (.1 rt) (.1 op) (.1 kk) (.3 g) (.1 m))) (o (@audit (.0 d) "mcp:adamant_service_deploy" (.1 d))))
-              (case (.1 d)
-                (200 (@finished (@op_flag o $2 "mcp:adamant_service_deploy") $2 (@j (list Bytes (@t_svc_dep_ok) (@dec (.3 g)) (@t_tlsc_ok3)))))
-                (422 (@bad o (@t_err_module))) (507 (@bad o (@t_err_quota))) (_ (@args o)))))))))
-; The rule that would be in force: the one that is, overridden by the members given. Admitted whole or not at all.
+; Flag $1 of the arguments $0 as a power to ask for. Nothing after a malformed one is asked for: $2 and the result .1 say
+; that there was one.
+fn power_flag(Bytes S B)->(* B B):(let ((v (@jb $0 (@s $1)))) (tup (& (! $2) (== v 1)) (| $2 (== v 2))))
+; A deployment: (200, or the refusal; route, key, handler, module digest; public, plumb, kv_read, kv_write; a flag is malformed)
+type Dp = (* I Bytes Bytes I Bytes B B B B B)
+fn deploy_args(Bytes)->Dp:
+  (let ((rt (@jstr $0 (@t_jkey_route) 63)) (kk (@jstr $0 (@t_jkey_kvkey) 63)) (op (@ju $0 (@t_jkey_hop) 10)) (m (@module_arg $0))
+        (p (@power_flag $0 "\"public\"" false)) (q (@power_flag $0 "\"plumb\"" (.1 p)))
+        (r (@power_flag $0 "\"kv_read\"" (.1 q))) (w (@power_flag $0 "\"kv_write\"" (.1 r))))
+    (tup (if (@asserts $0) 422 (if (| (| (!= (.0 rt) 1) (== (.0 kk) 2)) (| (| (!= (.0 op) 1) (> (.1 op) 255)) (!= (.0 m) 1))) 400 200))
+      (.1 rt) (.1 kk) (.1 op) (.1 m) (.0 p) (.0 q) (.0 r) (.0 w) (.1 w)))
+; The deployer has to hold every power that is handed to the service. They are asked for in this order.
+fn t_deploy(Os Bytes B I Au)->Tr ? (& (@allowed 17 $3 $4) (== (@may_if 32 $2 $4) 200)):
+  (let ((d (@deploy_args $1)))
+    (if (== (.0 d) 422) (@bad (@audit $0 "mcp:adamant_service_deploy" 400) (@t_err_assertion))
+      (if (!= (.0 d) 200) (@args $0) (@deploy_ask $0 d $2 $3 $4))))
+fn deploy_ask(Os Dp B I Au)->Tr ? (& (@allowed 17 $3 $4) (== (@may_if 32 $2 $4) 200)):
+  (let ((z0 (@az_if $0 53 (.5 $1) $4)) (z1 (@az_if (.0 z0) 54 (.6 $1) $4)) (z2 (@az_if (.0 z1) 15 (.7 $1) $4)) (z3 (@az_if (.0 z2) 16 (.8 $1) $4)))
+    (if (!= (.1 z0) 200) z0 (if (!= (.1 z1) 200) z1 (if (!= (.1 z2) 200) z2 (if (!= (.1 z3) 200) z3
+      (if (.9 $1) (@args (.0 z3)) (@deploy (.0 z3) $1 $2 (.5 $1) (.6 $1) (.7 $1) (.8 $1) $3 $4)))))))
+; $3..$6 = the powers: public, plumb, kv_read, kv_write.
+fn deploy(Os Dp B B B B B I Au)->Tr
+  ? (& (& (@allowed 17 $7 $8) (== (@may_if 32 $2 $8) 200))
+       (& (& (== (@may_if 53 $3 $8) 200) (== (@may_if 54 $4 $8) 200)) (& (== (@may_if 15 $5 $8) 200) (== (@may_if 16 $6 $8) 200)))):
+  (let ((d (@svc_deploy $0 (.1 $1) (.3 $1) (.2 $1) $3 $4 $5 $6 (.4 $1) $7 $8)) (o (@audit (.0 d) "mcp:adamant_service_deploy" (.1 d))))
+    (case (.1 d)
+      (200 (@finished (@op_flag o $2 "mcp:adamant_service_deploy" $8) $2
+             (@j (list Bytes (@t_svc_dep_ok) (@dec (@svc_flags $3 $4 $5 $6)) (@t_tlsc_ok3)))))
+      (422 (@bad o (@t_err_module))) (507 (@bad o (@t_err_quota))) (_ (@args o))))
+; The rule that would be in force: the one that is, overridden by the members given. (admitted, IP, mask, SYN cap, cap given)
 fn u32ok((* I I))->B:(& (!= (.0 $0) 2) (<= (.1 $0) 4294967295))
-fn t_fw(Os Bytes B)->Tr:
+fn fw_args(Os Bytes)->(* B I I I B):
   (let ((a (@ju $1 (@t_jkey_denyip) 10)) (m (@ju $1 (@t_jkey_denymask) 10)) (c (@ju $1 (@t_jkey_syncap) 10))
         (ip (if (== (.0 a) 1) (.1 a) (@r $0 144))) (mask (if (== (.0 m) 1) (.1 m) (@r $0 152))) (cap (if (== (.0 c) 1) (.1 c) (@r $0 168)))
         (given (| (== (.0 a) 1) (== (.0 m) 1)))
         (idle (& (& given (== mask 0)) (& (== (.0 m) 0) (!= ip 0)))))
-    (if (| (| (! (@u32ok a)) (! (@u32ok m))) (| (! (@u32ok c)) (| idle (== (@fw_rule_admit (if given mask 0) cap) 0))))
-      (@bad (@audit $0 "mcp:adamant_firewall_rule" 422) (@t_err_fw_rule))
-      (let ((o (@w (@w $0 144 ip) 152 mask)) (o1 (if (== (.0 c) 1) (@w (@w o 168 cap) 160 cap) o))
-            (f (@op_flag (@audit (@note (@dirty o1) 16) "mcp:adamant_firewall_rule" 200) $2 "mcp:adamant_firewall_rule")))
+    (tup (! (| (| (! (@u32ok a)) (! (@u32ok m))) (| (! (@u32ok c)) (| idle (== (@fw_rule_admit (if given mask 0) cap) 0)))))
+      ip mask cap (== (.0 c) 1)))
+; Admitted whole or not at all.
+fn t_fw(Os Bytes B I Au)->Tr ? (& (@allowed 18 $3 $4) (== (@may_if 32 $2 $4) 200)):
+  (let ((n (@fw_args $0 $1)))
+    (if (! (.0 n)) (@bad (@audit $0 "mcp:adamant_firewall_rule" 422) (@t_err_fw_rule))
+      (let ((o (@w (@w $0 144 (.1 n)) 152 (.2 n))) (o1 (if (.4 n) (@w (@w o 168 (.3 n)) 160 (.3 n)) o))
+            (f (@op_flag (@audit (@note (@dirty o1) 16) "mcp:adamant_firewall_rule" 200) $2 "mcp:adamant_firewall_rule" $4)))
         (if (== (.1 f) 200) (@ok (.0 f) (@j (list Bytes (@t_fw_ok1) (@dec (@r (.0 f) 184)) (@s "}")))) f))))
-fn t_snap(Os)->Tr:
-  (let ((c (@snap_create (@audit $0 "mcp:adamant_snapshot_create" 200))))
+fn t_snap(Os I Au)->Tr ? (@allowed 13 $1 $2):
+  (let ((c (@snap_create (@audit $0 "mcp:adamant_snapshot_create" 200) $1 $2)))
     (if (< (.1 c) 0) (@commit_failed (.0 c) "mcp:adamant_snapshot_create")
       (@ok (.0 c) (@j (list Bytes (@t_snap_c_ok1) (@dec (.1 c)) (@t_st_snapm) (@dec (@r (.0 c) 104)) (@s "}"))))))
-fn t_restore(Os Bytes)->Tr:
+fn t_restore(Os Bytes I Au)->Tr ? (@allowed 14 $2 $3):
   (let ((s (@ju $1 (@t_jkey_slot) 10)))
     (if (| (!= (.0 s) 1) (> (.1 s) 7)) (@args $0)
       (if (== (band (ushr (@r $0 104) (.1 s)) 1) 0) (@missing $0)
-        (let ((c (@snap_restore (@audit $0 "mcp:adamant_snapshot_restore" 200) (.1 s))))
+        (let ((c (@snap_restore (@audit $0 "mcp:adamant_snapshot_restore" 200) (.1 s) $2 $3)))
           (if (== (.1 c) 1) (@ok (.0 c) (@status (.0 c) 1))
             (@bad (.0 (@commit_failed (.0 c) "mcp:adamant_snapshot_restore")) (@t_err_restore)))))))
 ; Tree named by the first part of a path, 1..8 as in ns_walk_decide; 0 = none.
@@ -369,12 +390,12 @@ fn t_dump(Os Bytes I)->Tr:
             (if (== (bytes_len sub) 0) (@args $0)
               (if (== $2 1) (@one_file $0 b sub)
                 (let ((o (@kv_find b sub))) (if (< o 0) (@missing $0) (@ok $0 (@kv_json b o)))))))))))
-fn t_walk(Os Bytes)->Tr:
+fn t_walk(Os Bytes Au)->Tr:
   (let ((pj (@jstr $1 (@t_jkey_path) 140)) (p (.1 pj)) (oj (@jstr $1 (@t_jkey_op) 32)) (k (@ns_tree p))
         (op (if (| (== (.0 oj) 0) (== (.1 oj) (@t_val_read))) 1 (if (== (.1 oj) (@t_val_write)) 2 (if (== (.1 oj) (@t_val_expsec)) 3 0))))
         (sub (if (& (== k 3) (& (== (@at p 5) 47) (== (@at p 7) 47))) (@ns_tree (@from p 7)) 0)))
     (if (| (!= (.0 pj) 1) (== op 0)) (@args $0)
-      (let ((z (@az $0 (@walk_authz_op k sub))) (y (if (== (.1 z) 200) (@az_if (.0 z) 50 (== op 2)) z)) (o (.0 y)))
+      (let ((z (@az $0 (@walk_authz_op k sub) $2)) (y (if (== (.1 z) 200) (@az_if (.0 z) 50 (== op 2) $2) z)) (o (.0 y)))
         (if (!= (.1 y) 200) y
           (if (== k 0) (@missing o)
             (case (@ns_walk_decide k (if (& (== k 4) (@has p 0 (@t_path_facpriv))) 3 op) (bits (@r o 960) 24 8) 1)
@@ -395,7 +416,7 @@ fn factotum_row(Bytes)->I:
       (if (== n (@s "pubkeys")) 22 (if (== n (@s "sign")) 33 (if (| (== n (@s "sign_p256_csr")) (== n (@s "sign_p256"))) 34
       (if (== n (@s "mint_cap")) 35 (if (== n (@s "revoke_all")) 36 (if (== n (@s "export_private_key")) 1 0))))))))
 ; A seal for another agent, never more than the caller has itself.
-fn t_mint(Os Bytes)->Tr:
+fn t_mint(Os Bytes I Au)->Tr ? (@allowed 35 $2 $3):
   (let ((ns (@jn $1 (@t_jkey_nsmask) 1 255)) (rt (@jn $1 (@t_jkey_rights) 1 511)) (tj (@ju $1 (@t_jkey_ttl) 10)) (ttl (.1 tj))
         (exp (if (== (.0 tj) 1) (w+ ttl (@uptime $0)) 0)))
     (if (| (| (< ns 0) (< rt 0)) (| (== (.0 tj) 2) (& (== (.0 tj) 1) (| (| (< ttl 1) (> ttl 2147483648)) (> exp 4294967295))))) (@args $0)
@@ -404,103 +425,128 @@ fn t_mint(Os Bytes)->Tr:
         (@ok o (@j (list Bytes (@t_fac_mnt1) (@s "cap_") (@hex64 wd) (@hex64 ext) (@s "_") (@hexb (@seal_tag o wd ext))
           (@t_fac_mnt2) (@dec (bits wd 24 8)) (@t_fac_mnt3) (@dec (bits wd 0 16)) (@t_fac_mnt4) (@dec (@r o 8))
           (@t_fac_mnt5) (@dec (@m32 (@r o 16))) (@t_fac_mnt6) (@dec e) (@s "}")))))))
-fn t_sign(Os Bytes)->Tr:
+fn t_sign(Os Bytes I Au)->Tr ? (@allowed 33 $2 $3):
   (let ((c (@jstr $1 (@t_jkey_chal) 512)))
     (if (| (!= (.0 c) 1) (!= (@factotum_decide 2 1 (bytes_len (.1 c))) 200)) (@args $0)
       (@ok (@audit $0 "factotum:sign" 200)
-        (@j (list Bytes (@t_fac_sig1) (@hexb (@rb $0 352 32)) (@t_fac_sig2) (@hexb (@attest $0 (.1 c))) (@t_cat_item_p4))))))
+        (@j (list Bytes (@t_fac_sig1) (@hexb (@rb $0 352 32)) (@t_fac_sig2) (@hexb (@attest $0 (.1 c) $2 $3)) (@t_cat_item_p4))))))
 ; The TLS key signs whole certificate requests for this machine's own key, nothing else.
-fn t_p256(Os Bytes)->Tr:
+fn t_p256(Os Bytes I Au)->Tr ? (@allowed 34 $2 $3):
   (let ((h (@jstr $1 (@t_jkey_datahex) 2048)) (d (@unhex (.1 h))) (pub (@rb $0 480 65)))
     (if (| (| (!= (.0 h) 1) (< (.0 d) 0)) (!= (@factotum_decide 5 1 (.0 d)) 200)) (@args $0)
       (if (! (@csr_ok (.1 d) pub)) (@bad (@audit $0 "factotum:sign_p256" 422) (@t_err_csr))
         (@ok (@audit $0 "factotum:sign_p256" 200)
           (@j (list Bytes (@t_fac_p256_1) (@hexb pub) (@t_fac_p256_2) (@hexb (@p256_sign (@rb $0 448 32) (.1 d))) (@t_cat_item_p4)))))))
-fn t_revoke(Os)->Tr:
+fn t_revoke(Os I Au)->Tr ? (@allowed 36 $1 $2):
   (let ((e (@cap_epoch_next (@r $0 8))))
     (if (== e 0) (@bad $0 (@t_err_internal))
       (@ok (@audit (@w $0 8 e) "factotum:revoke_all" 200) (@j (list Bytes (@t_fac_rev1) (@dec e) (@s "}"))))))
 ; One run of a built-in handler, nothing deployed. A key is read, and by the persisting handlers written, with the
 ; caller's rights.
-fn t_rcpu(Os Bytes)->Tr:
+; (200, or the status of the error; its text; namespaces, handler, parameter, key; reads the key, writes it)
+type Rc = (* I Bytes I I I Bytes B B)
+fn rcpu_args(Os Bytes)->Rc:
   (let ((nm (@jn $1 (@t_jkey_nsmask) 255 255)) (ns (@rfork_namespace (bits (@r $0 960) 24 8) nm 1)) (op (@jn $1 (@t_jkey_hop) 1 7))
-        (pr (@ju $1 (@t_jkey_param) 18)) (m (@module_arg $1)) (kj (@jstr $1 (@t_jkey_kvkey) 63)) (key (.1 kj)) (kd (> (bytes_len key) 0)))
-    (if (@asserts $1) (@bad $0 (@t_err_assertion))
-      (if (| (| (< nm 0) (< op 1)) (| (== (.0 pr) 2) (== (.0 m) 2))) (@args $0)
-        (if (& (== (.0 m) 1) (!= (.1 m) (@handler_sha $0 op))) (@bad $0 (@t_err_module))
-          (if (== (.0 kj) 2) (@args $0)
-            (if (& kd (== (bits ns 1 1) 0)) (@bad $0 (@t_err_ns_404))
-              (let ((z (@az_if $0 15 kd)) (keep (& kd (== (@app_op_persists op) 1)))
-                    (y (if (== (.1 z) 200) (@az_if (.0 z) 16 keep) z)) (o (.0 y))
-                    (k (if kd (@kv_find (.1 o) key) -1)))
-                (if (!= (.1 y) 200) y
-                  (let ((res (@app_exec_node op (.1 pr) (if (< k 0) 0 (@u64 (@rec_data (.1 o) k))))) (a (@audit o "mcp:adamant_rcpu_eval" 200))
-                        (t (if keep (@op_kv a key (@dec res) 0 0 "mcp:adamant_rcpu_eval") (tup a 200 b"" 0))))
-                    (if (! (@is2xx (.1 t))) (@bad (.0 t) (.2 t))
-                      (@ok (.0 t) (@j (list Bytes (@t_rcpu_ok1) (@dec ns) (@t_rcpu_ok2) (@dec res) (@t_svc_ok3) (@dec (.3 t)) (@s "}"))))))))))))))
+        (pr (@ju $1 (@t_jkey_param) 18)) (m (@module_arg $1)) (kj (@jstr $1 (@t_jkey_kvkey) 63)) (kd (> (bytes_len (.1 kj)) 0))
+        (e (if (@asserts $1) (@t_err_assertion)
+             (if (| (| (< nm 0) (< op 1)) (| (== (.0 pr) 2) (== (.0 m) 2))) (@t_err_bad_args)
+               (if (& (== (.0 m) 1) (!= (.1 m) (@handler_sha $0 op))) (@t_err_module)
+                 (if (== (.0 kj) 2) (@t_err_bad_args)
+                   (if (& kd (== (bits ns 1 1) 0)) (@t_err_ns_404) b"")))))))
+    (tup (if (== (bytes_len e) 0) 200 400) e ns op (.1 pr) (.1 kj) kd (& kd (== (@app_op_persists op) 1))))
+fn t_rcpu(Os Bytes I Au)->Tr ? (@allowed 23 $2 $3):
+  (let ((n (@rcpu_args $0 $1)) (z (@az_if $0 15 (.6 n) $3)) (y (@az_if (.0 z) 16 (.7 n) $3)))
+    (if (!= (.0 n) 200) (@bad $0 (.1 n)) (if (!= (.1 z) 200) z (if (!= (.1 y) 200) y (@rcpu (.0 y) n $2 $3)))))
+fn rcpu(Os Rc I Au)->Tr
+  ? (& (@allowed 23 $2 $3) (& (== (@may_if 15 (.6 $1) $3) 200) (== (@may_if 16 (.7 $1) $3) 200))):
+  (let ((k (if (.6 $1) (@kv_find (.1 $0) (.5 $1)) -1)))
+    (@rcpu_keep $0 $1 (@evaluate (.3 $1) (.4 $1) (if (< k 0) 0 (@u64 (@rec_data (.1 $0) k))) $2 $3) $3))
+; The result $2 goes to the key if one was named and the handler is one that keeps its result.
+fn rcpu_keep(Os Rc I Au)->Tr ? (== (@may_if 16 (.7 $1) $3) 200):
+  (let ((a (@audit $0 "mcp:adamant_rcpu_eval" 200))
+        (t (if (.7 $1) (@op_kv a (.5 $1) (@dec $2) 0 0 "mcp:adamant_rcpu_eval" 16 $3) (tup a 200 b"" 0))))
+    (if (! (@is2xx (.1 t))) (@bad (.0 t) (.2 t))
+      (@ok (.0 t) (@j (list Bytes (@t_rcpu_ok1) (@dec (.2 $1)) (@t_rcpu_ok2) (@dec $2) (@t_svc_ok3) (@dec (.3 t)) (@s "}"))))))
 fn srv_mask(Bytes I I)->I ~ (clamp (- 16 $1) 0 16):
   (if (>= $1 16) $2
     (@srv_mask $0 (+ $1 1) (bor $2 (sel (== (@ld32 $0 (w+ 41216 (w* $1 256))) 0) 0 (shl 1 $1)))))
 ; Deliver to the service at port $1: the sender's rights, not the service's, decide about its key. (svc_plumb)
-fn svc_plumb(Os I I)->(* Os I I I Bytes):
+fn svc_plumb(Os I I I Au)->(* Os I I I Bytes) ? (@allowed 24 $3 $4):
   (let ((v (.1 $0)) (o (w+ 41216 (w* $1 256))) (fl (if (< $1 16) (@ld32 v (w+ o 28)) 0))
         (d (@plumb_route_decide (@srv_mask v 0 0) $1 (bits fl 1 1) 0)))
     (if (!= d 200) (tup $0 d 0 0 (if (== d 403) (@t_err_no_plumb) (@t_err_not_found)))
-      (let ((a (@az_if $0 15 (== (bits fl 2 1) 1))) (b (@az_if (.0 a) 16 (== (bits fl 3 1) 1)))
+      (let ((a (@az_if $0 15 (== (bits fl 2 1) 1) $4)) (b (@az_if (.0 a) 16 (== (bits fl 3 1) 1) $4))
             (cr (if (& (== (bits fl 2 1) 1) (== (.1 a) 200)) 1 0)) (cw (if (& (== (bits fl 3 1) 1) (== (.1 b) 200)) 1 0)))
-        (if (== (@plumb_sender_covers fl cr cw) 0) (tup (.0 b) 403 0 0 (@t_err_plumb_rights)) (@svc_run (.0 b) o $2 0)))))
-fn t_plumb(Os Bytes)->Tr:
+        (if (== (@plumb_sender_covers fl cr cw) 0) (tup (.0 b) 403 0 0 (@t_err_plumb_rights)) (@svc_run (.0 b) o $2 $3 $4)))))
+fn t_plumb(Os Bytes I Au)->Tr ? (@allowed 24 $2 $3):
   (let ((dp (@ju $1 (@t_jkey_dport) 10)) (pr (@ju $1 (@t_jkey_param) 18)))
     (if (| (| (!= (.0 dp) 1) (> (.1 dp) 65535)) (== (.0 pr) 2)) (@args $0)
-      (let ((e (@svc_plumb $0 (.1 dp) (.1 pr))) (o (@audit (.0 e) "mcp:adamant_plumb" (.1 e))))
+      (let ((e (@svc_plumb $0 (.1 dp) (.1 pr) $2 $3)) (o (@audit (.0 e) "mcp:adamant_plumb" (.1 e))))
         (if (== (.1 e) 200) (@ok o (@j (list Bytes (@t_plumb_ok1) (@dec (.1 dp)) (@t_rcpu_ok2) (@dec (.2 e)) (@s "}"))))
           (@bad o (if (== (bytes_len (.4 e)) 0) (@t_err_fault) (.4 e)))))))
 ; A chain is installed only when its leaf certifies the key this machine has. In force from here on; the commit
 ; writes it to the volume.
-fn t_cert(Os Bytes B)->Tr:
+fn t_cert(Os Bytes B I Au)->Tr ? (& (@allowed 26 $3 $4) (== (@may_if 32 $2 $4) 200)):
   (let ((h (@jstr $1 (@t_jkey_certhex) 12288)) (d (@unhex (.1 h))) (n (.0 d)) (cc (@jn $1 (@t_jkey_certcnt) 1 4)) (alg (@jn $1 (@t_jkey_certalg) 0 0)))
     (if (| (| (!= (.0 h) 1) (< n 0)) (| (< cc 0) (!= alg 0))) (@args $0)
       (if (!= (@tls13_cert_chain_admit 1 n cc) 200) (@args $0)
         (if (! (@certs_ok (.1 d) cc (@rb $0 480 65))) (@bad (@audit $0 "mcp:adamant_tls_cert" 422) (@t_err_tls_leaf))
           (let ((o (@note (@dirty (@wcert (@w (@w (@w $0 232 1) 240 cc) 248 0) (.1 d))) 8)))
-            (@finished (@op_flag (@audit o "mcp:adamant_tls_cert" 200) $2 "mcp:adamant_tls_cert") $2
+            (@finished (@op_flag (@audit o "mcp:adamant_tls_cert" 200) $2 "mcp:adamant_tls_cert" $4) $2
               (@j (list Bytes (@t_tlsc_ok1) (@dec cc) (@t_tlsc_ok2) (@dec n) (@t_tlsc_ok3)))))))))
 ; Row of the authorization matrix for method or tool $1 with arguments $2.
 fn tool_row(Os I Bytes)->I:
   (case $1 (10 (@config_row $0 $2)) (22 (let ((f (@factotum_row $2))) (sel (< f 22) 22 f))) (_ $1))
-; $1 = tool, $2 = arguments, $3 = row that has been passed, $4 = commit afterwards
-fn tool(Os I Bytes I B)->Tr:
+; Configuration and commit answer with the status, the commit with the files too.
+fn told_status(Tr I)->Tr:(if (== (.1 $0) 200) (@ok (.0 $0) (@status (.0 $0) $1)) $0)
+fn t_config(Os Bytes S I Au)->Tr ? (@allowed 10 $3 $4):(@told_status (@op_config $0 $1 $2 $3 $4) 0)
+fn t_rotate(Os Bytes S I Au)->Tr ? (@allowed 37 $3 $4):(@told_status (@op_rotate $0 $1 $2 $3 $4) 0)
+fn t_commit_all(Os S I Au)->Tr ? (@allowed 11 $2 $3):(@told_status (@op_commit $0 $1 $2 $3) 1)
+; $1 = row that was allowed, $2 = arguments, $3 = commit afterwards. tool_row gives every tool rows of its own.
+fn tool(Os I Bytes B Au)->Tr ? (& (== (@may $1 $4) 200) (== (@may_if 32 $3 $4) 200)):
+  (case $1
+    (8 (@t_put $0 $2 $3 $1 $4))
+    (9 (@t_del $0 $2 $3 $1 $4))
+    (10 (@t_config $0 $2 "mcp:adamant_configure" $1 $4))
+    (11 (@t_commit_all $0 "mcp:adamant_commit" $1 $4))
+    (12 (@op_rollback $0 "mcp:adamant_rollback" $1 $4))
+    (13 (@t_snap $0 $1 $4))
+    (14 (@t_restore $0 $2 $1 $4))
+    (16 (@t_kvput $0 $2 $3 $1 $4))
+    (17 (@t_deploy $0 $2 $3 $1 $4))
+    (18 (@t_fw $0 $2 $3 $1 $4))
+    (_ (@tool_sys $0 $1 $2 $3 $4)))
+fn tool_sys(Os I Bytes B Au)->Tr ? (& (== (@may $1 $4) 200) (== (@may_if 32 $3 $4) 200)):
+  (case $1
+    (20 (@op_power $0 $2 $1 $4))
+    (23 (@t_rcpu $0 $2 $1 $4))
+    (24 (@t_plumb $0 $2 $1 $4))
+    (26 (@t_cert $0 $2 $3 $1 $4))
+    (33 (@t_sign $0 $2 $1 $4))
+    (34 (@t_p256 $0 $2 $1 $4))
+    (35 (@t_mint $0 $2 $1 $4))
+    (36 (@t_revoke $0 $1 $4))
+    (37 (@t_rotate $0 $2 "mcp:adamant_configure" $1 $4))
+    (_ (@tool_read $0 $1 $2 $4)))
+fn tool_read(Os I Bytes Au)->Tr:
   (case $1
     (5 (@ok $0 (@status $0 0)))
     (6 (@ok $0 (@status $0 1)))
     (7 (@t_get $0 $2))
-    (8 (@t_put $0 $2 $4))
-    (9 (@t_del $0 $2 $4))
-    (10 (let ((c (@op_config $0 $2 $3 "mcp:adamant_configure"))) (if (== (.1 c) 200) (@ok (.0 c) (@status (.0 c) 0)) c)))
-    (11 (let ((c (@op_commit $0 "mcp:adamant_commit"))) (if (== (.1 c) 200) (@ok (.0 c) (@status (.0 c) 1)) c)))
-    (12 (@op_rollback $0 "mcp:adamant_rollback"))
-    (13 (@t_snap $0))
-    (14 (@t_restore $0 $2))
     (15 (@t_kvget $0 $2))
-    (16 (@t_kvput $0 $2 $4))
-    (17 (@t_deploy $0 $2 $4))
-    (18 (@t_fw $0 $2 $4))
     (19 (@ok $0 (@audit_json $0)))
-    (20 (@op_power $0 $2))
-    (21 (@t_walk $0 $2))
-    (22 (case (@factotum_row $2)
-      (0 (@args $0)) (33 (@t_sign $0 $2)) (34 (@t_p256 $0 $2)) (35 (@t_mint $0 $2)) (36 (@t_revoke $0))
-      (22 (@ok $0 (@fac_json $0))) (_ (@bad $0 (@t_err_cap_403)))))
-    (23 (@t_rcpu $0 $2))
-    (24 (@t_plumb $0 $2))
+    (21 (@t_walk $0 $2 $3))
+    (22 (case (@factotum_row $2) (0 (@args $0)) (22 (@ok $0 (@fac_json $0))) (_ (@bad $0 (@t_err_cap_403)))))
     (25 (let ((p (@jstr $2 (@t_jkey_prefix) 64))) (if (== (.0 p) 2) (@args $0) (@ok $0 (@kvscan_json $0 (.1 p))))))
-    (26 (@t_cert $0 $2 $4))
     (_ (let ((t (@jstr $2 (@t_jkey_topic) 48))) (if (== (.0 t) 2) (@args $0) (@ok $0 (@about (.1 t)))))))
-; `"commit": true` is the act of adamant_commit: decided before the tool stages anything.
-fn tool_call(Os I Bytes I)->Tr:
+; `"commit": true` is the act of adamant_commit: decided before the tool stages anything. $1 = row that was allowed.
+fn tool_call(Os I Bytes Au)->Tr ? (== (@may $1 $3) 200):
   (let ((c (@jb $2 (@t_jkey_commit))))
     (if (== c 2) (@args $0)
-      (let ((z (@az_if $0 32 (== c 1)))) (if (!= (.1 z) 200) z (@tool (.0 z) $1 $2 $3 (== c 1))))))
+      (let ((z (@az_if $0 32 (> c 0) $3))) (if (!= (.1 z) 200) z (@tool (.0 z) $1 $2 (> c 0) $3)))))
+; The same behind a decision about row $1 that has been made: $0 = what authz returned.
+fn tool_if(Vr I Bytes Au)->Tr ? (== (.1 $0) (@may $1 $3)):
+  (if (== (.1 $0) 200) (@tool_call (.0 $0) $1 $2 $3) (tup (.0 $0) (.1 $0) (.2 $0)))
 ; The text of a tool as a JSON string behind $0, or "too large" when it does not fit into the response buffer of
 ; the ARM64 build: at most 131072 bytes minus $0 may be added by escapes, and 4128768 is the end.
 fn wrap(Bytes Tr)->Bytes:

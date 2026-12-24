@@ -1,0 +1,31 @@
+; ============================================================================
+; Who may do what, as preconditions. Every function that performs a privileged
+; action takes the operation it acts for and the caller, and requires that
+; authz_decide allowed that caller that operation. gate.py proves it for each
+; call, so a caller that forgets to ask, or asks about something else, does not
+; build. Operations are the rows of authz_row (kernel/plan9_ns.bfc).
+; ============================================================================
+
+; The caller as authz_decide sees it: capability word; who | TLS << 2 | namespaces with uncommitted changes << 8.
+type Au = (* I I)
+; Read once for a request, before it changes anything.
+fn asker(Os)->Au:
+  (tup (@r $0 960) (bor (bor (@r $0 952) (shl (@r $0 992) 2)) (shl (band (@r $0 1000) 255) 8)))
+; The kernel's decision about operation $0: status | reason << 16.
+fn decision(I Au)->I:(@authz_decide (@authz_row $0) (.0 $1) (.1 $1))
+; Its status, 200 = allowed.
+fn may(I Au)->I:(bits (@decision $0 $1) 0 16)
+; The same for something that is done only when $1 holds.
+fn may_if(I B Au)->I:(sel $1 (@may $0 $2) 200)
+; What the actions require. $0 = the operation that the action belongs to, $1 = the one that was allowed.
+fn allowed(I I Au)->B:(& (== $1 $0) (== (@may $1 $2) 200))
+; A commit: asked for by itself (11), of a snapshot (13, 14), as the `commit` flag (32), of a new owner token (37).
+fn commits(I Au)->B:
+  (case $0 (11 (== (@may $0 $1) 200)) (13 (== (@may $0 $1) 200)) (14 (== (@may $0 $1) 200)) (32 (== (@may $0 $1) 200)) (37 (== (@may $0 $1) 200)) (_ false))
+; A run of a deployed service: by the plumber (24), as a private (51) or as a public one (52).
+fn runs(I Au)->B:(case $0 (24 (== (@may $0 $1) 200)) (51 (== (@may $0 $1) 200)) (52 (== (@may $0 $1) 200)) (_ false))
+
+; What the machine does by itself, as the owner over a trusted channel: write the files of the factory volume (8), commit a
+; new machine for the first time (11), and keep the result of a service under the key that the owner deployed it with (16),
+; whoever called it. gate.py names the three functions that may use this.
+fn own_grant()->Au ! (& (== (@may 8 $ret) 200) (& (== (@may 11 $ret) 200) (== (@may 16 $ret) 200))):(tup -1 5)

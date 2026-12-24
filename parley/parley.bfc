@@ -150,8 +150,8 @@ fn keep(Pl Os)->(* I Pl) eff(fs.read fs.write):
                         (let ((_x (fs_remove d))) (tup 1 $0))))))))))
 
 ; First commit of the new machine $0, unless another process makes it.
-fn first(Pl I)->Pl eff(fs.read fs.write clock) ~ (clamp $1 0 100):
-  (let ((c (@commit (.3 $0))) (k (if (== (.1 c) 1) (@keep $0 (.0 c)) (tup 2 $0))))
+fn first(Pl I)->Pl eff(fs.read fs.write clock) ~ (sel (> $1 0) $1 0):
+  (let ((c (@commit (.3 $0) 11 (@own_grant))) (k (if (== (.1 c) 1) (@keep $0 (.0 c)) (tup 2 $0))))
     (case (.0 k) (0 (.1 k)) (1 (if (<= $1 0) (@stop $0 "" (@no "busy" "Other processes kept starting this machine; try again.")) (@load $0 (- $1 1))))
       (_ (@stop $0 "" (@no "storage_unavailable" "The state directory cannot be written.")))))
 ; Load the record in force. $1 = attempts left: a record can be replaced between finding its name and reading it.
@@ -189,15 +189,18 @@ fn seat(Pl I)->Os:
   (let ((o (@nobody (@w (@w (@bump (@bump (.3 $0) 176) 984) 992 1) 264 (@ticks (.1 $0) $1)))))
     (if (== (bytes_len (.4 $0)) 0) (@caller o 1 -1 0 1)
       (if (@has (.4 $0) 0 (@s "cap_")) (.0 (@seal_text o (.4 $0))) o)))
-; Tool $1 with arguments $2: (state, status, text). $3 = how often a call is repeated that lost
+; Tool $1 with arguments $2, when the caller may use it.
+fn asked(Os I Bytes)->Tr:
+  (let ((row (@tool_row $0 $1 $2)) (a (@asker $0)) (z (@authz $0 row a)))
+    (if (== (.1 z) 401) (tup (.0 z) 401 (@no "unauthorized" "The seal this process was started with is wrong, expired or revoked. Its maker can mint another."))
+      (if (& (== row 34) (== (.1 z) 200)) (@args (.0 z)) (@tool_if z row $2 a))))
+; The same against the machine as of now: (state, status, text). $3 = how often a call is repeated that lost
 ; against another process and had nothing staged to lose. After a rollback the committed state is loaded again: the tool itself
 ; drops staged files only, and records and services that nobody has committed would stay visible here.
 fn use(Pl I Bytes I)->(* Pl I Bytes) eff(fs.read fs.write net clock) ~ (clamp $3 0 100):
   (let ((p (@fresh $0)))
     (if (!= (bytes_len (.5 p)) 0) (tup p 503 (.5 p))
-      (let ((o (@seat p (clock_now))) (row (@tool_row o $1 $2)) (z (@authz o row))
-            (t (if (!= (.1 z) 200) (tup (.0 z) (.1 z) (if (== (.1 z) 401) (@no "unauthorized" "The seal this process was started with is wrong, expired or revoked. Its maker can mint another.") (.2 z)))
-                 (if (== row 34) (@args (.0 z)) (@tool_call (.0 z) $1 $2 row))))
+      (let ((t (@asked (@seat p (clock_now)) $1 $2))
             (k (@keep p (@nobody (.0 t)))) (n (.1 k))
             (x (if (== (.2 t) (@t_err_not_text)) (@no "not_text" "JSON text does not hold this file unchanged. Read the resource adamant://web<path>, which gives it as base64.") (.2 t))))
         (case (.0 k)
@@ -271,7 +274,7 @@ fn read_res(Pl Bytes Bytes I)->(* Pl Bytes):
       (let ((t (@about_text (@from (.1 u) (bytes_len a))))) (tup $0 (if (| (== (bytes_len t) 0) (== (bytes_len (.1 u)) (bytes_len a))) (@fail $1 32002 "Resource not found") (@good $1 (@one_text (.1 u) (@s "text/plain") t)))))
       (if (! (@has (.1 u) 0 w)) (tup $0 (@fail $1 32002 "Resource not found"))
         (if (!= (bytes_len (.5 $0)) 0) (tup $0 (@fail $1 32603 "The machine does not run; call adamant_status for the reason"))
-          (let ((z (@authz (@seat $0 $3) 7)) (p (@set_os $0 (@nobody (.0 z)))) (n (@uri_dec (@from (.1 u) 13) 0 b"")) (v (.1 (.0 z))) (o (@ino_find v n)))
+          (let ((s (@seat $0 $3)) (z (@authz s 7 (@asker s))) (p (@set_os $0 (@nobody (.0 z)))) (n (@uri_dec (@from (.1 u) 13) 0 b"")) (v (.1 (.0 z))) (o (@ino_find v n)))
             (if (!= (.1 z) 200) (tup p (@fail $1 32003 "Not permitted: reading files needs READ on /web"))
               (if (< o 0) (tup p (@fail $1 32002 "Resource not found"))
                 (let ((d (@rec_data v o)))
@@ -294,7 +297,7 @@ fn request(Pl Bytes S Bytes)->(* Pl Bytes) eff(fs.read fs.write net clock):
     ("tools/list" (let ((p (@fresh $0)))
       (tup p (@good $1 (@j (list Bytes (@tools_open) (if (& (== (bytes_len (.5 p)) 0) (== (@authed (@seat p (clock_now))) 0)) b""
         (@j (list Bytes (@tools_files) (@tools_kv) (@tools_srv) (@tools_sys)))) (@s "]}")))))))
-    ("resources/list" (let ((p (@fresh $0)) (z (if (== (bytes_len (.5 p)) 0) (@authz (@seat p (clock_now)) 6) (tup (.3 p) 503 b"" 0))))
+    ("resources/list" (let ((p (@fresh $0)) (z (if (== (bytes_len (.5 p)) 0) (let ((s (@seat p (clock_now)))) (@authz s 6 (@asker s))) (tup (.3 p) 503 b"" 0))))
       (tup p (@good $1 (@j (list Bytes (@res_about) (if (== (.1 z) 200) (@res_l (.1 (.0 z)) 0 b"") b"") (@s "]}")))))))
     ("resources/templates/list" (tup $0 (@good $1 (@q "{'resourceTemplates':[{'uriTemplate':'adamant://web/{+path}','name':'Committed file'}]}"))))
     ("resources/read" (@read_res (@fresh $0) $1 $3 (clock_now)))

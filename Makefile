@@ -59,7 +59,7 @@ PARLEY_LD := $(if $(filter Darwin,$(shell uname)),-Wl$(comma)-U$(comma)_bf_bridg
 # control_plane.bfc refers to functions of the router module; the linker drops what nothing reaches.
 PARLEY_SRC := $(addsuffix .bfc,kernel/core kernel/capabilities kernel/supervisor kernel/plan9_ns fs/merkle_cow fs/snapshots db/kv_store \
   crypto/sha2 crypto/x25519_ed25519 crypto/chacha20_poly1305 crypto/tls13 net/firewall services/beacon/server services/runtime/app_vm \
-  services/mcp/control_plane wasm/lib wasm/crypto wasm/x509 wasm/text wasm/hal wasm/ledger wasm/json wasm/tools parley/parley)
+  services/mcp/control_plane wasm/lib wasm/crypto wasm/x509 wasm/text wasm/authority wasm/hal wasm/ledger wasm/json wasm/tools parley/parley)
 
 parley: $(PARLEY)/parley
 
