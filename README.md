@@ -107,7 +107,7 @@ flowchart LR
 | [`parley/`](parley/) | MCP server without a web server, in BAIFAI, with its tests; shares the storage and tool modules of [`wasm/`](wasm/) |
 | [`proof/`](proof/) | Independent AArch64 machine-code decoder (`validate.py`) and Lean 4 (`v4.37.1`) equivalence theorem generator (`prove.py`, `Arm64.lean`) |
 | [`tools/`](tools/) | Self-hosted build pipeline (`build.py`), `fsck_msdos`-verified GPT+FAT32+Merkle image builder (`disk.py`), ARM64 emulation + live OpenSSL TLS 1.3 test harness (`check_emulation.py`), and zero-dependency Agent SDK (`adamantctl.py`) |
-| [`cloud/aws/`](cloud/aws/) | AWS EBS Direct 1 GiB sparse AMI builder, launch, claim and live qualification on EC2 Graviton (`deploy_ec2.py`; `live_qualification.json` is the record of an earlier image), and AWS Marketplace CloudFormation & Catalog kit |
+| [`cloud/aws/`](cloud/aws/) | AWS EBS Direct 1 GiB sparse AMI builder, launch, claim and live qualification on EC2 Graviton (`deploy_ec2.py`; `live_qualification_v1.1.0.json` is the record of version 1.1.0, `live_qualification.json` that of an earlier image), and AWS Marketplace CloudFormation & Catalog kit |
 | [`docs/`](docs/) | [`ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`SECURITY.md`](docs/SECURITY.md), [`REVIEW_STATUS.md`](docs/REVIEW_STATUS.md) and [`AI_AGENT_PROTOCOL.md`](docs/AI_AGENT_PROTOCOL.md) |
 | [`evolution/`](evolution/) | Unsigned BAIFAI language evolution proposals (`feedback.json`, `ADAMANT_ITERATIONS.md`) |
 
@@ -139,11 +139,11 @@ This runs:
 
 > **Security notice.** **Stop every machine that runs release `v1.0.0`.** It tells anyone who asks its EC2 instance id, and that id is its root token unless you replaced it. Treat its token, its data and its TLS key as disclosed. Both old releases call themselves 1.0.0: `GET /_adamant/health` shows an instance id on `v1.0.0` and `redacted` on `v1.0.1`.
 >
-> Do not expose release `v1.0.1` either. It also takes the instance id as root token, accepts credentials over plain HTTP, keeps the TLS private key readable on the disk, trusts whatever volume it finds there, and its REST routes let any seal replace the root token. This source fixes these points and the others of a security review (see [`docs/SECURITY.md`](docs/SECURITY.md)). It has been tested in emulation, **not yet on AWS hardware**.
+> Do not expose release `v1.0.1` either. It also takes the instance id as root token, accepts credentials over plain HTTP, keeps the TLS private key readable on the disk, trusts whatever volume it finds there, and its REST routes let any seal replace the root token. This source fixes these points and the others of a security review (see [`docs/SECURITY.md`](docs/SECURITY.md)). It has been tested in emulation and for about two minutes on one `t4g.nano` ([record](cloud/aws/live_qualification_v1.1.0.json)). No other instance type was tried.
 >
 > **Upgrading.** Volumes of `v1.0.1` and earlier are not read. Export your files and key-value data first. Their TLS key was on the disk in clear, so issue a new certificate and revoke the old one.
 >
-> **Before you rely on an instance type**, start one test instance: the image refuses to boot where neither the firmware nor the CPU offers random numbers. Graviton2 (`t4g`) has no `RNDR` and depends on the firmware.
+> **Before you rely on an instance type**, start one test instance: the image refuses to boot where neither the firmware nor the CPU offers random numbers. Graviton2 (`t4g`) has no `RNDR` and depends on the firmware, which offered them on the `t4g.nano` of our test.
 
 > **Experimental on AWS.** Use a non-production AWS account or an isolated VPC, and terminate the instance when you finish. AWS resources created by these tools carry the tag `Stability=experimental`.
 

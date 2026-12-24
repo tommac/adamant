@@ -4,8 +4,7 @@ A review of the whole source at commit `7ac7ecf` left 54 open findings: C-01, H-
 F-01 to F-03 had been fixed before it ended. This page says for each one what changed, which tests show it, and what is still open.
 
 The evidence is the build, the Lean proofs, and tests in two emulators: Apple's Hypervisor framework (HVF, a real ARM64 CPU at
-EL1) and Unicorn. **The present image has not run on AWS or on any physical server.** An earlier one with most of these fixes has, for
-a few minutes; see [Real hardware](#real-hardware).
+EL1) and Unicorn. The image also ran on AWS for about two minutes, on one `t4g.nano`; see [Real hardware](#real-hardware).
 
 | | Findings |
 | :-- | :-- |
@@ -40,7 +39,7 @@ Tests named `test_x` are files in `tests/security/`; each test starts with the n
 | H-15 | One validator checks all extents, counts, paths and overlaps before a volume is used and before each commit. | `test_storage` | |
 | H-16 | Completions must match the one outstanding command. Lengths, offsets and doorbells are checked. After a timeout the device is stopped before its memory is reused. | `test_storage`, `test_network` | Without an IOMMU a malicious device can still write to memory. |
 | H-17 | A release must have the digest written in `deploy_ec2.py`, with or without `kernel.o`. A local build needs its own flag and has to pass the release gate. | `test_deploy_aws.py` | The pin still names v1.0.1, which is refused. A new release has to change tag and digest together. |
-| H-18 | Randomness comes from EFI_RNG and RNDR, is checked, and feeds a ChaCha20 generator. Without a source the image does not boot. Each handshake has its own key. | `test_crypto`, `test_tls` | Graviton2 has no RNDR and depends on EFI_RNG of the EC2 firmware. An earlier image started on one (`t4g.nano`); other types were not tried. |
+| H-18 | Randomness comes from EFI_RNG and RNDR, is checked, and feeds a ChaCha20 generator. Without a source the image does not boot. Each handshake has its own key. | `test_crypto`, `test_tls` | Graviton2 has no RNDR and depends on EFI_RNG of the EC2 firmware. This image started on one (`t4g.nano`); other types were not tried. |
 
 ## Medium
 
@@ -153,19 +152,31 @@ These limits are known and not changed:
 - **Ten wrong credentials** from one address also lock out the owner at that address, until a try is free again. One comes back every four seconds.
 - **DHCP** is not tried again when none of the five requests during the boot is answered.
 - **All 16 connections** can be held by several addresses together. Each one ends at its deadline.
+- **`firewall_drops`** also counts connections refused because all 16 are taken, and the status does not show the limit on new connections.
+  An operator cannot tell the two apart from outside.
 
 ## Real hardware
 
-On 24 December 2026 the image of commit `d5a369a` (`6a9d33abe6548bc2…`), which has the fixes of the first two passes, ran on temporary
-`t4g.nano` instances (Graviton2) in `us-east-1`. They were ended afterwards.
+All runs were on temporary `t4g.nano` instances (Graviton2) in `us-east-1` on 24 December 2026. The instances were terminated afterwards.
+
+**The image described here** (`aa7423a5c6d7c137…`, commit `53692ce`). [Record](../cloud/aws/live_qualification_v1.1.0.json).
+
+- `deploy_ec2.py verify-live` passed the 23 checks it had then (now 25: two of them were split): key and bootstrap token from the serial console, TLS 1.3, attestation, seals, a
+  service, a snapshot, and key, owner, files, records and audit log after a reboot of 2.83 s.
+- Then the instance was stopped and started. Key, owner, generation, content hash, page, record, service and
+  snapshot were unchanged, and commits worked. The stop took 253 s, the start 6.4 s. The console printed no new bootstrap token.
+- After a commit at run time `rollback_floor_pending` was `false`: this firmware can write its variables while the system runs.
+- The console named the image by the `payload_sha256` of `proof/build_record.json`.
+- **Inconclusive:** three further checks were meant to show that the limit on new connections (R-13) holds after a stop and start. They
+  used `firewall_drops`, which reads the same with any limit once all 16 connections are taken. R-13 is shown in emulation only.
+
+**An earlier image** (`6a9d33abe6548bc2…`, commit `d5a369a`), with the fixes of the first two passes:
 
 - `deploy_ec2.py verify-live` passed its 25 checks: key and bootstrap token from the serial console, TLS 1.3, attestation, seals, a service,
   a snapshot, and key, owner, files, records and audit log after a reboot of 2.65 s.
 - A second test also stopped and started the instance and read its disk from outside. Key, owner, files and records were still there,
   and neither the TLS key nor the owner token was on the disk. Three of its 35 checks failed, because the test committed with a seal for
   `/web` while a record was waiting, which the machine has to refuse. `verify-live` has been corrected since.
-
-The third and fourth pass came later. **Their image, the one described here, has not run on hardware.**
 
 ## The browser port
 
@@ -179,8 +190,8 @@ refused with a message; "Start fresh" keeps it, but nothing can open it any more
 
 The review asks for more than emulation. These points are open:
 
-1. **Boot this image on one instance of each type** (H-18). Then check raising the floor at run time, a power cut on EBS, the
-   serial-console delay, and real NVMe and ENA resets.
+1. **Boot this image on one instance of each other type** before relying on it (H-18). A power cut on EBS and real NVMe and ENA resets
+   have not been tried on any.
 2. **Existing machines.** Format 1 volumes are not migrated. Export site and records, install the new image, claim it, import, and
    replace the certificate. Treat old snapshots and backups as containing keys.
 3. **Publish**, then change `RELEASE_TAG` and `PINNED_EFI_SHA256` together (H-17).
