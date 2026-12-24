@@ -678,7 +678,10 @@ bare_metal_entry:
     mov  sp, x9
 
     mrs  x9, cntfrq_el0
-    str  x9, [x19, #ST_TIMER_HZ]
+    cbnz x9, 1f
+    movz x9, #0x3B9A, lsl #16   // the firmware did not set it: 1 GHz as from Armv8.6 on; on a slower counter every wait is longer
+    movk x9, #0xCA00
+1:  str  x9, [x19, #ST_TIMER_HZ]
     mrs  x9, cntvct_el0
     str  x9, [x19, #ST_BOOT_TICKS]
 

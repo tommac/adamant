@@ -144,18 +144,46 @@ def cert_spki_sha256(cert_der: bytes) -> str:
     return hashlib.sha256(cert_der[tlv_start:end]).hexdigest()
 
 
-def cert_not_after(cert_der: bytes) -> datetime:
-    """notAfter of the certificate (UTC), read from the DER without trusting the peer."""
-    tag, _, v_start, v_end = _tbs_fields(cert_der)[3]
+def cert_validity(cert_der: bytes) -> tuple[datetime, datetime]:
+    """notBefore and notAfter of the certificate (UTC), read from the DER without trusting the peer."""
+    tag, _, pos, v_end = _tbs_fields(cert_der)[3]
     if tag != 0x30:
         raise ValueError("unexpected Validity tag")
-    _, _, nb_end = _der_item(cert_der, v_start, v_end)
-    tag, start, end = _der_item(cert_der, nb_end, v_end)
-    text = cert_der[start:end].decode("ascii")
-    fmt = {0x17: "%y%m%d%H%M%SZ", 0x18: "%Y%m%d%H%M%SZ"}.get(tag)
-    if fmt is None:
-        raise ValueError("unexpected Time tag")
-    return datetime.strptime(text, fmt).replace(tzinfo=timezone.utc)
+    out = []
+    for _ in range(2):
+        tag, start, pos = _der_item(cert_der, pos, v_end)
+        fmt = {0x17: "%y%m%d%H%M%SZ", 0x18: "%Y%m%d%H%M%SZ"}.get(tag)
+        if fmt is None:
+            raise ValueError("unexpected Time tag")
+        out.append(datetime.strptime(cert_der[start:pos].decode("ascii"), fmt).replace(tzinfo=timezone.utc))
+    return out[0], out[1]
+
+
+def cert_not_after(cert_der: bytes) -> datetime:
+    return cert_validity(cert_der)[1]
+
+
+def cert_dns_names(cert_der: bytes) -> list[str]:
+    """The DNS names in the subjectAltName extension, in lower case."""
+    names = []
+    for tag, _, start, end in _tbs_fields(cert_der)[6:]:
+        if tag != 0xA3:  # [3] EXPLICIT extensions
+            continue
+        _, pos, end = _der_item(cert_der, start, end)
+        while pos < end:
+            _, item, pos = _der_item(cert_der, pos, end)
+            _, oid, oid_end = _der_item(cert_der, item, pos)
+            tag, value, value_end = _der_item(cert_der, oid_end, pos)
+            if tag == 0x01:  # critical
+                tag, value, value_end = _der_item(cert_der, value_end, pos)
+            if cert_der[oid:oid_end] != b"\x55\x1d\x11" or tag != 0x04:
+                continue
+            _, name, value_end = _der_item(cert_der, value, value_end)
+            while name < value_end:
+                tag, text, name = _der_item(cert_der, name, value_end)
+                if tag == 0x82:
+                    names.append(cert_der[text:name].decode("ascii").lower())
+    return names
 
 
 def _pin_matches(cert_der: bytes, pin_hex: str, spki_only: bool = False) -> bool:
@@ -254,6 +282,7 @@ class AdamantAgentClient:
         self.port = parsed.port or (443 if self.scheme == "https" else 80)
         self.token = os.environ.get("ADAMANT_TOKEN") if token is None else token
         self.timeout = timeout
+        self.proxy = proxy
         self._rpc_id = 0
         if pin and pin_sha256:
             raise AdamantSecurityError("use only one of --pin and --pin-sha256")
@@ -278,6 +307,23 @@ class AdamantAgentClient:
             if self.pin_sha256
             else urllib.request.HTTPSHandler(context=self.ssl_ctx),
         )
+
+    def with_key(self, spki_sha256: str) -> AdamantAgentClient:
+        """The same endpoint and credential, trusted by this public key alone: the key outlives a change of certificate."""
+        return AdamantAgentClient(self.base, token=self.token or "", timeout=self.timeout, pin=f"sha256:{spki_sha256}", proxy=self.proxy)
+
+    def handshake(self, ctx: ssl.SSLContext, server_name: str) -> tuple[bytes, str | None]:
+        """Complete one TLS handshake without sending a request: (leaf certificate, protocol version)."""
+        if self.proxy:
+            via = urllib.parse.urlsplit(self.proxy)
+            conn = http.client.HTTPConnection(via.hostname, via.port or 80, timeout=self.timeout)
+            conn.set_tunnel(self.host, self.port)
+            conn.connect()
+            raw = conn.sock
+        else:
+            raw = socket.create_connection((self.host, self.port), timeout=self.timeout)
+        with raw, ctx.wrap_socket(raw, server_hostname=server_name) as tls:
+            return tls.getpeercert(binary_form=True) or b"", tls.version()
 
     @property
     def authority(self) -> str:
@@ -339,10 +385,7 @@ class AdamantAgentClient:
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE
         ctx.minimum_version = ssl.TLSVersion.TLSv1_3
-        with socket.create_connection((self.host, self.port), timeout=self.timeout) as raw:
-            with ctx.wrap_socket(raw, server_hostname=self.host) as tls:
-                der = tls.getpeercert(binary_form=True) or b""
-                version = tls.version()
+        der, version = self.handshake(ctx, self.host)
         if not der:
             raise AdamantSecurityError(f"{self.host} presented no certificate")
         not_after = cert_not_after(der)
@@ -719,6 +762,12 @@ def _der_ecdsa_to_p1363(der: bytes) -> bytes:
     return parts[0] + parts[1]
 
 
+def _p256_spki(pub65: bytes) -> bytes:
+    """SubjectPublicKeyInfo of an uncompressed P-256 point."""
+    alg_id = _der_tlv(0x30, bytes.fromhex("06072a8648ce3d020106082a8648ce3d030107"))
+    return _der_tlv(0x30, alg_id + _der_tlv(0x03, b"\x00" + pub65))
+
+
 def build_factotum_csr_der(
     cli: AdamantAgentClient,
     domain: str,
@@ -738,8 +787,7 @@ def build_factotum_csr_der(
     cn_atv = _der_tlv(0x30, bytes.fromhex("0603550403") + _der_tlv(0x0C, dom_b))
     subject = _der_tlv(0x30, _der_tlv(0x31, cn_atv))
 
-    alg_id = _der_tlv(0x30, bytes.fromhex("06072a8648ce3d020106082a8648ce3d030107"))
-    spki = _der_tlv(0x30, alg_id + _der_tlv(0x03, b"\x00" + pub65))
+    spki = _p256_spki(pub65)
 
     san_entries = b"".join(_der_tlv(0x82, d.encode("ascii")) for d in all_dns)
     san_value = _der_tlv(0x30, san_entries)
@@ -765,34 +813,105 @@ def build_factotum_csr_der(
     return csr_der, fac["p256_pub"]
 
 
-def pem_chain_to_tls13_cert_list(pem_text: str) -> tuple[bytes, int]:
-    """Convert a PEM certificate chain (`Leaf + Intermediate(s)`) into RFC 8446 TLS 1.3 `certificate_list` bytes."""
+def pem_certificates(pem_text: str) -> list[bytes]:
+    """The certificates of a PEM text as DER, in their order."""
     blocks = re.findall(
         r"-----BEGIN CERTIFICATE-----\s*(.*?)\s*-----END CERTIFICATE-----",
         pem_text,
         flags=re.DOTALL,
     )
     if not blocks:
-        raise ValueError("No PEM certificates found in ACME response")
-    out = bytearray()
-    for b64_body in blocks:
-        der = base64.b64decode("".join(b64_body.split()))
-        out.extend(len(der).to_bytes(3, "big"))
-        out.extend(der)
-        out.extend(b"\x00\x00")
-    return bytes(out), len(blocks)
+        raise ValueError("No PEM certificates found")
+    return [base64.b64decode("".join(b64_body.split())) for b64_body in blocks]
+
+
+def pem_chain_to_tls13_cert_list(pem_text: str) -> tuple[bytes, int]:
+    """Convert a PEM certificate chain (`Leaf + Intermediate(s)`) into RFC 8446 TLS 1.3 `certificate_list` bytes."""
+    chain = pem_certificates(pem_text)
+    return b"".join(len(der).to_bytes(3, "big") + der + b"\x00\x00" for der in chain), len(chain)
+
+
+def _served_chain(cli: AdamantAgentClient, spki_sha256: str) -> str | None:
+    """The chain the machine serves now, as PEM, or None. Only a chain for its own key is taken."""
+    host = f"[{cli.host}]" if ":" in cli.host else cli.host
+    via = ["-proxy", urllib.parse.urlsplit(cli.proxy).netloc.rpartition("@")[2]] if cli.proxy else []
+    try:
+        pem = _openssl("s_client", "-connect", f"{host}:{cli.port}", "-tls1_3", "-showcerts", *via, stdin=b"").decode("ascii", errors="replace")
+        return pem if cert_spki_sha256(pem_certificates(pem)[0]) == spki_sha256 else None
+    except (safe_run.ChildError, OSError, ValueError):
+        return None
+
+
+def _install_chain(cli: AdamantAgentClient, pem_text: str, commit: bool) -> dict:
+    cert_list, cert_count = pem_chain_to_tls13_cert_list(pem_text)
+    res = cli.call_tool("adamant_tls_cert", {"cert_list_hex": cert_list.hex(), "cert_count": cert_count, "cert_alg": 0, "commit": commit})
+    if not res.get("ok"):
+        raise RuntimeError(f"Failed to install TLS 1.3 certificate chain on Adamant OS: {res}")
+    return res
+
+
+def _check_leaf(leaf: bytes, spki_sha256: str, names: list[str]) -> None:
+    """What can be said about an issued certificate before the machine is touched."""
+    if cert_spki_sha256(leaf) != spki_sha256:
+        raise AdamantSecurityError("the issued certificate is for another key than the machine's")
+    start, end = cert_validity(leaf)
+    if not start <= datetime.now(timezone.utc) < end:
+        raise AdamantSecurityError(f"the issued certificate is valid from {start.isoformat()} to {end.isoformat()}, which does not include now")
+    missing = sorted({n.lower() for n in names} - set(cert_dns_names(leaf)))
+    if missing:
+        raise AdamantSecurityError(f"the issued certificate does not name {', '.join(missing)}")
+
+
+def _check_served(cli: AdamantAgentClient, leaf: bytes, names: list[str], ctx: ssl.SSLContext) -> None:
+    """Connect as a new visitor would, once for every name, and compare what is served with what was issued."""
+    for name in names:
+        for left in (2, 1, 0):
+            try:
+                served, _ = cli.handshake(ctx, name)
+                break
+            except ssl.SSLCertVerificationError as e:
+                raise AdamantSecurityError(f"a visitor of {name} would not trust the new certificate: {e.verify_message}") from None
+            except OSError as e:
+                if not left:
+                    raise AdamantSecurityError(f"no TLS connection to {name} with the new certificate: {e}") from None
+                time.sleep(1.0)
+        if served != leaf:
+            raise AdamantSecurityError(f"the machine serves another certificate for {name} than the one that was issued")
+
+
+def install_certificate(cli: AdamantAgentClient, pem_text: str, names: list[str], spki_sha256: str, ctx: ssl.SSLContext, commit: bool = True) -> dict:
+    """Install a chain, try it with real handshakes, and only then make it permanent (M-09).
+
+    A chain that fails is taken back. The disk never held it, unless somebody else committed in between.
+    """
+    leaf = pem_certificates(pem_text)[0]
+    _check_leaf(leaf, spki_sha256, names)
+    before = _served_chain(cli, spki_sha256)
+    res = _install_chain(cli, pem_text, commit=False)
+    # The pin or CA file that this client started with may stand for the certificate that has just been replaced.
+    cli = cli.with_key(spki_sha256)
+    try:
+        _check_served(cli, leaf, names, ctx)
+    except AdamantSecurityError as e:
+        state = "It is still in use until the machine restarts, and the next commit would make it permanent"
+        with contextlib.suppress(Exception):
+            if before:
+                _install_chain(cli, before, commit=False)
+                state = "The previous certificate is in use again"
+        raise AdamantSecurityError(f"{e}. The new certificate was not committed. {state}.") from None
+    return _install_chain(cli, pem_text, commit=True) if commit else res
 
 
 @contextlib.contextmanager
-def _challenge_answer_removed(cli: AdamantAgentClient):
-    """However the block ends, the machine no longer answers the challenge. It takes no empty strings, so a pair no CA asks for replaces the answer."""
+def _challenge_answer_removed(cli: AdamantAgentClient, spki_sha256: str):
+    """However the block ends, the machine no longer answers the challenge. Machines before 1.1 take no empty strings: a pair no CA asks for replaces the answer there."""
     try:
         yield
     finally:
-        try:
-            left = not cli.call_tool("adamant_configure", {"acme_token": "none", "acme_key_auth": "none"}).get("os")
-        except Exception:
-            left = True
+        left = True
+        with contextlib.suppress(Exception):
+            by_key = cli.with_key(spki_sha256)
+            left = not any(by_key.call_tool("adamant_configure", {"acme_token": t, "acme_key_auth": t}).get("os") for t in ("", "none"))
         if left:
             print("adamantctl: the machine may go on answering the ACME challenge until it restarts", file=sys.stderr)
 
@@ -803,14 +922,23 @@ def acme_issue_certificate(
     sans: list[str] | None = None,
     directory_url: str = LE_PROD_DIRECTORY,
     commit: bool = True,
+    issuer_ca_file: str | None = None,
 ) -> dict:
     """Provision and hot-load a public Let's Encrypt X.509v3 certificate chain with zero private-key export."""
     if urllib.parse.urlsplit(directory_url).scheme != "https":
         raise AdamantSecurityError("the ACME directory must be an https:// URL")
     all_dns = [domain] + [s for s in (sans or []) if s and s != domain]
+    # A visitor's view of the new certificate. The staging CA is in nobody's trust store, so there only the certificate is compared.
+    visitor = ssl.create_default_context(cafile=issuer_ca_file)
+    visitor.minimum_version = ssl.TLSVersion.TLSv1_3
+    chain_verified = bool(issuer_ca_file) or directory_url != LE_STAGING_DIRECTORY
+    if not chain_verified:
+        visitor.check_hostname = False
+        visitor.verify_mode = ssl.CERT_NONE
     csr_der, factotum_p256_pub = build_factotum_csr_der(cli, domain, sans=all_dns[1:])
+    spki_sha256 = hashlib.sha256(_p256_spki(bytes.fromhex(factotum_p256_pub))).hexdigest()
 
-    with tempfile.TemporaryDirectory() as td, _challenge_answer_removed(cli):
+    with tempfile.TemporaryDirectory() as td, _challenge_answer_removed(cli, spki_sha256):
         acct_key = Path(td) / "acme_account.pem"
         _openssl("ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(acct_key))
         acct_pub65 = _openssl("pkey", "-in", str(acct_key), "-pubout", "-outform", "DER")[-65:]
@@ -970,24 +1098,13 @@ def acme_issue_certificate(
         if not cert_url:
             raise RuntimeError(f"ACME certificate URL missing: {fin_order}")
 
-        # 5. Download signed PEM chain and hot-load into Adamant OS TLS 1.3 + Merkle CoW NVMe!
+        # 5. Download the signed chain, install it, try it as a visitor would, then commit it
         st, _, pem_bytes = acme_post(cert_url, None, kid=kid, accept="application/pem-certificate-chain")
         if st != 200:
             raise RuntimeError(f"ACME certificate download failed ({st}): {pem_bytes.decode(errors='replace')}")
         pem_text = pem_bytes.decode("utf-8")
+        install_res = install_certificate(cli, pem_text, all_dns, spki_sha256, visitor, commit=commit)
         cert_list, cert_count = pem_chain_to_tls13_cert_list(pem_text)
-
-        install_res = cli.call_tool(
-            "adamant_tls_cert",
-            {
-                "cert_list_hex": cert_list.hex(),
-                "cert_count": cert_count,
-                "cert_alg": 0,
-                "commit": commit,
-            },
-        )
-        if not install_res.get("ok"):
-            raise RuntimeError(f"Failed to install TLS 1.3 certificate chain on Adamant OS: {install_res}")
 
         return {
             "ok": True,
@@ -998,6 +1115,8 @@ def acme_issue_certificate(
             "factotum_p256_pub": factotum_p256_pub,
             "cert_count": cert_count,
             "cert_list_bytes": len(cert_list),
+            "test_handshake": "passed",
+            "chain_verified": chain_verified,
             "installed": install_res,
         }
 
@@ -1064,6 +1183,7 @@ def main(argv: list[str] | None = None) -> int:
     ai.add_argument("--san", action="append", default=[], help="Additional DNS Subject Alternative Name(s), e.g. --san www.baifai.dev")
     ai.add_argument("--staging", action="store_true", help="Use Let's Encrypt staging CA instead of production")
     ai.add_argument("--directory", default="", help="Custom ACME v2 directory URL")
+    ai.add_argument("--issuer-ca-file", default=None, metavar="FILE", help="Verify the new certificate against this PEM CA bundle instead of the system store (for a private ACME CA)")
     ai.add_argument("--no-commit", action="store_true", help="Install in RAM without committing to NVMe")
 
     rc = sub.add_parser("rcpu")
@@ -1218,7 +1338,7 @@ def _run_command(cli: AdamantAgentClient, args: argparse.Namespace) -> int:
         )
     elif args.cmd == "acme-issue":
         dir_url = args.directory or (LE_STAGING_DIRECTORY if args.staging else LE_PROD_DIRECTORY)
-        out = acme_issue_certificate(cli, args.domain, sans=args.san, directory_url=dir_url, commit=not args.no_commit)
+        out = acme_issue_certificate(cli, args.domain, sans=args.san, directory_url=dir_url, commit=not args.no_commit, issuer_ca_file=args.issuer_ca_file)
     elif args.cmd == "rcpu":
         out = cli.call_tool(
             "adamant_rcpu_eval",

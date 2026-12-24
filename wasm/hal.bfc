@@ -67,7 +67,7 @@ fn rnd(Os)->(* Os Bytes):
 
 ; --- ADMNTCOW volume, format 2 (tools/cow_format.py) ----------------------------
 ;   0       superblock: magic meta64 arena64 generation64 schema bank 0 services kv_reserved64
-;           56 image SHA-256   88 audit_count fw_ip 0 0   104 slot_a slot_b fw_mask 0
+;           56 image SHA-256   88 audit_count fw_ip 0 0   104 slot_a slot_b fw_mask syn_cap (0 = 256)
 ;           128 SHA-256 of all bytes from 256 on   160 audit head   192 zero   224 HMAC of bytes 0..224
 ;   256     128 inodes x 192 bytes: active mime off len etag64 path_len 0 path
 ;   24832   64 KV x 256: active version off len key_len . . . key
@@ -196,8 +196,9 @@ fn cert_area_ok(Bytes)->B:
           (== (@frames (@sl $0 53520 (w+ 53520 n)) 0 0) c)))))
 ; $0 = audit key, $1 = volume, $2 = true for a snapshot, which carries no instance state.
 fn vol_structure(Bytes Bytes B)->B:
-  (let ((m (@ld64 $1 8)) (e0 (list_new I)))
-    (if (| (== (@cow_root_valid m 1) 0) (| (!= (band (bxor m (@ld64 $1 24)) 32767) 0) (!= (bits m 43 5) 0))) false
+  (let ((m (@ld64 $1 8)) (cap (@ld32 $1 124)) (e0 (list_new I)))
+    (if (| (| (== (@cow_root_valid m 1) 0) (& (!= cap 0) (== (@fw_rule_admit 0 cap) 0)))
+           (| (!= (band (bxor m (@ld64 $1 24)) 32767) 0) (!= (bits m 44 4) 0))) false
       (let ((f (@tab_ok $1 0 0 0 e0)) (k (@tab_ok $1 1 0 0 (.1 f))) (v (@tab_ok $1 2 0 0 e0)))
         (if (| (!= (.0 f) (bits m 16 8)) (| (!= (.0 k) (bits m 24 8)) (!= (.0 v) (@ld32 $1 44)))) false
           (if (! (@apart (.1 k) 0)) false
@@ -231,11 +232,11 @@ fn finish(Os Bytes I I)->Bytes:
   (let ((v $1) (x (@x21 $0)) (u (@used v)) (ab (band (w+ u 511) -512)) (snap (>= $2 16)))
     (if (> ab 6160384) b""
       (let ((meta (@cow_root_pack $3 (bor (@ino_count v) (shl (@kv_count v) 8)) (@r $0 104)
-                    (bor 1 (bor (shl (bits x 57 1) 1) (shl (bits x 58 2) 2)))))
+                    (bor (bor 1 (shl (bxor (bits x 60 1) 1) 4)) (bor (shl (bits x 57 1) 1) (shl (bits x 58 2) 2)))))
             (h (@j (list Bytes (@hdr meta ab $3 $2) (@st32 (@svc_count v))
                  (@st64 (@kv_reserve (@r $0 304) (@r $0 944))) (@rb $0 1264 32)
                  (@st32 (if snap 0 (@r $0 128))) (@st32 (@r $0 144)) (@st64 0)
-                 (@rb $0 208 16) (@st32 (@r $0 152)) (@zeros 36)
+                 (@rb $0 208 16) (@st32 (@r $0 152)) (@st32 (sel (== (@r $0 168) 256) 0 (@r $0 168))) (@zeros 32)
                  (if snap (@zeros 32) (@rb $0 1200 32)) (@zeros 64))))
             (n (bytes_concat h (@fit (@sl v 256 (w+ 61696 u)) (w+ 61440 ab)))))
         (if (@vol_structure (@rb $0 1104 32) n snap) (@sign_vol (@rb $0 1040 32) n) b""))))
@@ -505,7 +506,9 @@ fn keys(Os Bytes)->Os:
 fn restore_rt(Os Bytes)->Os:
   (let ((m (@ld64 $1 8)) (x (@x21 $0))
         (x1 (putbits (putbits x 32 16 (bits m 0 15)) 48 8 (bits m 16 8)))
-        (o1 (@w (@w (@w $0 0 (putbits (putbits x1 57 1 (bits m 40 1)) 58 2 (bits m 41 2))) 112 (bits m 24 8)) 104 (bits m 32 8)))
+        (x2 (putbits (putbits (putbits x1 57 1 (bits m 40 1)) 58 2 (bits m 41 2)) 60 1 (bxor (bits m 43 1) 1)))
+        (cap (sel (== (@ld32 $1 124) 0) 256 (@ld32 $1 124)))
+        (o1 (@w (@w (@w (@w (@w $0 0 x2) 168 cap) 160 cap) 112 (bits m 24 8)) 104 (bits m 32 8)))
         (o2 (@w (@w (@w (@w o1 120 (@ld32 $1 44)) 128 (@ld32 $1 88)) 144 (@ld32 $1 92)) 152 (@ld32 $1 120)))
         (a (@ld64 $1 104)) (b (@ld64 $1 112)) (res (@ld64 $1 48))
         (o3 (if (== a 0) o2 (@w o2 208 a))) (o4 (if (== b 0) o3 (@w o3 216 b))))

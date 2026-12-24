@@ -135,7 +135,7 @@ mmu_ws_map:
     .word WS_STAGE2_OFF >> 12,     (WS_STATE_OFF - WS_STAGE2_OFF) >> 12,          1
     .word WS_STATE_OFF >> 12,      (WS_NVME_OFF - WS_STATE_OFF) >> 12,            3
     .word WS_NVME_OFF >> 12,       (WS_PTABLES_OFF - WS_NVME_OFF) >> 12,          7
-    .word WS_PTABLES_OFF >> 12,    (WS_EL0_GUARD_LO - WS_PTABLES_OFF) >> 12,      3
+    .word WS_PTABLES_OFF >> 12,    (WS_EL0_GUARD_LO - WS_PTABLES_OFF) >> 12,      2
     .word WS_EL0_CODE_OFF >> 12,   WS_EL0_CODE_BYTES >> 12,                       5
     .word WS_EL0_STACK_OFF >> 12,  WS_EL0_STACK_BYTES >> 12,                      6
     .word WS_POST_GUARD_OFF >> 12, (WS_BYTES - WS_POST_GUARD_OFF) >> 12,          3

@@ -1,6 +1,7 @@
 """The operator's own steps, as README.md gives them: the real tools/adamantctl.py over real sockets against the image's own TLS."""
 from __future__ import annotations
 
+import base64
 import contextlib
 import os
 from pathlib import Path
@@ -20,7 +21,7 @@ class Wire:
     them sent."""
 
     def __init__(self, m: Machine):
-        self.m, self.streams, self.stop = m, [], threading.Event()
+        self.m, self.streams, self.ended, self.stop = m, [], 0, threading.Event()
         self.srv = socket.create_server(("127.0.0.1", 0))
         self.srv.settimeout(0.1)
         self.port = self.srv.getsockname()[1]
@@ -31,8 +32,17 @@ class Wire:
             while not self.stop.is_set():
                 with contextlib.suppress(TimeoutError):
                     self._one(self.srv.accept()[0])
+                    self.ended += 1
         except BaseException as exc:  # noqa: BLE001 - told to the test, which runs in the other thread
             self.broken = exc
+
+    def settle(self) -> None:
+        """A client that has gone may have left bytes behind, which a slow machine has not taken yet."""
+        end = time.monotonic() + 300
+        while self.broken is None and self.ended < len(self.streams):
+            check(time.monotonic() < end, "a connection does not end")
+            time.sleep(0.02)
+        check(self.broken is None, f"the bridge failed: {self.broken!r}")
 
     def _one(self, conn: socket.socket) -> None:
         conn.settimeout(0.05)
@@ -183,6 +193,7 @@ def test_h06_the_client_says_nothing_to_another_machine():
             p = op.run("claim", "--console", "-", stdin=console)
             check(p.returncode != 0 and "pin mismatch" in p.stderr + p.stdout, f"it talked to a machine with another key: {p}")
             # After the handshake there may be an alert, but no record that could carry a request with a token
+            op.wire.settle()
             check(op.wire.streams, "it never connected")
             for stream in op.wire.streams:
                 sealed = [n for kind, n in records(stream) if kind == 23]
@@ -190,3 +201,190 @@ def test_h06_the_client_says_nothing_to_another_machine():
             check(not list(home.rglob("tokens/*")), "an owner token was left behind")
         check(other.only_console_credential(), "the other machine changed")
         check(first.only_console_credential(), "the first machine changed")
+
+
+# --- M-09: a certificate is tried before it is kept
+class Authority:
+    """A private CA with one intermediate, which signs the request the machine made for its own key."""
+
+    CNF = "[req]\ndistinguished_name=dn\nprompt=no\n[dn]\nCN=Adamant test CA\n[ca]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\nsubjectKeyIdentifier=hash\n"
+
+    def __init__(self, d: Path, name: str):
+        self.d, self.name = d, name
+        (d / f"{name}.cnf").write_text(self.CNF.replace("test CA", name))
+        for who in ("root", "inter"):
+            self._run("ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", self._f(f"{who}.key"))
+        self._run("req", "-x509", "-new", "-key", self._f("root.key"), "-sha256", "-days", "30", "-config", str(d / f"{name}.cnf"), "-extensions", "ca", "-out", self._f("root.pem"))
+        with (d / f"{name}.cnf").open("a") as f:
+            f.write("authorityKeyIdentifier=keyid\n")       # for the intermediate, which has an issuer to name
+        (d / f"{name}-i.cnf").write_text(self.CNF.replace("test CA", name + " intermediate"))
+        self._run("req", "-new", "-key", self._f("inter.key"), "-sha256", "-config", str(d / f"{name}-i.cnf"), "-out", self._f("inter.csr"))
+        self._run("x509", "-req", "-in", self._f("inter.csr"), "-CA", self._f("root.pem"), "-CAkey", self._f("root.key"), "-set_serial", "2", "-days", "30", "-sha256",
+                  "-extfile", str(d / f"{name}.cnf"), "-extensions", "ca", "-out", self._f("inter.pem"))
+        self.root, self.inter = Path(self._f("root.pem")), Path(self._f("inter.pem")).read_text()
+
+    def _f(self, what: str) -> str:
+        return str(self.d / f"{self.name}-{what}")
+
+    @staticmethod
+    def _run(*args: str) -> None:
+        p = subprocess.run(["openssl", *args], capture_output=True, text=True, timeout=60)
+        check(p.returncode == 0, f"openssl {args[0]}: {p.stderr[-400:]}")
+
+    def leaf(self, csr: bytes, names: list[str]) -> str:
+        Path(self._f("leaf.csr")).write_text("-----BEGIN CERTIFICATE REQUEST-----\n" + base64.encodebytes(csr).decode() + "-----END CERTIFICATE REQUEST-----\n")
+        Path(self._f("leaf.cnf")).write_text("[leaf]\nbasicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid\nsubjectAltName="
+                                             + ",".join(f"DNS:{n}" for n in names) + "\n")
+        self._run("x509", "-req", "-in", self._f("leaf.csr"), "-CA", self._f("inter.pem"), "-CAkey", self._f("inter.key"), "-set_serial", "77", "-days", "5",
+                  "-sha256", "-extfile", self._f("leaf.cnf"), "-extensions", "leaf", "-out", self._f("leaf.pem"))
+        return Path(self._f("leaf.pem")).read_text()
+
+
+def test_m09_a_certificate_is_tried_before_it_is_kept():
+    import hashlib
+    import ssl
+    import adamantctl as ctl
+
+    m, names = Machine(), ["adamant.example", "www.adamant.example"]
+    m.claim()
+    with operator(m) as op, tempfile.TemporaryDirectory() as tmp:
+        first = ctl.cert_spki_sha256(served(op))
+        cli = ctl.AdamantAgentClient(f"https://127.0.0.1:{op.wire.port}", token=m.token, timeout=60, pin=f"sha256:{first}")
+        csr, pub = ctl.build_factotum_csr_der(cli, names[0], names[1:])
+        check(hashlib.sha256(ctl._p256_spki(bytes.fromhex(pub))).hexdigest() == first, "the key in the request is not the key of the handshake")
+        ours, theirs = Authority(Path(tmp), "ours"), Authority(Path(tmp), "theirs")
+        ctx = ssl.create_default_context(cafile=str(ours.root))
+        good = ours.leaf(csr, names) + ours.inter
+        boot, gen = served(op), m.state("ST_COW_GEN64", 8)
+
+        # nothing that can be seen in the certificate itself reaches the machine
+        der = ctl.pem_certificates(good)[0]
+        late = der.replace(ctl.cert_not_after(der).strftime("%y%m%d%H%M%SZ").encode(), b"200101000000Z")
+        audit = m.state("ST_AUDIT_COUNT")
+        for what, pem, text in (("another key", theirs.inter + ours.inter, "another key"), ("a name short", ours.leaf(csr, names[:1]) + ours.inter, "does not name www.adamant.example"),
+                                ("out of date", ssl.DER_cert_to_PEM_cert(late), "does not include now")):
+            check(text in refused(ctl, cli, pem, names, first, ctx), f"{what}: another reason")
+            check(m.state("ST_AUDIT_COUNT") == audit and served(op) == boot, f"{what}: the machine was touched")
+
+        # what only a visitor notices is taken back: an unknown CA, and a chain without its intermediate
+        for what, pem in (("unknown CA", theirs.leaf(csr, names) + theirs.inter), ("no intermediate", ours.leaf(csr, names))):
+            why = refused(ctl, cli, pem, names, first, ctx)
+            check("would not trust the new certificate: unable to get local issuer" in why and "was not committed" in why and "previous certificate is in use again" in why, f"{what}: {why}")
+            check(served(op) == boot and m.state("ST_COW_GEN64", 8) == gen, f"{what}: still served, or committed")
+        check(cli.call_tool("adamant_commit").get("_is_error") is False, "commit")
+        m.reboot()
+        check(ctl.cert_spki_sha256(served(op)) == first and served(op) != ctl.pem_certificates(good)[0], "a refused certificate came back")
+
+        # --no-commit tries it and leaves the disk alone
+        gen = m.state("ST_COW_GEN64", 8)
+        leaf = ctl.pem_certificates(good)[0]
+        check(ctl.install_certificate(cli, good, names, first, ctx, commit=False)["committed"] is False and served(op) == leaf, "not in use")
+        check(m.state("ST_COW_GEN64", 8) == gen, "committed although nobody asked for it")
+        m.reboot()
+        check(served(op) != leaf, "it is on the disk")
+
+        # a client that trusts the old certificate itself goes on by the key, which stays
+        old = ctl.AdamantAgentClient(cli.base, token=m.token, timeout=60, pin_sha256=hashlib.sha256(served(op)).hexdigest())
+        res = ctl.install_certificate(old, good, names, first, ctx)
+        check(res["committed"] is True and m.state("ST_COW_GEN64", 8) > gen, f"not committed: {res}")
+        m.reboot()
+        check(served(op) == leaf, "the certificate did not survive the restart")
+        for name in names:
+            check(cli.handshake(ctx, name) == (leaf, "TLSv1.3"), f"a visitor of {name}")
+        # and a later one that fails gives way to it, with its intermediate
+        check("previous certificate is in use again" in refused(ctl, cli, theirs.leaf(csr, names) + theirs.inter, names, first, ctx), "not taken back")
+        check(cli.handshake(ctx, names[0]) == (leaf, "TLSv1.3"), "the chain that was put back is not complete")
+
+
+def test_m09_the_acme_command_keeps_only_what_it_tried():
+    """`acme-issue` from the command line, with a CA on loopback that has already validated the names."""
+    import http.server
+    import ssl
+    import adamantctl as ctl
+
+    m = Machine()
+    with operator(m) as op, tempfile.TemporaryDirectory() as tmp:
+        ours, theirs = Authority(Path(tmp), "ours"), Authority(Path(tmp), "theirs")
+        own = ("--token-file", op.ok("claim", "--console", "-", stdin=console_of(m))["owner_token_file"])
+        issuer, asked = [ours], []
+
+        class Acme(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):  # noqa: N802
+                self.reply({k: base + "/" + k for k in ("newNonce", "newAccount", "newOrder")})
+
+            def do_HEAD(self):  # noqa: N802
+                self.reply({})
+
+            def do_POST(self):  # noqa: N802
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                sent = json.loads(base64.urlsafe_b64decode(body["payload"] + "==") or b"{}")
+                if self.path == "/newOrder":
+                    asked.append([i["value"] for i in sent["identifiers"]])
+                    self.reply({"authorizations": [base + "/authz"], "finalize": base + "/finalize"}, 201)
+                elif self.path == "/finalize":
+                    pem = issuer[0].leaf(base64.urlsafe_b64decode(sent["csr"] + "=="), asked[-1]) + issuer[0].inter
+                    (Path(tmp) / "issued.pem").write_text(pem)
+                    self.reply({"status": "valid", "certificate": base + "/cert"})
+                elif self.path == "/cert":
+                    self.reply((Path(tmp) / "issued.pem").read_bytes())
+                else:
+                    self.reply({"status": "valid"}, 201 if self.path == "/newAccount" else 200)
+
+            def reply(self, doc, status: int = 200):
+                raw = doc if isinstance(doc, bytes) else json.dumps(doc).encode()
+                self.send_response(status)
+                for k, v in (("Replay-Nonce", "n"), ("Location", base + "/account"), ("Content-Length", str(len(raw)))):
+                    self.send_header(k, v)
+                self.end_headers()
+                if self.command != "HEAD":
+                    self.wfile.write(raw)
+
+            def log_message(self, *args):
+                pass
+
+        web = Path(tmp) / "web.cnf"
+        web.write_text("[req]\ndistinguished_name=dn\nprompt=no\n[dn]\nCN=loopback\n[v]\nsubjectAltName=IP:127.0.0.1\nsubjectKeyIdentifier=hash\nbasicConstraints=critical,CA:TRUE\n")
+        ours._run("req", "-x509", "-new", "-newkey", "rsa:2048", "-nodes", "-keyout", str(web) + ".key", "-sha256", "-days", "5", "-config", str(web), "-extensions", "v", "-out", str(web) + ".pem")
+        trust = Path(tmp) / "trust.pem"         # what this operator's system trusts
+        trust.write_text(ours.root.read_text() + Path(str(web) + ".pem").read_text())
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Acme)
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.load_cert_chain(str(web) + ".pem", str(web) + ".key")
+        srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
+        base = f"https://127.0.0.1:{srv.server_address[1]}"
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            issue = (*own, "acme-issue", "--domain", "adamant.example", "--san", "www.adamant.example", "--directory", base + "/dir")
+            boot, gen = served(op), m.state("ST_COW_GEN64", 8)
+            issuer[0] = theirs
+            p = op.run(*issue, SSL_CERT_FILE=str(trust))
+            check(p.returncode != 0 and "would not trust the new certificate" in p.stderr and "previous certificate is in use again" in p.stderr, f"{p.returncode} {p.stdout} {p.stderr}")
+            check(served(op) == boot and m.state("ST_COW_GEN64", 8) == gen, "kept a certificate no visitor trusts")
+            issuer[0] = ours
+            out = op.ok(*issue, SSL_CERT_FILE=str(trust))
+            check(out["test_handshake"] == "passed" and out["chain_verified"] is True and out["installed"]["committed"] is True, f"{out}")
+            check(asked == [["adamant.example", "www.adamant.example"]] * 2, f"asked for {asked}")
+        finally:
+            srv.shutdown()
+            srv.server_close()
+        leaf = ctl.pem_certificates((Path(tmp) / "issued.pem").read_text())[0]
+        m.reboot()
+        check(served(op) == leaf, "the certificate did not survive the restart")
+
+
+def served(op: Operator) -> bytes:
+    """The leaf certificate a new connection gets."""
+    import ssl
+
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
+    with socket.create_connection(("127.0.0.1", op.wire.port), timeout=60) as raw, ctx.wrap_socket(raw) as tls:
+        return tls.getpeercert(binary_form=True)
+
+
+def refused(ctl, cli, pem: str, names: list[str], spki: str, ctx) -> str:
+    try:
+        res = ctl.install_certificate(cli, pem, names, spki, ctx)
+    except ctl.AdamantSecurityError as e:
+        return str(e)
+    raise AssertionError(f"installed: {res}")

@@ -221,6 +221,15 @@
       "observation": "The release candidate did not start when the firmware gave a device register window without its length. `pci_get_bar_phys` returned 0 for 'not stated', `ena_init` and `nvme_bringup` read 0 as 'not stated', but the check of the page tables read the same 0 as a wrong length and stopped the boot. Each part was right by its own rule and had its own tests. The simulator always stated a length, so 271 security tests passed. A regression test with a silent firmware failed on the candidate and passes now.",
       "proposal": "An optional machine word `(opt u64)` in the total subset, lowered to two registers (present, value) without an allocation. `(some x)` and `none` make one, and `(opt-case $0 (none a) ((some x) b))` is the only way to the value. The generated assembler include names both registers, so a caller in assembly has to pass the first one too.",
       "acceptance_test": "A policy function that uses an `(opt u64)` as a number does not compile. A length check written with `opt-case` gives different answers for `none` and `(some 0)`, compiles in `build-total` to code without calls or loads, and its certificate covers both cases."
+    },
+    {
+      "iteration": 17,
+      "id": "BFC-DURABLE-FIELD-027",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "The SYN limit and the on/off switch of the firewall were set, committed and answered as `durable`, and a restart brought back the defaults. The network address of the same rule was kept. The state, the function that writes a volume and the function that reads it are three separate lists, and two fields were missing from two of them. Nothing compared the lists, and 278 security tests had passed.",
+      "proposal": "In a state declaration every field is `durable` or `volatile`, for example `(state Fw (cap u32 durable (default 256)) (tokens u32 volatile))`. The compiler makes the function that writes the durable fields into a volume and the one that reads them back from this one declaration. An operation that writes a volatile field may not answer `durable: true`.",
+      "acceptance_test": "Declare the firewall state once. Leaving `cap` out of the volume does not compile. A generated round trip (write, read, compare) covers every durable field, and an older volume without the field reads as its default. An operation that sets `tokens` and answers `durable: true` does not compile."
     }
   ],
   "baifai_evolution_receipt_id": "8c5474942e0c8eaf73aba38ead1445227b0b9bd18dc1212affa79a3071519fab",

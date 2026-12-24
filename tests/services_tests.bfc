@@ -79,8 +79,11 @@ test authz_commit_covers_other_agents_changes:
       (assert (== (@authz_decide (@authz_row 11) -1 773) 200))
       ; a WRITE seal without COMMIT
       (assert (== (@authz_decide (@authz_row 32) (@cap_pack 3 9 1 1) 6) 459155))
-      ; a namespace outside the commit row
-      (assert (== (@authz_decide (@authz_row 11) (@cap_pack 65535 9 24 1) 6) 393620))))
+      ; a certificate agent commits its own staged certificate (8 << 8), but not with /kv dirty as well
+      (assert (== (@authz_decide (@authz_row 11) (@cap_pack 74 9 8 1) 2054) 200))
+      (assert (== (@authz_decide (@authz_row 11) (@cap_pack 74 9 8 1) 2566) 524691))
+      ; /dump and /plumb hold nothing that can be staged
+      (assert (== (@authz_decide (@authz_row 11) (@cap_pack 65535 9 68 1) 6) 393620))))
 
 test seals_attenuate:
   (let ((p (@cap_pack 3 9 5 7)) (c (@cap_child (@cap_pack 3 9 5 7) 65535 255 7)))

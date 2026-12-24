@@ -88,6 +88,18 @@ def test_m16_a_certificate_reaches_the_volume_only_with_a_commit():
     check(m.state("ST_TLS_CERT_CUSTOM") == 1 and m.state_bytes("ST_TLS_CERT_LIST", len(chain)) == chain, "the certificate did not survive the reboot")
 
 
+def test_m16_the_client_takes_its_acme_answer_back():
+    """adamantctl acme-issue ends with two empty strings. It does not look at the answer, so the machine has to do it."""
+    m = owned()
+    asks = lambda: m.http("GET", "/.well-known/acme-challenge/tok", tls=False)
+    for request in (lambda a: m.mcp("configure", a, token=OWNER).status, lambda a: m.http("POST", "/_adamant/config", a, token=OWNER)[0]):
+        check(request({"acme_token": "tok", "acme_key_auth": "tok.key"}) == 200 and asks()[2] == b"tok.key", "the answer is not served")
+        for half in ({"acme_token": ""}, {"acme_token": "", "acme_key_auth": "x"}, {"acme_token": "x", "acme_key_auth": ""}):
+            check(request(half) == 422 and asks()[2] == b"tok.key", f"{half} was taken")
+        check(request({"acme_token": "", "acme_key_auth": ""}) == 200, "the answer cannot be taken back")
+        check(asks()[0] == 404 and m.http("GET", "/.well-known/acme-challenge/", tls=False)[0] == 404, "it is still served")
+
+
 def test_m17_versions_go_on_after_a_rollback():
     m = owned()
     put = lambda v: m.mcp("kv_put", {"key": "n", "value": v}, token=OWNER).data["version"]  # noqa: E731

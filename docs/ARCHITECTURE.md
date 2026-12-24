@@ -16,8 +16,8 @@ leakage).
 **Adamant OS** eliminates the shell, `POSIX` userland, `sshd`, `C`, `Rust`,
 `Go`, and `Linux` altogether. The entire operating system boots directly from
 ARM64 UEFI firmware (`\EFI\BOOT\BOOTAA64.EFI`) into bare-metal AArch64 machine
-code: <!--n functions-->210<!--/n--> total BAIFAI functions (<!--n words-->18,121<!--/n--> AArch64 words, checked by
-<!--n theorems_machine_code-->225<!--/n--> Lean 4 theorems, <!--n proven_percent-->41.9%<!--/n--> of the executable bytes) and a larger
+code: <!--n functions-->210<!--/n--> total BAIFAI functions (<!--n words-->18,171<!--/n--> AArch64 words, checked by
+<!--n theorems_machine_code-->225<!--/n--> Lean 4 theorems, <!--n proven_percent-->42.0%<!--/n--> of the executable bytes) and a larger
 handwritten hardware layer, which is tested and not proven (`0` bytes of C, `0` bytes of Rust, `0` bytes of Go).
 
 Human end-users consume the **workloads** hosted on Adamant—fast HTTPS/HTTP web
@@ -69,7 +69,7 @@ flowchart TD
     GEN2["WS + 0x0080000 .. 0x00C0000 (256 KiB)<br/>Active BAIFAI Gen-2 Code: RO+X"]
     CTL["WS + 0x00C0000 .. 0x00D0000 (64 KiB)<br/>Control Block: RW+NX"]
     DMA["WS + 0x00D0000 .. 0x0100000 (192 KiB)<br/>NVMe and ENA Queues and Buffers: RW+NX, Non-Cacheable"]
-    PT["WS + 0x0100000 .. 0x0200000 (1 MiB)<br/>Page Tables: RW+NX"]
+    PT["WS + 0x0100000 .. 0x0200000 (1 MiB)<br/>Page Tables: RO+NX Once They Are in Force"]
     EL0["WS + 0x0200000 .. 0x0240000 (256 KiB)<br/>EL0: 8 KiB Handler Code, 4 KiB Stack, Everything Around Them UNMAPPED"]
     NET["WS + 0x0300000 .. 0x1200000<br/>TCP Receive Buffers, TLS Sessions, HTTP Buffers: RW+NX"]
     COW["WS + 0x1200000 .. 0x5400000<br/>Live, Staged and Readback Volume, 8 Snapshots, 6 MiB Each: RW+NX"]

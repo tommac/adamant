@@ -107,4 +107,6 @@ Refusals are whole: a call that is refused changes nothing.
 - `adamant_firewall_rule` answers `422` unless `deny_ipv4`, `deny_mask` and `syn_burst_cap` are plain integers
   (`203.0.113.9` is `3405803785`), the mask is `0` or a contiguous prefix of `/8` or longer, a new address has a
   mask, and the burst cap is `16..65535`.
+- `firewall_enabled: false` lifts only the limit on new connections. An address that is blocked stays blocked, and
+  ports other than 80 and 443 stay closed. To unblock it, send `deny_ipv4` and `deny_mask` as `0`.
 - `adamant_tls_cert` answers `422` when the first certificate is not for the key this server signs with.

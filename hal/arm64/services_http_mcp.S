@@ -3654,7 +3654,12 @@ op_power:
     addr x1, str_err_ab
     b    99f
 80: addr x1, str_err_bad_args
-81: mov  w0, #400
+81: str  x1, [sp, #40]          // refused: nothing was scheduled, recorded with the status
+    addr x0, str_aud_power
+    mov  w2, #400
+    bl   audit_event
+    ldr  x1, [sp, #40]
+    mov  w0, #400
 99: ldp  x26, x27, [sp, #16]
     ldp  x29, x30, [sp, #0]
     add  sp, sp, #80
@@ -3762,9 +3767,11 @@ op_config:
     cbnz w1, 4f
     str  wzr, [sp, #88]
     b    5f
-4:  cbz  w9, 81f
+4:  orr  w10, w9, w0            // both empty: the answer is taken back
+    cbz  w10, 41f
+    cbz  w9, 81f
     cbz  w0, 81f
-
+41:
     // ---- everything was accepted ----
     mov  x9, #ST_ACME_TOK_STR
     add  x0, x19, x9
@@ -4228,7 +4235,10 @@ beacon_handle_acp_binary:
     ldr  w10, [x9, #4]
     sub  w10, w10, #1           // auth_peer_bucket said that there is one
     str  w10, [x9, #4]
-    mov  w0, #401
+    mov  w0, w25
+    invoke acp_authz_op
+    bl   authz_op               // the caller is still nobody: records the refusal, as for a wrong credential in the header
+    mov  w0, #401               // also for STATE_VEC, although it is public: a wrong seal is never served
     b    85f
 
 1:  mov  w0, w25
@@ -5898,6 +5908,9 @@ beacon_handle_http:
     csel w0, wzr, w0, eq
     str  w0, [sp, #544]
     cbz  w0, 5401f
+    ldr  w9, [sp, #100]
+    cmp  w9, #37                // a new owner token is always committed, see op_config
+    b.eq 5401f
     mov  w0, #32
     bl   authz_op
     cmp  w0, #200
@@ -6115,7 +6128,7 @@ beacon_handle_http:
     cmp  w1, #1
     b.ne 569f
     str  w0, [sp, #96]
-    add  x4, x24, #0x10000      // 192 KiB scratch in WS_HTTP_TX_OFF
+    add  x4, x24, #0x10000      // 188 KiB of the response buffer, below the frame at +0x40000
     movz w5, #0xf000
     movk w5, #0x0002, lsl #16
     arg  json_member_str, str_jkey_content, 9

@@ -364,12 +364,13 @@ fn acp_op(Os I Bytes Bytes)->Ar:
       (5 (let ((d (@factotum_decide 2 1 n)))
            (if (!= d 200) (@acp_err $0 d) (tup (@audit $0 "acp:factotum_sign" 200) 200 64 (@attest $0 $3)))))
       (_ (let ((c (@op_commit $0 "acp:commit_merkle"))) (tup (.0 c) (.1 c) (@r (.0 c) 288) b"")))))
-; One credential per request: a seal in the frame goes with no Authorization header.
-fn acp_seal(Os Bytes Bytes)->(* Os I):
+; One credential per request: a seal in the frame goes with no Authorization header. After a wrong one the caller is still
+; nobody: authz records the refusal of operation $3, and the answer is 401 also where nobody may ask.
+fn acp_seal(Os Bytes Bytes I)->(* Os I):
   (let ((b (@tries $0)))
     (if (== (.1 b) 0) (tup (.0 b) 429)
       (let ((s (@seal_accept (.0 b) (@ld64 $1 16) (@ld64 $1 24) $2)))
-        (if (== (.1 s) 1) (tup (.0 s) 200) (tup (@wrong (.0 b)) 401)))))
+        (if (== (.1 s) 1) (tup (.0 s) 200) (tup (.0 (@az (@wrong (.0 b)) (@acp_authz_op $3))) 401)))))
 fn acp_run(Os Bytes I)->Ar:
   (let ((n (bytes_len $1)) (pl (@ld64 $1 56)) (op (@ld32 $1 8)) (cm (@ld64 $1 16)) (e (w+ 64 (@m32 pl)))
         (d (@acp_frame_decide (if (@has $1 0 (@s "ADMNTACP")) 1 0) op 1 pl)))
@@ -377,7 +378,7 @@ fn acp_run(Os Bytes I)->Ar:
       (if (!= d 200) (@acp_err $0 d)
         (if (!= n (w+ e (sel (== cm 0) 0 16))) (@acp_err $0 400)
           (if (& (!= cm 0) (> $2 0)) (@acp_err $0 400)
-            (let ((s (if (== cm 0) (tup $0 200) (@acp_seal $0 $1 (@from $1 e)))))
+            (let ((s (if (== cm 0) (tup $0 200) (@acp_seal $0 $1 (@from $1 e) op))))
               (if (!= (.1 s) 200) (@acp_err (.0 s) (.1 s))
                 (let ((z (@az (.0 s) (@acp_authz_op op))))
                   (if (!= (.1 z) 200) (@acp_err (.0 z) (.1 z)) (@acp_op (.0 z) op $1 (@sl $1 64 e)))))))))))

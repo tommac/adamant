@@ -49,7 +49,7 @@ SEAL_ATTRS, FLOOR_ATTRS = 3, 7                      # NV+BS, NV+BS+RT
 HEADER = struct.Struct("<8sQQQIIIIQ32sIIQQQII32s32s32s32s")
 HEADER_FIELDS = (
     "magic", "meta", "arena_bytes", "generation", "schema", "bank", "zero0", "svc_count", "kv_reserved", "image_sha256",
-    "audit_count", "fw_deny_ip", "zero1", "slot_a", "slot_b", "fw_deny_mask", "zero2", "digest", "audit_head", "zero3", "mac",
+    "audit_count", "fw_deny_ip", "zero1", "slot_a", "slot_b", "fw_deny_mask", "fw_syn_cap", "digest", "audit_head", "zero3", "mac",
 )
 assert HEADER.size == HDR
 
@@ -183,7 +183,8 @@ def check_structure(vol: bytes, bank: int, keys: Keys | None = None) -> None:
     arena, meta = h["arena_bytes"], h["meta"]
     need(0 <= arena <= ARENA_CAP and arena % 8 == 0 and DATA_OFF + arena <= len(vol), "arena size")
     need(meta >> 48 == root_tag(meta) and meta >> 15 & 1 and meta & 0x7FFF == h["generation"] & 0x7FFF, "metadata word")
-    need(meta >> 43 & 31 == 0, "unknown configuration bits")
+    need(meta >> 44 & 15 == 0, "unknown configuration bits")
+    need(h["fw_syn_cap"] == 0 or 16 <= h["fw_syn_cap"] <= 65535, "SYN burst limit")
     extents = []
     counts = [0, 0, 0]
     for i, e in entries(vol, INODE_OFF, INODE_MAX, INODE_STRIDE):

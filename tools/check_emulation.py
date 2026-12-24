@@ -568,7 +568,7 @@ def main() -> None:
     acp_new = b"refused"
     for want, opcode, tok, frame in (
         (403, 3, seal(2, 2), {"flags": 1, "arg0": len(acp_new), "payload": acp_new + b"1"}),
-        (404, 6, seal(8 | 16, 511), {}),
+        (404, 6, seal(4 | 64, 511), {}),        # /dump and /plumb hold nothing that a commit could store
         (403, 5, seal(8, 511 - 256), {"payload": acp_chal}),
         (200, 5, seal(8, 256), {"payload": acp_chal}),
     ):

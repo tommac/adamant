@@ -604,6 +604,20 @@ def test_m02_closing_connections_release_their_slot():
     check(not m.slots(), f"a connection that is closing for 60 s is still held: {m.slots()}")
 
 
+def test_m02_a_counter_without_a_frequency_still_has_deadlines():
+    """CNTFRQ_EL0 is what the firmware wrote. With 0 there every wait of the boot would have no length, and no slot an end."""
+    m = Machine(boot=False)
+
+    def unset(sim):
+        at = m.efi.find(struct.pack("<I", 0xD53BE009))      # mrs x9, cntfrq_el0
+        check(at >= 0 and at % 4 == 0 and m.efi.count(struct.pack("<I", 0xD53BE009)) == 1, "the kernel reads the frequency elsewhere")
+        sim.cpu.mem_write(sim_module.EFI_LOAD_BASE + at, struct.pack("<I", 0xD2800009))     # mov x9, #0
+
+    m.boot(unset)
+    check(m.state("ST_TIMER_HZ", 8) > 0, "the kernel has no clock")
+    check(m.state("ST_OUR_IP") == OUR_IP, "no address: the wait for the DHCP server had no length")
+
+
 def test_m02_deadlines_run_under_load():
     m = Machine()
     for n in range(8):

@@ -124,7 +124,7 @@ fn authz_row 1:
   (sel (== $0 8)  (@authz_cell 1   2   16)    ; put file
   (sel (== $0 9)  (@authz_cell 1   2   16)    ; delete file
   (sel (== $0 10) (@authz_cell 128 64  16)    ; configure
-  (sel (== $0 11) (@authz_cell 163 8   112)   ; commit
+  (sel (== $0 11) (@authz_cell 187 8   112)   ; commit: every tree in which something can be staged
   (sel (== $0 12) (@authz_cell 163 8   112)   ; rollback
   (sel (== $0 13) (@authz_cell 4   8   48)    ; snapshot create
   (sel (== $0 14) (@authz_cell 39  72  48)    ; snapshot restore

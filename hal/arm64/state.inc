@@ -26,8 +26,8 @@
 .equ WS_POST_GUARD_OFF,     0x00240000      // Start of post-guard RW+NX kernel data arena
 .equ WS_TCP_RX_OFF,         0x00300000      // 16 * 128 KiB = 2 MiB Concurrent TCP (:80/:443) RX Buffers
 .equ WS_TLS_SESS_OFF,       0x00500000      // 512 KiB (16 * 32 KiB) Native TLS 1.3 Session Contexts
-.equ WS_AUDIT_OFF,          0x00580000      // 256 KiB Hash-Chained Security Audit Ledger + Services
-.equ WS_SNAP_ARENA_OFF,     0x005C0000      // 256 KiB Snapshot Metadata & Dynamic .bf Worker Table
+.equ WS_AUDIT_OFF,          0x00580000      // 256 KiB, not used: audit ring and services are in the volume (COW_AUDIT_OFF, COW_SVC_OFF)
+.equ WS_SNAP_ARENA_OFF,     0x005C0000      // 256 KiB, not used: the snapshot registry is in the volume (COW_SNAPREG_OFF)
 .equ WS_HTTP_PLAIN_OFF,     0x00600000      // 6 MiB TLS 1.3 Plaintext HTTP Response Scratch
 .equ WS_HTTP_TX_OFF,        0x00C00000      // 6 MiB Beacon JSON / MCP / Decode Scratch Arena
 .equ WS_LIVE_COW_OFF,       0x01200000      // 6 MiB Live Merkle CoW Filesystem + ACID KV Store
@@ -108,6 +108,7 @@
 .equ COWH_SLOTA,            0x68
 .equ COWH_SLOTB,            0x70
 .equ COWH_FWMASK,           0x78
+.equ COWH_FWCAP,            0x7C            // u32 SYN burst limit, 16..65535, or 0 = the default (FW_SYN_CAP_DEFAULT)
 .equ COWH_DIGEST,           0x80            // 32B SHA-256 of every byte after the superblock
 .equ COWH_AUDHEAD,          0xA0            // 32B head of the audit chain
 .equ COWH_MAC,              0xE0            // 32B HMAC-SHA-256(ST_SEAL_KMAC, superblock[0..0xE0))
@@ -225,7 +226,7 @@
 // Hardware MMU, Exceptions, PSCI, SMP, Firewall, TLS 1.3 & Supervisor Telemetry (0x0240 .. 0x03F0)
 .equ ST_EFI_IMAGE_BASE,     0x0240
 .equ ST_EFI_IMAGE_SIZE,     0x0248
-.equ ST_PT_NEXT_PAGE,       0x0250          // u32 bump allocator index in WS_PTABLES_OFF (0..63)
+.equ ST_PT_NEXT_PAGE,       0x0250          // u32 pages of WS_PTABLES_OFF handed out so far (0..256)
 .equ ST_MMU_WX_ACTIVE,      0x0254          // u32 1 when 4-level W^X page tables verified & active
 .equ ST_MMU_PTE_CHECKED,    0x0258          // u32 count of PTEs verified by bf_mmu_wx_valid
 .equ ST_PSCI_USE_HVC,       0x025C          // u32 1=HVC #0 (Nitro/KVM), 0=SMC #0
@@ -248,6 +249,7 @@
 // Firewall, Snapshots, KV, Services, Audit & Signed A/B Boot State
 .equ ST_FW_SYN_TOKENS,      0x0320          // u32 current SYN burst token bucket
 .equ ST_FW_SYN_CAP,         0x0324          // u32 max SYN burst tokens (default 256)
+.equ FW_SYN_CAP_DEFAULT,    256
 .equ ST_FW_DENY_IP,         0x0328          // u32 blocked IPv4 CIDR prefix
 .equ ST_FW_DENY_MASK,       0x032C          // u32 blocked IPv4 CIDR mask
 .equ ST_FW_DROPS,           0x0330          // u64 total packets dropped by firewall

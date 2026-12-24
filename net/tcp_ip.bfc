@@ -266,6 +266,7 @@ fn tcp_ack_effects 4:
 ; Returns new_state | action<<8 | effects<<16 (tcp_ack_effects). Actions: 0 = none, 1 = reset the sender, 2 = open the
 ; slot with a SYN-ACK, 3 = ACK, 4 = give the payload to the application, 5 = take the peer's FIN and send ours, 6 = SYN-ACK again,
 ; 7 = challenge ACK (rate limited per slot), 8 = ACK that covers the peer's FIN.
+; A peer that has filled our window sends its bare ACKs from the right edge, one past the last place inside: they count.
 fn tcp_server_decide 4:
   (let ((st (bits $0 0 8))
         (fl (bits $0 8 8))
@@ -274,7 +275,8 @@ fn tcp_server_decide 4:
         (nxt (>>> $2 32))
         (una (band $3 4294967295))
         (ctl (band fl 22))
-        (sp (@tcp_seq_place $1 $2))
+        (edge (sel (== ctl 16) (sel (== (bor len (band fl 1)) 0) (@tcp_seq_eq $1 (w+ $2 65535)) 0) 0))
+        (sp (sel (== edge 1) 1 (@tcp_seq_place $1 $2)))
         (ap (@tcp_ack_place ack una nxt (bits $0 16 16)))
         (word (bor (bor st (<< (band fl 1) 8)) (<< len 16)))
         (rest (bor (bits $3 32 1) (<< (@tcp_seq_eq ack nxt) 1)))

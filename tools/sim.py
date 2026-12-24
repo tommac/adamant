@@ -608,6 +608,7 @@ class AdamantGravitonSimulator:
                           (0x205000, "EL0 stack guard"), (0x23F000, "EL0 upper guard")):
             require(WS_ALLOC_BASE + off not in pages, f"the {what} page is mapped")
         require(page_permissions(pages[WS_ALLOC_BASE + 0x080000], True) == (rx, 0), "the Gen2 kernel is not read-only and executable at EL1 alone")
+        require(all(page_permissions(pages[WS_ALLOC_BASE + off], True) == (UC_PROT_READ, 0) for off in range(0x100000, 0x200000, 0x1000)), "the page tables can be written")
         self.mmu_enforced = True
         return {
             "mapped_4k_pages": len(pages),

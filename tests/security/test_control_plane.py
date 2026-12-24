@@ -167,6 +167,18 @@ def test_l04_every_refused_change_names_its_actor():
     check(last(m)["seq"] == before + 1 and last(m)["principal"] == 0 and last(m)["status"] == 401, f"recorded as {last(m)}")
 
 
+def test_l04_a_refused_power_request_is_recorded():
+    m = prepare()
+    for args in ({"action": "explode"}, {}, {"action": 1}, {"action": "reboot", "commit": "maybe"}, {"action": "reboot", "sig_valid": True}):
+        for name, call in (("mcp", lambda: m.mcp("system_power", args, token=m.token).status), ("rest", lambda: m.http("POST", "/_adamant/power", args, token=m.token)[0])):
+            if name == "mcp" and args.get("commit") == "maybe":
+                continue                    # refused for every tool alike, before one is called
+            before = last(m)["seq"]
+            st, new = call(), last(m)
+            check(st == 400 and new["seq"] == before + 1 and new["status"] == 400 and "power" in json.dumps(new), f"{name} {args}: {st}, the log ends with {new}")
+            check(m.state("ST_PENDING_POWER_OP") == 0 and not m.sim.psci_calls, f"{name} {args}: the machine goes down")
+
+
 def test_l04_refusals_cannot_push_out_the_log():
     m = prepare()
     check(not m.mcp("put_file", {"path": "/evidence.txt", "content": "x"}, token=m.token).error, "the change to be remembered")

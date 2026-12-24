@@ -33,6 +33,8 @@ except ImportError:                 # the harness imports it, the port does not 
     for n in ("unicorn", "unicorn.arm64_const"):
         sys.modules[n] = _Names(n)
 
+from unicorn.arm64_const import UC_ARM64_REG_X21  # noqa: E402
+
 import cow_format as cf  # noqa: E402
 import cryptolib  # noqa: E402
 import harness as H  # noqa: E402
@@ -41,7 +43,7 @@ from fields import FIELDS  # noqa: E402
 
 HDR = 80            # of the packed state, see pack in wasm/hal.bfc
 Q = H.EQU
-EXTRA = {"ST_FLOOR_MAC": (1552, 32), "ST_CALLER_ID": (976, 8), "ST_DRBG_KEY": (1232, 32), "ST_NVME_ACTIVE_RING": (96, 4)}
+EXTRA = {"ST_FLOOR_MAC": (1552, 32), "ST_CALLER_ID": (976, 8), "ST_DRBG_KEY": (1232, 32), "ST_NVME_ACTIVE_RING": (96, 4), "X21": (0, 8)}
 GUID = H.sim_module._guid(cf.VENDOR_GUID)
 SEAL, FLOOR = (GUID, cf.SEAL_NAME), (GUID, cf.FLOOR_NAME)
 LIVE, STAGE, VOLUME = Q["WS_LIVE_COW_OFF"], Q["WS_STAGE_COW_OFF"], 0x600000
@@ -185,6 +187,12 @@ class Sim:
             if 0 <= addr - H.WS_ALLOC_BASE - base < VOLUME:
                 return which, addr - H.WS_ALLOC_BASE - base
         return None
+
+    def reg_read(self, reg: int) -> int:
+        """x21, the word of system state, is register 0 of the port. It has no other register in common with the kernel."""
+        if reg != UC_ARM64_REG_X21:
+            raise NotImplementedError(f"register {reg}")
+        return self.m.state("X21", 8)
 
     def mem_read(self, addr: int, size: int) -> bytes:
         v = self._volume(addr)

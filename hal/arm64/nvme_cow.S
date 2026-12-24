@@ -726,8 +726,15 @@ cow_check_structure:
     eor  x10, x9, x10
     tst  x10, #0x7fff
     b.ne 80f
-    ubfx x9, x9, #43, #5        // configuration bits that mean nothing
+    ubfx x9, x9, #44, #4        // configuration bits that mean nothing
     cbnz x9, 80f
+    ldr  w9, [x22, #COWH_FWCAP] // a limit fw_rule_admit would refuse is not taken from the disk either
+    cbz  w9, 1f
+    sub  w9, w9, #16
+    mov  w10, #(65535 - 16)
+    cmp  w9, w10
+    b.hi 80f
+1:
 
     // --- files
     mov  w25, #0
@@ -1073,6 +1080,10 @@ nvme_write_volume:
     mov  x22, x0
     mov  x23, x1
     mov  w26, #0                // 1 once a superblock may be on the disk
+    ldr  w9, [x19, #ST_NVME_READY]
+    cbnz w9, 0f
+    bl   nvme_bringup           // stopped by an earlier failure: every volume write asks once whether it works again
+0:
     ldr  x24, [x23, #COWH_ARENA]
     mov  x9, #COW_DATA_OFF
     add  x24, x24, x9
@@ -1362,6 +1373,15 @@ cow_restore_runtime_state:
     bfi  x21, x10, #57, #1
     ubfx x10, x9, #41, #2       // cache_mode
     bfi  x21, x10, #58, #2
+    ubfx x10, x9, #43, #1       // firewall switched off
+    eor  x10, x10, #1
+    bfi  x21, x10, #60, #1
+    ldr  w10, [x0, #COWH_FWCAP]
+    mov  w11, #FW_SYN_CAP_DEFAULT
+    cmp  w10, #0
+    csel w10, w11, w10, eq
+    str  w10, [x19, #ST_FW_SYN_CAP]
+    str  w10, [x19, #ST_FW_SYN_TOKENS]
     ldr  w10, [x0, #COWH_SVC]
     str  w10, [x19, #ST_SVC_COUNT]
     ldr  w10, [x0, #COWH_AUDCNT]
@@ -1474,8 +1494,9 @@ storage_boot_recover:
     stp  x22, x23, [sp, #16]
     stp  x24, x25, [sp, #32]
     stp  x26, x27, [sp, #48]
+    str  wzr, [sp, #64]         // 1 = second look
 
-    mov  w9, #256
+    mov  w9, #FW_SYN_CAP_DEFAULT
     str  w9, [x19, #ST_FW_SYN_TOKENS]
     str  w9, [x19, #ST_FW_SYN_CAP]
     movz x9, #0x0001            // slot A: version 1, healthy, signed
@@ -1492,7 +1513,7 @@ storage_boot_recover:
     mov  x0, x22
     bl   cow_restore_runtime_state
 
-    staddr x9, ST_NVME_STATE
+10: staddr x9, ST_NVME_STATE
     ldr  w1, [x9]
     cmp  w1, #2
     mov  w10, #1
@@ -1594,7 +1615,16 @@ storage_boot_recover:
 45: mov  x0, x22                // Live already held the ring: back to the factory volume
     addr x1, default_cow_begin
     bl   cow_copy_volume
-50: mov  w9, #2
+50: ldr  w9, [x19, #ST_NVME_READY]
+    ldr  w10, [sp, #64]
+    cmp  w27, #STR_IO_ERROR     // a command that failed says nothing about the volume: if the disk works, look once more
+    ccmp w9, #1, #0, eq
+    ccmp w10, #0, #0, eq
+    b.ne 51f
+    mov  w9, #1
+    str  w9, [sp, #64]
+    b    10b
+51: mov  w9, #2
     str  w9, [x19, #ST_STORAGE_MODE]
     str  w27, [x19, #ST_STORAGE_REASON]
 
@@ -1709,6 +1739,10 @@ cow_finish_volume:
     str  w10, [x22, #COWH_FWIP]
     ldr  w10, [x19, #ST_FW_DENY_MASK]
     str  w10, [x22, #COWH_FWMASK]
+    ldr  w10, [x19, #ST_FW_SYN_CAP]
+    cmp  w10, #FW_SYN_CAP_DEFAULT
+    csel w10, wzr, w10, eq
+    str  w10, [x22, #COWH_FWCAP]
     ldr  x10, [x19, #ST_AB_SLOT_A_META]
     ldr  x11, [x19, #ST_AB_SLOT_B_META]
     stp  x10, x11, [x22, #COWH_SLOTA]
@@ -1727,9 +1761,12 @@ cow_finish_volume:
     ldr  w2, [x19, #ST_SNAP_MASK]
     ubfx x9, x21, #57, #1       // csp_strict
     ubfx x10, x21, #58, #2      // cache_mode
+    ubfx x11, x21, #60, #1      // fw_enabled, stored as "switched off"
+    eor  w11, w11, #1
     mov  w3, #1                 // valid
     orr  w3, w3, w9, lsl #1
     orr  w3, w3, w10, lsl #2
+    orr  w3, w3, w11, lsl #4
     invoke cow_root_pack
     str  x0, [x22, #COWH_META]
 

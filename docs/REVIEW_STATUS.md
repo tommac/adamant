@@ -3,13 +3,14 @@
 A review of the whole source at commit `7ac7ecf` left 54 open findings: C-01, H-01 to H-18, M-01 to M-26 and L-01 to L-09.
 F-01 to F-03 had been fixed before it ended. This page says for each one what changed, which tests show it, and what is still open.
 
-**Nothing on this page has run on AWS or on any physical server.** The evidence is the build, the Lean proofs, and tests in two
-emulators: Apple's Hypervisor framework (HVF, a real ARM64 CPU at EL1) and Unicorn.
+The evidence is the build, the Lean proofs, and tests in two emulators: Apple's Hypervisor framework (HVF, a real ARM64 CPU at
+EL1) and Unicorn. **The present image has not run on AWS or on any physical server.** An earlier one with most of these fixes has, for
+a few minutes; see [Real hardware](#real-hardware).
 
 | | Findings |
 | :-- | :-- |
-| Fixed | 53 |
-| Partly fixed | 1: H-14, most of the handwritten assembly is not proven |
+| Fixed | 52 |
+| Partly fixed | 2: H-14, the handwritten assembly is not proven; M-24, continuous integration does not run Lean or build the image yet |
 
 "Fixed" means that the attack in the review fails and a test keeps it that way. Several fixes have a remaining limit. It is in
 the last column, and the ones that need a decision or hardware are listed again at the end.
@@ -39,7 +40,7 @@ Tests named `test_x` are files in `tests/security/`; each test starts with the n
 | H-15 | One validator checks all extents, counts, paths and overlaps before a volume is used and before each commit. | `test_storage` | |
 | H-16 | Completions must match the one outstanding command. Lengths, offsets and doorbells are checked. After a timeout the device is stopped before its memory is reused. | `test_storage`, `test_network` | Without an IOMMU a malicious device can still write to memory. |
 | H-17 | A release must have the digest written in `deploy_ec2.py`, with or without `kernel.o`. A local build needs its own flag and has to pass the release gate. | `test_deploy_aws.py` | The pin still names v1.0.1, which is refused. A new release has to change tag and digest together. |
-| H-18 | Randomness comes from EFI_RNG and RNDR, is checked, and feeds a ChaCha20 generator. Without a source the image does not boot. Each handshake has its own key. | `test_crypto`, `test_tls` | Graviton2 has no RNDR and depends on EFI_RNG of the EC2 firmware. **Test this first.** |
+| H-18 | Randomness comes from EFI_RNG and RNDR, is checked, and feeds a ChaCha20 generator. Without a source the image does not boot. Each handshake has its own key. | `test_crypto`, `test_tls` | Graviton2 has no RNDR and depends on EFI_RNG of the EC2 firmware. An earlier image started on one (`t4g.nano`); other types were not tried. |
 
 ## Medium
 
@@ -53,13 +54,13 @@ Tests named `test_x` are files in `tests/security/`; each test starts with the n
 | M-06 | Walks and handler inputs need READ, writes need WRITE. | `test_authz_matrix` | |
 | M-07 | Kind and the complete scope are checked at each use. | `test_credentials` | |
 | M-08 | Capabilities carry an HMAC-SHA-256 tag of 128 bits. | `test_credentials` | |
-| M-09 | The leaf's public key must be the machine's own key; the algorithm is derived from it. | `test_tls` | There is no test handshake, and dates, host name and issuer signatures are not checked. |
+| M-09 | The leaf's public key must be the machine's own key; the algorithm is derived from it. `adamantctl acme-issue` checks key, dates and names, installs the certificate without a commit, connects as a visitor would, and commits only then. A certificate that fails is taken back. | `test_tls`, `test_client` | The machine itself has no clock and no list of CAs, so it does not check these. A client that sends `"commit": true` with the certificate skips the test. |
 | M-10 | Owner tokens have a fixed grammar and are sent twice before the old one ends. | `test_credentials` | |
 | M-11 | P-256 uses complete formulas, full table scans and blinding. Traces show the same instructions and addresses for every scalar tried. | `test_crypto` | Power, radiation and timing on real hardware were not measured. |
 | M-12 | Hashes and MACs stream; every length is checked. | `test_crypto` | |
 | M-13 | The machine never sends more than the peer's window; a theorem states it. | `test_network` | |
 | M-14 | Only `true` and `false` are flags. Block descriptors are refused. | `test_arch`, `test_services`, `test_control_plane` | |
-| M-15 | Flush before and after the superblock, then read back. Answers say `durable`, and a commit without a disk is not reported as durable. | `test_storage`, `test_integration` | Flush on EBS needs a real volume. |
+| M-15 | Flush before and after the superblock, then read back. Answers say `durable`, and a commit without a disk is not reported as durable. Every firewall setting is part of the volume. | `test_storage`, `test_integration` | A power cut on EBS was not tested. |
 | M-16 | Snapshot, restore and power depend on one successful commit. Tests cut the power at every step. | `test_storage`, `test_integration` | If the disk has failed, the owner can power off with `"commit": false`. After a `507` only the next commit or start shows which state is on the disk. |
 | M-17 | One counter gives versions; rollback and restore do not lower it. | `test_storage`, `test_integration` | |
 | M-18 | GPT, partition, sector size and range are checked before the first write. | `test_storage` | |
@@ -68,7 +69,7 @@ Tests named `test_x` are files in `tests/security/`; each test starts with the n
 | M-21 | A build without proofs is marked as a development build and refused by every release tool. Missing or empty test lists fail. | `test_release_gate.py`, `test_build_toolchain.py` | |
 | M-22 | Links, devices, races and names beyond the limits are refused. | `test_site_files.py`, `test_build_inputs.py` | |
 | M-23 | CIDR, VPC and subnet are required. Groups are compared rule by rule. The machine is claimed before it is opened to the public. | `test_deploy_aws.py`, `test_marketplace.py` | Tested against a fake AWS account. |
-| M-24 | Actions by commit, read-only token, digests taken from the base branch. | `test_repo_config.py` | The jobs `lean` and `image` fail on purpose until digests of the Linux tools are entered. The workflow first ran on `c5ff56a`: `sources` and `python` passed, `lean` and `image` failed as intended. |
+| M-24 | **Partly.** Actions by commit, read-only token, digests taken from the base branch. | `test_repo_config.py` | **Lean and the compiler do not run there yet:** the jobs `lean` and `image` fail on purpose until digests of the Linux tools are entered. The workflow first ran on `c5ff56a`: `sources` and `python` passed, `lean` and `image` failed as intended. |
 | M-25 | Tokens come from files or stdin. Snapshot and AMI carry the image digest and are compared block by block. | `test_deploy_aws.py`, `test_marketplace.py` | Tags are not signatures. |
 | M-26 | A handler stops after 1,024 instructions. A failed page-table allocation stops the boot. | `test_arch` | One CPU only. Several CPUs would need state per CPU first. |
 
@@ -131,12 +132,40 @@ were reproduced on the candidate and are fixed.
 
 A boot that gets no address now says on the console how many frames arrived and how many were refused.
 
-These smaller points are known and not fixed in 1.1.0:
+## A fourth pass, over this page
 
-- **One failed disk read during the boot** makes the machine treat its volume as unusable until the next boot. The volume is not changed.
-- **A disk controller that fails twice in a row** is not tried again until the next boot. Until then commits are refused.
-- **A client that has filled the whole receive window** has its bare acknowledgements ignored until the window moves.
-- **A firmware that does not set the frequency of the counter** leaves the kernel without deadlines. EC2 sets it.
+Every row above was compared once more with what the review asks for, by another internal pass. These gaps were found and closed:
+
+| ID | Finding | What was missing | Fix | Tests |
+| :-- | :-- | :-- | :-- | :-- |
+| R-13 | M-15 | The SYN limit and the firewall's on/off switch were answered as `durable`, but a restart brought back the defaults. | Both are in the superblock, under its MAC. A limit the interface would refuse is not taken from a disk either. Older volumes read as the defaults. | `test_m15_every_firewall_setting_survives_a_restart`, `test_m15_a_limit_*` |
+| R-14 | M-09 | A certificate became permanent without a test handshake. | See M-09. | `test_m09_a_certificate_is_tried_before_it_is_kept`, `test_m09_the_acme_command_keeps_only_what_it_tried` |
+| R-15 | H-03 | The first claim was refused over MCP when it said `commit`, although the machine's own text allows it. | It is accepted on every interface. | `test_h03_the_claim_may_say_commit_on_every_interface` |
+| R-16 | H-09 | Whoever had installed a certificate or changed the firewall could not commit it with a seal for that tree. | A commit needs the trees with changes, also `/factotum` and `/net`. | `test_h09_whoever_staged_a_change_may_commit_it` |
+| R-17 | H-16 | One failed disk read during the boot made the volume unusable until the next boot. A controller that failed twice was not tried again. | The read is repeated, and the next commit restarts the controller. | `test_h16_one_failed_read_*`, `test_h16_a_controller_that_works_again_*` |
+| R-18 | H-10 | A client that had filled the receive window had its bare acknowledgements ignored. | They count at the right edge of the window. | `tcp_bare_acks_from_the_right_edge_count` |
+| R-19 | M-02 | Without a counter frequency from the firmware the kernel had no deadlines. | It assumes 1 GHz. On a slower counter every wait is longer. | `test_m02_a_counter_without_a_frequency_*` |
+| R-20 | L-04 | A refused power request and a wrong seal in an ACP frame left no record. | Both are recorded. | `test_h03_a_refused_seal_in_a_frame_is_recorded`, `test_l04_a_refused_power_request_is_recorded` |
+| R-21 | H-12 | The page tables stayed writable after they were in force. | They are mapped read-only. | every boot of the simulator checks it |
+
+These limits are known and not changed:
+
+- **Ten wrong credentials** from one address also lock out the owner at that address, until a try is free again. One comes back every four seconds.
+- **DHCP** is not tried again when none of the five requests during the boot is answered.
+- **All 16 connections** can be held by several addresses together. Each one ends at its deadline.
+
+## Real hardware
+
+On 24 December 2026 the image of commit `d5a369a` (`6a9d33abe6548bc2…`), which has the fixes of the first two passes, ran on temporary
+`t4g.nano` instances (Graviton2) in `us-east-1`. They were ended afterwards.
+
+- `deploy_ec2.py verify-live` passed its 25 checks: key and bootstrap token from the serial console, TLS 1.3, attestation, seals, a service,
+  a snapshot, and key, owner, files, records and audit log after a reboot of 2.65 s.
+- A second test also stopped and started the instance and read its disk from outside. Key, owner, files and records were still there,
+  and neither the TLS key nor the owner token was on the disk. Three of its 35 checks failed, because the test committed with a seal for
+  `/web` while a record was waiting, which the machine has to refuse. `verify-live` has been corrected since.
+
+The third and fourth pass came later. **Their image, the one described here, has not run on hardware.**
 
 ## The browser port
 
@@ -144,14 +173,14 @@ These smaller points are known and not fixed in 1.1.0:
 R-1 to R-7 included. `wasm/check.py` compares it with the ARM64 image request by request and runs those attack tests that apply to
 a browser tab. A tab has no TLS, MMU or disk controller, so the findings about them do not apply. A volume of an older version is
 refused with a message; "Start fresh" keeps it, but nothing can open it any more. The port has been published at
-<https://adamant-wasm.baifai.dev> since 23 December 2026. The ARM64 image with these fixes has not been deployed anywhere.
+<https://adamant-wasm.baifai.dev> since 23 December 2026, without the corrections of the fourth pass.
 
 ## Before a release
 
 The review asks for more than emulation. These points are open:
 
-1. **Boot one instance of each type**, Graviton2 first (H-18). Then check firmware variables across stop and start, raising the floor
-   at run time, Flush on EBS, the serial-console delay, and real NVMe and ENA resets.
+1. **Boot this image on one instance of each type** (H-18). Then check raising the floor at run time, a power cut on EBS, the
+   serial-console delay, and real NVMe and ENA resets.
 2. **Existing machines.** Format 1 volumes are not migrated. Export site and records, install the new image, claim it, import, and
    replace the certificate. Treat old snapshots and backups as containing keys.
 3. **Publish**, then change `RELEASE_TAG` and `PINNED_EFI_SHA256` together (H-17).

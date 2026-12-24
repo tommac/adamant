@@ -5,6 +5,8 @@ import json
 import struct
 import zlib
 
+from unicorn.arm64_const import UC_ARM64_REG_X21
+
 from harness import *
 import cow_format as cf
 from sim import _guid
@@ -760,6 +762,19 @@ def test_h16_no_answer_stops_the_controller_before_its_memory_is_reused():
     check(page(m) == PAGE, "serving pages needs no disk")
 
 
+def test_h16_a_controller_that_works_again_is_used_again():
+    m = owned()
+    fast_timeouts(m)
+    m.sim.nvme_cqe_fault = lambda q, c, s: []           # silence: the command fails, and so does the restart after it
+    check(not commit(m), "no answer, but success")
+    check(m.state("ST_NVME_STATE") == 1 and m.state("ST_NVME_READY") == 0, "the controller was not stopped")
+    check(not commit(m), "still no answer, but success")
+    m.sim.nvme_cqe_fault = None
+    check(commit(m), "the controller answers again, but nothing can be committed until the next boot")
+    m.reboot()
+    check(mode(m) == (1, 0) and is_owner(m, OWNER), "the commit after the recovery is not on the disk")
+
+
 def test_h16_capabilities_are_checked_before_use():
     for what, cap, bar in (("a doorbell stride beyond the BAR", 63 | 15 << 32, 0x4000), ("no device behind the BAR", MASK64, 0x4000), ("8 KiB pages", 63 | 1 << 48, 0x4000),
                            ("one-entry queues", 0, 0x4000), ("a BAR without doorbells", 63, 0x1000), ("a BAR of unknown length", 63, 0)):
@@ -767,6 +782,32 @@ def test_h16_capabilities_are_checked_before_use():
         m.boot(lambda s: setattr(s, "nvme_cap", cap))
         check(m.state("ST_NVME_READY") == 0 and mode(m)[0] == (2 if bar else 0), f"{what}: the device is in use ({mode(m)})")
         check(not m.sim.nvme_log, f"{what}: commands were sent")
+
+
+def test_h16_one_failed_read_does_not_cost_the_volume():
+    m, reads = owned(), []
+
+    def count(op, lba, blocks):
+        reads.extend([lba] if op == 2 else [])
+        return 0
+
+    m.reboot(prepare=lambda sim: setattr(sim, "nvme_io_fault", count))
+    total = len(reads)
+    for nth in (1, total * 3 // 4, total):              # partition table, the ring in use, its last page
+        for status in (0x82, 0x281):
+            m, n = owned(), 0
+
+            def fault(op, lba, blocks):
+                nonlocal n
+                n += op == 2
+                return status if op == 2 and n == nth else 0
+
+            m.reboot(prepare=lambda sim: setattr(sim, "nvme_io_fault", fault))
+            check(n > nth and mode(m) == (1, 0) and is_owner(m, OWNER), f"read {nth} of {total} failed once with {status:#x}: mode/reason {mode(m)}")
+    m = owned()
+    m.reboot(prepare=lambda sim: setattr(sim, "nvme_io_fault", lambda op, lba, blocks: 0x281 if op == 2 else 0))
+    m.sim.nvme_io_fault = None
+    expect_refused(m, cf.IO_ERROR)
 
 
 def test_h16_a_disk_that_disappears_does_not_free_the_machine():
@@ -806,6 +847,39 @@ def test_m15_an_acknowledged_commit_survives_a_power_cut():
     check(commit(m) and not m.sim.nvme_cache, "acknowledged while data was still in the volatile cache")
     m.reboot(power_cut=True)
     check(page(m) == b"newest", "an acknowledged commit is gone")
+
+
+def _firewall(m: Machine) -> tuple:
+    """(switched on, SYN burst limit, tokens left, blocked network), as the running kernel has them."""
+    return (m.sim.cpu.reg_read(UC_ARM64_REG_X21) >> 60 & 1, m.state("ST_FW_SYN_CAP"), m.state("ST_FW_SYN_TOKENS") > 0, m.state("ST_FW_DENY_IP"))
+
+
+def test_m15_every_firewall_setting_survives_a_restart():
+    m = owned()
+    check(_firewall(m)[:2] == (1, 256), f"defaults {_firewall(m)}")
+    for tool, args, want in (("firewall_rule", {"syn_burst_cap": 77}, (1, 77)), ("configure", {"firewall_enabled": False}, (0, 77)), ("firewall_rule", {"syn_burst_cap": 65535}, (0, 65535)),
+                             ("firewall_rule", {"syn_burst_cap": 16}, (0, 16)), ("configure", {"firewall_enabled": True}, (1, 16)), ("firewall_rule", {"syn_burst_cap": 256}, (1, 256))):
+        r = m.mcp(tool, args | {"commit": True}, token=OWNER)
+        check(not r.error and _firewall(m)[:2] == want, f"{tool} {args}: {r} left {_firewall(m)}")
+        h = cf.check(ring(m, newest(m)), newest(m), keys(m))
+        check(h["fw_syn_cap"] == (0 if want[1] == 256 else want[1]) and h["meta"] >> 43 & 1 == 1 - want[0], f"{args}: the volume says {h['fw_syn_cap']}")
+        m.reboot()
+        check(mode(m) == (1, 0) and _firewall(m)[:2] == want and _firewall(m)[2], f"{args} was answered as durable, and after the restart the firewall is {_firewall(m)}")
+    # what was not committed is not kept either
+    check(not m.mcp("firewall_rule", {"syn_burst_cap": 99}, token=OWNER).error and _firewall(m)[1] == 99, "limit")
+    m.reboot()
+    check(_firewall(m)[:2] == (1, 256), "a limit that nobody committed came back")
+
+
+def test_m15_a_limit_the_interface_refuses_is_not_taken_from_the_disk():
+    m = owned()
+    k, bank = keys(m), newest(m)
+    good = ring(m, bank)
+    for limit, verdict in ((0, cf.OK), (1, cf.BAD_STRUCTURE), (15, cf.BAD_STRUCTURE), (16, cf.OK), (65535, cf.OK), (65536, cf.BAD_STRUCTURE), (0xFFFFFFFF, cf.BAD_STRUCTURE)):
+        vol = bytearray(good)
+        struct.pack_into("<I", vol, EQU["COWH_FWCAP"], limit)
+        vol = cf.resign(vol, k)
+        check(machine_verdict(m, vol, bank) == verdict == model_verdict(vol, bank, k), f"limit {limit}: {machine_verdict(m, vol, bank)} and {model_verdict(vol, bank, k)}, expected {verdict}")
 
 
 def test_m15_a_failed_flush_fails_the_commit():

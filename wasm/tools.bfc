@@ -144,13 +144,14 @@ fn op_kv(Os Bytes Bytes I I S)->Vr:
     (if (@is2xx st) (tup (@note o 2) st b"" (.2 t)) (tup o st (@store_err st) 0)))
 ; {"action": "reboot" | "shutdown" | "ab_upgrade", "commit": bool, default true}. Without a commit the restart drops what
 ; is uncommitted, so it needs the same rights.
+fn no_power(Os Bytes)->Tr:(tup (@audit $0 "sys:power" 400) 400 $1)
 fn op_power(Os Bytes)->Tr:
   (let ((a (@jstr $1 (@t_jkey_action) 24)) (act (.1 a)) (c (@jb $1 (@t_jkey_commit)))
         (op (if (== act (@t_act_shutdown)) 2 (if (== act (@t_act_reboot)) 3 0))))
-    (if (@asserts $1) (tup $0 400 (@t_err_assertion))
-      (if (!= (.0 a) 1) (tup $0 400 (@t_err_bad_args))
+    (if (@asserts $1) (@no_power $0 (@t_err_assertion))
+      (if (!= (.0 a) 1) (@no_power $0 (@t_err_bad_args))
         (if (== act (@t_act_ab_upg)) (tup (@audit $0 "mcp:adamant_ab_upgrade" 501) 501 (@t_err_ab))
-          (if (| (== op 0) (== c 2)) (tup $0 400 (@t_err_bad_args))
+          (if (| (== op 0) (== c 2)) (@no_power $0 (@t_err_bad_args))
             (let ((z (@az_if $0 32 (| (!= c 0) (!= (band (@r $0 1000) 255) 0)))))
               (if (!= (.1 z) 200) z
                 (let ((f (@op_flag (@audit (.0 z) "sys:power" 200) (!= c 0) "sys:power")))
@@ -195,10 +196,11 @@ fn op_config(Os Bytes I S)->Tr:
                         (@config_do (.0 y) $1 $3 (== c 1)
                           (bor (bor (sel (>= p 0) 1 0) (sel (== (.0 q) 1) 2 0)) (sel (>= f 0) 8 0))
                           (bor (bor (sel (== p 1) 1 0) (shl (.1 q) 1)) (sel (== f 1) 8 0))))))))))))))
-; $4 = settings given, $5 = their values (sys_apply_config). The two ACME members come together or not at all.
+; $4 = settings given, $5 = their values (sys_apply_config). The two ACME members come together or not at all; both empty
+; take the answer back.
 fn config_do(Os Bytes S B I I)->Tr:
   (let ((k (@jstr $1 (@t_jkey_acme_tok) 120)) (v (@jstr $1 (@t_jkey_acme_val) 250)) (kl (bytes_len (.1 k))) (vl (bytes_len (.1 v))))
-    (if (| (| (== (.0 k) 2) (!= (.0 k) (.0 v))) (& (== (.0 k) 1) (| (== kl 0) (== vl 0)))) (@cfg_no $0 $2 422 (@t_err_cfg))
+    (if (| (| (== (.0 k) 2) (!= (.0 k) (.0 v))) (& (== (.0 k) 1) (!= (sel (== kl 0) 1 0) (sel (== vl 0) 1 0)))) (@cfg_no $0 $2 422 (@t_err_cfg))
       (let ((a (if (== (.0 k) 0) $0
                  (@wb (@wb (@w (@w $0 552 kl) 560 vl) 568 (@fit (.1 k) 120)) 688 (@fit (.1 v) 256))))
             (b (if (== $4 0) a (@note (@w a 0 (@sys_apply_config (@x21 a) $4 $5)) (bor 128 (sel (== (band $4 8) 0) 0 16))))))
@@ -496,11 +498,12 @@ fn tool(Os I Bytes I B)->Tr:
     (25 (let ((p (@jstr $2 (@t_jkey_prefix) 64))) (if (== (.0 p) 2) (@args $0) (@ok $0 (@kvscan_json $0 (.1 p))))))
     (26 (@t_cert $0 $2 $4))
     (_ (let ((t (@jstr $2 (@t_jkey_topic) 48))) (if (== (.0 t) 2) (@args $0) (@ok $0 (@about (.1 t)))))))
-; `"commit": true` is the act of adamant_commit: decided before the tool stages anything.
+; `"commit": true` is the act of adamant_commit: decided before the tool stages anything. Not for a new owner token (row 37),
+; which is always committed.
 fn tool_call(Os I Bytes I)->Tr:
   (let ((c (@jb $2 (@t_jkey_commit))))
     (if (== c 2) (@args $0)
-      (let ((z (@az_if $0 32 (== c 1)))) (if (!= (.1 z) 200) z (@tool (.0 z) $1 $2 $3 (== c 1))))))
+      (let ((z (@az_if $0 32 (& (== c 1) (!= $3 37))))) (if (!= (.1 z) 200) z (@tool (.0 z) $1 $2 $3 (== c 1))))))
 ; The text of a tool as a JSON string behind $0, or "too large" when it does not fit into the response buffer of
 ; the ARM64 build: at most 131072 bytes minus $0 may be added by escapes, and 4128768 is the end.
 fn wrap(Bytes Tr)->Bytes:

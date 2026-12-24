@@ -339,6 +339,21 @@ test tcp_closing_ends_when_our_fin_is_acknowledged:
       ; FIN sent, response not fully acknowledged: keep it
       (assert (== (band (@tcp_server_decide ack old nxt (bor una (<< 1 32))) 65535) 3))))
 
+test tcp_bare_acks_from_the_right_edge_count:
+  (let ((est (bor (bor 2 (<< 16 8)) (<< 65535 16)))
+        (una (bor 1000 (<< 1 32)))
+        (nxt (bor 5000 (<< 3000 32)))
+        (at (<< 2000 32)))
+    (do
+      ; new data is acknowledged (effect 4) from inside the window and from its edge, not from beyond
+      (assert (== (bits (@tcp_server_decide est (bor (w+ 5000 65534) at) nxt una) 16 4) 4))
+      (assert (== (bits (@tcp_server_decide est (bor (w+ 5000 65535) at) nxt una) 16 4) 4))
+      (assert (== (bits (@tcp_server_decide est (bor (w+ 5000 65536) at) nxt una) 16 4) 0))
+      ; data, a FIN and a reset at the edge stay outside
+      (assert (== (bits (@tcp_server_decide (bor est (<< 1 32)) (bor (w+ 5000 65535) at) nxt una) 16 4) 0))
+      (assert (== (bits (@tcp_server_decide (bor est (<< 1 8)) (bor (w+ 5000 65535) at) nxt una) 16 4) 0))
+      (assert (== (@tcp_server_decide (bor 2 (bor (<< 20 8) (<< 65535 16))) (bor (w+ 5000 65535) at) nxt una) 2))))
+
 test tcp_only_a_pure_syn_opens_a_slot:
   (do
     (assert (== (@tcp_server_decide (<< 2 8) 5 0 0) 66049))

@@ -89,7 +89,7 @@ SPEC = [
     Op("mcp configure acme", mcp("configure", acme_token="tok", acme_key_auth="tok.key"), ADMIN, Y, (10,)),
     Op("mcp configure commit", mcp("configure", csp_strict=True, commit=True), ADMIN | COMMIT, Y, (10, 32)),
     Op("mcp configure firewall", mcp("configure", firewall_enabled=True), ADMIN, Y | N, (10, 38)),
-    Op("mcp commit", mcp("commit"), COMMIT, 0, (11,), any_ns=STAGED),
+    Op("mcp commit", mcp("commit"), COMMIT, 0, (11,), any_ns=STAGED | F | N),
     Op("mcp rollback", mcp("rollback"), COMMIT, 0, (12,), any_ns=STAGED),
     Op("mcp snapshot_create", mcp("snapshot_create"), COMMIT, D, (13,)),
     Op("mcp snapshot_restore", mcp("snapshot_restore", slot=0), COMMIT | ADMIN, W | K | D | S, (14,), last=True),
@@ -135,7 +135,7 @@ SPEC = [
     Op("rest config", rest("POST", "/config", {"cache_mode": 2}), ADMIN, Y, (10,)),
     Op("rest config commit", rest("POST", "/config", {"cache_mode": 2, "commit": True}), ADMIN | COMMIT, Y, (10, 32)),
     Op("rest config firewall", rest("POST", "/config", {"firewall_enabled": True}), ADMIN, Y | N, (10, 38)),
-    Op("rest commit", rest("POST", "/commit", {}), COMMIT, 0, (11,), any_ns=STAGED),
+    Op("rest commit", rest("POST", "/commit", {}), COMMIT, 0, (11,), any_ns=STAGED | F | N),
     Op("rest rollback", rest("POST", "/rollback", {}), COMMIT, 0, (12,), any_ns=STAGED),
     Op("rest put kv", rest("PUT", "/kv/r", b"5"), WRITE, K, (16,)),
     Op("rest get kv", rest("GET", "/kv/k"), READ, K, (15,)),
@@ -147,7 +147,7 @@ SPEC = [
     Op("acp kv_put commit", acp(3, flags=1, arg0=1, payload=b"a7"), WRITE | COMMIT, K, (16, 32)),
     Op("acp rcpu", acp(4, arg0=3, arg1=5), EXEC, S, (23,)),
     Op("acp sign", acp(5, payload=b"challenge"), SIGN, F, (33,)),
-    Op("acp commit", acp(6), COMMIT, 0, (11,), any_ns=STAGED),
+    Op("acp commit", acp(6), COMMIT, 0, (11,), any_ns=STAGED | F | N),
     # services
     Op("call private", service("/api/private?param=1"), EXEC, S, (51,)),
     Op("call public fault probe", service("/api/public?param=1&fault=1"), EXEC, S, (52, 23), ok=(500,)),
@@ -369,6 +369,20 @@ def test_h09_rows_with_their_own_tests():
     check(walk("/factotum/priv", token=m.token).status == 403, "a private key was named")
     check(m.mcp("factotum", {"op": "export_private_key"}, token=m.token).status == 403, "export_private_key")
     check(m.digest() == before, "a refused walk changed state")
+
+
+def test_h09_whoever_staged_a_change_may_commit_it():
+    """adamant_commit needs COMMIT and every tree with staged changes, and nothing else."""
+    m = prepare()
+    bad = []
+    for op in part("mcp"):
+        if op.name.split()[1] in ("put_file", "kv_put", "deploy", "configure", "firewall_rule", "tls_cert") and len(op.rows) == 1:
+            seal = forge(m, word(op.rights | COMMIT, op.ns))
+            got = op.call(m, token=seal), m.mcp("commit", token=seal).status
+            if got[0] not in OK or got[1] != 200:
+                bad.append(f"{op.name} with rights {op.rights | COMMIT} on {op.ns}: {got[0]}, then adamant_commit {got[1]}")
+                m.mcp("commit", token=m.token)
+    check(not bad, "\n".join(bad))
 
 
 def test_h09_commit_needs_every_namespace_that_is_staged():

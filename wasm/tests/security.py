@@ -44,7 +44,8 @@ SKIP = {
     **{f"test_h16_{n}": DEVICE for n in (
         "completions_must_match_the_command", "an_error_status_fails_the_command", "a_late_completion_is_not_the_next_answer",
         "no_answer_stops_the_controller_before_its_memory_is_reused", "capabilities_are_checked_before_use",
-        "a_disk_that_disappears_does_not_free_the_machine", "small_queues_wrap", "command_ids_are_not_reused_soon")},
+        "a_disk_that_disappears_does_not_free_the_machine", "small_queues_wrap", "command_ids_are_not_reused_soon",
+        "a_controller_that_works_again_is_used_again", "one_failed_read_does_not_cost_the_volume")},
     **{f"test_m15_{n}": DEVICE for n in ("an_acknowledged_commit_survives_a_power_cut", "a_failed_flush_fails_the_commit", "a_write_the_device_dropped_is_noticed")},
     **{f"test_m16_{n}": DEVICE for n in (
         "power_cut_at_every_step_of_a_commit", "power_cut_at_every_step_of_the_first_commit", "power_cut_at_every_step_of_a_snapshot",

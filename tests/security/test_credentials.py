@@ -100,6 +100,17 @@ def test_h03_the_bootstrap_token_works_once():
     check(works(m, OWNER) == 200 and works(m, first) == 401, "credentials after the reboot")
 
 
+def test_h03_the_claim_may_say_commit_on_every_interface():
+    """The refusal of the bootstrap token itself says "optionally commit"."""
+    for commit in (True, False):
+        for name in ("rest", "mcp"):
+            m = Machine()
+            args = {"rotate_token": OWNER, "rotate_token_confirm": OWNER, "commit": commit}
+            first = m.bootstrap_token()
+            st = m.http("POST", "/_adamant/config", args, token=first)[0] if name == "rest" else m.mcp("configure", args, token=first).status
+            check(st == 200 and works(m, OWNER) == 200 and works(m, first) == 401, f"claim over {name} with commit={commit}: {st}")
+
+
 def test_h03_a_failed_commit_leaves_the_bootstrap_token_in_force():
     m = Machine()
     first = m.bootstrap_token()
@@ -172,6 +183,21 @@ def test_h03_failed_attempts_are_limited_per_peer():
     inline = "cap_" + "0" * 32 + "_" + "0" * 32
     got = tries(m, 12, lambda i: m.acp(1, seal=inline.replace("0", f"{i % 9 + 1}"))[0])
     check(limited(got, 12), f"seals inside ACP frames are not limited: {got}")
+
+
+def test_h03_a_refused_seal_in_a_frame_is_recorded():
+    m = Machine()
+    m.claim()
+    wrong = "cap_" + "1" * 32 + "_" + "1" * 32
+
+    def logged() -> list:
+        log = m.mcp("audit_logs", token=m.token).data
+        return [e for e in log["entries"] + log.get("refusals", {}).get("entries", []) if "denied" in json.dumps(e)]    # the browser port lists refusals apart
+
+    for op, args, recorded in ((3, (0, 1, 0, b"kvalue"), 1), (6, (), 1), (1, (), 0)):       # KV_PUT_CAS, COMMIT, STATE_VEC
+        before = len(logged())
+        check(m.acp(op, *args, seal=wrong)[0] == 401, f"operation {op} with a wrong seal")
+        check(len(logged()) == before + recorded, f"operation {op}: the refusal is {'not recorded' if recorded else 'recorded although it changes nothing'}")
 
 
 # --- M-10: which text may become the owner token
