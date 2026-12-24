@@ -139,7 +139,7 @@ This runs:
 
 > **Security notice.** **Stop every machine that runs release `v1.0.0`.** It tells anyone who asks its EC2 instance id, and that id is its root token unless you replaced it. Treat its token, its data and its TLS key as disclosed. Both old releases call themselves 1.0.0: `GET /_adamant/health` shows an instance id on `v1.0.0` and `redacted` on `v1.0.1`.
 >
-> Do not expose release `v1.0.1` either. It also takes the instance id as root token, accepts credentials over plain HTTP, keeps the TLS private key readable on the disk, trusts whatever volume it finds there, and its REST routes let any seal replace the root token. This source fixes these points and the others of a security review (see [`docs/SECURITY.md`](docs/SECURITY.md)). It has been tested in emulation and for a few minutes on one `t4g.nano` ([record](cloud/aws/live_qualification_v1.1.0.json)). No other instance type was tried.
+> Do not expose release `v1.0.1` either. It also takes the instance id as root token, accepts credentials over plain HTTP, keeps the TLS private key readable on the disk, trusts whatever volume it finds there, and its REST routes let any seal replace the root token. This source fixes these points and the others of a security review (see [`docs/SECURITY.md`](docs/SECURITY.md)). It has been tested in emulation and for about two minutes on one `t4g.nano` ([record](cloud/aws/live_qualification_v1.1.0.json)). No other instance type was tried.
 >
 > **Upgrading.** Volumes of `v1.0.1` and earlier are not read. Export your files and key-value data first. Their TLS key was on the disk in clear, so issue a new certificate and revoke the old one.
 >

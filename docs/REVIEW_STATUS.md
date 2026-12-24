@@ -4,7 +4,7 @@ A review of the whole source at commit `7ac7ecf` left 54 open findings: C-01, H-
 F-01 to F-03 had been fixed before it ended. This page says for each one what changed, which tests show it, and what is still open.
 
 The evidence is the build, the Lean proofs, and tests in two emulators: Apple's Hypervisor framework (HVF, a real ARM64 CPU at
-EL1) and Unicorn. The image also ran on AWS for a few minutes, on one `t4g.nano`; see [Real hardware](#real-hardware).
+EL1) and Unicorn. The image also ran on AWS for about two minutes, on one `t4g.nano`; see [Real hardware](#real-hardware).
 
 | | Findings |
 | :-- | :-- |

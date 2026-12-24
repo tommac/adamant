@@ -147,12 +147,12 @@ so replace the certificate.
 [`REVIEW_STATUS.md`](REVIEW_STATUS.md) lists every finding of the security review with its tests and what remains open.
 
 All of this has been tested in emulation, on Unicorn and on a real EL1 virtual
-CPU, and for a few minutes on one EC2 instance, a `t4g.nano`
+CPU, and for about two minutes on one EC2 instance, a `t4g.nano`
 ([`live_qualification_v1.1.0.json`](../cloud/aws/live_qualification_v1.1.0.json)).
 There the firmware offered random numbers, kept its variables over a reboot and
 over a stop and start, and could write them at run time. Not shown:
 
-- that other instance types behave the same;
+- that it runs for days on EC2, or that other instance types behave the same;
 - that EBS honours Flush as assumed when the power fails;
 - how ENA and NVMe resets, DMA without coherency and the EL0 instruction limit
   behave on Graviton.
