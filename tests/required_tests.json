@@ -100,6 +100,7 @@
     "test_client::test_h06_the_client_says_nothing_to_another_machine",
     "test_client::test_h06_the_readme_steps_work_with_the_real_client",
     "test_client::test_m09_a_certificate_is_tried_before_it_is_kept",
+    "test_client::test_m09_the_acme_command_can_prove_the_names_through_dns",
     "test_client::test_m09_the_acme_command_keeps_only_what_it_tried",
     "test_control_plane::test_h07_a_namespace_without_rights_signs_nothing",
     "test_control_plane::test_h07_signatures_are_separated_from_tls",

@@ -296,82 +296,6 @@ def test_m09_a_certificate_is_tried_before_it_is_kept():
         check(cli.handshake(ctx, names[0]) == (leaf, "TLSv1.3"), "the chain that was put back is not complete")
 
 
-def test_m09_the_acme_command_keeps_only_what_it_tried():
-    """`acme-issue` from the command line, with a CA on loopback that has already validated the names."""
-    import http.server
-    import ssl
-    import adamantctl as ctl
-
-    m = Machine()
-    with operator(m) as op, tempfile.TemporaryDirectory() as tmp:
-        ours, theirs = Authority(Path(tmp), "ours"), Authority(Path(tmp), "theirs")
-        own = ("--token-file", op.ok("claim", "--console", "-", stdin=console_of(m))["owner_token_file"])
-        issuer, asked = [ours], []
-
-        class Acme(http.server.BaseHTTPRequestHandler):
-            def do_GET(self):  # noqa: N802
-                self.reply({k: base + "/" + k for k in ("newNonce", "newAccount", "newOrder")})
-
-            def do_HEAD(self):  # noqa: N802
-                self.reply({})
-
-            def do_POST(self):  # noqa: N802
-                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-                sent = json.loads(base64.urlsafe_b64decode(body["payload"] + "==") or b"{}")
-                if self.path == "/newOrder":
-                    asked.append([i["value"] for i in sent["identifiers"]])
-                    self.reply({"authorizations": [base + "/authz"], "finalize": base + "/finalize"}, 201)
-                elif self.path == "/finalize":
-                    pem = issuer[0].leaf(base64.urlsafe_b64decode(sent["csr"] + "=="), asked[-1]) + issuer[0].inter
-                    (Path(tmp) / "issued.pem").write_text(pem)
-                    self.reply({"status": "valid", "certificate": base + "/cert"})
-                elif self.path == "/cert":
-                    self.reply((Path(tmp) / "issued.pem").read_bytes())
-                else:
-                    self.reply({"status": "valid"}, 201 if self.path == "/newAccount" else 200)
-
-            def reply(self, doc, status: int = 200):
-                raw = doc if isinstance(doc, bytes) else json.dumps(doc).encode()
-                self.send_response(status)
-                for k, v in (("Replay-Nonce", "n"), ("Location", base + "/account"), ("Content-Length", str(len(raw)))):
-                    self.send_header(k, v)
-                self.end_headers()
-                if self.command != "HEAD":
-                    self.wfile.write(raw)
-
-            def log_message(self, *args):
-                pass
-
-        web = Path(tmp) / "web.cnf"
-        web.write_text("[req]\ndistinguished_name=dn\nprompt=no\n[dn]\nCN=loopback\n[v]\nsubjectAltName=IP:127.0.0.1\nsubjectKeyIdentifier=hash\nbasicConstraints=critical,CA:TRUE\n")
-        ours._run("req", "-x509", "-new", "-newkey", "rsa:2048", "-nodes", "-keyout", str(web) + ".key", "-sha256", "-days", "5", "-config", str(web), "-extensions", "v", "-out", str(web) + ".pem")
-        trust = Path(tmp) / "trust.pem"         # what this operator's system trusts
-        trust.write_text(ours.root.read_text() + Path(str(web) + ".pem").read_text())
-        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Acme)
-        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        ctx.load_cert_chain(str(web) + ".pem", str(web) + ".key")
-        srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
-        base = f"https://127.0.0.1:{srv.server_address[1]}"
-        threading.Thread(target=srv.serve_forever, daemon=True).start()
-        try:
-            issue = (*own, "acme-issue", "--domain", "adamant.example", "--san", "www.adamant.example", "--directory", base + "/dir")
-            boot, gen = served(op), m.state("ST_COW_GEN64", 8)
-            issuer[0] = theirs
-            p = op.run(*issue, SSL_CERT_FILE=str(trust))
-            check(p.returncode != 0 and "would not trust the new certificate" in p.stderr and "previous certificate is in use again" in p.stderr, f"{p.returncode} {p.stdout} {p.stderr}")
-            check(served(op) == boot and m.state("ST_COW_GEN64", 8) == gen, "kept a certificate no visitor trusts")
-            issuer[0] = ours
-            out = op.ok(*issue, SSL_CERT_FILE=str(trust))
-            check(out["test_handshake"] == "passed" and out["chain_verified"] is True and out["installed"]["committed"] is True, f"{out}")
-            check(asked == [["adamant.example", "www.adamant.example"]] * 2, f"asked for {asked}")
-        finally:
-            srv.shutdown()
-            srv.server_close()
-        leaf = ctl.pem_certificates((Path(tmp) / "issued.pem").read_text())[0]
-        m.reboot()
-        check(served(op) == leaf, "the certificate did not survive the restart")
-
-
 def served(op: Operator) -> bytes:
     """The leaf certificate a new connection gets."""
     import ssl
@@ -388,3 +312,153 @@ def refused(ctl, cli, pem: str, names: list[str], spki: str, ctx) -> str:
     except ctl.AdamantSecurityError as e:
         return str(e)
     raise AssertionError(f"installed: {res}")
+
+
+@contextlib.contextmanager
+def acme_ca(tmp: Path, ours: Authority, looks_up=None):
+    """A CA on loopback. It takes the names as validated, or with `looks_up(record) -> values` it asks for a proof through DNS."""
+    import http.server
+    import ssl
+    import adamantctl as ctl
+    from types import SimpleNamespace
+
+    ca = SimpleNamespace(issuer=ours, asked=[], proofs=[], state={}, thumb="", issued=tmp / "issued.pem", trust=tmp / "trust.pem")
+
+    class Acme(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            self.reply({k: ca.base + "/" + k for k in ("newNonce", "newAccount", "newOrder")})
+
+        def do_HEAD(self):  # noqa: N802
+            self.reply({})
+
+        def do_POST(self):  # noqa: N802
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            sent = json.loads(base64.urlsafe_b64decode(body["payload"] + "==") or b"{}")
+            _, what, *name = self.path.split("/")
+            if what == "newAccount":
+                jwk = json.loads(base64.urlsafe_b64decode(body["protected"] + "=="))["jwk"]
+                ca.thumb = ctl._b64u(hashlib.sha256(json.dumps(jwk, sort_keys=True, separators=(",", ":")).encode()).digest())
+                self.reply({"status": "valid"}, 201)
+            elif what == "newOrder":
+                ca.asked.append([i["value"] for i in sent["identifiers"]])
+                ca.state = {n: "pending" if looks_up else "valid" for n in ca.asked[-1]}
+                self.reply({"authorizations": [f"{ca.base}/authz/{n}" for n in ca.asked[-1]], "finalize": ca.base + "/finalize"}, 201)
+            elif what == "authz":
+                kinds = [{"type": k, "url": f"{ca.base}/{k}/{name[0]}", "token": "token-" + name[0].replace(".", "-")} for k in ("http-01", "dns-01")]
+                self.reply({"status": ca.state[name[0]], "identifier": {"type": "dns", "value": name[0]}, "challenges": kinds})
+            elif what in ("http-01", "dns-01"):
+                want = ctl._b64u(hashlib.sha256(f"token-{name[0].replace('.', '-')}.{ca.thumb}".encode()).digest())
+                found = looks_up("_acme-challenge." + name[0])
+                ca.state[name[0]] = "valid" if what == "dns-01" and want in found else "invalid"
+                ca.proofs.append((what, name[0], ca.state[name[0]]))
+                self.reply({"status": "processing"})
+            elif what == "finalize":
+                check(set(ca.state.values()) == {"valid"}, "the client asks for a certificate without a proof")
+                ca.issued.write_text(ca.issuer.leaf(base64.urlsafe_b64decode(sent["csr"] + "=="), ca.asked[-1]) + ca.issuer.inter)
+                self.reply({"status": "valid", "certificate": ca.base + "/cert"})
+            elif what == "cert":
+                self.reply(ca.issued.read_bytes())
+            else:
+                self.reply({"status": "invalid"}, 404)
+
+        def reply(self, doc, status: int = 200):
+            raw = doc if isinstance(doc, bytes) else json.dumps(doc).encode()
+            self.send_response(status)
+            for k, v in (("Replay-Nonce", "n"), ("Location", ca.base + "/account"), ("Content-Length", str(len(raw)))):
+                self.send_header(k, v)
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(raw)
+
+        def log_message(self, *args):
+            pass
+
+    web = tmp / "web.cnf"
+    web.write_text("[req]\ndistinguished_name=dn\nprompt=no\n[dn]\nCN=loopback\n[v]\nsubjectAltName=IP:127.0.0.1\nsubjectKeyIdentifier=hash\nbasicConstraints=critical,CA:TRUE\n")
+    ours._run("req", "-x509", "-new", "-newkey", "rsa:2048", "-nodes", "-keyout", str(web) + ".key", "-sha256", "-days", "5", "-config", str(web), "-extensions", "v", "-out", str(web) + ".pem")
+    ca.trust.write_text(ours.root.read_text() + Path(str(web) + ".pem").read_text())        # what this operator's system trusts
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Acme)
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.load_cert_chain(str(web) + ".pem", str(web) + ".key")
+    srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
+    ca.base = f"https://127.0.0.1:{srv.server_address[1]}"
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        yield ca
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+ACME_NAMES = ["adamant.example", "www.adamant.example"]
+
+
+def test_m09_the_acme_command_keeps_only_what_it_tried():
+    """`acme-issue` from the command line, with a CA on loopback that has already validated the names."""
+    import adamantctl as ctl
+
+    m = Machine()
+    with operator(m) as op, tempfile.TemporaryDirectory() as tmp:
+        ours, theirs = Authority(Path(tmp), "ours"), Authority(Path(tmp), "theirs")
+        own = ("--token-file", op.ok("claim", "--console", "-", stdin=console_of(m))["owner_token_file"])
+        with acme_ca(Path(tmp), ours) as ca:
+            issue = (*own, "acme-issue", "--domain", ACME_NAMES[0], "--san", ACME_NAMES[1], "--directory", ca.base + "/dir")
+            boot, gen = served(op), m.state("ST_COW_GEN64", 8)
+            ca.issuer = theirs
+            p = op.run(*issue, SSL_CERT_FILE=str(ca.trust))
+            check(p.returncode != 0 and "would not trust the new certificate" in p.stderr and "previous certificate is in use again" in p.stderr, f"{p.returncode} {p.stdout} {p.stderr}")
+            check(served(op) == boot and m.state("ST_COW_GEN64", 8) == gen, "kept a certificate no visitor trusts")
+            ca.issuer = ours
+            out = op.ok(*issue, SSL_CERT_FILE=str(ca.trust))
+            check(out["test_handshake"] == "passed" and out["chain_verified"] is True and out["installed"]["committed"] is True, f"{out}")
+            check(ca.asked == [ACME_NAMES] * 2, f"asked for {ca.asked}")
+        leaf = ctl.pem_certificates(ca.issued.read_text())[0]
+        m.reboot()
+        check(served(op) == leaf, "the certificate did not survive the restart")
+
+
+# A zone in a directory: one file per TXT record. `lose` answers without writing, `fail` ends with an error.
+DNS_HOOK = """import os, pathlib, sys
+zone, mode, op, record, value = pathlib.Path(sys.argv[1]), *sys.argv[2:]
+with (zone / "log").open("a") as log:
+    print(op, record, "ADAMANT_TOKEN" in os.environ, file=log)
+if mode == "fail" and op == "add":
+    sys.exit("the zone is locked")
+if op == "add" and mode != "lose":
+    (zone / record).write_text(value)
+elif op == "remove" and (zone / record).exists() and (zone / record).read_text() == value:
+    (zone / record).unlink()
+"""
+
+
+def test_m09_the_acme_command_can_prove_the_names_through_dns():
+    """The names do not point to this machine: nothing may ask it on port 80, and the TXT records are gone afterwards."""
+    import shlex
+    import sys
+    import adamantctl as ctl
+
+    m = Machine()
+    with operator(m) as op, tempfile.TemporaryDirectory() as tmp:
+        zone, hook = Path(tmp) / "zone", Path(tmp) / "hook.py"
+        zone.mkdir()
+        hook.write_text(DNS_HOOK)
+        own = ("--token-file", op.ok("claim", "--console", "-", stdin=console_of(m))["owner_token_file"])
+        looks_up = lambda record: [(zone / record).read_text()] if (zone / record).exists() else []  # noqa: E731
+        with acme_ca(Path(tmp), Authority(Path(tmp), "ours"), looks_up) as ca:
+            issue = lambda mode: (*own, "acme-issue", "--domain", ACME_NAMES[0], "--san", ACME_NAMES[1], "--directory", ca.base + "/dir",  # noqa: E731
+                                  "--dns-hook", shlex.join([sys.executable, str(hook), str(zone), mode]))
+            boot, gen = served(op), m.state("ST_COW_GEN64", 8)
+            p = op.run(*issue("fail"), SSL_CERT_FILE=str(ca.trust))
+            check(p.returncode != 0 and "the zone is locked" in p.stderr and not ca.proofs, f"the CA was asked although the hook failed: {ca.proofs} {p.stderr}")
+            p = op.run(*issue("lose"), SSL_CERT_FILE=str(ca.trust))
+            check(p.returncode != 0 and "dns-01 validation failed" in p.stderr and ca.proofs == [("dns-01", ACME_NAMES[0], "invalid")], f"{ca.proofs} {p.stderr}")
+            check(served(op) == boot and m.state("ST_COW_GEN64", 8) == gen, "a failed proof changed the machine")
+            out = op.ok(*issue("work"), SSL_CERT_FILE=str(ca.trust))
+            check(out["proved_by"] == "dns-01" and out["test_handshake"] == "passed" and out["installed"]["committed"] is True, f"{out}")
+            check(ca.proofs[1:] == [("dns-01", n, "valid") for n in ACME_NAMES], f"{ca.proofs}")
+        log = (zone / "log").read_text().splitlines()
+        check([p.name for p in zone.iterdir()] == ["log"] and log[-1] == f"remove _acme-challenge.{ACME_NAMES[1]} False", f"left behind: {log}")
+        check(not any(line.endswith("True") for line in log), "the hook was given the owner token")
+        leaf = ctl.pem_certificates(ca.issued.read_text())[0]
+        m.reboot()
+        check(served(op) == leaf, "the certificate did not survive the restart")

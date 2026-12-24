@@ -32,6 +32,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import shlex
 import shutil
 import socket
 import ssl
@@ -52,6 +53,7 @@ import site_files  # noqa: E402
 ACP_MAGIC = 0x504341544E4D4441  # b"ADMNTACP"
 LE_PROD_DIRECTORY = "https://acme-v02.api.letsencrypt.org/directory"
 LE_STAGING_DIRECTORY = "https://acme-staging-v02.api.letsencrypt.org/directory"
+DNS_HOOK_TIMEOUT = 300.0
 MAX_RESPONSE = 64 << 20
 MAX_BODY = 0x20000 - 16 - 2048  # the machine takes requests of 131,056 bytes; 2 KiB of them are left for the head
 OPENSSL_TIMEOUT = 30.0
@@ -916,6 +918,33 @@ def _challenge_answer_removed(cli: AdamantAgentClient, spki_sha256: str):
             print("adamantctl: the machine may go on answering the ACME challenge until it restarts", file=sys.stderr)
 
 
+def _run_dns_hook(hook: list[str], op: str, record: str, value: str) -> None:
+    try:
+        done = safe_run.run([*hook, op, record, value], timeout=DNS_HOOK_TIMEOUT, max_output=1 << 20, text=True)
+    except OSError as e:
+        raise AdamantSecurityError(f"the DNS hook did not start: {e.strerror}") from None
+    if done.returncode:
+        raise AdamantSecurityError(f"the DNS hook could not {op} the TXT record {record}: {done.stderr.strip()[-600:] or f'status {done.returncode}'}")
+
+
+@contextlib.contextmanager
+def _dns_answer(hook: list[str], name: str, key_auth: str):
+    """The TXT record that proves control of `name` (RFC 8555, section 8.4), for as long as the block runs.
+
+    The hook is a program of the operator: `HOOK add|remove RECORD VALUE`. `add` returns once the zone's own servers answer
+    with the value. It gets no credential of the machine. After a failed `add` the record may exist, so it is removed as well.
+    """
+    record, value = f"_acme-challenge.{name}", _b64u(hashlib.sha256(key_auth.encode("ascii")).digest())
+    try:
+        _run_dns_hook(hook, "add", record, value)
+        yield
+    finally:
+        try:
+            _run_dns_hook(hook, "remove", record, value)
+        except (AdamantSecurityError, safe_run.ChildError) as e:
+            print(f"adamantctl: remove the TXT record {record} yourself: {e}", file=sys.stderr)
+
+
 def acme_issue_certificate(
     cli: AdamantAgentClient,
     domain: str,
@@ -923,8 +952,12 @@ def acme_issue_certificate(
     directory_url: str = LE_PROD_DIRECTORY,
     commit: bool = True,
     issuer_ca_file: str | None = None,
+    dns_hook: list[str] | None = None,
 ) -> dict:
-    """Provision and hot-load a public Let's Encrypt X.509v3 certificate chain with zero private-key export."""
+    """Provision and hot-load a public Let's Encrypt X.509v3 certificate chain with zero private-key export.
+
+    The CA asks the machine on port 80, or with `dns_hook` the DNS. Then the names need not point to the machine yet.
+    """
     if urllib.parse.urlsplit(directory_url).scheme != "https":
         raise AdamantSecurityError("the ACME directory must be an https:// URL")
     all_dns = [domain] + [s for s in (sans or []) if s and s != domain]
@@ -938,7 +971,7 @@ def acme_issue_certificate(
     csr_der, factotum_p256_pub = build_factotum_csr_der(cli, domain, sans=all_dns[1:])
     spki_sha256 = hashlib.sha256(_p256_spki(bytes.fromhex(factotum_p256_pub))).hexdigest()
 
-    with tempfile.TemporaryDirectory() as td, _challenge_answer_removed(cli, spki_sha256):
+    with tempfile.TemporaryDirectory() as td, contextlib.nullcontext() if dns_hook else _challenge_answer_removed(cli, spki_sha256):
         acct_key = Path(td) / "acme_account.pem"
         _openssl("ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(acct_key))
         acct_pub65 = _openssl("pkey", "-in", str(acct_key), "-pubout", "-outform", "DER")[-65:]
@@ -1029,54 +1062,56 @@ def acme_issue_certificate(
         order_url = next((v for k, v in hdrs.items() if k.lower() == "location"), "")
         order = json.loads(raw.decode("utf-8"))
 
-        # 3. Complete HTTP-01 challenge(s) via Adamant OS Beacon's native /.well-known/acme-challenge/* responder
+        def http_answer(name: str, token: str, key_auth: str) -> None:
+            """Let the machine answer on port 80, and see that it does before the CA looks."""
+            cfg = cli.call_tool("adamant_configure", {"acme_token": token, "acme_key_auth": key_auth})
+            if not cfg.get("os"):
+                raise RuntimeError(f"Failed to configure ACME HTTP-01 challenge on Adamant OS: {cfg}")
+            ep_host = urllib.parse.urlparse(cli.base).hostname or name
+            probe_host = ep_host if _is_ip_host(cli.base) else name
+            probe_url = f"http://{probe_host}/.well-known/acme-challenge/{token}"
+            for _ in range(15):
+                try:
+                    pre_req = urllib.request.Request(probe_url, headers={"Host": name})
+                    with urllib.request.urlopen(pre_req, timeout=8) as r:
+                        body = r.read(4096).decode("utf-8", errors="replace")
+                        if r.status == 200 and body == key_auth:
+                            return
+                except Exception:
+                    pass
+                time.sleep(2.0)
+            raise RuntimeError(f"Local HTTP-01 preflight check failed for {probe_url} (Host: {name})")
+
+        # 3. Prove control of every name, through the machine's /.well-known/acme-challenge/* or through a TXT record
+        kind = "dns-01" if dns_hook else "http-01"
         for authz_url in order["authorizations"]:
             st, _, raw = acme_post(authz_url, None, kid=kid)
             authz = json.loads(raw.decode("utf-8"))
             if authz.get("status") == "valid":
                 continue
-            chal = next((c for c in authz.get("challenges", []) if c.get("type") == "http-01"), None)
+            chal = next((c for c in authz.get("challenges", []) if c.get("type") == kind), None)
             if not chal:
-                raise RuntimeError(f"No http-01 challenge offered: {authz}")
-            token = chal["token"]
-            key_auth = f"{token}.{thumbprint}"
+                raise RuntimeError(f"No {kind} challenge offered: {authz}")
+            key_auth = f"{chal['token']}.{thumbprint}"
             authz_domain = authz.get("identifier", {}).get("value", domain)
-
-            cfg = cli.call_tool("adamant_configure", {"acme_token": token, "acme_key_auth": key_auth})
-            if not cfg.get("os"):
-                raise RuntimeError(f"Failed to configure ACME HTTP-01 challenge on Adamant OS: {cfg}")
-
-            # Verify HTTP-01 reachability before triggering CA validation
-            ep_host = urllib.parse.urlparse(cli.base).hostname or authz_domain
-            probe_host = ep_host if _is_ip_host(cli.base) else authz_domain
-            probe_url = f"http://{probe_host}/.well-known/acme-challenge/{token}"
-            for _ in range(15):
-                try:
-                    pre_req = urllib.request.Request(probe_url, headers={"Host": authz_domain})
-                    with urllib.request.urlopen(pre_req, timeout=8) as r:
-                        body = r.read(4096).decode("utf-8", errors="replace")
-                        if r.status == 200 and body == key_auth:
-                            break
-                except Exception:
-                    pass
-                time.sleep(2.0)
-            else:
-                raise RuntimeError(f"Local HTTP-01 preflight check failed for {probe_url} (Host: {authz_domain})")
-
-            st, _, raw = acme_post(chal["url"], {}, kid=kid)
-            if st not in (200, 202):
-                raise RuntimeError(f"ACME challenge trigger failed ({st}): {raw.decode(errors='replace')}")
-
-            for _ in range(30):
-                time.sleep(2.0)
-                _, _, raw = acme_post(authz_url, None, kid=kid)
-                st_authz = json.loads(raw.decode("utf-8"))
-                if st_authz.get("status") == "valid":
-                    break
-                if st_authz.get("status") == "invalid":
-                    raise RuntimeError(f"ACME HTTP-01 validation failed: {st_authz}")
-            else:
-                raise RuntimeError("Timed out waiting for ACME HTTP-01 authorization")
+            if authz_domain.lower() not in {n.removeprefix("*.").lower() for n in all_dns}:
+                raise AdamantSecurityError(f"the CA asks for a proof of {authz_domain!r}, which is not in the order")
+            if not dns_hook:
+                http_answer(authz_domain, chal["token"], key_auth)
+            with _dns_answer(dns_hook, authz_domain, key_auth) if dns_hook else contextlib.nullcontext():
+                st, _, raw = acme_post(chal["url"], {}, kid=kid)
+                if st not in (200, 202):
+                    raise RuntimeError(f"ACME challenge trigger failed ({st}): {raw.decode(errors='replace')}")
+                for _ in range(30):
+                    time.sleep(2.0)
+                    _, _, raw = acme_post(authz_url, None, kid=kid)
+                    st_authz = json.loads(raw.decode("utf-8"))
+                    if st_authz.get("status") == "valid":
+                        break
+                    if st_authz.get("status") == "invalid":
+                        raise RuntimeError(f"ACME {kind} validation failed: {st_authz}")
+                else:
+                    raise RuntimeError(f"Timed out waiting for ACME {kind} authorization")
 
         # 4. Finalize order with Factotum-signed PKCS#10 CSR
         st, _, raw = acme_post(order["finalize"], {"csr": _b64u(csr_der)}, kid=kid)
@@ -1111,6 +1146,7 @@ def acme_issue_certificate(
             "domain": domain,
             "domains": all_dns,
             "ca_directory": directory_url,
+            "proved_by": "dns-01" if dns_hook else "http-01",
             "private_key_exported": False,
             "factotum_p256_pub": factotum_p256_pub,
             "cert_count": cert_count,
@@ -1185,6 +1221,7 @@ def main(argv: list[str] | None = None) -> int:
     ai.add_argument("--directory", default="", help="Custom ACME v2 directory URL")
     ai.add_argument("--issuer-ca-file", default=None, metavar="FILE", help="Verify the new certificate against this PEM CA bundle instead of the system store (for a private ACME CA)")
     ai.add_argument("--no-commit", action="store_true", help="Install in RAM without committing to NVMe")
+    ai.add_argument("--dns-hook", default="", metavar="COMMAND", help="Prove control through DNS, so that the names need not point to this machine yet. Runs COMMAND add|remove RECORD VALUE for each TXT record, e.g. 'python3 tools/acme_dns_cloudflare.py --zone example.com'")
 
     rc = sub.add_parser("rcpu")
     rc.add_argument("--op", type=int, default=1)
@@ -1338,7 +1375,7 @@ def _run_command(cli: AdamantAgentClient, args: argparse.Namespace) -> int:
         )
     elif args.cmd == "acme-issue":
         dir_url = args.directory or (LE_STAGING_DIRECTORY if args.staging else LE_PROD_DIRECTORY)
-        out = acme_issue_certificate(cli, args.domain, sans=args.san, directory_url=dir_url, commit=not args.no_commit, issuer_ca_file=args.issuer_ca_file)
+        out = acme_issue_certificate(cli, args.domain, sans=args.san, directory_url=dir_url, commit=not args.no_commit, issuer_ca_file=args.issuer_ca_file, dns_hook=shlex.split(args.dns_hook))
     elif args.cmd == "rcpu":
         out = cli.call_tool(
             "adamant_rcpu_eval",
