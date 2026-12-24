@@ -25,7 +25,7 @@ Of the 170,504 executable bytes in the image, 72,320 (42.4%) are BAIFAI function
 
 ### Try It in a Browser Tab
 
-**<https://adamant-wasm.baifai.dev>** runs the WebAssembly port inside your own tab, with nothing to install. You can edit its website, take snapshots and let an AI agent operate it over MCP. [`docs/TRY_IN_BROWSER.md`](docs/TRY_IN_BROWSER.md) has a tested prompt and what to expect; [`wasm/README.md`](wasm/README.md) describes the port.
+**<https://adamant-wasm.baifai.dev>** runs the WebAssembly port inside your own tab, with nothing to install. You can edit its website, take snapshots and let an AI agent operate it over MCP. [`docs/TRY_IN_BROWSER.md`](docs/TRY_IN_BROWSER.md) has a tested prompt and what to expect; [`wasm/README.md`](wasm/README.md) describes the port. The paper *Equal Is Not Correct: Shared Defects in a Browser Port of an Experimental Operating System* reports what comparing it with ARM64 found and missed: **[Published in certXiv (`certxiv:2612.00182v1`)](https://certxiv.org/abs/certxiv:2612.00182v1)**.
 
 ### Adamant Without a Web Server: Parley
 
