@@ -31,6 +31,7 @@ SHA-256 `4542965b0d9f24e64b836ee3ffa89f052a994f8381b8c882ae52fd8ca6906fe0`).
 | 14 | `BFC-RELEASE-RECORD-023` | A release record in the manifest, given to modules as constants and to the assembler as an include file | Unsigned proposal. Observed: the console banner still said 1.0 when every other text of the image said 1.1; the test runs already started were thrown away |
 | 14 | `BFC-REPLY-SHAPE-024` | Declare what a tool may answer, check it at compile time and export it as JSON Schema | Unsigned proposal. Observed: the check of a live machine failed on a healthy one; 29 tests had asked a model instead of the image |
 | 15 | `BFC-OPT-WORD-025` | An optional machine word, so that 'not stated' cannot be read as zero | Unsigned proposal. Observed: a device window without a stated length stopped the boot, because one of three parts read the length 0 as wrong instead of unknown; 271 security tests had passed. BAIFAI source of the network policy 8,881 to 8,979 visible tokens (`o200k_base`), four assembly files 60,338 to 61,021; provider totals not measured |
+| 16 | `BFC-SHA256-BLOCK-026` | Two proven SHA-256 operations that use the processor's instructions where it has them | Unsigned proposal. Observed: with the 2.8 MB site of baifai.dev the emulated CPU needs 3.20 to 3.25 billion instructions to start, against 0.30 to 0.35 billion with the default pages, most of it scalar hashing in assembly. No BAIFAI or assembly source changed; 14 test and tool files grew from 131,608 to 133,670 visible tokens (`o200k_base`); provider totals not measured |
 | 17 | `BFC-DURABLE-FIELD-027` | State fields declared `durable` or `volatile`, with the volume writer and loader made from the same declaration | Unsigned proposal. Observed: two firewall settings were answered as `durable` and were gone after a restart; 278 security tests had passed. BAIFAI source of the two changed policy modules 14,157 to 14,252 visible tokens (`o200k_base`), of the three changed port modules 41,673 to 41,949, five assembly files 171,891 to 172,806; provider totals not measured |
 
 ## Iteration 17: the review status, checked against the review
@@ -50,6 +51,23 @@ Attempts that failed:
   certificate, good or bad. The test now names the reason it expects.
 - **The browser port failed two of the new tests.** One read a register the port did not show, and one looked for refusals in the list
   of changes, where the port does not keep them. The port itself was right.
+
+## Iteration 16: an image that carries a site
+
+The image of v1.1.0 with the pages of baifai.dev in place of the default ones. No BAIFAI, assembly or tool that makes the image changed, and the
+default image still has the digest `8d35a98e...`. All evidence is from emulation, on a software CPU and in a virtual machine on one Mac.
+
+Attempts that failed:
+
+- **59 of the 228 security tests that ran failed on a healthy image.** They were written for the default pages: 48 asked the public MCP server for
+  a status that a site image serves elsewhere.
+- **The site check stopped a healthy machine twice** on the software CPU, first in the boot and then in the claim, because its limits came
+  from the default image.
+- **A shortcut for large hashes in the simulator ended with a `NameError`** on the software CPU only. The task still ended with status 0,
+  because the last command of the pipe did.
+- **`test_h06_the_client_says_nothing_to_another_machine` failed now and then,** with the default image too. It read the recorded traffic
+  before the bridge was done with it.
+- **Two rounds of the suites do not count:** files of the tests changed while they ran, and one test was stopped by hand.
 
 ## Iteration 13: Parley, an MCP server without a web server
 

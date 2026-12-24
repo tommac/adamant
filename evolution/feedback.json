@@ -223,6 +223,15 @@
       "acceptance_test": "A policy function that uses an `(opt u64)` as a number does not compile. A length check written with `opt-case` gives different answers for `none` and `(some 0)`, compiles in `build-total` to code without calls or loads, and its certificate covers both cases."
     },
     {
+      "iteration": 16,
+      "id": "BFC-SHA256-BLOCK-026",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "An image that carries the 75 files of baifai.dev (2.8 MB) is accepted by the same policy code as the default image, but it hashes its volume with scalar SHA-256 in handwritten assembly. From the entry point to readiness the emulated CPU executes between 3.20 and 3.25 billion instructions, against 0.30 to 0.35 billion with the default pages, and a commit takes some 1,400 disk commands because it writes the whole volume. Two test limits written for the default image (1.2 billion instructions for a boot, 450 million for a request) stopped a healthy machine. ARMv8 processors of the supported instance types have SHA-256 instructions, but BAIFAI has no operation for them and Arm64.lean no semantics, so using them would put more unproven code into the image.",
+      "proposal": "Two total operations on 128-bit values, `(sha256-rounds abcd efgh wk)` and `(sha256-schedule w0 w1 w2 w3)`, lowered to `sha256h`/`sha256h2` and `sha256su0`/`sha256su1` when the target declares the feature and to the existing scalar steps otherwise. Their meaning is defined once in Lean by the scalar compression function, and both lowerings are proven equal to it, so a program gives the same digest on either path.",
+      "acceptance_test": "A block function written with the two operations passes the FIPS 180-4 vectors and one million random blocks against the scalar version on both lowerings. Lean checks the theorem for each lowering. `build-total` refuses the hardware lowering for a target that does not declare FEAT_SHA256. The image with the site boots in less than 0.6 billion instructions, counted as in this entry, and its Merkle root is unchanged."
+    },
+    {
       "iteration": 17,
       "id": "BFC-DURABLE-FIELD-027",
       "status": "unsigned_proposal",
