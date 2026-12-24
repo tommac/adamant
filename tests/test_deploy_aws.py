@@ -264,6 +264,26 @@ class Register(Base):
         self.refused("block 7", deploy.register_ami, "us-east-1")
         self.assertNotIn("register-image", self.aws.names())
 
+    def test_a_snapshot_that_ebs_direct_does_not_know_yet_is_asked_for_again(self) -> None:
+        real, waits = self.aws.list_snapshot_blocks, []
+
+        def late(o, args):
+            waits.append(1)
+            if len(waits) < 4:
+                raise RuntimeError("aws ebs list-snapshot-blocks failed: ResourceNotFoundException Reason: SNAPSHOT_NOT_FOUND")
+            return real(o, args)
+
+        self.aws.list_snapshot_blocks = late
+        self.assertTrue(self.quiet(deploy.register_ami, "us-east-1")["ami_id"])
+        self.assertGreater(len(waits), 4)
+
+        def refused(o, args):
+            raise RuntimeError("aws ebs list-snapshot-blocks failed: AccessDeniedException")
+
+        self.aws.list_snapshot_blocks = refused
+        with self.assertRaisesRegex(RuntimeError, "AccessDenied"):
+            self.quiet(deploy.register_ami, "us-east-1")
+
     def test_an_image_is_used_only_if_it_and_its_snapshot_name_this_efi(self) -> None:
         rec = self.quiet(deploy.register_ami, "us-east-1")
         image, snap = self.aws.images[rec["ami_id"]], self.aws.snapshots[rec["snapshot_id"]]
@@ -482,6 +502,8 @@ class GoodMachine:
         return "adamant_tls13_handshakes_total 4\n"
 
     def acp_frame(self, opcode, **_):
+        if opcode == 3:
+            self.w["kv_staged"] = True
         return {"ok": True, "status": 200}
 
     def _request(self, method, path, body=None, *_):
@@ -498,6 +520,9 @@ class GoodMachine:
             return {"ok": False, "rpc_error": {"code": -32001}}
         if self.token == "cap_web" and name in ("kv_scan", "system_power"):
             return denied
+        if name == "commit":  # like snapshot_restore, it answers with the status, which has no "ok"
+            w["kv_staged"] = False
+            return {"os": "Adamant-OS", "durable": True, "_is_error": False}
         if name == "status":
             return {"os": "Adamant-OS", "mmu_wx_active": True, "crypto_post_ok": True, "nvme_ready": True, "tls13_handshakes": 1 if w["rebooted"] else 9,
                     "service_handlers": [f"{i:064x}" for i in range(7)], "instance_id": "i-secret"}
@@ -510,6 +535,8 @@ class GoodMachine:
             if op == "export_private_key":
                 return {"ok": False, "status": 403, "_is_error": True}
             return {"ok": True, "ed25519_pub": "00" * 32, "domain": "ADAMANT-ATTEST-v1", "signature": "00" * 64}
+        if name == "put_file" and args["commit"] and self.token == "cap_web" and w["kv_staged"]:
+            return {"ok": False, "error": "uncommitted_changes_outside_scope", "status": 403, "_is_error": True}
         if name == "put_file":
             w["files"][args["path"]] = args["content"]
             return {"ok": True, "committed": args["commit"]}
@@ -519,6 +546,7 @@ class GoodMachine:
             w["snap"] = dict(w["files"])
         if name == "snapshot_restore":
             w["files"] = dict(w["snap"])
+            return {"os": "Adamant-OS", "durable": True, "_is_error": False}
         if name == "ns_walk":
             return {"ok": False, "status": 405, "_is_error": True} if args.get("op") == "write" else {"ok": True, "content": w["snap"]["/index.html"]}
         if name == "system_power":
@@ -553,7 +581,7 @@ class BadMachine(GoodMachine):
 
 class Qualify(Base):
     def world(self, **change) -> dict:
-        return {"files": {}, "stock": 500, "revoked": False, "rebooted": False, "snap": {}, **change}
+        return {"files": {}, "stock": 500, "revoked": False, "rebooted": False, "snap": {}, "kv_staged": False, **change}
 
     def run_checks(self, machine, world) -> deploy.Checks:
         checks, cli = deploy.Checks(), machine("owner", world)

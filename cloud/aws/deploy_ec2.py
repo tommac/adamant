@@ -204,8 +204,16 @@ def verify_snapshot(region: str, snapshot_id: str, blocks: dict[int, bytes]) -> 
     """Read the snapshot back. It must hold exactly these blocks: tags can be set by anyone who may tag."""
     listed: dict[int, str] = {}
     token = None
+    deadline = time.monotonic() + 300.0
     for _ in range(64):
-        page = aws_json(["ebs", "list-snapshot-blocks", "--snapshot-id", snapshot_id, "--no-paginate", *(["--next-token", token] if token else [])], region)
+        while True:  # EBS direct finds a snapshot only about a minute after EC2 calls it completed
+            try:
+                page = aws_json(["ebs", "list-snapshot-blocks", "--snapshot-id", snapshot_id, "--no-paginate", *(["--next-token", token] if token else [])], region)
+                break
+            except RuntimeError as exc:
+                if "SNAPSHOT_NOT_FOUND" not in str(exc) or time.monotonic() > deadline:
+                    raise
+                time.sleep(5.0)
         policy.need(page.get("BlockSize", disk.EBS_BLOCK_BYTES) == disk.EBS_BLOCK_BYTES, f"{snapshot_id} has another block size")
         for b in page.get("Blocks", []):
             listed[b["BlockIndex"]] = b["BlockToken"]
@@ -483,6 +491,8 @@ def qualify_before_reboot(cli: adamantctl.AdamantAgentClient, agent: Callable[[s
     checks.add("no_control_without_a_credential", (c := _status_of(agent("").call_tool("adamant_list_files", {}))) is not None, c)
     checks.add("acp_state", (r := cli.acp_frame(opcode=1))["ok"], r.get("status"))
     checks.add("acp_kv_put", (r := cli.acp_frame(opcode=3, arg0=len(b"db/inventory"), payload=b"db/inventory500"))["ok"], r.get("status"))
+    # The seal below covers /web only, and it may not commit while something outside /web is staged.
+    checks.add("owner_commit", (r := cli.call_tool("adamant_commit", {})).get("durable") is True, _status_of(r))
 
     challenge = b"graviton-qualification " + secrets.token_hex(16).encode()
     keys = cli.call_tool("adamant_factotum", {"op": "pubkeys"})
@@ -509,7 +519,9 @@ def qualify_before_reboot(cli: adamantctl.AdamantAgentClient, agent: Callable[[s
     old = cli.call_tool("adamant_ns_walk", {"path": "/dump/0/web/index.html"})
     checks.add("snapshot_keeps_the_old_page", snap.get("ok") is True and old.get("content") == QUALIFY_PAGE, snap.get("ok"))
     checks.add("snapshot_is_read_only", (c := _status_of(cli.call_tool("adamant_ns_walk", {"path": "/dump/0/web/index.html", "op": "write"}))) in (403, 405), c)
-    checks.add("snapshot_restored", (r := cli.call_tool("adamant_snapshot_restore", {"slot": 0})).get("ok") is True, r.get("ok"))
+    checks.add("snapshot_restored", (r := cli.call_tool("adamant_snapshot_restore", {"slot": 0})).get("durable") is True and _status_of(r) is None, _status_of(r))
+    page = cli._request("GET", "/")
+    checks.add("restored_page_is_served", page[0] == 200 and page[2].decode() == QUALIFY_PAGE, page[0])
     checks.add("metrics_exposed", (n := cli.metrics().count("adamant_tls13_handshakes_total")) > 0, n)
 
 
