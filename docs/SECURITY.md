@@ -7,23 +7,23 @@
 - **No C, Rust or Go**: every loaded byte comes from the assembled object files
   of the build (`tools/pe_efi.py` compares the sizes and refuses writable
   sections). This says how the image was built. It is not a security property.
-- **Totality Proof Gate (`FLAG_TOTAL_PROVEN`)**: All <!--n functions-->210<!--/n--> BAIFAI functions are
+- **Totality Proof Gate (`FLAG_TOTAL_PROVEN`)**: All <!--n functions-->211<!--/n--> BAIFAI functions are
   compiled by the pinned self-hosted BAIFAI compiler (`toolchain/rebuilt.bf`,
   SHA-256 `4542965b...`) with `--cross-check`. Every function carries a checked
   termination and bounds certificate (`total_proven: true`, acyclic call graph,
-  at most <!--n max_stack_bytes-->1,504<!--/n--> bytes of stack inside a guarded `252 KiB` kernel stack).
-- **<!--n theorems_machine_code-->225<!--/n--> Lean 4 theorems about the machine code**: `proof/prove.py` decodes
+  at most <!--n max_stack_bytes-->1,552<!--/n--> bytes of stack inside a guarded `252 KiB` kernel stack).
+- **<!--n theorems_machine_code-->226<!--/n--> Lean 4 theorems about the machine code**: `proof/prove.py` decodes
   the linked AArch64 machine words directly from `adamant.elf` / `adamant.bin`
   and proves in `leanprover/lean4:v4.37.1` (against `proof/Arm64.lean`) that
   every emitted AArch64 function—and the linked whole-program entry theorem
   `checked_program`—is semantically equivalent to its BAIFAI SSA specification.
 - **Dual-Generation Boot Self-Reassembly**: Before serving a single packet,
-  Adamant's `bf_emit` function re-encodes all <!--n words-->18,171<!--/n--> kernel machine
+  Adamant's `bf_emit` function re-encodes all <!--n words-->18,258<!--/n--> kernel machine
   words twice (`Gen1 -> Gen2`) and verifies 100% byte equality against the
   immutable reference text, halting with `'F'` on any single-bit discrepancy.
 
 <!--coverage-->
-Of the 172,916 executable bytes in the image, 72,684 (42.0%) are BAIFAI functions whose machine code Lean has checked against their source. The other 100,232 bytes are handwritten assembly. They are tested, not proven. The assembly can reach 194 of the 210 functions. A theorem about a function says nothing about the code that calls it. The build writes these numbers to `proof/build_record.json`; `tools/release_gate.py` recomputes them.
+Of the 173,264 executable bytes in the image, 73,032 (42.1%) are BAIFAI functions whose machine code Lean has checked against their source. The other 100,232 bytes are handwritten assembly. They are tested, not proven. The assembly can reach 195 of the 211 functions. A theorem about a function says nothing about the code that calls it. The build writes these numbers to `proof/build_record.json`; `tools/release_gate.py` recomputes them.
 <!--/coverage-->
 
 ---
@@ -72,11 +72,14 @@ proven, and has had no independent audit:
    After 10 wrong credentials an address gets one try every 4 seconds.
 3. **Capability seals**: `adamant_factotum(op="mint_cap")` makes seals
    (`cap_<32 hex>_<32 hex>`) with namespaces, rights and a lifetime,
-   never more than the caller has.
+   never more than the caller has. A field that `mint_cap` does not know is an error
+   (`unknown_argument`), so a seal is never wider than its maker believes.
    - The tag is HMAC-SHA-256 cut to 128 bits, over the capability word, serial,
      expiry and a 64-bit epoch, under a key that is made at every boot. Seals
      therefore end with a reboot. Kind and scope are checked at every use.
-   - A tree outside the seal answers **`404`**, a missing right **`403`**.
+   - A tree outside the seal answers **`404`**, with the same bytes as a path that
+     does not exist. A missing right answers **`403`**. `tools/list` shows the tools
+     that the seal can use, and no others. The audit log keeps the real reason.
    - `revoke_all`, for the owner only, ends every seal at once (`401`). Replacing
      the owner token does not end seals.
 4. **One table for every interface**: `authz_row` in `kernel/plan9_ns.bfc` names
@@ -147,9 +150,9 @@ so replace the certificate.
 [`REVIEW_STATUS.md`](REVIEW_STATUS.md) lists every finding of the security review with its tests and what remains open.
 
 All of this has been tested in emulation, on Unicorn and on a real EL1 virtual
-CPU, and for about two minutes on one EC2 instance, a `t4g.nano`
-([`live_qualification_v1.1.0.json`](../cloud/aws/live_qualification_v1.1.0.json)).
-There the firmware offered random numbers, kept its variables over a reboot and
+CPU. Version 1.1.0 also ran for about two minutes on one EC2 instance, a
+`t4g.nano` ([`live_qualification_v1.1.0.json`](../cloud/aws/live_qualification_v1.1.0.json));
+1.1.1 has not. There the firmware offered random numbers, kept its variables over a reboot and
 over a stop and start, and could write them at run time. Not shown:
 
 - that it runs for days on EC2, or that other instance types behave the same;

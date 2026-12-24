@@ -406,7 +406,7 @@ fn mcp(Os Rq Bytes)->Rp:
               (1 (@json o wd (@j (list Bytes open (@t_mcp_init_res) (@s "}")))))
               (3 (@json o wd (@j (list Bytes open (@t_empty_obj) (@s "}")))))
               (4 (@json o wd (@j (list Bytes open
-                   (if (== (.4 $1) 0) (@t_mcp_clear_tools_res) (if (== (@authed o) 1) (@t_mcp_tools_res) (@t_mcp_pub_tools_res))) (@s "}")))))
+                   (if (== (.4 $1) 0) (@t_mcp_clear_tools_res) (if (== (@authed o) 1) (@tools_seen o (@t_mcp_tools_res)) (@t_mcp_pub_tools_res))) (@s "}")))))
               (28 (@json o wd (@j (list Bytes open (@t_mcp_res_list) (@s "}")))))
               (29 (if (== (.0 uri) 2) (@json o (@mcp_route_v2 (.3 $1) 0 1 (.4 $1)) (@t_rpc_err_400))
                     (@json o wd (@j (list Bytes open (@res_read (if (== (.0 uri) 0) (@t_res_default_uri) (.1 uri))) (@s "}"))))))

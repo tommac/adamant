@@ -336,11 +336,9 @@ def test_h09_every_row_of_the_matrix_has_a_request():
             check(P.authz_row(n) & 0x1FF, f"row {n} asks for no right")
     m = Machine()
     m.claim()
-    st, _, body = m.http("POST", "/mcp", {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, token=m.token)
-    tools = {t["name"].removeprefix("adamant_") for t in json.loads(body)["result"]["tools"]}
+    tools = set(listed(m, token=m.token))
     named = {op.name.split()[1] for op in part("mcp")}
-    known = {"deploy": "service_deploy", "power": "system_power", "rcpu": "rcpu_eval"}
-    check(tools == {known.get(n, n) for n in named} | {"about", "status", "ns_walk"}, f"tools and SPEC differ: {sorted(tools)}")
+    check(tools == {TOOL.get(n, n) for n in named} | {"about", "status", "ns_walk"}, f"tools and SPEC differ: {sorted(tools)}")
 
 
 def test_h09_rows_with_their_own_tests():
@@ -369,6 +367,92 @@ def test_h09_rows_with_their_own_tests():
     check(walk("/factotum/priv", token=m.token).status == 403, "a private key was named")
     check(m.mcp("factotum", {"op": "export_private_key"}, token=m.token).status == 403, "export_private_key")
     check(m.digest() == before, "a refused walk changed state")
+
+
+def answer(m: Machine, method: str, path: str, body=b"", **kw) -> tuple:
+    """Everything a caller can see of an answer, apart from the time."""
+    st, headers, text = m.http(method, path, body, **kw)
+    return st, {k: v for k, v in headers.items() if k != "date"}, text
+
+
+def test_m06_a_hidden_tree_answers_like_a_missing_path():
+    """What a seal does not cover, it cannot tell from what is not there: the whole answer is the same, not only the status."""
+    m = prepare()
+    call = lambda name, args, token: answer(m, "POST", "/mcp", {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "adamant_" + name, "arguments": args}}, token=token)
+    bad = []
+    for tree, inside in (("/web", "/web/index.html"), ("/kv", "/kv/k"), ("/dump", "/dump/0/web/index.html"), ("/factotum", "/factotum/pub"),
+                         ("/net", "/net/tcp"), ("/srv", "/srv/0"), ("/plumb", "/plumb/rules"), ("/sys", "/sys/status")):
+        ns = {"/web": W, "/kv": K, "/dump": D, "/factotum": F, "/net": N, "/srv": S, "/plumb": L, "/sys": Y}[tree]
+        seal = forge(m, word(ALL_RIGHTS, ALL_NS & ~ns))
+        missing = call("ns_walk", {"path": "/nothing"}, seal)
+        check(missing[0] == 200 and b"not_found" in missing[2] and b"404" in missing[2], f"a path that names nothing: {missing}")
+        for path in (tree, inside):
+            for op in ({}, {"op": "write"}):
+                if (got := call("ns_walk", {"path": path, **op}, seal)) != missing:
+                    bad.append(f"{path} {op}: {got[2]!r}, a missing path: {missing[2]!r}")
+        check(not m.mcp("ns_walk", {"path": tree if tree != "/dump" else inside}, token=m.token).error, f"{tree} is there for the owner")
+    # inside a snapshot: a tree the seal does not cover, a name that is no tree, a slot that is empty
+    for ns, path in ((D | W, "/dump/0/kv/k"), (D | K, "/dump/0/web/index.html")):
+        seal = forge(m, word(ALL_RIGHTS, ns))
+        seen = {p: call("ns_walk", {"path": p}, seal) for p in (path, "/dump/0/nothing/k", "/dump/0/nothing", "/dump/0/net/k", "/dump/5" + path[7:], "/dump/9" + path[7:], "/dump/10" + path[7:], "/nothing")}
+        bad += [f"{p}: {got[2]!r}, a missing path: {seen['/nothing'][2]!r}" for p, got in seen.items() if got != seen["/nothing"]]
+    # tools and REST: a record that exists behind the view, and one that does not exist inside it
+    blind, sees = forge(m, word(ALL_RIGHTS, ALL_NS & ~K)), forge(m, word(ALL_RIGHTS, ALL_NS))
+    if (a := answer(m, "GET", "/_adamant/kv/k", token=blind)) != (b := answer(m, "GET", "/_adamant/kv/none", token=sees)):
+        bad.append(f"REST: {a} for a hidden record, {b} for a missing one")
+    blind = forge(m, word(ALL_RIGHTS, ALL_NS & ~W))
+    if (a := answer(m, "GET", "/_adamant/site/index.html", token=blind)) != (b := answer(m, "GET", "/_adamant/site/none.html", token=sees)):
+        bad.append(f"REST: {a} for a hidden file, {b} for a missing one")
+    if (a := call("get_file", {"path": "/index.html"}, blind)) != (b := call("get_file", {"path": "/none.html"}, sees)):
+        bad.append(f"get_file: {a} for a hidden file, {b} for a missing one")
+    check(not bad, f"{len(bad)} differences:\n" + "\n".join(bad))
+    # The owner still reads in the audit log why something was refused
+    check(m.mcp("kv_put", {"key": "x", "value": "1"}, token=forge(m, word(ALL_RIGHTS, ALL_NS & ~K))).status == 404, "a hidden record was written")
+    check("namespace" in str(m.mcp("audit_logs", token=m.token).doc), "the audit log does not name the reason")
+
+
+TOOL = {"deploy": "service_deploy", "power": "system_power", "rcpu": "rcpu_eval"}
+
+
+def listed(m: Machine, **kw) -> list[str]:
+    st, _, body = m.http("POST", "/mcp", {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, **kw)
+    return [t["name"].removeprefix("adamant_") for t in json.loads(body)["result"]["tools"]]
+
+
+def usable(rights: int, ns: int) -> set[str]:
+    """The tools of which SPEC lets a seal use at least one operation."""
+    out = {"about", "status"} | ({"ns_walk"} if rights & READ and ns else set())
+    for op in part("mcp"):
+        if not op.owner and op.rights & ~rights == 0 and op.ns & ~ns == 0 and (not op.any_ns or op.any_ns & ns):
+            out.add(TOOL.get(op.name.split()[1], op.name.split()[1]))
+    return out
+
+
+def test_h09_tools_list_shows_what_the_seal_can_use():
+    m = prepare()
+    full = listed(m, token=m.token)
+    check(len(full) == 23 and set(full) == usable(ALL_RIGHTS, ALL_NS), f"the owner sees {full}")
+    pairs = {(0, 0), (0, ALL_NS), (ALL_RIGHTS, 0), (ALL_RIGHTS, ALL_NS)}
+    pairs |= {(1 << r, ALL_NS) for r in range(9)} | {(ALL_RIGHTS & ~(1 << r), ALL_NS) for r in range(9)}
+    pairs |= {(ALL_RIGHTS, 1 << n) for n in range(8)} | {(ALL_RIGHTS, ALL_NS & ~(1 << n)) for n in range(8)}
+    pairs |= {(op.rights, op.ns or op.any_ns) for op in part("mcp") + part("walk") if not op.owner}
+    bad = []
+    for rights, ns in sorted(pairs):
+        got = listed(m, token=forge(m, word(rights, ns)))
+        if set(got) != usable(rights, ns) or got != [t for t in full if t in got]:
+            bad.append(f"rights {rights} on {ns}: too many {sorted(set(got) - usable(rights, ns))}, missing {sorted(usable(rights, ns) - set(got))}")
+    check(not bad, f"{len(bad)} lists differ from SPEC:\n" + "\n".join(bad[:30]))
+    # What others have staged stops a commit for a while; the tool stays in the list
+    committer = forge(m, word(WRITE | COMMIT, W))
+    before = listed(m, token=committer)
+    check(not m.mcp("kv_put", {"key": "other", "value": "1"}, token=m.token).error, "staging a record")
+    check(m.mcp("commit", token=committer).status == 403 and listed(m, token=committer) == before and "commit" in before, "the list follows what is staged")
+    # No seal: the public tools, also for one that is over
+    seal = m.seal(ALL_NS, ALL_RIGHTS)
+    check(len(listed(m, token=seal)) == 23, "a seal with everything")
+    check(not m.mcp("factotum", {"op": "revoke_all"}, token=m.token).error, "revoke_all")
+    for cred in ({}, {"token": seal}):
+        check(listed(m, **cred) == ["about", "status"], f"without a valid credential: {listed(m, **cred)}")
 
 
 def test_h09_whoever_staged_a_change_may_commit_it():

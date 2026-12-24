@@ -2261,17 +2261,56 @@ json_body_ok:
     mov  w0, #1
     ret
 
-// Does the object carry one of the assertions that callers used to make about their own request? They prove nothing, so
-// a request with one is refused instead of being believed or silently corrected. x0 = object, w1 = bytes -> w0 = 1/0
-json_has_assertion:
+// tools/list for a valid credential: the entries of str_mcp_tools_res that bf_tool_listed allows the caller of this
+// request. x0 = buffer -> x0 = its end
+buf_put_tools:
+    stp  x29, x30, [sp, #-32]!
+    stp  x22, x23, [sp, #16]
+    addr x1, str_mcp_tools_res
+    addr x22, tbl_tool_entries
+    ldrh w2, [x22, #2]          // what stands before the first entry
+    bl   buf_putn
+    mov  x23, x0
+1:  ldrh w0, [x22], #4          // id, offset
+    cbz  w0, 3f
+    ldr  x1, [x19, #ST_CALLER_META]
+    ldr  w2, [x19, #SVP_CLASS]
+    ldr  w9, [x19, #ST_REQ_TLS]
+    bfi  w2, w9, #2, #1
+    invoke tool_listed
+    cbz  w0, 1b
+    ldrh w9, [x22, #-2]
+    ldrh w2, [x22, #2]
+    sub  w2, w2, w9             // up to the next entry, with the comma between them
+    addr x1, str_mcp_tools_res
+    add  x1, x1, x9
+    mov  x0, x23
+    bl   buf_putn
+    mov  x23, x0
+    b    1b
+3:  mov  x0, x23
+    ldrb w9, [x0, #-1]          // no comma after the last one
+    cmp  w9, #','
+    cset w9, eq
+    sub  x0, x0, x9
+    ldrh w9, [x22, #-2]
+    addr x1, str_mcp_tools_res
+    add  x1, x1, x9
+    bl   buf_puts
+    ldp  x22, x23, [sp, #16]
+    ldp  x29, x30, [sp], #32
+    ret
+
+// How many of the names in the table x2 (length, name with its quotes; 0 ends it) are members of the object?
+// x0 = object, w1 = bytes -> w0
+json_count_known:
     stp  x29, x30, [sp, #-48]!
     stp  x22, x23, [sp, #16]
-    str  x24, [sp, #32]
+    stp  x24, xzr, [sp, #32]
     mov  x22, x0
     mov  w23, w1
-    addr x24, tbl_assertions
+    mov  x24, x2
 1:  ldrb w3, [x24], #1
-    mov  w0, #0
     cbz  w3, 9f
     mov  x0, x22
     mov  w1, w23
@@ -2279,11 +2318,21 @@ json_has_assertion:
     add  x24, x24, w3, uxtw
     bl   find_json_key
     cbz  x0, 1b
-    mov  w0, #1
-9:  ldr  x24, [sp, #32]
+    ldr  w9, [sp, #40]
+    add  w9, w9, #1
+    str  w9, [sp, #40]
+    b    1b
+9:  ldp  x24, x0, [sp, #32]
     ldp  x22, x23, [sp, #16]
     ldp  x29, x30, [sp], #48
     ret
+
+// Does the object carry one of the assertions that callers used to make about their own request? They prove nothing, so
+// a request with one is refused instead of being believed or silently corrected. x0 = object, w1 = bytes -> w0 = 0: no
+json_has_assertion:
+    addr x2, tbl_assertions
+    b    json_count_known
+
 .pushsection .rodata.boot,"a"
 .balign 8
 tbl_assertions:
@@ -3972,6 +4021,20 @@ tbl_factotum_ops:               // row, name
     .asciz "revoke_all"
     .byte 1
     .asciz "export_private_key"
+    .byte 0
+tbl_factotum_args:              // every field of adamant_factotum: length, name
+    .byte 4
+    .ascii "\"op\""
+    .byte 11
+    .ascii "\"challenge\""
+    .byte 10
+    .ascii "\"data_hex\""
+    .byte 9
+    .ascii "\"ns_mask\""
+    .byte 8
+    .ascii "\"rights\""
+    .byte 7
+    .ascii "\"ttl_s\""
     .byte 0
 tbl_grants:                     // adamant_service_deploy: SVC_FLAGS bit, row of the matrix, length, name
     .byte SVC_F_PUBLIC, 53, 8
@@ -5974,17 +6037,16 @@ beacon_handle_http:
     bl   buf_puts
     b    578f
 534:// tools/list: what the caller could call. In cleartext that is the documentation alone.
+    mov  x0, x12
+    ldr  w9, [sp, #768]
+    addr x1, str_mcp_clear_tools_res
+    cbz  w9, 5341f
     ldr  w9, [sp, #76]          // authed
     addr x1, str_mcp_pub_tools_res
-    addr x10, str_mcp_tools_res
-    cmp  w9, #1
-    csel x1, x10, x1, eq
-    ldr  w9, [sp, #768]
-    addr x10, str_mcp_clear_tools_res
-    cmp  w9, #0
-    csel x1, x10, x1, eq
-    mov  x0, x12
-    bl   buf_puts
+    cbz  w9, 5341f
+    bl   buf_put_tools
+    b    578f
+5341:bl  buf_puts
     b    578f
 535:mov  x0, x12
     addr x1, str_mcp_res_list
@@ -6693,9 +6755,12 @@ beacon_handle_http:
 
 56093:// A snapshot: its slot has to be in use and its digest right before anything of it is shown
     ldr  w9, [sp, #120]
-    cmp  w9, #1
-    b.lo 569f
-    cmp  w9, #2
+    cbnz w9, 560931f
+    ldr  w9, [sp, #96]          // "/dump/N/" and less names nothing yet; "/dump/N/<what is no tree>" does not exist
+    cmp  w9, #8
+    b.ls 569f
+    b    568f
+560931:cmp w9, #2
     b.hi 568f
     ldrb w10, [sp, #(384 + 6)]
     sub  w10, w10, #'0'
@@ -6840,6 +6905,15 @@ beacon_handle_http:
     b    570f
 
 56103:// "mint_cap": a seal for another agent ("ns_mask", "rights", optional "ttl_s"). Never more than the caller has itself
+    mov  x0, x26                // a limit that nobody here knows must not be dropped without a word
+    mov  w1, w27
+    bl   json_count_members
+    str  w0, [sp, #96]
+    arg  json_count_known, tbl_factotum_args, 0
+    ldr  w9, [sp, #96]
+    cmp  w0, w9
+    addr x1, str_err_mint_arg
+    b.ne 5699f
     arg_uint str_jkey_nsmask, 9, 1, 569f
     cmp  x0, #255
     b.hi 569f
@@ -7063,7 +7137,7 @@ beacon_handle_http:
     mov  w9, #'}'
     strb w9, [x0], #1
     b    570f
-5616:addr x1, str_err_ns_404
+5616:addr x1, str_err_not_found
     b    5699f
 
 5611:// adamant_plumb ("dst_port", "param")
@@ -8901,7 +8975,7 @@ str_aud_mcp_ab:   .asciz "mcp:adamant_ab_upgrade"
 str_true:  .asciz "true"
 str_false: .asciz "false"
 
-str_st_p1:     .asciz "{\"os\":\"Adamant-OS\",\"version\":\"1.1.0\",\"stability\":\"experimental\",\"server\":\"Beacon/2.1\",\"arch\":\"arm64\",\"boot\":\"uefi-bare-metal\",\"c_bytes\":0,\"rust_bytes\":0,\"go_bytes\":0,\"gen2_rox_verified\":true,\"tls13_port\":443,\"http_port\":80,\"instance_id\":\""
+str_st_p1:     .asciz "{\"os\":\"Adamant-OS\",\"version\":\"1.1.1\",\"stability\":\"experimental\",\"server\":\"Beacon/2.1\",\"arch\":\"arm64\",\"boot\":\"uefi-bare-metal\",\"c_bytes\":0,\"rust_bytes\":0,\"go_bytes\":0,\"gen2_rox_verified\":true,\"tls13_port\":443,\"http_port\":80,\"instance_id\":\""
 str_st_p2:     .asciz "\",\"auth_mode\":"
 str_st_slot:   .asciz ",\"active_boot_slot\":"
 str_st_smp:    .asciz ",\"smp_cores\":"
@@ -8985,7 +9059,7 @@ tbl_authz_err:
     .word str_err_boot - tbl_authz_err
     .word str_err_cap_403 - tbl_authz_err
     .word str_err_owner - tbl_authz_err
-    .word str_err_ns_404 - tbl_authz_err
+    .word str_err_not_found - tbl_authz_err     // outside the view: the same answer as for what does not exist
     .word str_err_cap_403 - tbl_authz_err
     .word str_err_dirty - tbl_authz_err
     .word str_err_not_found - tbl_authz_err
@@ -8996,10 +9070,10 @@ str_err_not_text: .asciz "{\"ok\":false,\"error\":\"not_text\",\"hint\":\"JSON c
 str_err_bad_put:   .asciz "{\"ok\":false,\"error\":\"invalid_path_or_quota_exceeded\",\"status\":400}"
 str_err_commit: .asciz "{\"ok\":false,\"error\":\"commit_failed\",\"staged\":true,\"committed\":false,\"status\":507}"
 str_err_bad_args: .asciz "{\"ok\":false,\"error\":\"invalid_arguments\",\"status\":400}"
+str_err_mint_arg: .asciz "{\"ok\":false,\"error\":\"unknown_argument\",\"hint\":\"mint_cap takes ns_mask, rights and ttl_s, and nothing else limits a seal: it covers whole trees, never a part of one\",\"status\":400}"
 str_err_cas_409:   .asciz "{\"ok\":false,\"error\":\"cas_version_conflict\",\"status\":409}"
 str_err_cfg: .asciz "{\"ok\":false,\"error\":\"config_rejected\",\"hint\":\"rotate_token and rotate_token_confirm have to be the same new token of 20..95 printable ASCII characters without spaces, not the current one and not shaped like a capability seal or a bootstrap token; acme_token and acme_key_auth belong together; cache_mode is 0..3; there is no disk_enc\",\"status\":422}"
 str_err_cap_403:   .asciz "{\"ok\":false,\"error\":\"forbidden_by_factotum_or_capability_rights\",\"status\":403}"
-str_err_ns_404:    .asciz "{\"ok\":false,\"error\":\"unnameable_in_agent_rfork_namespace\",\"status\":404}"
 str_err_venti_405: .asciz "{\"ok\":false,\"error\":\"immutable_venti_dump_tree\",\"status\":405}"
 str_err_fw_rule:   .asciz "{\"ok\":false,\"error\":\"firewall_rule_rejected\",\"hint\":\"deny_ipv4, deny_mask and syn_burst_cap must be plain integers; a new deny_ipv4 needs a deny_mask; deny_mask must be 0 or a contiguous prefix of /8 or longer; syn_burst_cap must be 16..65535\",\"status\":422}"
 str_err_http_505: .asciz "{\"ok\":false,\"error\":\"http_version_not_supported\",\"status\":505}"
@@ -9093,7 +9167,7 @@ str_met_ipv6:
     .asciz "\n# TYPE adamant_ipv6_packets_total counter\nadamant_ipv6_packets_total "
 
 str_disc_json:
-    .asciz "{\"os\":\"Adamant-OS\",\"version\":\"1.1.0\",\"stability\":\"experimental\",\"paradigm\":\"by-ai-for-ai-zero-shell\",\"repository\":\"https://github.com/tommac/adamant\",\"documentation\":\"https://baifai.dev/adamant/\",\"shell\":null,\"ssh_port\":null,\"server\":\"Beacon/2.1\",\"language\":\"BAIFAI\",\"c_bytes\":0,\"rust_bytes\":0,\"go_bytes\":0,\"tls13\":{\"port\":443,\"cipher\":\"TLS_CHACHA20_POLY1305_SHA256\",\"kex\":\"X25519\",\"sig\":\"ECDSA-P256-SHA256\",\"alpn\":[\"http/1.1\"]},\"acp_binary\":{\"endpoint\":\"/_acp\",\"frame_bytes\":64,\"magic\":\"ADMNTACP\"},\"mcp\":{\"endpoint\":\"/mcp\",\"transport\":\"streamable-http\",\"protocolVersion\":\"2025-03-26\",\"tools\":23,\"public_open_mcp\":{\"auth_required\":false,\"over_http_port_80\":[\"adamant_about\"],\"tools\":[\"adamant_about\",\"adamant_status\"],\"resources\":[\"adamant://overview\",\"adamant://aws-quickstart\",\"adamant://architecture\",\"adamant://security-proofs\",\"adamant://protocols\"]},\"auth\":\"HTTPS only: owner token or capability seal cap_<16 hex>_<16 hex>_<32 hex> for OS control; none for adamant_about and adamant_status\"},\"plan9_namespaces\":[\"/web\",\"/kv\",\"/dump\",\"/factotum\",\"/net\",\"/srv\",\"/plumb\",\"/sys\"],\"metrics\":\"/metrics\"}\n"
+    .asciz "{\"os\":\"Adamant-OS\",\"version\":\"1.1.1\",\"stability\":\"experimental\",\"paradigm\":\"by-ai-for-ai-zero-shell\",\"repository\":\"https://github.com/tommac/adamant\",\"documentation\":\"https://baifai.dev/adamant/\",\"shell\":null,\"ssh_port\":null,\"server\":\"Beacon/2.1\",\"language\":\"BAIFAI\",\"c_bytes\":0,\"rust_bytes\":0,\"go_bytes\":0,\"tls13\":{\"port\":443,\"cipher\":\"TLS_CHACHA20_POLY1305_SHA256\",\"kex\":\"X25519\",\"sig\":\"ECDSA-P256-SHA256\",\"alpn\":[\"http/1.1\"]},\"acp_binary\":{\"endpoint\":\"/_acp\",\"frame_bytes\":64,\"magic\":\"ADMNTACP\"},\"mcp\":{\"endpoint\":\"/mcp\",\"transport\":\"streamable-http\",\"protocolVersion\":\"2025-03-26\",\"tools\":23,\"public_open_mcp\":{\"auth_required\":false,\"over_http_port_80\":[\"adamant_about\"],\"tools\":[\"adamant_about\",\"adamant_status\"],\"resources\":[\"adamant://overview\",\"adamant://aws-quickstart\",\"adamant://architecture\",\"adamant://security-proofs\",\"adamant://protocols\"]},\"auth\":\"HTTPS only: owner token or capability seal cap_<16 hex>_<16 hex>_<32 hex> for OS control; none for adamant_about and adamant_status\"},\"plan9_namespaces\":[\"/web\",\"/kv\",\"/dump\",\"/factotum\",\"/net\",\"/srv\",\"/plumb\",\"/sys\"],\"metrics\":\"/metrics\"}\n"
 
 str_disc_llms:
     .asciz "# Adamant OS 1.1 — AI-Native Zero-Shell Operating System (BAIFAI policy, AArch64 assembly, 0B C, 0B Rust)\n\nEXPERIMENTAL: research software. Do not use for production workloads or sensitive data.\n\nProject Page: https://baifai.dev/adamant/\nGitHub Repository: https://github.com/tommac/adamant\nOpen Public MCP Endpoint (no token needed for project info & live hardware status): https://adamant.baifai.dev/mcp\n\nNo SSH, no PTY, no human shell. Any MCP client can connect without a credential to `/mcp` over HTTPS to read `adamant_about` (topics: `overview`, `aws`, `architecture`, `security`, `protocols`), `adamant_status`, and MCP resources (`adamant://overview`, `adamant://aws-quickstart`, `adamant://architecture`, `adamant://security-proofs`, `adamant://protocols`). Port 80 serves the public site, ACME HTTP-01, discovery and `adamant_about` only; a request with a credential is refused there. A new instance prints a one-time bootstrap token and its TLS key hash on the serial console; that token can only install the owner token. Authorized operator agents authenticate with Factotum capability seals (`Authorization: Bearer cap_<16 hex>_<16 hex>_<32 hex>`) scoped to private `rfork` namespaces (`/web`, `/kv`, `/dump`, `/factotum`, `/net`, `/srv`, `/plumb`, `/sys`) or 64-byte binary `ADMNTACP` frames (`POST /_acp`).\n"
@@ -9105,7 +9179,7 @@ str_mcp_res_open:.asciz "{\"content\":[{\"type\":\"text\",\"text\":\""
 str_mcp_res_mid: .asciz "\"}],\"isError\":"
 
 str_mcp_init_res:
-    .asciz "{\"protocolVersion\":\"2025-03-26\",\"capabilities\":{\"tools\":{\"listChanged\":false},\"resources\":{\"subscribe\":false,\"listChanged\":false}},\"serverInfo\":{\"name\":\"adamant-os-beacon\",\"version\":\"1.1.0\"}}"
+    .asciz "{\"protocolVersion\":\"2025-03-26\",\"capabilities\":{\"tools\":{\"listChanged\":false},\"resources\":{\"subscribe\":false,\"listChanged\":false}},\"serverInfo\":{\"name\":\"adamant-os-beacon\",\"version\":\"1.1.1\"}}"
 
 str_mcp_pub_tools_res:
     .ascii "{\"tools\":["
@@ -9156,31 +9230,67 @@ str_about_protocols:
     .ascii "\"mcp_streamable_http\":{\"endpoint\":\"POST /mcp\",\"protocolVersion\":\"2025-03-26\",\"public_no_auth_methods\":[\"initialize\",\"ping\",\"tools/list\",\"resources/list\",\"resources/read\"],\"public_no_auth_tools\":[\"adamant_about\",\"adamant_status\"],\"public_tools_on_port_80\":[\"adamant_about\"],"
     .asciz "\"authenticated_operator_tools\":[\"adamant_list_files\",\"adamant_get_file\",\"adamant_put_file\",\"adamant_delete_file\",\"adamant_configure\",\"adamant_commit\",\"adamant_rollback\",\"adamant_snapshot_create\",\"adamant_snapshot_restore\",\"adamant_kv_get\",\"adamant_kv_put\",\"adamant_kv_scan\",\"adamant_service_deploy\",\"adamant_firewall_rule\",\"adamant_audit_logs\",\"adamant_system_power\",\"adamant_ns_walk\",\"adamant_factotum\",\"adamant_rcpu_eval\",\"adamant_plumb\",\"adamant_tls_cert\"]}}"
 
+// The entry of a tool in the text below: its id and where it starts. The entry with id 0 is the end of the last one.
+.macro tool_entry id
+.Ltool_\id:
+    .pushsection .rodata.tools,"a"
+    .hword \id, .Ltool_\id - str_mcp_tools_res
+    .popsection
+.endm
+.pushsection .rodata.tools,"a"
+.balign 4
+tbl_tool_entries:
+.popsection
 str_mcp_tools_res:
     .ascii "{\"tools\":["
+    tool_entry 27
     .ascii "{\"name\":\"adamant_about\",\"description\":\"Open public knowledge base for Adamant OS (no auth token required). Query overview, AWS Graviton launch instructions, namespace architecture, Lean 4 verification scope, and ACP/MCP protocols.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"topic\":{\"type\":\"string\"}}}},"
+    tool_entry 5
     .ascii "{\"name\":\"adamant_status\",\"description\":\"Inspect Adamant OS MMU W^X, TLS 1.3, Merkle CoW FS, KV, services, firewall, and audit health. service_handlers lists the module_sha256 of handler_op 1..7. Open over HTTPS.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}},"
+    tool_entry 6
     .ascii "{\"name\":\"adamant_list_files\",\"description\":\"List all committed website files, ETags, sizes, and SHA-256 Merkle root. Needs READ (1) on /web.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}},"
+    tool_entry 7
     .ascii "{\"name\":\"adamant_get_file\",\"description\":\"Read a file from the live or the staged volume. Needs READ (1) on /web.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"source\":{\"type\":\"string\",\"enum\":[\"live\",\"staged\"]}},\"required\":[\"path\"]}},"
+    tool_entry 8
     .ascii "{\"name\":\"adamant_put_file\",\"description\":\"Stage a website file. Needs WRITE (2) on /web; commit also needs COMMIT (8).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"content\":{\"type\":\"string\"},\"commit\":{\"type\":\"boolean\"}},\"required\":[\"path\",\"content\"]}},"
+    tool_entry 9
     .ascii "{\"name\":\"adamant_delete_file\",\"description\":\"Stage the removal of a website file. Needs WRITE (2) on /web; commit also needs COMMIT (8).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"commit\":{\"type\":\"boolean\"}},\"required\":[\"path\"]}},"
+    tool_entry 10
     .ascii "{\"name\":\"adamant_configure\",\"description\":\"Set strict CSP, HTTP cache policy, firewall or the ACME HTTP-01 answer (needs ADMIN (64) on /sys, for the firewall also on /net), or replace the owner token (owner or bootstrap token only: rotate_token and rotate_token_confirm carry the same new token and nothing else is set in the same call; the change is committed before it is acknowledged).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"csp_strict\":{\"type\":\"boolean\"},\"cache_mode\":{\"type\":\"integer\"},\"firewall_enabled\":{\"type\":\"boolean\"},\"rotate_token\":{\"type\":\"string\"},\"rotate_token_confirm\":{\"type\":\"string\"},\"acme_token\":{\"type\":\"string\"},\"acme_key_auth\":{\"type\":\"string\"},\"commit\":{\"type\":\"boolean\"}}}},"
+    tool_entry 11
     .ascii "{\"name\":\"adamant_commit\",\"description\":\"Commit everything staged to NVMe with SHA-256 Merkle readback verification. Needs COMMIT (8) and every namespace that has staged changes.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}},"
+    tool_entry 12
     .ascii "{\"name\":\"adamant_rollback\",\"description\":\"Discard staged website changes and return to the live committed volume. Needs COMMIT (8) and every namespace that has staged changes.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}},"
+    tool_entry 13
     .ascii "{\"name\":\"adamant_snapshot_create\",\"description\":\"Create a SHA-256 Merkle Copy-on-Write snapshot in RAM and on NVMe. This commits what is staged: needs COMMIT (8) on /dump and every namespace that has staged changes.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"label\":{\"type\":\"string\"}}}},"
+    tool_entry 14
     .ascii "{\"name\":\"adamant_snapshot_restore\",\"description\":\"Return files, KV database and services to a verified snapshot slot (0..7). Needs COMMIT (8) and ADMIN (64) on /web, /kv, /dump and /srv.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"slot\":{\"type\":\"integer\"}},\"required\":[\"slot\"]}},"
+    tool_entry 15
     .ascii "{\"name\":\"adamant_kv_get\",\"description\":\"Read a record and its 32-bit CAS version. Needs READ (1) on /kv.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"key\":{\"type\":\"string\"}},\"required\":[\"key\"]}},"
+    tool_entry 16
     .ascii "{\"name\":\"adamant_kv_put\",\"description\":\"Write or Compare-And-Swap (cas_mode 0=any, 1=if_version_eq, 2=if_absent) a record. Needs WRITE (2) on /kv; commit also needs COMMIT (8).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"key\":{\"type\":\"string\"},\"value\":{\"type\":\"string\"},\"cas_mode\":{\"type\":\"integer\"},\"expected_version\":{\"type\":\"integer\"},\"commit\":{\"type\":\"boolean\"}},\"required\":[\"key\",\"value\"]}},"
+    tool_entry 17
     .ascii "{\"name\":\"adamant_service_deploy\",\"description\":\"Bind a built-in handler (handler_op 1..7) to /api/<name>. module_sha256 has to be the digest of that handler's code from adamant_status; it is checked again at every call. Services are private: public opens one to everybody (needs ADMIN (64) on /srv), plumb accepts plumbed events (EXEC (4) on /plumb), kv_read and kv_write open kv_key to the handler (the caller's own rights on /kv). Needs EXEC (4) on /srv; commit also needs COMMIT (8).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"route\":{\"type\":\"string\"},\"handler_op\":{\"type\":\"integer\"},\"module_sha256\":{\"type\":\"string\"},\"kv_key\":{\"type\":\"string\"},\"kv_read\":{\"type\":\"boolean\"},\"kv_write\":{\"type\":\"boolean\"},\"public\":{\"type\":\"boolean\"},\"plumb\":{\"type\":\"boolean\"},\"commit\":{\"type\":\"boolean\"}},\"required\":[\"route\",\"handler_op\",\"module_sha256\"]}},"
+    tool_entry 18
     .ascii "{\"name\":\"adamant_firewall_rule\",\"description\":\"Update the SYN rate limit and the CIDR ingress block. Needs ADMIN (64) on /net; commit also needs COMMIT (8).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"deny_ipv4\":{\"type\":\"integer\"},\"deny_mask\":{\"type\":\"integer\"},\"syn_burst_cap\":{\"type\":\"integer\"},\"commit\":{\"type\":\"boolean\"}}}},"
+    tool_entry 19
     .ascii "{\"name\":\"adamant_audit_logs\",\"description\":\"Read the hash-chained audit log; principal is 0 nobody, 1 owner, 2 bootstrap token, from 16 the id of a capability seal. Needs READ (1) on /sys.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}},"
+    tool_entry 20
     .ascii "{\"name\":\"adamant_system_power\",\"description\":\"Commit staged state (unless commit is false) and reboot or shut down. ab_upgrade is refused: this system cannot verify an image. Needs UPGRADE (128) on /sys; commit also needs COMMIT (8).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"reboot\",\"shutdown\"]},\"commit\":{\"type\":\"boolean\"}},\"required\":[\"action\"]}},"
+    tool_entry 21
     .ascii "{\"name\":\"adamant_ns_walk\",\"description\":\"Read a path of the synthetic namespace (/web, /kv, /dump/<0..7>/web or kv, /factotum/pub, /net, /srv, /plumb, /sys). Needs READ (1) on the tree; inside /dump also on /web or /kv.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"op\":{\"type\":\"string\"}},\"required\":[\"path\"]}},"
+    tool_entry 22
     .ascii "{\"name\":\"adamant_factotum\",\"description\":\"Key service; private keys never leave it. pubkeys: READ (1). sign: attestation signature over the prefix ADAMANT-ATTEST-v1 and challenge, SIGN (256). sign_p256_csr: signs a PKCS#10 CertificationRequestInfo (data_hex) for the TLS key, SIGN (256). mint_cap: capability seal with ns_mask, rights and ttl_s, never more than the caller has, ADMIN (64). revoke_all: ends every seal, owner only.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"op\":{\"type\":\"string\",\"enum\":[\"pubkeys\",\"sign\",\"sign_p256_csr\",\"mint_cap\",\"revoke_all\"]},\"challenge\":{\"type\":\"string\"},\"data_hex\":{\"type\":\"string\"},\"ns_mask\":{\"type\":\"integer\"},\"rights\":{\"type\":\"integer\"},\"ttl_s\":{\"type\":\"integer\"}},\"required\":[\"op\"]}},"
+    tool_entry 23
     .ascii "{\"name\":\"adamant_rcpu_eval\",\"description\":\"Run a built-in handler once at EL0 with an instruction limit, without deploying it. kv_key needs READ on /kv, and WRITE for handlers that store their result. Needs EXEC (4) on /srv.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"handler_op\":{\"type\":\"integer\"},\"param\":{\"type\":\"integer\"},\"kv_key\":{\"type\":\"string\"},\"ns_mask\":{\"type\":\"integer\"},\"module_sha256\":{\"type\":\"string\"}}}},"
+    tool_entry 24
     .ascii "{\"name\":\"adamant_plumb\",\"description\":\"Send an event to the service on /srv port dst_port, if it was deployed with plumb. The sender needs WRITE (2) on /plumb and every /kv right the service would use.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"dst_port\":{\"type\":\"integer\"},\"param\":{\"type\":\"integer\"}},\"required\":[\"dst_port\"]}},"
+    tool_entry 25
     .ascii "{\"name\":\"adamant_kv_scan\",\"description\":\"List records and versions, optionally by key prefix. Needs READ (1) on /kv.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"prefix\":{\"type\":\"string\"}}}},"
-    .asciz "{\"name\":\"adamant_tls_cert\",\"description\":\"Install the certificate chain for this machine's P-256 TLS key. Needs WRITE (2) and ADMIN (64) on /factotum; commit also needs COMMIT (8).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"cert_list_hex\":{\"type\":\"string\"},\"cert_count\":{\"type\":\"integer\"},\"cert_alg\":{\"const\":0},\"commit\":{\"type\":\"boolean\"}},\"required\":[\"cert_list_hex\",\"cert_count\"]}}]}"
+    tool_entry 26
+    .ascii "{\"name\":\"adamant_tls_cert\",\"description\":\"Install the certificate chain for this machine's P-256 TLS key. Needs WRITE (2) and ADMIN (64) on /factotum; commit also needs COMMIT (8).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"cert_list_hex\":{\"type\":\"string\"},\"cert_count\":{\"type\":\"integer\"},\"cert_alg\":{\"const\":0},\"commit\":{\"type\":\"boolean\"}},\"required\":[\"cert_list_hex\",\"cert_count\"]}}"
+    tool_entry 0
+    .asciz "]}"
 
 str_rpc_err_405: .asciz "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32600,\"message\":\"Use HTTP POST for Streamable HTTP MCP\"}}"
 str_rpc_err_401: .asciz "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32001,\"message\":\"Unauthorized: supply Authorization: Bearer <token>\"}}"

@@ -31,7 +31,7 @@ fn seal_text(Os Bytes)->(* Os I):
     (if (! (& (@low_hex (@sl $1 4 36) 0) (@low_hex (@sl $1 37 69) 0))) (tup $0 0)
       (@seal_accept $0 (.1 (@hexval $1 4)) (.1 (@hexval $1 20)) (.1 (@unhex (@sl $1 37 69))))))
 fn why_err(I)->Bytes:
-  (case $0 (1 (@t_err_tls)) (3 (@t_err_boot)) (4 (@t_err_cap_403)) (5 (@t_err_owner)) (6 (@t_err_ns_404))
+  (case $0 (1 (@t_err_tls)) (3 (@t_err_boot)) (4 (@t_err_cap_403)) (5 (@t_err_owner)) (6 (@t_err_not_found))
     (7 (@t_err_cap_403)) (8 (@t_err_dirty)) (9 (@t_err_not_found)) (_ (@t_err_unauth)))
 fn why(I)->Bytes:
   (case $0 (1 (@t_why_1)) (2 (@t_why_2)) (3 (@t_why_3)) (4 (@t_why_4)) (5 (@t_why_5)) (6 (@t_why_6))
@@ -235,6 +235,15 @@ fn tool_id(Bytes)->I:
     (if (== t (@t_tsuf_kv_scan)) 25
     (if (== t (@t_tsuf_tls_cert)) 26
     (if (| (== t (@t_tsuf_about)) (| (== t (@t_tsuf_info)) (== t (@t_tsuf_docs)))) 27 0))))))))))))))))))))))))
+; The catalog of tools $1, {"tools":[...]}, with the entries that the caller may use at all (tool_listed).
+; $2 = where an entry starts, $3 = what is kept so far.
+fn tools_kept(Os Bytes I Bytes)->Bytes ~ (clamp (- (bytes_len $1) $2) 0 4611686018427387904):
+  (let ((e (@js $1 $2 0 0 0 (list_new Bytes))))
+    (if (< e 0) $3
+      (let ((t (@sl $1 $2 e)) (ok (@tool_listed (@tool_id (.1 (@jstr t (@t_jkey_name) 64))) (@r $0 960) (bor (@r $0 952) (shl (@r $0 992) 2))))
+            (k (if (== ok 1) (@j (list Bytes $3 (@opt (> (bytes_len $3) 0) b"2c") t)) $3)))
+        (if (== (@at $1 e) 44) (@tools_kept $0 $1 (+ e 1) k) k))))
+fn tools_seen(Os Bytes)->Bytes:(@j (list Bytes (@s "{\"tools\":[") (@tools_kept $0 $1 10 b"") (@s "]}")))
 ; A JSON-RPC request: (number of the method or tool, 0 = none; its parameters or arguments; id can be echoed; id).
 type Mq = (* I Bytes I Bytes)
 fn rpc_none()->Mq:(tup 0 (@s "{}") 1 (@s "null"))
@@ -364,7 +373,7 @@ fn ns_tree(Bytes)->I:
 ; A snapshot: its slot has to be in use and its digest right before anything of it is shown.
 fn t_dump(Os Bytes I)->Tr:
   (let ((slot (w- (@at $1 6) 48)) (sub (@from $1 11)))
-    (if (< $2 1) (@args $0)
+    (if (< $2 1) (if (> (bytes_len $1) 8) (@missing $0) (@args $0))
       (if (| (> $2 2) (| (< slot 0) (> slot 7))) (@missing $0)
         (let ((b (@snap_load $0 slot)))
           (if (!= (@venti_dump_walk (@r $0 104) slot (if (== (bytes_len b) 0) 0 1)) 200) (@missing $0)
@@ -396,16 +405,22 @@ fn factotum_row(Bytes)->I:
     (if (== (.0 f) 0) 22
       (if (== n (@s "pubkeys")) 22 (if (== n (@s "sign")) 33 (if (| (== n (@s "sign_p256_csr")) (== n (@s "sign_p256"))) 34
       (if (== n (@s "mint_cap")) 35 (if (== n (@s "revoke_all")) 36 (if (== n (@s "export_private_key")) 1 0))))))))
-; A seal for another agent, never more than the caller has itself.
+; How many members of $0 are fields of adamant_factotum?
+fn is_in(Bytes Bytes)->I:(if (< (@jpos $0 $1) 0) 0 1)
+fn fac_known(Bytes)->I:
+  (w+ (w+ (@is_in $0 (@t_jkey_op)) (w+ (@is_in $0 (@t_jkey_chal)) (@is_in $0 (@t_jkey_datahex))))
+      (w+ (@is_in $0 (@t_jkey_nsmask)) (w+ (@is_in $0 (@t_jkey_rights)) (@is_in $0 (@t_jkey_ttl)))))
+; A seal for another agent, never more than the caller has itself. A limit that nobody here knows is refused, not dropped.
 fn t_mint(Os Bytes)->Tr:
   (let ((ns (@jn $1 (@t_jkey_nsmask) 1 255)) (rt (@jn $1 (@t_jkey_rights) 1 511)) (tj (@ju $1 (@t_jkey_ttl) 10)) (ttl (.1 tj))
         (exp (if (== (.0 tj) 1) (w+ ttl (@uptime $0)) 0)))
+    (if (!= (@jcount $1 1 0) (@fac_known $1)) (@bad $0 (@t_err_mint_arg))
     (if (| (| (< ns 0) (< rt 0)) (| (== (.0 tj) 2) (& (== (.0 tj) 1) (| (| (< ttl 1) (> ttl 2147483648)) (> exp 4294967295))))) (@args $0)
       (let ((e (@m32 (@cap_child_expiry (@r $0 968) exp))) (wd (@cap_child (@r $0 960) rt ns (@r $0 8)))
             (o (@audit (@bump $0 16) "factotum:mint_cap" 200)) (ext (bor (shl (@r o 16) 32) e)))
         (@ok o (@j (list Bytes (@t_fac_mnt1) (@s "cap_") (@hex64 wd) (@hex64 ext) (@s "_") (@hexb (@seal_tag o wd ext))
           (@t_fac_mnt2) (@dec (bits wd 24 8)) (@t_fac_mnt3) (@dec (bits wd 0 16)) (@t_fac_mnt4) (@dec (@r o 8))
-          (@t_fac_mnt5) (@dec (@m32 (@r o 16))) (@t_fac_mnt6) (@dec e) (@s "}")))))))
+          (@t_fac_mnt5) (@dec (@m32 (@r o 16))) (@t_fac_mnt6) (@dec e) (@s "}"))))))))
 fn t_sign(Os Bytes)->Tr:
   (let ((c (@jstr $1 (@t_jkey_chal) 512)))
     (if (| (!= (.0 c) 1) (!= (@factotum_decide 2 1 (bytes_len (.1 c))) 200)) (@args $0)
@@ -431,7 +446,7 @@ fn t_rcpu(Os Bytes)->Tr:
       (if (| (| (< nm 0) (< op 1)) (| (== (.0 pr) 2) (== (.0 m) 2))) (@args $0)
         (if (& (== (.0 m) 1) (!= (.1 m) (@handler_sha $0 op))) (@bad $0 (@t_err_module))
           (if (== (.0 kj) 2) (@args $0)
-            (if (& kd (== (bits ns 1 1) 0)) (@bad $0 (@t_err_ns_404))
+            (if (& kd (== (bits ns 1 1) 0)) (@bad $0 (@t_err_not_found))
               (let ((z (@az_if $0 15 kd)) (keep (& kd (== (@app_op_persists op) 1)))
                     (y (if (== (.1 z) 200) (@az_if (.0 z) 16 keep) z)) (o (.0 y))
                     (k (if kd (@kv_find (.1 o) key) -1)))

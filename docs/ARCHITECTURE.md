@@ -16,8 +16,8 @@ leakage).
 **Adamant OS** eliminates the shell, `POSIX` userland, `sshd`, `C`, `Rust`,
 `Go`, and `Linux` altogether. The entire operating system boots directly from
 ARM64 UEFI firmware (`\EFI\BOOT\BOOTAA64.EFI`) into bare-metal AArch64 machine
-code: <!--n functions-->210<!--/n--> total BAIFAI functions (<!--n words-->18,171<!--/n--> AArch64 words, checked by
-<!--n theorems_machine_code-->225<!--/n--> Lean 4 theorems, <!--n proven_percent-->42.0%<!--/n--> of the executable bytes) and a larger
+code: <!--n functions-->211<!--/n--> total BAIFAI functions (<!--n words-->18,258<!--/n--> AArch64 words, checked by
+<!--n theorems_machine_code-->226<!--/n--> Lean 4 theorems, <!--n proven_percent-->42.1%<!--/n--> of the executable bytes) and a larger
 handwritten hardware layer, which is tested and not proven (`0` bytes of C, `0` bytes of Rust, `0` bytes of Go).
 
 Human end-users consume the **workloads** hosted on Adamant—fast HTTPS/HTTP web
@@ -34,7 +34,7 @@ re-engineered for machine-to-machine operation:
 
 | Plan 9 / 9front Idea | Adamant OS 1.1 Adaptation |
 | :--- | :--- |
-| **Per-process private namespaces (`rfork RFNAMEG`)** | Every delegated agent capability seal (`cap_<32 hex>_<32 hex>`) carries an attenuated 8-bit `ns_mask`. Subsystems outside that mask do not return "permission denied"—they are **unnameable (`404`)** in that agent's universe. |
+| **Per-process private namespaces (`rfork RFNAMEG`)** | Every delegated agent capability seal (`cap_<32 hex>_<32 hex>`) carries an attenuated 8-bit `ns_mask`. Subsystems outside that mask do not return "permission denied": they answer, byte for byte, like a path that does not exist (`404`), and their tools are missing from `tools/list`. |
 | **Unified synthetic file trees (`9P`)** | Eight typed kernel trees (`/web`, `/kv`, `/dump`, `/factotum`, `/net`, `/srv`, `/plumb`, `/sys`) exposed deterministically over TLS 1.3 (`adamant_ns_walk` and binary `/_acp`). |
 | **`factotum` holds the keys** | An Ed25519 key, new at every boot, signs attestations with a fixed prefix. The P-256 TLS key signs handshakes and certificate requests for itself; on disk it is in a block sealed under a key from a firmware variable. X25519 keys live for one handshake. Agents request signatures (`SIGN` right; `/factotum/sign` or `ACP` opcode `5`) and mint seals; no interface returns a private key (`403`). |
 | **Venti + Fossil content-addressed `/dump` & `rcpu`** | Two volume areas on NVMe are authenticated with HMAC-SHA-256. Up to 8 snapshots are browsable live at `/dump/<0..7>/*` (`405` immutable), and `rcpu` evaluates one of seven built-in handlers. |

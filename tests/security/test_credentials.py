@@ -343,6 +343,22 @@ def test_m08_expiry_and_attenuation_only_shrink():
     check(works(m, parent.data["token"]) == 401, "a seal survived the reboot although its key did not")
 
 
+def test_m08_mint_cap_refuses_a_limit_it_does_not_know():
+    """A limit that is ignored is a seal with more than was asked for: the caller has to hear about it."""
+    m = Machine()
+    m.claim()
+    mint = lambda **a: m.mcp("factotum", {"op": "mint_cap", "ns_mask": NS_KV, "rights": READ, **a}, token=m.token)
+    first = mint(ttl_s=60)
+    for more in ({"prefix": "orders/"}, {"path": "/kv/orders"}, {"ttl": 60}, {"expires": 1}, {"readonly": True}, {"TTL_S": 60}, {"ttl_s ": 60}, {"": 1},
+                 {"uses": None}, {"commit": True}, {"commit": False}, {"ttl_s": 60, "prefix": "orders/"}, {"limits": {"ttl_s": 60}}):
+        r = mint(**more)
+        check(r.error and r.status == 400 and r.data.get("error") == "unknown_argument" and "token" not in r.data, f"mint_cap with {more}: {r}")
+    check("ttl_s" in r.data["hint"], f"the refusal does not say what mint_cap takes: {r}")
+    # The other fields of the tool are no limits: older clients send all of them
+    last = mint(challenge="adamant-attestation", data_hex="")
+    check(not last.error and last.data["id"] == first.data["id"] + 1, f"the refused calls used up numbers of seals, or this one was refused: {last}")
+
+
 # --- H-05: a credential seen in cleartext
 def test_h05_a_cleartext_credential_is_refused_unseen():
     m = Machine()

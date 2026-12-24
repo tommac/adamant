@@ -170,6 +170,8 @@ D audit_logs {}|mcp:adamant_snapshot_restore"
 fn SEALS()->S:"A new
 A put_file {'path':'/a','content':'one','commit':true}|'committed':true
 A kv_put {'key':'n','value':'1','commit':true}|'committed':true
+A factotum {'op':'mint_cap','rights':1,'ns_mask':2,'prefix':'/kv/n'}|unknown_argument
+A > {'jsonrpc':'2.0','id':1,'method':'tools/list'}|adamant_factotum
 A factotum {'op':'mint_cap','rights':1,'ns_mask':2,'ttl_s':3}|cap_
 R seal
 R > {'jsonrpc':'2.0','id':1,'method':'initialize'}|You hold seal 16: rights 1, namespaces 2, expires in
@@ -178,6 +180,11 @@ R kv_put {'key':'n','value':'2'}|'isError':true
 R get_file {'path':'/a'}|'isError':true
 R > {'jsonrpc':'2.0','id':1,'method':'resources/read','params':{'uri':'adamant://web/a'}}|'error':{'code':-32003
 R > {'jsonrpc':'2.0','id':1,'method':'resources/list'}|!web
+R > {'jsonrpc':'2.0','id':1,'method':'tools/list'}|adamant_kv_get
+R > {'jsonrpc':'2.0','id':1,'method':'tools/list'}|!adamant_kv_put
+R > {'jsonrpc':'2.0','id':1,'method':'tools/list'}|!adamant_get_file
+R > {'jsonrpc':'2.0','id':1,'method':'tools/list'}|!adamant_factotum
+R ns_walk {'path':'/web/a'}|!namespace
 R commit {}|'isError':true
 R rollback {}|'isError':true
 R factotum {'op':'mint_cap','rights':511,'ns_mask':255}|'isError':true

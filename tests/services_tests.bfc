@@ -28,6 +28,35 @@ test authz_unknown_operation:
     (assert (== (@rest_authz_op 11) 0))
     (assert (== (@walk_authz_op 9 0) 21)))
 
+test tool_listed_follows_the_matrix:
+  (let ((all (@cap_pack 511 9 255 1)) (none (@cap_pack 0 9 255 1)) (blind (@cap_pack 511 9 0 1)) (web (@cap_pack 1 9 1 1)))
+    (do
+      ; the owner and a seal with everything see every tool, nobody and a seal without a right only the open ones
+      (assert (== (@tool_listed 6 -1 5) 1))
+      (assert (== (@tool_listed 6 all 6) 1))
+      (assert (== (@tool_listed 6 0 4) 0))
+      (assert (== (@tool_listed 6 none 6) 0))
+      (assert (== (@tool_listed 6 blind 6) 0))
+      (assert (== (@tool_listed 27 none 6) 1))
+      (assert (== (@tool_listed 5 0 4) 1))
+      ; a reader of /web reads files and walks, and neither writes nor sees records
+      (assert (== (@tool_listed 7 web 6) 1))
+      (assert (== (@tool_listed 21 web 6) 1))
+      (assert (== (@tool_listed 8 web 6) 0))
+      (assert (== (@tool_listed 15 web 6) 0))
+      ; adamant_factotum: one of READ, SIGN and ADMIN on /factotum is enough, and only for this tool
+      (assert (== (@tool_listed 22 (@cap_pack 1 9 8 1) 6) 1))
+      (assert (== (@tool_listed 22 (@cap_pack 256 9 8 1) 6) 1))
+      (assert (== (@tool_listed 22 (@cap_pack 64 9 8 1) 6) 1))
+      (assert (== (@tool_listed 22 (@cap_pack 190 9 8 1) 6) 0))
+      (assert (== (@tool_listed 22 (@cap_pack 511 9 247 1) 6) 0))
+      (assert (== (@tool_listed 26 (@cap_pack 320 9 8 1) 6) 0))
+      ; what others have staged hides nothing; cleartext hides everything but the documentation
+      (assert (== (@tool_listed 11 (@cap_pack 8 9 1 1) 518) 1))
+      (assert (== (@tool_listed 11 all 2) 0))
+      (assert (== (@tool_listed 27 all 2) 1))
+      (assert (== (@tool_listed 0 -1 5) 0))))
+
 test authz_bootstrap_token_rotates_only:
   (do
     (assert (== (@authz_decide (@authz_row 37) 0 7) 200))

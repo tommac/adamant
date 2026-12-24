@@ -246,6 +246,17 @@ fn agent_tool_decide 4:
         (tool (sel (<= $0 31) $0 0)))
     (band (@authz_decide (@authz_row tool) (@cap_pack $2 9 $1 0) (bor who 4)) 65535))
 
+; Is there an operation of MCP tool $0 that the caller may use? tools/list shows those tools and no others.
+; $1 = the caller's capability word, $2 = caller | TLS << 2, as in authz_decide. The operations of adamant_factotum have
+; rows of their own. Uncommitted changes of others are left out: they pass, and a tool does not come and go with them.
+fn tool_listed 3:
+  (let ((who (band $2 7))
+        (own (== (@authz_decide (@authz_row $0) $1 who) 200))
+        (sign (== (@authz_decide (@authz_row 33) $1 who) 200))
+        (mint (== (@authz_decide (@authz_row 35) $1 who) 200)))
+    (sel own 1
+      (sel (== $0 22) (sel sign 1 (sel mint 1 0)) 0)))
+
 ; What a plumbed message may do to a service: the sender's rights, not the service's, decide about its key.
 ; $0 = SVC_FLAGS, $1 = 1 when the sender may read /kv, $2 = 1 when it may write /kv
 ; Returns 1 = deliver, 0 = the service would use a right that the sender does not have

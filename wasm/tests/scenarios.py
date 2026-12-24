@@ -132,6 +132,7 @@ def fac(seed):
         for h in ('00','abcdef','','abc','zz','11'*32,'22'*1024,'22'*1025,good,good.upper(),other,good[:-2],good+'00','30'+good[2:4]+'020101'+good[10:]): yield tool('factotum',{"op":o,"data_hex":h})
     yield tool('factotum',{"op":"sign_p256"})
     for a in ({"ttl_s":0},{"ttl_s":-1},{"ttl_s":2147483649},{"ttl_s":"1"},{"ns_mask":256},{"rights":512},{"ns_mask":-1},{"rights":"1"}): yield tool('factotum',{"op":"mint_cap",**a})
+    for a in ({"prefix":"/kv/orders/"},{"ttl":60},{"challenge":"","data_hex":""},{"commit":False},{"ns_mask":2,"rights":1,"path":"/kv"}): yield tool('factotum',{"op":"mint_cap",**a})
     seals=[]
     for a in ({},{"ns_mask":255,"rights":511},{"ns_mask":2,"rights":1},{"ns_mask":3,"rights":3},{"ns_mask":8,"rights":320},{"ns_mask":63,"rights":15,"ttl_s":1000}):
         r=yield tool('factotum',dict(a,op="mint_cap")); seals.append(data(r)["token"])
@@ -139,7 +140,8 @@ def fac(seed):
         for n,a in (('status',{}),('list_files',{}),('kv_put',{"key":"sealed","value":"1"}),('kv_get',{"key":"sealed"}),('kv_scan',{}),('commit',{}),('factotum',{"op":"mint_cap","ns_mask":255,"rights":511}),('factotum',{"op":"mint_cap","ns_mask":255,"rights":511,"ttl_s":9000}),('factotum',{"op":"revoke_all"}) if s==seals[2] else ('status',{}),('factotum',{"op":"sign","challenge":"x"}),('ns_walk',{"path":"/srv"}),('ns_walk',{"path":"/web/index.html"}),('rcpu_eval',{"handler_op":1,"param":1,"kv_key":"sealed"}),('snapshot_create',{}),('audit_logs',{})): 
             if n=='snapshot_create' and s!=seals[2]: continue
             yield tool(n,a,s)
-        yield http('GET','/_adamant/status',b'',s)
+        yield http('GET','/_adamant/status',b'',s); yield rpc('tools/list',None,s)
+        for p in ('/kv/none','/web/none','/srv/none','/nowhere','/dump/0/none','/dump/0/kv/none','/dump/0/web/none','/dump/8/web','/dump/10/kv/x','/dump','/dump/0','/dump/0/'): yield tool('ns_walk',{"path":p},s)
     for s in seals[2:5]:
         for op in range(0,8): yield acp(op,pl=b'sealed',tok=None,seal=s)
         yield acp(2,pl=b'sealed',tok=None,seal=s,flip=1)

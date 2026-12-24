@@ -147,6 +147,19 @@ Every row above was compared once more with what the review asks for, by another
 | R-20 | L-04 | A refused power request and a wrong seal in an ACP frame left no record. | Both are recorded. | `test_h03_a_refused_seal_in_a_frame_is_recorded`, `test_l04_a_refused_power_request_is_recorded` |
 | R-21 | H-12 | The page tables stayed writable after they were in force. | They are mapped read-only. | every boot of the simulator checks it |
 
+## Version 1.1.1: three gaps found while writing a design note
+
+Writing a description of the names and credentials, with every example replayed against the machine, showed three places where
+1.1.0 did less than its documents said. All three were reproduced on the 1.1.0 image first.
+
+| ID | Defect | Fix | Tests |
+| :-- | :-- | :-- | :-- |
+| R-22 | `mint_cap` ignored a field it does not know. Whoever asked for a seal with `"prefix": "/kv/orders/"` got one for all of `/kv`, and no warning. | Such a request is refused as `unknown_argument`. | `test_m08_mint_cap_refuses_a_limit_it_does_not_know` |
+| R-23 | A tree outside the seal and a missing path both answered `404`, with different texts, so a seal could find out which trees it was not given. In `/dump`, a snapshot number out of range answered `400` and showed the same. | One text for both. The audit log keeps the reason. | `test_m06_a_hidden_tree_answers_like_a_missing_path` |
+| R-24 | `tools/list` showed all 23 tools to every seal. An agent read, and paid for, the description of tools it could not use. | The list follows the authorization table (`tool_listed`). | `test_h09_tools_list_shows_what_the_seal_can_use`, `tool_listed_follows_the_matrix` |
+
+R-23 is about the bytes of the answer. Whether the two answers also take the same time was not measured.
+
 These limits are known and not changed:
 
 - **Ten wrong credentials** from one address also lock out the owner at that address, until a try is free again. One comes back every four seconds.

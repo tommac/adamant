@@ -62,12 +62,15 @@ bytes) with the attestation key; a verifier has to add that prefix.
 
 ## 2. 23-Tool Namespace MCP Portal (`POST /mcp`)
 
+`tools/list` answers with the tools that the caller's credential can use: all 23 for the owner, the ones below that fit
+for a seal, the public ones for nobody. A tool that is missing from the list is still refused when it is called.
+
 | Tool | Required `rfork` Namespace | Required Right | Purpose |
 | :--- | :--- | :--- | :--- |
 | `adamant_about` | Public, also on port 80 | — | Documentation by topic |
 | `adamant_status` | Public | — | MMU, TLS, storage state (`durable`, `storage`, `storage_reason`), volume digest and health. `service_handlers` lists the `module_sha256` of every handler |
 | `adamant_ns_walk` | The tree of the path; in `/dump/<0..7>/web` and `/kv` also `/web` or `/kv` | `READ` (`1`), for `"op": "write"` also `WRITE` | Walk `/web/*`, `/kv/*`, `/dump/<0..7>/*` (snapshots), `/factotum/pub`, `/net`, `/srv`, `/plumb`, `/sys` |
-| `adamant_factotum` | `/factotum` (`bit 3`) | `pubkeys`: `READ`; `sign`, `sign_p256`: `SIGN` (`256`); `mint_cap`: `ADMIN` (`64`); `revoke_all`: owner only | Public keys, attestation signatures (prefixed as above), certificate requests for the machine's own TLS key, seals (`ns_mask`, `rights`, `ttl_s`), revocation of all seals |
+| `adamant_factotum` | `/factotum` (`bit 3`) | `pubkeys`: `READ`; `sign`, `sign_p256`: `SIGN` (`256`); `mint_cap`: `ADMIN` (`64`); `revoke_all`: owner only | Public keys, attestation signatures (prefixed as above), certificate requests for the machine's own TLS key, seals (`ns_mask`, `rights`, `ttl_s`; any other limit is refused as `unknown_argument`), revocation of all seals |
 | `adamant_tls_cert` | `/factotum` (`bit 3`) | `WRITE\|ADMIN` (`66`) | Install a certificate chain for the machine's P-256 key |
 | `adamant_rcpu_eval` | `/srv` (`bit 5`), with a key also `/kv` | `EXEC` (`4`), with a key also `READ`, and `WRITE` if the handler stores its result | Run a built-in handler once at EL0 with an instruction limit |
 | `adamant_plumb` | `/plumb` (`bit 6`), and `/kv` if the service uses a key | `WRITE` (`2`), and the rights on `/kv` the service would use | Send an event to a service deployed with `plumb` |

@@ -150,6 +150,8 @@ def test_h06_the_readme_steps_work_with_the_real_client():
         minted = op.ok(*own, "factotum", "mint_cap", "--ns-mask", "1", "--rights", "11")
         seal = next(v for v in minted.values() if isinstance(v, str) and v.startswith("cap_"))
         seal_file = private_file(op.home / "web-seal", seal + "\n")
+        short = op.ok(*own, "factotum", "mint_cap", "--ns-mask", "2", "--rights", "1", "--ttl-s", "60")
+        check(minted["expires_uptime_s"] == 0 and short["expires_uptime_s"] > 0, f"--ttl-s: {minted} {short}")
         site = op.home / "site"
         site.mkdir()
         (site / "index.html").write_text("<!doctype html><title>t</title>by a seal for /web")
@@ -159,7 +161,7 @@ def test_h06_the_readme_steps_work_with_the_real_client():
         st, headers, body = m.http("GET", "/dot.png")
         check((st, headers.get("content-type"), body) == (200, "image/png", (site / "dot.png").read_bytes()), f"a file that is not text: {st} {headers} {body[:20]!r}")
         refused = op.run("--token-file", str(seal_file), "kv-put", "db/inventory", "1")
-        check(refused.returncode == 1 and "unnameable" in refused.stdout, f"a seal for /web and /kv: {refused}")
+        check(refused.returncode == 1 and "not_found" in refused.stdout, f"a seal for /web and /kv: {refused}")
         check(m.http("GET", "/_adamant/kv/db/inventory", token=owner)[0] == 404, "a seal for /web wrote to /kv")
         (site / "index.html").write_text("not this one")
         (site / ("n" * 200 + ".html")).write_text("a name the machine does not take")

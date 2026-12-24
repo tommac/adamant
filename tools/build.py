@@ -261,7 +261,7 @@ def build_all(skip_lean: bool = False, update_proof: bool = False, unpinned_tool
 
     manifest = {
         "os": "Adamant OS",
-        "version": "1.1.0",
+        "version": "1.1.1",
         "build": kind,
         "development_reasons": reasons,
         "guest_compiler_sha256": guest_sha,

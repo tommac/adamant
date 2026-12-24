@@ -1177,6 +1177,7 @@ def main(argv: list[str] | None = None) -> int:
     f.add_argument("--data-hex", default="")
     f.add_argument("--ns-mask", type=int, default=1)
     f.add_argument("--rights", type=int, default=11)
+    f.add_argument("--ttl-s", type=int, default=None, help="mint_cap: seconds until the seal ends (default: with the next reboot or revoke_all)")
 
     ai = sub.add_parser("acme-issue")
     ai.add_argument("--domain", required=True, help="Primary public DNS FQDN pointing to this Adamant OS instance")
@@ -1326,16 +1327,12 @@ def _run_command(cli: AdamantAgentClient, args: argparse.Namespace) -> int:
     elif args.cmd == "ns-walk":
         out = cli.call_tool("adamant_ns_walk", {"path": args.path, "op": args.op})
     elif args.cmd == "factotum":
-        out = cli.call_tool(
-            "adamant_factotum",
-            {
-                "op": args.op,
-                "challenge": args.challenge,
-                "data_hex": args.data_hex,
-                "ns_mask": args.ns_mask,
-                "rights": args.rights,
-            },
-        )
+        fields = {
+            "sign": {"challenge": args.challenge},
+            "sign_p256": {"data_hex": args.data_hex},
+            "mint_cap": {"ns_mask": args.ns_mask, "rights": args.rights, **({} if args.ttl_s is None else {"ttl_s": args.ttl_s})},
+        }
+        out = cli.call_tool("adamant_factotum", {"op": args.op, **fields.get(args.op, {})})
     elif args.cmd == "acme-issue":
         dir_url = args.directory or (LE_STAGING_DIRECTORY if args.staging else LE_PROD_DIRECTORY)
         out = acme_issue_certificate(cli, args.domain, sans=args.san, directory_url=dir_url, commit=not args.no_commit, issuer_ca_file=args.issuer_ca_file)

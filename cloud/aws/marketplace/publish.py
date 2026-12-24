@@ -21,7 +21,7 @@ import deploy_ec2  # noqa: E402
 import verify_ami  # noqa: E402
 
 
-def build_changeset(ami_id: str, role_arn: str, version_title: str = "1.1.0") -> dict:
+def build_changeset(ami_id: str, role_arn: str, version_title: str = "1.1.1") -> dict:
     return {
         "Catalog": "AWSMarketplace",
         "ChangeSetName": f"AdamantOS-{version_title.replace('.', '-')}",
