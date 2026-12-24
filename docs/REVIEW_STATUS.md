@@ -4,7 +4,8 @@ A review of the whole source at commit `7ac7ecf` left 54 open findings: C-01, H-
 F-01 to F-03 had been fixed before it ended. This page says for each one what changed, which tests show it, and what is still open.
 
 The evidence is the build, the Lean proofs, and tests in two emulators: Apple's Hypervisor framework (HVF, a real ARM64 CPU at
-EL1) and Unicorn. The image also ran on AWS for about two minutes, on one `t4g.nano`; see [Real hardware](#real-hardware).
+EL1) and Unicorn. Release 1.1.1 has not run on real hardware. The image of 1.1.0 ran on AWS for about two minutes, on one
+`t4g.nano`; see [Real hardware](#real-hardware).
 
 | | Findings |
 | :-- | :-- |
@@ -172,7 +173,7 @@ These limits are known and not changed:
 
 All runs were on temporary `t4g.nano` instances (Graviton2) in `us-east-1` on 24 December 2026. The instances were terminated afterwards.
 
-**The image described here** (`aa7423a5c6d7c137…`, commit `53692ce`). [Record](../cloud/aws/live_qualification_v1.1.0.json).
+**The image of release 1.1.0** (`aa7423a5c6d7c137…`, commit `53692ce`). [Record](../cloud/aws/live_qualification_v1.1.0.json).
 
 - `deploy_ec2.py verify-live` passed the 23 checks it had then (now 25: two of them were split): key and bootstrap token from the serial console, TLS 1.3, attestation, seals, a
   service, a snapshot, and key, owner, files, records and audit log after a reboot of 2.83 s.
