@@ -5439,7 +5439,14 @@ beacon_handle_http:
     addr x1, str_rollback_ok
     b    490f
 
-465:// PUT kv/<key>
+465:// PUT kv/<key>: the value is text, as in /_acp and JSON
+    mov  x0, x26
+    mov  w1, w27
+    bl   utf8_check
+    mov  w9, w0
+    mov  w0, #400
+    addr x1, str_err_bad_args
+    cbz  w9, 485f
     ldr  w9, [sp, #108]
     add  w9, w9, #3
     add  x0, sp, #128

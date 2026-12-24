@@ -344,9 +344,15 @@ def test_r5_every_way_to_store_a_record_takes_text_only():
     m.claim()
     for payload, klen in ((b"a\xff", 1), (b"a\xc3", 1), (b"a\xed\xa0\x80", 1), (b"\xffv", 1), (b"a\xc3\xa9", 2)):
         check(m.acp(3, arg0=klen, payload=payload, token=m.token)[0] == 400, f"{payload} with a key of {klen} bytes was stored")
+    for value in (b"\xff", b"\xc3", b"\xed\xa0\x80", b"cut \xf0\x9f\x99", b"\xc0\x80"):
+        check(m.http("PUT", "/_adamant/kv/r", value, m.token)[0] == 400, f"REST: {value} was stored")
     check(m.acp(3, arg0=1, payload="a\u00e9\U0001f642".encode(), token=m.token)[0] in (200, 201), "UTF-8 was refused")
     r = m.mcp("kv_scan", {"prefix": ""}, token=m.token)
     check([t["value"] for t in r.data["tuples"]] == ["\u00e9\U0001f642"], f"scan: {r}")
+    for value in (b"", "\u00e9\U0001f642 \"q\" \\ \n".encode()):
+        check(m.http("PUT", "/_adamant/kv/r", value, m.token)[0] in (200, 201), f"REST: {value} was refused")
+        st, _, body = m.http("GET", "/_adamant/kv/r", token=m.token)
+        check(st == 200 and json.loads(body)["value"].encode() == value, f"REST: {body}")
 
 
 def test_r5_a_binary_file_is_not_shown_as_text():
