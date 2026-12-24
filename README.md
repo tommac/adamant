@@ -205,6 +205,8 @@ python3 tools/adamantctl.py --endpoint https://<PUBLIC_IP> --token-file "$OWNER"
 # 2. Point a DNS A record (<YOUR_FQDN> -> <PUBLIC_IP>) and issue a Let's Encrypt ECDSA P-256 certificate.
 #    The machine signs the request; its key never leaves it through an API. The CA has to reach port 80 (--public-web).
 python3 tools/adamantctl.py --endpoint https://<PUBLIC_IP> --token-file "$OWNER" acme-issue --domain <YOUR_FQDN>
+#    To have the certificate before the name points here, prove control through DNS instead. For a zone at Cloudflare, with the cf CLI:
+#      ... acme-issue --domain <YOUR_FQDN> --dns-hook "python3 tools/acme_dns_cloudflare.py --zone <YOUR_ZONE>"
 
 # 3. Give each agent a capability seal of its own, not the owner token: here /web only, READ|WRITE|COMMIT
 python3 tools/adamantctl.py --endpoint https://<YOUR_FQDN> --token-file "$OWNER" factotum mint_cap --ns-mask 1 --rights 11

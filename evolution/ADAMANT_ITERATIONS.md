@@ -33,6 +33,17 @@ SHA-256 `4542965b0d9f24e64b836ee3ffa89f052a994f8381b8c882ae52fd8ca6906fe0`).
 | 15 | `BFC-OPT-WORD-025` | An optional machine word, so that 'not stated' cannot be read as zero | Unsigned proposal. Observed: a device window without a stated length stopped the boot, because one of three parts read the length 0 as wrong instead of unknown; 271 security tests had passed. BAIFAI source of the network policy 8,881 to 8,979 visible tokens (`o200k_base`), four assembly files 60,338 to 61,021; provider totals not measured |
 | 16 | `BFC-SHA256-BLOCK-026` | Two proven SHA-256 operations that use the processor's instructions where it has them | Unsigned proposal. Observed: with the 2.8 MB site of baifai.dev the emulated CPU needs 3.20 to 3.25 billion instructions to start, against 0.30 to 0.35 billion with the default pages, most of it scalar hashing in assembly. No BAIFAI or assembly source changed; 14 test and tool files grew from 131,608 to 133,670 visible tokens (`o200k_base`); provider totals not measured |
 | 17 | `BFC-DURABLE-FIELD-027` | State fields declared `durable` or `volatile`, with the volume writer and loader made from the same declaration | Unsigned proposal. Observed: two firewall settings were answered as `durable` and were gone after a restart; 278 security tests had passed. BAIFAI source of the two changed policy modules 14,157 to 14,252 visible tokens (`o200k_base`), of the three changed port modules 41,673 to 41,949, five assembly files 171,891 to 172,806; provider totals not measured |
+| 18 | `BFC-OWED-EFFECT-028` | An effect that names what must be undone, and a compile error for each path that forgets it | Unsigned proposal |
+
+## Iteration 18: a certificate before the address moves
+
+`acme-issue --dns-hook` proves control of the names through TXT records, so a new machine has its certificate before visitors reach it. The
+images do not change. `tools/acme_dns_cloudflare.py` is the hook for zones at Cloudflare.
+
+- **Three faults were put in on purpose** (record not removed, wrong value, failure of the hook ignored). The new test found each of them.
+- **A scripted edit of the test file removed two helper functions** that stood behind the replaced test. Three tests failed at once with a
+  `NameError`, and the helpers were put back.
+- The site image also got display titles for its two documentation tools (from `main`), which gives it a new digest.
 
 ## Iteration 17: the review status, checked against the review
 

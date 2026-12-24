@@ -239,6 +239,15 @@
       "observation": "The SYN limit and the on/off switch of the firewall were set, committed and answered as `durable`, and a restart brought back the defaults. The network address of the same rule was kept. The state, the function that writes a volume and the function that reads it are three separate lists, and two fields were missing from two of them. Nothing compared the lists, and 278 security tests had passed.",
       "proposal": "In a state declaration every field is `durable` or `volatile`, for example `(state Fw (cap u32 durable (default 256)) (tokens u32 volatile))`. The compiler makes the function that writes the durable fields into a volume and the one that reads them back from this one declaration. An operation that writes a volatile field may not answer `durable: true`.",
       "acceptance_test": "Declare the firewall state once. Leaving `cap` out of the volume does not compile. A generated round trip (write, read, compare) covers every durable field, and an older volume without the field reads as its default. An operation that sets `tokens` and answers `durable: true` does not compile."
+    },
+    {
+      "iteration": 18,
+      "id": "BFC-OWED-EFFECT-028",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "To get a certificate before a name points to the machine, `adamantctl` creates a TXT record and has to delete it again, also when the certificate authority refuses, a program fails or the connection breaks. The same shape was there before: the machine must stop answering a challenge, and a certificate that fails its trial must be taken back. Each time only the order of the statements keeps the promise. With the clean-up removed the program still ran and issued certificates; only a test that looks at the zone afterwards noticed.",
+      "proposal": "An effect may name what it owes: `(effect dns-add (record value) owes (dns-remove record value))`. The result of a call carries the debt, and a function whose return paths, refusals included, neither pay it nor return it to the caller does not compile. A debt that could not be paid is a value of its own type, which the caller has to report.",
+      "acceptance_test": "A function that adds a record, asks the authority and removes the record compiles. The same function without the removal on the path where the authority refuses gives a compile error that names the effect, the debt and the path. If `dns-remove` itself fails, the program compiles only if the failure reaches its output."
     }
   ],
   "baifai_evolution_receipt_id": "8c5474942e0c8eaf73aba38ead1445227b0b9bd18dc1212affa79a3071519fab",
