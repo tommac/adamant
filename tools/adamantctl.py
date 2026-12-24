@@ -385,6 +385,15 @@ class AdamantAgentClient:
                 return {"ok": not res.get("isError", False), "text": content[0]["text"]}
         return res
 
+    def put_site_file(self, path: str, data: bytes) -> dict:
+        """Stage one file of the site. REST takes any bytes; the MCP tool, being JSON, only text."""
+        status, _, raw = self._request("PUT", f"/_adamant/site{path}", data, "application/octet-stream")
+        try:
+            reply = json.loads(raw)
+        except ValueError:
+            reply = {"error": raw[:200].decode("utf-8", errors="replace")}
+        return {**reply, "status": status, "_is_error": status not in (200, 201)}
+
     def acp_frame(
         self,
         opcode: int,
@@ -770,6 +779,20 @@ def pem_chain_to_tls13_cert_list(pem_text: str) -> tuple[bytes, int]:
     return bytes(out), len(blocks)
 
 
+@contextlib.contextmanager
+def _challenge_answer_removed(cli: AdamantAgentClient):
+    """However the block ends, the machine no longer answers the challenge. It takes no empty strings, so a pair no CA asks for replaces the answer."""
+    try:
+        yield
+    finally:
+        try:
+            left = not cli.call_tool("adamant_configure", {"acme_token": "none", "acme_key_auth": "none"}).get("os")
+        except Exception:
+            left = True
+        if left:
+            print("adamantctl: the machine may go on answering the ACME challenge until it restarts", file=sys.stderr)
+
+
 def acme_issue_certificate(
     cli: AdamantAgentClient,
     domain: str,
@@ -783,7 +806,7 @@ def acme_issue_certificate(
     all_dns = [domain] + [s for s in (sans or []) if s and s != domain]
     csr_der, factotum_p256_pub = build_factotum_csr_der(cli, domain, sans=all_dns[1:])
 
-    with tempfile.TemporaryDirectory() as td:
+    with tempfile.TemporaryDirectory() as td, _challenge_answer_removed(cli):
         acct_key = Path(td) / "acme_account.pem"
         _openssl("ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(acct_key))
         acct_pub65 = _openssl("pkey", "-in", str(acct_key), "-pubout", "-outform", "DER")[-65:]
@@ -950,7 +973,6 @@ def acme_issue_certificate(
         pem_text = pem_bytes.decode("utf-8")
         cert_list, cert_count = pem_chain_to_tls13_cert_list(pem_text)
 
-        cli.call_tool("adamant_configure", {"acme_token": "", "acme_key_auth": ""})
         install_res = cli.call_tool(
             "adamant_tls_cert",
             {
@@ -1223,21 +1245,15 @@ def _run_command(cli: AdamantAgentClient, args: argparse.Namespace) -> int:
     elif args.cmd == "site-sync":
         uploaded = []
         files, hidden = site_sync_files(args.directory)
-        texts = []
         for rel, data in files:
-            try:
-                texts.append((rel, data.decode("utf-8")))
-            except UnicodeDecodeError:
-                raise site_files.SiteError(f"{rel} is not UTF-8 text; site-sync can only send text. Nothing was uploaded") from None
-        for rel, text in texts:
-            r = cli.call_tool("adamant_put_file", {"path": rel, "content": text, "commit": False})
+            r = cli.put_site_file(rel, data)
             uploaded.append({"path": rel, "result": r})
             if was_refused(r):
                 break
         out = {"uploaded": uploaded, "skipped_hidden": hidden}
         if uploaded and was_refused(uploaded[-1]["result"]):
             # A site with a file missing is not committed. What was staged before stays staged, for a retry or a rollback.
-            out |= {"ok": False, "error": f"{uploaded[-1]['path']} was refused; {len(uploaded) - 1} of {len(texts)} files are staged and nothing was committed"}
+            out |= {"ok": False, "error": f"{uploaded[-1]['path']} was refused; {len(uploaded) - 1} of {len(files)} files are staged and nothing was committed"}
         else:
             out["commit"] = cli.call_tool("adamant_commit")
     elif args.cmd == "service-deploy":

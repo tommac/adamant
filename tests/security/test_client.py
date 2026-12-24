@@ -143,8 +143,11 @@ def test_h06_the_readme_steps_work_with_the_real_client():
         site = op.home / "site"
         site.mkdir()
         (site / "index.html").write_text("<!doctype html><title>t</title>by a seal for /web")
+        (site / "dot.png").write_bytes(b"\x89PNG\r\n\x1a\n" + bytes(range(256)))
         op.ok("--token-file", str(seal_file), "site-sync", str(site))
         check(m.http("GET", "/")[2] == (site / "index.html").read_bytes(), "the published page")
+        st, headers, body = m.http("GET", "/dot.png")
+        check((st, headers.get("content-type"), body) == (200, "image/png", (site / "dot.png").read_bytes()), f"a file that is not text: {st} {headers} {body[:20]!r}")
         refused = op.run("--token-file", str(seal_file), "kv-put", "db/inventory", "1")
         check(refused.returncode == 1 and "unnameable" in refused.stdout, f"a seal for /web and /kv: {refused}")
         check(m.http("GET", "/_adamant/kv/db/inventory", token=owner)[0] == 404, "a seal for /web wrote to /kv")

@@ -450,6 +450,61 @@ class Launch(Base):
             self.refused("pin mismatch", self.launch)
         self.assertEqual(len(calls), 1)
 
+    def test_an_ami_made_from_another_image_is_not_started(self) -> None:
+        old = json.loads((self.out / "ami.json").read_text())
+        built = b"MZ" + bytes(62) + b"built today [BOOTSTRAP] token="
+        for flag in (True, False):  # a new local build, then a new pin with that release in target/
+            self.write(built)
+            (self.out / "ami.json").write_text(json.dumps(old))
+            pin = self.sha if flag else hashlib.sha256(built).hexdigest()
+            with self.subTest(allow_local_build=flag), mock.patch.object(deploy, "PINNED_EFI_SHA256", pin):
+                got = self.launch(allow_local_build=flag)
+                self.assertEqual(got["efi_sha256"], hashlib.sha256(built).hexdigest())
+                self.assertNotEqual(got["ami_id"], old["ami_id"])
+        (self.out / "ami.json").write_text(json.dumps(old))
+        with mock.patch.object(deploy, "PINNED_EFI_SHA256", "0" * 64):
+            self.refused("is not the image pinned", self.launch)
+        self.assertEqual(self.launch(ami_id=old["ami_id"], efi_sha256=self.sha)["ami_id"], old["ami_id"])  # named on purpose
+
+    def test_a_claimed_machine_that_cannot_be_opened_is_named(self) -> None:
+        def refuse(what, value):
+            if what == "modify-instance-attribute":
+                raise RuntimeError("aws ec2 modify-instance-attribute failed: refused")
+            return value
+
+        self.aws.tamper = refuse
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(deploy.main(["launch", "--public-web", "--admin-cidr", ADMIN[0], "--vpc-id", VPC, "--subnet-id", SUBNET]), 1)
+        (instance,) = self.aws.instances
+        for what in (instance, "https://198.51.100.9/", str(self.tmp / "token"), "refused"):
+            self.assertIn(what, err.getvalue())
+        self.assertNotIn(self.owner, err.getvalue())
+        self.assertEqual(self.aws.instances[instance]["State"]["Name"], "running")
+
+    def test_aws_may_not_know_a_new_instance_at_once(self) -> None:
+        late = iter([True, True])
+
+        def unknown(what, value):
+            if what == "describe-instances" and next(late, False):
+                raise RuntimeError("aws ec2 describe-instances failed: (InvalidInstanceID.NotFound)")
+            return value
+
+        self.aws.tamper = unknown
+        self.assertTrue(self.launch()["ok"])
+
+    def test_a_failed_clean_up_does_not_hide_the_reason(self) -> None:
+        def broken(what, value):
+            if what == "terminate-instances":
+                raise RuntimeError("aws ec2 terminate-instances failed: throttled")
+            return value
+
+        self.aws.tamper = broken
+        with mock.patch.object(deploy.adamantctl, "claim", side_effect=adamantctl.AdamantSecurityError("wrong key")):
+            with contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaisesRegex(adamantctl.AdamantSecurityError, "wrong key"):
+                deploy.launch_instance("us-east-1", admin_cidrs=ADMIN, vpc_id=VPC, subnet_id=SUBNET)
+        self.assertIn("MAY STILL RUN", err.getvalue())
+        self.assertEqual(adamantctl.PinStore().load(), {})
+
     def test_measure_uses_the_pinned_owner_connection_and_cleans_up(self) -> None:
         sent = []
 

@@ -317,12 +317,24 @@ def require_lineage(region: str, ami_id: str, efi_sha256: str) -> dict:
     return images[0]
 
 
-def choose_ami(region: str, ami_id: str | None, efi_sha256: str | None) -> tuple[str, str] | None:
-    """(AMI, EFI digest) to start: the one named, or the one this checkout registered. The digest is always checked."""
+def current_efi(allow_local_build: bool) -> str:
+    """Digest of the image `register-ami` would register now: the pinned one, or the local build in target/."""
+    path = OUT / "BOOTAA64.EFI"
+    return hashlib.sha256(path.read_bytes()).hexdigest() if allow_local_build and path.is_file() else PINNED_EFI_SHA256
+
+
+def choose_ami(region: str, ami_id: str | None, efi_sha256: str | None, current: str | None = None) -> tuple[str, str] | None:
+    """(AMI, EFI digest) to start: the one named, or the one this checkout registered. The digest is always checked.
+
+    With `current`, an AMI on record that was made from another image does not count: the checkout has moved on since.
+    """
     path = OUT / "ami.json"
     saved = json.loads(path.read_text()) if path.is_file() else {}
     if ami_id is None:
         if saved.get("region") != region or not saved.get("ami_id"):
+            return None
+        if current and saved.get("efi_sha256") != current:
+            print(f"[AMI] {saved['ami_id']} in {path} was made from another image ({str(saved.get('efi_sha256'))[:12]}) and is not used.", file=sys.stderr)
             return None
         ami_id = saved["ami_id"]
     if efi_sha256 is None:
@@ -335,7 +347,13 @@ def choose_ami(region: str, ami_id: str | None, efi_sha256: str | None) -> tuple
 def wait_instance_running(region: str, instance_id: str, timeout_sec: float = 180.0) -> dict:
     deadline = time.monotonic() + timeout_sec
     while time.monotonic() < deadline:
-        res = aws_json(["ec2", "describe-instances", "--instance-ids", instance_id], region)
+        try:
+            res = aws_json(["ec2", "describe-instances", "--instance-ids", instance_id], region)
+        except RuntimeError as exc:  # EC2 can take seconds to know an instance it has just started
+            if "InvalidInstanceID.NotFound" not in str(exc):
+                raise
+            time.sleep(3.0)
+            continue
         inst = res["Reservations"][0]["Instances"][0]
         if inst["State"]["Name"] == "running" and inst.get("PublicIpAddress"):
             return inst
@@ -608,7 +626,7 @@ def launch_instance(
     """Start an instance and make this operator its owner. Only then, and only with `public_web`, can the world reach it."""
     networks = policy.admin_networks(admin_cidrs)
     check_network(region, vpc_id, subnet_id)
-    chosen = choose_ami(region, ami_id, efi_sha256)
+    chosen = choose_ami(region, ami_id, efi_sha256, current_efi(allow_local_build))
     if chosen is None:
         made = register_ami(region, allow_local_build=allow_local_build)
         chosen = made["ami_id"], made["efi_sha256"]
@@ -626,13 +644,21 @@ def launch_instance(
         status = wait_ready(cli)
     except BaseException:
         print(f"[LAUNCH] {instance_id} has no owner we can vouch for; terminating it.", file=sys.stderr)
-        terminate(region, instance_id)
+        try:
+            terminate(region, instance_id)
+        except RuntimeError as exc:
+            print(f"[LAUNCH] {exc}\n[LAUNCH] {instance_id} MAY STILL RUN: terminate it by hand.", file=sys.stderr)
         forget_address(ip)
         raise
     if public_web:
-        groups.append(ensure_group(region, vpc_id, policy.PUBLIC_GROUP, policy.public_rules(), "EXPERIMENTAL Adamant OS: ports 80 and 443 for everybody"))
-        aws_json(["ec2", "modify-instance-attribute", "--instance-id", instance_id, "--groups", *groups], region)
-        policy.check_instance(wait_instance_running(region, instance_id), ami_id=ami_id, groups=groups)
+        try:
+            groups.append(ensure_group(region, vpc_id, policy.PUBLIC_GROUP, policy.public_rules(), "EXPERIMENTAL Adamant OS: ports 80 and 443 for everybody"))
+            aws_json(["ec2", "modify-instance-attribute", "--instance-id", instance_id, "--groups", *groups], region)
+            policy.check_instance(wait_instance_running(region, instance_id), ami_id=ami_id, groups=groups)
+        except BaseException:
+            print(f"[LAUNCH] {instance_id} runs on https://{ip}/ and is yours (owner token: {claimed['owner_token_file']}), but --public-web failed. "
+                  "Look at its security groups.", file=sys.stderr)
+            raise
     print(f"[LAUNCH 3/3] Adamant OS (EXPERIMENTAL, not for production) runs on https://{ip}/ and is yours.", file=sys.stderr)
     ctl = f"python3 tools/adamantctl.py --endpoint https://{ip} --token-file {shlex.quote(claimed['owner_token_file'])}"
     return {
