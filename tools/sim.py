@@ -212,6 +212,9 @@ def verify_ed25519_openssl(pub32: bytes, msg: bytes, sig64: bytes) -> bool:
         return res.returncode == 0
 
 
+BIG_HASH = 1 << 20
+
+
 class AdamantGravitonSimulator:
     def __init__(
         self,
@@ -233,6 +236,7 @@ class AdamantGravitonSimulator:
         el: int = 1,
         runtime: str = "good",
         ena: dict | None = None,
+        direct_hash: bool = True,
     ):
         self.efi_bytes = efi_bytes
         self.syms = elf_syms
@@ -241,6 +245,7 @@ class AdamantGravitonSimulator:
         self.corrupt = corrupt
 
         self.backend = pick_backend(backend)
+        self.direct_hash = direct_hash
         self.mmu_on = mmu_on
         if self.backend == "hvf":
             import hvf_cpu
@@ -531,6 +536,9 @@ class AdamantGravitonSimulator:
         delay_addr = EFI_LOAD_BASE + self.syms["delay_us"]
         cpu.hook_add(UC_HOOK_CODE, lambda u, a, s, d: setattr(self, "saw_poll_since_step", True), begin=poll_addr, end=poll_addr)
         cpu.hook_add(UC_HOOK_CODE, self._on_idle_delay, begin=delay_addr, end=delay_addr)
+        if self.backend == "unicorn" and self.direct_hash:
+            sha_addr = EFI_LOAD_BASE + self.syms["crypto_sha256"]
+            cpu.hook_add(UC_HOOK_CODE, self._on_big_hash, begin=sha_addr, end=sha_addr)
         if self.backend == "hvf":
             for addr in (*self.trampolines, poll_addr, delay_addr, EFI_LOAD_BASE + 0x1000, UEFI_MEM_BASE + 0xFF000):
                 cpu.patch_hook(addr)
@@ -564,6 +572,18 @@ class AdamantGravitonSimulator:
         for k, v in cpu.sysreg_init.items():
             cpu.set_sysreg(k, v)
         cpu.dma_windows = [(WS_ALLOC_BASE + 0x0D0000, 0x30000)]
+
+    def _on_big_hash(self, cpu: Uc, address: int, size: int, data) -> None:
+        """crypto_sha256(x0 = data, x1 = length, x2 = out32) of BIG_HASH bytes and more, computed here.
+
+        Unicorn needs minutes for one boot of an image with a site of megabytes, which hashes its volume several times. The
+        default image never gets this far. HVF always runs the image's own code, and so does Unicorn with direct_hash=False
+        (tools/check_baifai_site_emulation.py)."""
+        n = cpu.reg_read(UC_ARM64_REG_X1)
+        if n >= BIG_HASH:
+            digest = hashlib.sha256(cpu.mem_read(cpu.reg_read(UC_ARM64_REG_X0), n)).digest()
+            cpu.mem_write(cpu.reg_read(UC_ARM64_REG_X2), digest)
+            cpu.reg_write(UC_ARM64_REG_PC, cpu.reg_read(UC_ARM64_REG_LR))
 
     def _on_idle_delay(self, cpu: Uc, address: int, size: int, data) -> None:
         if not self.ready_reached or not self.saw_poll_since_step or time.monotonic() < self.idle_until:

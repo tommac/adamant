@@ -1,6 +1,7 @@
 """Persistent storage against whoever can read or write the disk, a misbehaving NVMe device, and power cuts
 (C-01, H-01, H-02, H-15, H-16, M-15, M-16, M-17, M-18, M-20, L-04)."""
 import hashlib
+import itertools
 import json
 import struct
 import zlib
@@ -105,6 +106,8 @@ def model_verdict(vol: bytes, bank: int, k: cf.Keys) -> int:
 def world(m: Machine) -> tuple:
     """Everything a commit makes durable, read from the running volume and through the snapshot loader."""
     size = EQU["COW_DATA_OFF"] + 0x20000
+    if SITE_IMAGE:                      # all of it: the pages of a site do not end after 128 KiB
+        size = EQU["COW_DATA_OFF"] + EQU["COW_ARENA_CAP"]
     vol = m.workspace(LIVE, size)
     snaps = {}
     for slot in range(8):
@@ -114,6 +117,16 @@ def world(m: Machine) -> tuple:
             snaps[slot] = (cf.files(bank), cf.kvs(bank))
     return (cf.files(vol), {k: v for k, (_, v) in cf.kvs(vol).items()}, m.state("ST_SVC_COUNT"), m.state("ST_SNAP_MASK"), snaps,
             m.state("ST_FW_DENY_IP"), m.state_bytes("ST_ROOT_VERIFIER", 32), m.state("ST_AUTH_MODE"), m.state_bytes("ST_TLS_P256_PRIV", 32))
+
+
+def sparse(kinds: list, near: int, stride: int) -> list[int]:
+    """Which places to try in a sequence of hundreds of steps: `near` steps around each change of kind and around both ends, and
+    every `stride`th of a long run, whose steps differ only in the page they move. Short sequences are tried step by step."""
+    edges = [0, len(kinds), *(i for i in range(1, len(kinds)) if kinds[i] != kinds[i - 1])]
+    return [k for k in range(len(kinds) + 1) if k % stride == 0 or any(abs(k - e) <= near for e in edges)]
+
+
+LONG = 300                              # steps; the default image stays far below
 
 
 def every_power_cut(m: Machine, action, own_key: bool = True, commits: bool = True) -> tuple[tuple, tuple]:
@@ -140,9 +153,10 @@ def every_power_cut(m: Machine, action, own_key: bool = True, commits: bool = Tr
     known: dict[bytes, tuple] = {}
     outcomes = []
     step = 1 if m.sim.backend == "hvf" else 6
-    for k in range(len(journal) + 1):
-        if k % step and k < len(journal) - 5:
-            continue
+    cuts = [k for k in range(len(journal) + 1) if not (k % step and k < len(journal) - 5)]
+    if len(journal) > LONG:
+        cuts = sparse([ev[0] for ev in journal], 4 if step == 1 else 2, 64 if step == 1 else 256)
+    for k in cuts:
         for kept in ("none", "all", "last"):
             image, cache, nvram = dict(before), [], dict(nvram0)
             for ev in journal[:k]:
@@ -955,11 +969,16 @@ def test_m16_power_cut_at_every_step_of_a_restore():
 
 def _fail_each_command(prepare, action_name: str) -> None:
     m = prepare()
-    total = None
-    nth = 0
     step = 1 if m.sim.backend == "hvf" else 5
-    while total is None or nth < total:
-        nth += step
+    ops: list[int] = []
+    counted = Machine(bytearray(m.disk), dict(m.nvram)) if SITE_IMAGE else None
+    if counted:                         # how many commands the action takes on a volume of this size
+        counted.sim.nvme_io_fault = lambda op, lba, blocks: ops.append(op) or 0
+        counted.sim.call(*ACTIONS[action_name])
+    places = itertools.count(step, step)
+    if len(ops) > LONG:
+        places = [k for k in sparse(ops, 4 if step == 1 else 2, 64 if step == 1 else 256) if k] + [len(ops) + 1]
+    for nth in places:
         before, staged = world(m), m.state("ST_COW_GEN64", 8)
         n = 0
 
@@ -1174,7 +1193,7 @@ def test_r2_more_versions_are_reserved_and_nothing_else_is_committed():
         check(_on_disk(m) == before, f"put {n} committed something")
         check(cf.parse_header(ring(m, newest(m)))["kv_reserved"] >= reserved + 1, "the reservation is not on the disk")
         check((m.state("ST_NVME_COMMITS"), m.state("SVP_DIRTY")) == (commits, dirty), "it counts as a commit")
-        check(m.mcp("status").data["staged_dirty"] is True, "nothing is said to be uncommitted")
+        check(m.public_status()["staged_dirty"] is True, "nothing is said to be uncommitted")
     m.reboot()
     check(mode(m) == (1, 0) and is_owner(m, OWNER), f"after a power cut: {mode(m)}")
     check(page(m) == PAGE and not m.mcp("kv_get", {"key": "draft"}, token=OWNER).data["found"], "a draft survived the power cut")
@@ -1224,7 +1243,7 @@ def test_r1_a_snapshot_commits_what_is_staged():
     m.sim.nvme_io_fault = None
     check(page(m) == PAGE and m.state("SVP_DIRTY") == NS_WEB and m.mcp("commit", token=kvonly).status == 403, "the failed snapshot changed what is staged")
     check(not m.mcp("snapshot_create", token=OWNER).error, "snapshot")
-    check(page(m) == b"second" and m.state("SVP_DIRTY") == 0 and not m.mcp("status").data["staged_dirty"], "not everything was committed")
+    check(page(m) == b"second" and m.state("SVP_DIRTY") == 0 and not m.public_status()["staged_dirty"], "not everything was committed")
     kept = m.mcp("ns_walk", {"path": "/dump/0/web/index.html"}, token=OWNER)
     check(kept.data["content"] == "second", f"the snapshot holds {kept}")
     check(not m.mcp("rollback", token=kvonly).error and page(m) == b"second", "a rollback took back what the snapshot had committed")
@@ -1315,6 +1334,8 @@ def test_m20_the_factory_volume_is_what_the_format_says():
 
 def test_c01_the_image_names_itself_in_every_volume():
     record = json.loads((ROOT / "proof/build_record.json").read_text())
+    if SITE_IMAGE:                      # the committed record describes the default pages
+        record = json.loads((artifacts.OUT / "build_manifest.json").read_text())["pe_efi"]
     m = owned()
     image = m.state_bytes("ST_IMAGE_SHA256", 32)
     payload = bytearray(artifacts.efi_path()[0].read_bytes()[0x1000 : 0x1000 + record["payload_bytes"]])

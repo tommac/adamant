@@ -116,7 +116,7 @@ def test_h13_the_digest_is_that_of_the_running_code():
     code = bytes(m.sim.cpu.mem_read(EFI_LOAD_BASE + m.syms["bf_app_exec_node"], 4096))
     end = next(i for i in range(0, 4096, 4) if code[i : i + 4] == bytes.fromhex("c0035fd6")) + 4
     want = [hashlib.sha256(code[:end] + struct.pack("<I", op)).hexdigest() for op in range(1, 8)]
-    got = m.mcp("status").data["service_handlers"]
+    got = m.public_status()["service_handlers"]
     check(got == want, f"published digests {got[:2]}..., the image says {want[:2]}...")
 
 

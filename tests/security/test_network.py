@@ -6,7 +6,7 @@ import time
 
 from harness import *
 
-GET = b"GET / HTTP/1.1\r\nHost: adamant.local\r\n\r\n"
+GET = f"GET {SHORT_PAGE} HTTP/1.1\r\nHost: adamant.local\r\n\r\n".encode()
 FIN, SYN, RST, PSH, ACK, URG = (1 << i for i in range(6))
 EVIL_MAC = bytes.fromhex("0200000000ee")
 M32 = 0xFFFFFFFF
@@ -693,7 +693,7 @@ def windowed(m: Machine, w: int, grow: int = 0) -> tuple[int, int]:
     c.window = w
     c.connect()
     got, most, total = c.push(GET), 0, 0
-    for _ in range(60):
+    for _ in range(400):
         flight = 0
         for s in got:
             if s.data or s.flags & FIN:
@@ -717,7 +717,7 @@ def test_m13_every_window_up_to_one_segment_is_honoured():
     m = Machine()
     c = m.tcp(80)
     c.connect()
-    whole = len(c.request() or b"")
+    whole = len(c.request(SHORT_PAGE) or b"")
     check(whole > 1500, f"the page is too small to show anything: {whole}")
     for w in range(1361):
         m.poke_state("ST_FW_SYN_TOKENS", struct.pack("<I", 200))
@@ -736,7 +736,7 @@ def test_m13_whole_responses_through_small_and_odd_windows():
     m = Machine()
     c = m.tcp(80)
     c.connect()
-    whole = len(c.request() or b"")
+    whole = len(c.request(SHORT_PAGE) or b"")
     for w in (whole // 40 + 1, 100, 536, 1359, 1360, 1361, 1460, whole - 1, whole, whole + 1, 2719, 2720, 2721, 5000, 16319, 16320, 16321, 65535):
         most, total = windowed(m, w)
         check(most <= w, f"window {w}: {most} bytes in flight")

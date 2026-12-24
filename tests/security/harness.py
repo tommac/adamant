@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import struct
@@ -17,6 +18,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 import artifacts  # noqa: E402
 import sim as sim_module  # noqa: E402
+import site_files  # noqa: E402
 from sim import *  # noqa: E402,F401,F403
 from sim import AdamantGravitonSimulator, UC_ARM64_REG_X19, OUT  # noqa: E402
 
@@ -49,6 +51,28 @@ EQU = equates()
 
 def image() -> tuple[bytes, dict[str, int]]:
     return artifacts.efi_path()[0].read_bytes(), parse_elf_symbols((OUT / "adamant.elf").read_bytes())
+
+
+def _site_image() -> bool:
+    """Was the image built with ADAMANT_SITE_DIR and a document catalog? Its /mcp then answers strangers as the documentation
+    server, and it serves its pages under its own names only (tools/check_baifai_site_emulation.py checks both)."""
+    path = OUT / "build_manifest.json"
+    return path.is_file() and json.loads(path.read_text()).get("mcp_docs", {}).get("mcp_docs_count", 0) > 0
+
+
+def _short_page() -> str:
+    """A page of several segments that fits into one flight. The home page of a site may be larger."""
+    if not SITE_IMAGE:
+        return "/"
+    files = site_files.read_site(os.environ["ADAMANT_SITE_DIR"]).files
+    path = min((p for p in files if p.endswith("/index.html")), key=lambda p: len(files[p]))
+    check(3000 < len(files[path]) < 15000, f"{path} has {len(files[path])} bytes: the network tests need another page")
+    return path.removesuffix("index.html")
+
+
+SITE_IMAGE = _site_image()
+SHORT_PAGE = _short_page()
+STYLE_SHEET = "/assets/site.css" if SITE_IMAGE else "/assets/adamant.css"      # a file that may be deleted
 
 
 def factory_disk() -> bytearray:
@@ -119,7 +143,23 @@ class Machine:
 
     def handler_digest(self, op: int) -> str:
         """The module_sha256 the machine publishes for a built-in handler."""
-        return self.mcp("status").data["service_handlers"][op - 1]
+        return self.public_status()["service_handlers"][op - 1]
+
+    def public_status(self) -> dict:
+        """The status a stranger gets over HTTPS: from the open MCP tool, on a site image from the health endpoint."""
+        if SITE_IMAGE:
+            st, _, body = self.http("GET", "/_adamant/health")
+            check(st == 200, f"health: {st} {body[:200]!r}")
+            return json.loads(body)
+        r = self.mcp("status")
+        check(not r.error, f"status: {r}")
+        return r.data
+
+    def anonymous_change(self) -> int:
+        """The answer to a change without a credential: over MCP, on a site image (whose open /mcp has no such tool) over REST."""
+        if SITE_IMAGE:
+            return self.http("PUT", "/_adamant/site/x", b"x")[0]
+        return self.mcp("put_file", {"path": "/x", "content": "x"}).status
 
     def deploy(self, route: str, op: int, token: str | None = None, **args) -> "McpResult":
         """Deploy handler `op` under `route`, naming its code by the digest the machine publishes."""
@@ -266,6 +306,9 @@ class McpResult:
                 self.data = {"text": text}
         else:
             self.error, self.data = True, self.doc.get("error", {})
+        if SITE_IMAGE and self.error and self.data == {"code": -32602, "message": "Unknown tool"}:
+            self.status = 401           # the caller was taken for a stranger, for whom a site image has no control tool at all
+            return
         self.status = self.data.get("status") if isinstance(self.data, dict) and isinstance(self.data.get("status"), int) else (self.http if self.error else 200)
 
     def __repr__(self) -> str:

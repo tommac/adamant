@@ -191,7 +191,8 @@ def verify_target(connect_ip: str | None, pin: str | None) -> dict:
 
     st_rl, _, b_rl, _, _ = mcp_call({"jsonrpc": "2.0", "id": 4, "method": "resources/list"})
     resources = json.loads(b_rl)["result"]["resources"]
-    require(st_rl == 200 and len(resources) == 133)
+    catalog = json.loads(files["/agents/catalog.json"])
+    require(st_rl == 200 and sorted(r["name"] for r in resources) == sorted(d["id"] for d in catalog), f"{len(resources)} documents, expected {len(catalog)}")
 
     st_g, h_g, _, _, _ = mcp_call(b"", method="GET")
     require(st_g == 405 and h_g.get("allow") == "POST")

@@ -137,6 +137,8 @@ GOOD_REQUESTS = [
     ("bytes above 0x7f in a value", GET + H + b"X-A: \xc3\xa4\r\n\r\n"),
     *((f"Host {v!r}", GET + b"hOST: " + v + b"\r\n\r\n") for v in (b"adamant.local:443", b"10.0.0.1", b"[::1]", b"[fe80::1]:443", b"a-b.c.example", b"x" * 253, b"host:65535", b"HOST")),
 ]
+# Well-formed names of somebody else. An image with a site of its own has no page for them.
+FOREIGN = {f"Host {v!r}" for v in (b"a-b.c.example", b"x" * 253, b"host:65535", b"HOST")}
 
 
 def test_m04_ambiguous_requests_are_refused():
@@ -151,7 +153,7 @@ def test_m04_ambiguous_requests_are_refused():
             check(reference(raw)[0] in want | {200}, f"the reference takes {name} as {reference(raw)}")
         for name, raw in GOOD_REQUESTS:
             st, _, body = m.raw(raw, tls)
-            if st != 200:
+            if st != (404 if SITE_IMAGE and name in FOREIGN else 200):
                 bad.append(f"{name} ({'TLS' if tls else 'cleartext'}): {st} {body[:60]!r}")
             check(reference(raw)[0] == 200, f"the reference refuses {name}")
         for version, want in ((b"HTTP/1.0", 505), (b"HTTP/2.0", 505), (b"HTTP/0.9", 505), (b"HTTP/1.2", 505)):
@@ -224,8 +226,8 @@ def test_m05_a_reply_never_outgrows_its_buffer():
     # No upload can make a file near the size of the buffer, so its length is set in memory: at the limit it is served
     # whole, one byte more is refused before a byte is copied.
     at = WS_ALLOC_BASE + EQU["WS_LIVE_COW_OFF"] + EQU["COW_INODE_OFF"]
-    table = bytes(m.sim.cpu.mem_read(at, 64 * EQU["COW_INODE_STRIDE"]))
-    slot = next(i for i in range(64) if b"/big.txt\0" in table[i * EQU["COW_INODE_STRIDE"] :][: EQU["COW_INODE_STRIDE"]])
+    table = bytes(m.sim.cpu.mem_read(at, EQU["COW_INODE_MAX"] * EQU["COW_INODE_STRIDE"]))
+    slot = next(i for i in range(EQU["COW_INODE_MAX"]) if b"/big.txt\0" in table[i * EQU["COW_INODE_STRIDE"] :][: EQU["COW_INODE_STRIDE"]])
     inode = table[slot * EQU["COW_INODE_STRIDE"] :][: EQU["COW_INODE_STRIDE"]]
     where = [i for i in range(0, len(inode), 4) if struct.unpack_from("<I", inode, i)[0] == len(big)]
     check(len(where) == 1, f"the length of the file is not where the test looks: {where}")

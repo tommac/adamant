@@ -11,9 +11,7 @@ LIVE, STAGE = EQU["WS_LIVE_COW_OFF"], EQU["WS_STAGE_COW_OFF"]
 
 
 def status(m: Machine) -> dict:
-    r = m.mcp("status")                 # public: an operator without a credential has to see why there is none
-    check(not r.error, f"status: {r}")
-    return r.data
+    return m.public_status()            # an operator without a credential has to see why there is none
 
 
 def owned(**kw) -> Machine:

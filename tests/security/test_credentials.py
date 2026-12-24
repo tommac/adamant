@@ -83,7 +83,7 @@ def test_h03_the_bootstrap_token_only_rotates():
 def prepare_unclaimed() -> Machine:
     m = Machine()
     from test_authz_matrix import csr, own_certificate
-    m.digests = m.mcp("status").data["service_handlers"]
+    m.digests = m.public_status()["service_handlers"]
     m.cert, m.csr = own_certificate(m), csr(m)
     return m
 
@@ -368,10 +368,16 @@ def test_h05_port_80_serves_only_what_is_public():
     check(not m.mcp("configure", {"acme_token": "tok", "acme_key_auth": "tok.key"}, token=m.token).error, "setting the ACME answer")
     for path in ("/", "/index.html", "/llms.txt", "/.well-known/adamant.json", "/.well-known/acme-challenge/tok"):
         check(m.http("GET", path, tls=False)[0] == 200, f"{path} is not served on port 80")
-    rpc = lambda method, params=None: json.loads(m.http("POST", "/mcp", {"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}}, tls=False)[2])
+    rpc = lambda method, params=None: json.loads(m.http("POST", "/mcp", {"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}}, tls=False, headers={"Content-Type": "application/json"})[2])
     tools = [t["name"] for t in rpc("tools/list")["result"]["tools"]]
+    over_tls = json.loads(m.http("POST", "/mcp", {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, headers={"Content-Type": "application/json"})[2])
+    over_tls = [t["name"] for t in over_tls["result"]["tools"]]
+    if SITE_IMAGE:                      # the documentation server, and nothing of the machine
+        check(tools == over_tls == ["fetch", "search"], f"tools offered to strangers: {tools} on port 80, {over_tls} over TLS")
+        for tool in ("about", "status", "list_files"):
+            check(m.mcp(tool, tls=False).status == m.mcp(tool).status == 401, f"adamant_{tool} without a credential")
+        return
     check(tools == ["adamant_about"], f"tools offered on port 80: {tools}")
     check(not m.mcp("about", {"topic": "aws"}, tls=False).error, "adamant_about on port 80")
     check(m.mcp("status", tls=False).http == 403, "adamant_status on port 80")
-    over_tls = json.loads(m.http("POST", "/mcp", {"jsonrpc": "2.0", "id": 1, "method": "tools/list"})[2])
-    check([t["name"] for t in over_tls["result"]["tools"]] == ["adamant_about", "adamant_status"], "tools offered to strangers over TLS")
+    check(over_tls == ["adamant_about", "adamant_status"], "tools offered to strangers over TLS")

@@ -131,7 +131,7 @@ SPEC = [
     Op("rest status", rest("GET", "/status"), READ, W, (6,)),
     Op("rest get site", rest("GET", "/site/index.html"), READ, W, (7,)),
     Op("rest put site", rest("PUT", "/site/r.txt", b"r"), WRITE, W, (8,)),
-    Op("rest delete site", rest("DELETE", "/site/assets/adamant.css"), WRITE, W, (9,)),
+    Op("rest delete site", rest("DELETE", "/site" + STYLE_SHEET), WRITE, W, (9,)),
     Op("rest config", rest("POST", "/config", {"cache_mode": 2}), ADMIN, Y, (10,)),
     Op("rest config commit", rest("POST", "/config", {"cache_mode": 2, "commit": True}), ADMIN | COMMIT, Y, (10, 32)),
     Op("rest config firewall", rest("POST", "/config", {"firewall_enabled": True}), ADMIN, Y | N, (10, 38)),
@@ -158,7 +158,7 @@ def prepare() -> Machine:
     """Two services and a record for the operations to find, a snapshot, nothing staged."""
     m = Machine()
     m.claim()
-    m.digests = m.mcp("status").data["service_handlers"]
+    m.digests = m.public_status()["service_handlers"]
     m.cert, m.csr = own_certificate(m), csr(m)
     steps = [
         m.mcp("kv_put", {"key": "k", "value": "41"}, token=m.token),
@@ -269,7 +269,9 @@ def cleartext(ops: list[Op]) -> None:
     for op in ops:
         for text, cred in (("nobody", {}), ("the owner", {"token": m.token}), ("a seal with everything", {"token": forge(m, word(ALL_RIGHTS, ALL_NS))})):
             got = op.call(m, tls=False, **cred)
-            if got != 403 and not (text == "nobody" and op.name.startswith("call") and got in (401, 403)):
+            # The open documentation server of a site image answers on port 80 as well, and has none of these tools.
+            open_to_all = ("call", "mcp ", "walk ") if SITE_IMAGE else ("call",)
+            if got != 403 and not (text == "nobody" and op.name.startswith(open_to_all) and got in (401, 403)):
                 bad.append(f"{op.name}: {text} on port 80: answered {got}")
             if m.digest() != before:
                 bad.append(f"{op.name}: {text} on port 80: changed state")

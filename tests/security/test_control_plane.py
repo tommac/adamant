@@ -163,7 +163,7 @@ def test_l04_every_refused_change_names_its_actor():
         n += 1
     check(n > 30, f"only {n} operations")
     before = last(m)["seq"]
-    check(m.mcp("put_file", {"path": "/x", "content": "x"}).status == 401, "an anonymous change")
+    check(m.anonymous_change() == 401, "an anonymous change")
     check(last(m)["seq"] == before + 1 and last(m)["principal"] == 0 and last(m)["status"] == 401, f"recorded as {last(m)}")
 
 
@@ -184,7 +184,7 @@ def test_l04_refusals_cannot_push_out_the_log():
     check(not m.mcp("put_file", {"path": "/evidence.txt", "content": "x"}, token=m.token).error, "the change to be remembered")
     seq = last(m)["seq"]
     for _ in range(100):
-        check(m.mcp("put_file", {"path": "/x", "content": "x"}).status == 401, "an anonymous change")
+        check(m.anonymous_change() == 401, "an anonymous change")
     log = m.mcp("audit_logs", token=m.token).data
     check(any(e["seq"] == seq for e in log["entries"]), "one hundred refusals pushed out the record of a change")
     check(log["denials_not_recorded"] >= 80, f"refusals that were not recorded are not counted: {log['denials_not_recorded']}")
@@ -196,14 +196,14 @@ def test_l04_slow_refusals_cannot_push_out_the_log():
     check(not m.mcp("put_file", {"path": "/evidence.txt", "content": "x"}, token=m.token).error, "the change to be remembered")
     kept, hz = [e for e in entries(m) if e["status"] < 400], m.state("ST_TIMER_HZ", 8)
     for _ in range(70):
-        check(m.mcp("put_file", {"path": "/x", "content": "x"}).status == 401, "an anonymous change")
+        check(m.anonymous_change() == 401, "an anonymous change")
         m.poke_state("ST_BOOT_TICKS", struct.pack("<Q", (m.state("ST_BOOT_TICKS", 8) - 9 * hz) & (1 << 64) - 1))
     log = m.mcp("audit_logs", token=m.token).data
     check([e for e in log["entries"] if e["status"] < 400] == kept, "slow refusals pushed out the record of a change")
     check(sum(e["status"] == 401 for e in log["entries"]) == 16 and log["denials_not_recorded"] == 54, f"recorded or counted wrongly: {log['denials_not_recorded']}")
     for i in range(64):
         check(not m.mcp("kv_put", {"key": "k", "value": str(i)}, token=m.token).error, "kv_put")
-    check(m.mcp("put_file", {"path": "/x", "content": "x"}).status == 401 and last(m)["status"] == 401, "refusals are recorded again once changes replaced the old ones")
+    check(m.anonymous_change() == 401 and last(m)["status"] == 401, "refusals are recorded again once changes replaced the old ones")
 
 
 def test_l04_a_restore_keeps_the_whole_story():
@@ -320,7 +320,7 @@ def test_r3_results_of_services_are_uncommitted_and_block_nobody():
     m.deploy("/api/count", 2, public=True, kv_key="hits", kv_read=True, kv_write=True)
     m.mcp("commit", token=m.token)
     web, kv = m.seal(NS_WEB, WRITE | COMMIT), m.seal(NS_KV, COMMIT)
-    dirty = lambda: (m.state("SVP_DIRTY") & 0xFF, m.mcp("status").data["staged_dirty"])  # noqa: E731
+    dirty = lambda: (m.state("SVP_DIRTY") & 0xFF, m.public_status()["staged_dirty"])  # noqa: E731
     check(dirty() == (0, False), f"after a commit: {dirty()}")
     check(m.http("GET", "/api/count")[0] == 200 and dirty() == (0, True), f"after a call: {dirty()}")
     check(not m.mcp("rollback", token=web).error and dirty() == (0, True), "a rollback keeps the record and calls it committed")

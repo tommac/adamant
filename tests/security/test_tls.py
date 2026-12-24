@@ -16,7 +16,7 @@ import hashlib
 EMPTY = hashlib.sha256(b"").digest()
 HRR = hashlib.sha256(b"HelloRetryRequest").digest()
 CERT_VERIFY = b" " * 64 + b"TLS 1.3, server CertificateVerify\0"
-GET = b"GET /.well-known/adamant.json HTTP/1.1\r\nHost: a\r\n\r\n"
+GET = b"GET /.well-known/adamant.json HTTP/1.1\r\nHost: adamant.local\r\n\r\n"
 CCS = b"\x14\3\3\0\1\1"
 UNEXPECTED, BAD_MAC, OVERFLOW, HANDSHAKE, ILLEGAL, DECODE, DECRYPT, VERSION, MISSING, NO_ALPN = 10, 20, 22, 40, 47, 50, 51, 70, 109, 120
 
