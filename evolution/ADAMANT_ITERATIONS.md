@@ -43,7 +43,13 @@ images do not change. `tools/acme_dns_cloudflare.py` is the hook for zones at Cl
 - **Three faults were put in on purpose** (record not removed, wrong value, failure of the hook ignored). The new test found each of them.
 - **A scripted edit of the test file removed two helper functions** that stood behind the replaced test. Three tests failed at once with a
   `NameError`, and the helpers were put back.
-- The site image also got display titles for its two documentation tools (from `main`), which gives it a new digest.
+- The site image also got display titles for its two documentation tools (from `main`) and the link preview picture, so it has a new digest.
+- **A complete native run failed one test of 291 on a computer with a load of 500 to 700.** `test_m02_a_slow_request_ends` lets the machine's
+  clock run 100 times too fast, so a host that stood still for 0.1 seconds looked like a silent client. A pause put in on purpose gave the same
+  failure; the message of the original run was not kept. Repeating the time-dependent tests under load showed a second one,
+  `test_fuzz_segments_of_a_live_connection`, which stopped waiting after 50 machine seconds. Every slot was free at most 15 seconds later.
+  Both tests now tell a paused host from a kernel that does not act, and still fail when the kernel does not.
+- **For an hour that run was reported as passed,** because its report file existed. The file said `"verified": false`.
 
 ## Iteration 17: the review status, checked against the review
 

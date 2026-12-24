@@ -557,19 +557,29 @@ def test_m02_a_peer_that_never_acknowledges_loses_its_slot():
 
 
 def test_m02_a_slow_request_ends():
+    """One byte every half "second": never silent for 10, but ended after 40 in all."""
     m = Machine()
-    c = in_state(m, 2)
     hz = m.state("ST_TIMER_HZ", 8)
-    m.scale_clock(100)                  # one byte every few "seconds", never silent for 10, for 40 in all
-    ended = None
-    c.push(b"GET / HTTP/1.1\r\nX: ")
-    for n in range(100):
-        m.sim.run_for(0.03)
-        if not [s for s in m.slots() if s["port"] == c.sport]:
-            ended = n
+    for _ in range(8):
+        m.poke_state("ST_TIMER_HZ", struct.pack("<Q", hz))
+        c = in_state(m, 2)
+        m.scale_clock(20)
+        c.push(b"GET / HTTP/1.1\r\nX: ")
+        ended, longest, last = None, 0.0, time.monotonic()
+        for n in range(200):
+            m.sim.run_for(0.03)
+            now = time.monotonic()
+            longest, last = max(longest, now - last), now
+            if not [s for s in m.slots() if s["port"] == c.sport]:
+                ended = n
+                break
+            c.push(b"a")
+        if longest < 0.4:
             break
-        c.push(b"a")
-    check(ended is not None and ended > 1, f"a request of one byte at a time lived on (ended after {ended})")
+        # The host stood still for about as long as the machine tolerates silence (0.5 s here): that says nothing about a slow request.
+    else:
+        check(False, "this host stops too often to judge a deadline")
+    check(ended is not None and ended > 5, f"a request of one byte at a time lived on (ended after {ended}, longest silence {longest:.2f} s)")
     m.poke_state("ST_TIMER_HZ", struct.pack("<Q", hz))
     answers(m)
 
@@ -1523,6 +1533,16 @@ def with_dhcp_frames() -> list[bytes]:
     return got[:2]
 
 
+def emptied(m: Machine) -> bool:
+    """Whether every slot is free within 120 "seconds" of a clock that runs 100 times too fast. In short rounds: freeing a slot takes
+    several steps, and a host that stands still lets the seconds pass without any of them."""
+    for _ in range(40):
+        if not m.slots():
+            break
+        m.sim.run_for(0.03)
+    return not m.slots()
+
+
 def test_fuzz_segments_of_a_live_connection():
     """Mutated segments of connections that carry requests; the volumes and the credential must stay as they are."""
     m = Machine()
@@ -1537,9 +1557,8 @@ def test_fuzz_segments_of_a_live_connection():
         n += 1
         if not sa or sa[0].flags != SYN | ACK:
             m.scale_clock(100)
-            m.sim.run_for(0.5)
+            check(emptied(m), f"no slot is ever free again: {m.slots()}")
             m.poke_state("ST_TIMER_HZ", struct.pack("<Q", m.state("ST_TIMER_HZ", 8) * 100))
-            check(not m.slots(), "no slot is ever free again")
             continue
         c.seq, c.ack = c.seq + 1, (sa[0].seq + 1) & M32
         frames = [c.frame(ACK), c.frame(PSH | ACK, GET), c.frame(PSH | ACK, b"\x16\x03\x01\x00\x40" + rng.randbytes(64)), c.frame(FIN | ACK, seq=c.seq + len(GET))]
@@ -1549,6 +1568,5 @@ def test_fuzz_segments_of_a_live_connection():
         check(not m.sim.ena_errors, f"{m.sim.ena_errors[:3]}")
     check(m.digest() == disk and credential(m) == cred, "stored state changed")
     m.scale_clock(100)
-    m.sim.run_for(1.2)
-    check(not m.slots(), f"slots are held for good: {m.slots()}")
+    check(emptied(m), f"slots are held for good: {m.slots()}")
     print(f"{n} connections")
