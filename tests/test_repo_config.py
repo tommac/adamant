@@ -72,9 +72,10 @@ class Workflow(unittest.TestCase):
         for what in ("lean", "image"):
             with mock.patch("toolchain.host", return_value="linux-x86_64"):
                 missing = ci_check.missing_pins(what)
-            wanted = {f"host_tools.linux-x86_64.{n}" for n in (("lean",) if what == "lean" else ("baifai", "clang", "lean", "rust-lld", "rust-objcopy"))}
-            if "linux-x86_64" not in lock["host_tools"]:
-                self.assertLessEqual(wanted, set(missing))
+            here, tools = lock["host_tools"].get("linux-x86_64", {}), ("lean",) if what == "lean" else ("baifai", "clang", "lean", "rust-lld", "rust-objcopy")
+            wanted = {f"host_tools.linux-x86_64.{n}" for n in tools if n not in here}
+            wanted |= {f"ci_downloads.{n}" for n in (("lean",) if what == "lean" else ("lean", "unicorn")) if not lock["ci_downloads"][n]["sha256"]}
+            self.assertEqual(set(missing), wanted)
             job = re.search(rf"^  {what}:\n(.*?)(?=^  \w|\Z)", WORKFLOW, re.M | re.S)[1]
             steps = re.findall(r"- run: (.*)", job)
             self.assertEqual(steps[0], f"python3 -B tools/ci_check.py pins {what}", "the guard comes first")
