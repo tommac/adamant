@@ -327,11 +327,16 @@ def main() -> None:
     first = re.search(r"\[BOOTSTRAP\] token=(\S+)", uart1)
     ce.require(first, "no bootstrap token on the console")
     claim = json.dumps({"rotate_token": ce.OWNER, "rotate_token_confirm": ce.OWNER})
+    # A claim commits the volume, and hashing a whole site takes the emulated CPU billions of instructions. Each step still ends
+    # as soon as the machine is idle.
+    step_os = sim.step_os
+    sim.step_os = lambda instructions=0: step_os(40_000_000_000)
     st, _, bm, _, _ = sim.tls13_exchange(
         f"POST /_adamant/config HTTP/1.1\r\nHost: baifai.dev\r\nAuthorization: Bearer {first[1]}\r\nContent-Length: {len(claim)}\r\n\r\n{claim}".encode(),
         sport=41038,
         server_hostname="baifai.dev",
     )
+    sim.step_os = step_os
     ce.require(st == 200, f"claiming the machine failed: {st} {bm[:200]!r}")
     pubkeys = {"jsonrpc": "2.0", "id": 99, "method": "tools/call", "params": {"name": "adamant_factotum", "arguments": {"op": "pubkeys"}}}
     st, _, bm = mcp_post(sim, 41039, pubkeys, [("Authorization", f"Bearer {ce.INSTANCE_ID}")])

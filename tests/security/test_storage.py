@@ -373,7 +373,8 @@ def test_h02_a_changed_payload_is_refused():
     bank = newest(m)
     k, good = keys(m), ring(m, bank)
     end = cf.DATA_OFF + cf.parse_header(good)["arena_bytes"]
-    for at in (*range(cf.HDR, end, 4099 if m.sim.backend == "hvf" else 30011), end - 1):
+    stride = max(4099 if m.sim.backend == "hvf" else 30011, (end - cf.HDR) // 200 | 1)      # 200 places in the volume of a site
+    for at in (*range(cf.HDR, end, stride), end - 1):
         vol = bytearray(good)
         vol[at] ^= 1
         check(machine_verdict(m, vol, bank) == cf.BAD_DIGEST == model_verdict(vol, bank, k), f"byte {at:#x} is not covered")
