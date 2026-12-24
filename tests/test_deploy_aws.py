@@ -264,6 +264,26 @@ class Register(Base):
         self.refused("block 7", deploy.register_ami, "us-east-1")
         self.assertNotIn("register-image", self.aws.names())
 
+    def test_a_snapshot_that_ebs_direct_does_not_know_yet_is_asked_for_again(self) -> None:
+        real, waits = self.aws.list_snapshot_blocks, []
+
+        def late(o, args):
+            waits.append(1)
+            if len(waits) < 4:
+                raise RuntimeError("aws ebs list-snapshot-blocks failed: ResourceNotFoundException Reason: SNAPSHOT_NOT_FOUND")
+            return real(o, args)
+
+        self.aws.list_snapshot_blocks = late
+        self.assertTrue(self.quiet(deploy.register_ami, "us-east-1")["ami_id"])
+        self.assertGreater(len(waits), 4)
+
+        def refused(o, args):
+            raise RuntimeError("aws ebs list-snapshot-blocks failed: AccessDeniedException")
+
+        self.aws.list_snapshot_blocks = refused
+        with self.assertRaisesRegex(RuntimeError, "AccessDenied"):
+            self.quiet(deploy.register_ami, "us-east-1")
+
     def test_an_image_is_used_only_if_it_and_its_snapshot_name_this_efi(self) -> None:
         rec = self.quiet(deploy.register_ami, "us-east-1")
         image, snap = self.aws.images[rec["ami_id"]], self.aws.snapshots[rec["snapshot_id"]]

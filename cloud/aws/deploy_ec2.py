@@ -204,8 +204,16 @@ def verify_snapshot(region: str, snapshot_id: str, blocks: dict[int, bytes]) -> 
     """Read the snapshot back. It must hold exactly these blocks: tags can be set by anyone who may tag."""
     listed: dict[int, str] = {}
     token = None
+    deadline = time.monotonic() + 300.0
     for _ in range(64):
-        page = aws_json(["ebs", "list-snapshot-blocks", "--snapshot-id", snapshot_id, "--no-paginate", *(["--next-token", token] if token else [])], region)
+        while True:  # EBS direct finds a snapshot only about a minute after EC2 calls it completed
+            try:
+                page = aws_json(["ebs", "list-snapshot-blocks", "--snapshot-id", snapshot_id, "--no-paginate", *(["--next-token", token] if token else [])], region)
+                break
+            except RuntimeError as exc:
+                if "SNAPSHOT_NOT_FOUND" not in str(exc) or time.monotonic() > deadline:
+                    raise
+                time.sleep(5.0)
         policy.need(page.get("BlockSize", disk.EBS_BLOCK_BYTES) == disk.EBS_BLOCK_BYTES, f"{snapshot_id} has another block size")
         for b in page.get("Blocks", []):
             listed[b["BlockIndex"]] = b["BlockToken"]
