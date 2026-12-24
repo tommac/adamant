@@ -1065,6 +1065,18 @@ def test_h16_an_unknown_or_short_register_bar_is_refused():
         check(not m.sim.ena_admin_log, f"commands went to a device with a register BAR of {size} bytes")
 
 
+def test_h16_a_bar_without_a_length_does_not_stop_the_boot():
+    """The firmware knows where a BAR is but not how long it is: that device, or that part of it, is not used."""
+    m = device(bar_silent=(("ena", 2),), bar_len={"ena_mem": 0x20000})
+    check(m.state("ST_ENA_USE_LLQ") == 0, "a memory BAR of unknown length is used")
+    nic_works(m, "a memory BAR of unknown length")
+    m = device(bar_silent=(("nvme", 0),))
+    check(m.state("ST_NVME_READY") == 0 and not m.sim.nvme_log, "NVMe registers of unknown length are used")
+    nic_works(m, "NVMe registers of unknown length")
+    m = device(bar_silent=(("ena", 0),))
+    check(m.state("ST_ENA_REGS", 8) == 0 and not m.sim.ena_admin_log and not m.sim.cpu.halted, "NIC registers of unknown length are used")
+
+
 LLQ = (8, 1024, 1, 1, 2, 1 << 7, 0, 0)
 
 

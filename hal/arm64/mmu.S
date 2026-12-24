@@ -112,10 +112,12 @@ mmu_map_range_checked:
     ldp  x29, x30, [sp], #48
     ret
 
-// Map a device BAR: x0 = L0 table, x1 = base (0 = no device), x2 = length, x3 = most we use. Called after the caller made
-// sure that a device whose length is unknown is not used. x0 = 1 / 0.
+// Map a device BAR: x0 = L0 table, x1 = base (0 = no device), x2 = length (0 = the firmware did not say), x3 = most we
+// use. A BAR of unknown length stays unmapped: ena_init, the low-latency queue and nvme_bringup check the length before
+// their first access and do without the device. x0 = 1 / 0.
 mmu_map_bar:
     cbz  x1, 1f
+    cbz  x2, 1f
     cmp  x2, x3
     csel x2, x2, x3, lo
     mov  w3, #4

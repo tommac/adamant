@@ -226,6 +226,7 @@ class AdamantGravitonSimulator:
         rng: str = "good",
         block_io: bool = True,
         bar_len: dict[str, int] | None = None,
+        bar_silent: tuple = (),
         write_cache: bool = True,
         namespace_lbas: int | None = None,
         mmu_on: bool = True,
@@ -257,6 +258,7 @@ class AdamantGravitonSimulator:
         self.rng_bytes_served = 0
         self.block_io = block_io
         self.bar_len = {"ena": 0x4000, "nvme": 0x4000, "ena_mem": 0, **(bar_len or {})}
+        self.bar_silent = bar_silent                # (device, BAR) pairs whose length GetBarAttributes does not say
         self.uefi_out: list[str] = []
         self.uart_out = bytearray()
         self.exited_boot_services = False
@@ -764,6 +766,7 @@ class AdamantGravitonSimulator:
                 dwords[1] = 0x00100006
                 dwords[2] = 0x02000000
                 dwords[4] = ENA_MMIO | 0x4
+                dwords[6] = ENA_MEM | 0x8 if self.bar_len["ena_mem"] else 0
             else:
                 dwords[0] = (0x8061 << 16) | 0x1D0F
                 dwords[1] = 0x00100006
@@ -785,6 +788,9 @@ class AdamantGravitonSimulator:
             cpu.reg_write(UC_ARM64_REG_X0, 0)
         elif name == "PciIo.GetBarAttributes":
             dev = self.pciio_owner[x0]
+            if (dev, x1) in self.bar_silent:
+                cpu.reg_write(UC_ARM64_REG_X0, EFI_UNSUPPORTED)
+                return
             desc_addr = self.bar_descs[dev]
             bar_idx = x1
             mmio_base = (ENA_MMIO if dev == "ena" else NVME_MMIO) if bar_idx == 0 else 0

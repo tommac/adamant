@@ -111,6 +111,7 @@ fixed, and the scripts of that pass now fail.
 | R-5 | `/_acp` stored records that are not UTF-8. Every later scan was then invalid JSON. We found the same for binary files in `adamant_get_file` and `adamant_ns_walk`, and later for records stored with `PUT /_adamant/kv/<key>`, which the first fix had left out. | Such records are refused with `400` on every way in, and such files are not shown (`415`). | `test_r5_*` |
 | R-6 | A restart with `"commit": false` discarded the changes of others with the right `UPGRADE` alone. | It needs the rights of a rollback when something is uncommitted. | `test_r6_*` |
 | R-7 | Numbers in a `Range` header wrapped at 2^64. | Larger numbers count as beyond every file. | `test_r7_*` |
+| R-8 | The machine did not start when the firmware gave a device register window without its length: the page-table check refused the length 0. It came with the fixes for H-12 and H-16. | Such a window stays unmapped, and the device, or the part of it, is not used. | `test_h16_a_bar_without_a_length_does_not_stop_the_boot` |
 
 One observation is not a defect: after a `507` the new volume may be on the disk or not. The next successful commit or the next
 start decides it. That follows from a disk that does not answer. The second pass did not look at the IPv6 receive path, the EL0
