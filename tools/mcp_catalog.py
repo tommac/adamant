@@ -57,14 +57,16 @@ def _tools_spec() -> list[dict]:
     return [
         {
             "name": "fetch",
-            "annotations": flags,
+            "title": "Fetch a BAIFAI section",
+            "annotations": {**flags, "title": "Fetch a BAIFAI section"},
             "description": "Fetch the complete public BAIFAI section matching one search result ID, including its canonical URL.",
             "inputSchema": obj(id={"type": "string", "description": "Exact section ID returned by search"}),
             "outputSchema": obj(**cit, text=s),
         },
         {
             "name": "search",
-            "annotations": flags,
+            "title": "Search BAIFAI documentation",
+            "annotations": {**flags, "title": "Search BAIFAI documentation"},
             "description": "Search public BAIFAI language, CLI, examples, benchmarks and Prover documentation. Returns up to eight section IDs, titles and citation URLs.",
             "inputSchema": obj(query={"type": "string", "description": "Words or a phrase to find in the BAIFAI documentation"}),
             "outputSchema": obj(results=arr),
