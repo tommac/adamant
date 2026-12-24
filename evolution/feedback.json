@@ -232,8 +232,8 @@
       "acceptance_test": "Declare the firewall state once. Leaving `cap` out of the volume does not compile. A generated round trip (write, read, compare) covers every durable field, and an older volume without the field reads as its default. An operation that sets `tokens` and answers `durable: true` does not compile."
     },
     {
-      "iteration": 18,
-      "id": "BFC-CLOSED-DECODE-028",
+      "iteration": 19,
+      "id": "BFC-CLOSED-DECODE-029",
       "status": "unsigned_proposal",
       "implemented_in_signed_population": false,
       "observation": "`mint_cap` ignored members it does not know. A caller who asked for a seal limited to `/kv/orders/` with a field `prefix` got one for all of `/kv` and no warning. In `wasm/tools.bfc` and in the assembly a request is read by asking for one name after the other, so nothing knows which names were never asked for. The fix counts the members twice, once all and once the known ones, and the list of known names is a second list next to the code that reads them. 290 security tests had passed before.",
