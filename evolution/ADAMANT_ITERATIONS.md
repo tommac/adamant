@@ -55,7 +55,7 @@ Attempts that failed:
 ## Iteration 16: an image that carries a site
 
 The image of v1.1.0 with the pages of baifai.dev in place of the default ones. No BAIFAI, assembly or tool that makes the image changed, and the
-default image still has the digest `8d35a98e...`. All evidence is from emulation, on a software CPU and in a virtual machine on one Mac.
+default image keeps its digest (`8d35a98e...` on `759189f`, `aa7423a5...` on `53692ce`). All evidence is from emulation, on a software CPU and in a virtual machine on one Mac.
 
 Attempts that failed:
 
