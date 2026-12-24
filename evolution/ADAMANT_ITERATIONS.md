@@ -67,6 +67,8 @@ Attempts that failed:
   because the last command of the pipe did.
 - **`test_h06_the_client_says_nothing_to_another_machine` failed now and then,** with the default image too. It read the recorded traffic
   before the bridge was done with it.
+- **Two tests failed by chance on a correct image.** One wrote 0xFF over a byte of a record's time, which changes nothing in 1 of 256 runs.
+  The other allowed at most 4 of 143 neighbouring sequence numbers to be close, which random numbers exceed in 0.6% of the runs.
 - **Two rounds of the suites do not count:** files of the tests changed while they ran, and one test was stopped by hand.
 
 ## Iteration 13: Parley, an MCP server without a web server
