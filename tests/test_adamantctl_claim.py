@@ -28,7 +28,7 @@ import adamantctl  # noqa: E402
 
 BOOTSTRAP = "Bootstrap-token_for-the-tests-0000000000001"
 OWNER = "an-owner-token-from-a-password-manager-01"
-BANNER = "ADAMANT-OS/1.0 ARM64 ZERO-SHELL\r\nS[BOOT] GEN1=OK\r\n"
+BANNER = "ADAMANT-OS/1.1 ARM64 ZERO-SHELL\r\nS[BOOT] GEN1=OK\r\n"
 
 
 class Machine:

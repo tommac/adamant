@@ -1102,7 +1102,7 @@ u16_uefi_exit:
     .short 'S','e','r','v','i','c','e','s',' ','-','>',' ','Z','e','r','o','-','S','h','e','l','l',' ','B','a','r','e','-','M','e','t','a','l',13,10,0
 
 str_boot_banner:
-    .asciz "ADAMANT-OS/1.0 ARM64 ZERO-SHELL\r\nS[BOOT] GEN1=OK GEN2="
+    .asciz "ADAMANT-OS/1.1 ARM64 ZERO-SHELL\r\nS[BOOT] GEN1=OK GEN2="
 str_boot_wx_on:
     .asciz "RO+X MMU_WX=1"
 str_warn_el0:
