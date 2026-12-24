@@ -15,7 +15,7 @@
     "sha256": "18380f840a47e2172317d2ec380657c3295f43af0e05a87ef6c1672dc26b83ac"
   },
   "host_tools": {
-    "note": "Programs that built and proved the reviewed image. tools/build.py uses a tool only if its digest is listed. Add an entry by hand after `python3 tools/toolchain.py`; no other platform has been reviewed. llvm-mc is not used: clang assembles.",
+    "note": "Programs that built and proved the reviewed image. tools/build.py uses a tool only if its digest is listed. Add an entry by hand after `python3 tools/toolchain.py`; no other platform has built it. linux-x86_64 lists only the Lean that checks the committed proofs in CI: the program and libraries of the archive in ci_downloads, whose digests were computed on a Mac without running it. llvm-mc is not used: clang assembles.",
     "darwin-arm64": {
       "baifai": {
         "version": "baifai 2.0.0",
@@ -48,13 +48,22 @@
         ],
         "libraries_sha256": "54dfc6cdafa2d3a06697e6bea1e70c3c242de4b68ea73b79a5f72b08645dbe7a"
       }
+    },
+    "linux-x86_64": {
+      "lean": {
+        "version": "Lean (version 4.37.1, x86_64-unknown-linux-gnu, commit 6be762c4573d467cf3159beda61a8e74cc269a36, Release)",
+        "sha256": [
+          "d42bdbe506509e88ecadfef183c0df6f55ddb4dd0c7a9933cb224000c0688490"
+        ],
+        "libraries_sha256": "067720b4394f2cc74b94161a26f6a7aeae29282837a954826fda81b993803960"
+      }
     }
   },
   "ci_downloads": {
-    "note": "What .github/workflows/verify.yml would fetch. A null digest was not established: the job that needs it fails. The URLs have not been opened either.",
+    "note": "What .github/workflows/verify.yml fetches. A null digest was not established: the job that needs it fails. The digest of Lean is the one GitHub states for the release file, and that of the file downloaded on 24 December 2026.",
     "lean": {
       "url": "https://github.com/leanprover/lean4/releases/download/v4.37.1/lean-4.37.1-linux.tar.zst",
-      "sha256": null
+      "sha256": "dd354d8f12414de3ca9c53290c70c38f4272bd6d6c9b659da24fd3438873bea1"
     },
     "unicorn": {
       "url": null,
