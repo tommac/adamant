@@ -203,6 +203,15 @@
       "observation": "The version of the system is written by hand in 17 files: two assembly files, BAIFAI modules, Python tools, a CloudFormation template and documents. While 1.1.0 was prepared, the console banner in `hal/arm64/boot.S` still said 1.0 after all other texts had been changed. The build, the 210 proven functions and the gate had no reason to object. It was seen in the boot log of the emulator, after the test suites had been started; those runs were stopped and thrown away because the image had to change. `tests/test_version.py` now compares the places, but only in this repository and only for spellings it knows.",
       "proposal": "A `release` record in the package manifest of a BAIFAI module (name, version, stability; `stability` was proposed separately for the website). `build-total` offers its fields as typed constants, `(release.version)` as `&bytes`, and writes the same values to a generated assembler include file and to the JSON report. A literal in a module that contains the name followed by another version is reported as `W_RELEASE_LITERAL`.",
       "acceptance_test": "Changing the version in the manifest alone changes the console banner, the HTTP `Server` line, the MCP `serverInfo` and the pages of the built image, and nothing else in it. A module that spells `Adamant OS 1.0` in a literal while the manifest says 1.1.0 is reported with its position. The guest compiler and the native host give the same bytes."
+    },
+    {
+      "iteration": 14,
+      "id": "BFC-REPLY-SHAPE-024",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "`deploy_ec2.py verify-live` would have called a healthy machine not qualified. It expected `ok` in the answer of `adamant_snapshot_restore`, which is the status object and has no such member, and it let a seal for /web commit while /kv had something staged, which the image rightly refuses with 403. 29 tests passed, because they ask a hand-written model of a machine that answered what the tool expected. Another review found it by running the same checks against the built image in the emulator. `tests/test_verify_live.py` now does that.",
+      "proposal": "A `reply` declaration in BAIFAI that names the members and types of each answer a tool can give, its refusals included. The function that writes the answer is checked against it, and `build-total` exports all declarations as JSON Schema, so that clients and test models can be checked against what the image really answers.",
+      "acceptance_test": "A tool whose code writes a member that is not declared, or omits a required one, does not compile. The exported schema refuses a model that answers `adamant_snapshot_restore` with `{\"ok\": true}` and accepts the answer recorded from the image."
     }
   ],
   "baifai_evolution_receipt_id": "8c5474942e0c8eaf73aba38ead1445227b0b9bd18dc1212affa79a3071519fab",

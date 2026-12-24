@@ -483,6 +483,7 @@ def qualify_before_reboot(cli: adamantctl.AdamantAgentClient, agent: Callable[[s
     checks.add("no_control_without_a_credential", (c := _status_of(agent("").call_tool("adamant_list_files", {}))) is not None, c)
     checks.add("acp_state", (r := cli.acp_frame(opcode=1))["ok"], r.get("status"))
     checks.add("acp_kv_put", (r := cli.acp_frame(opcode=3, arg0=len(b"db/inventory"), payload=b"db/inventory500"))["ok"], r.get("status"))
+    cli.call_tool("adamant_commit")  # while /kv has something staged, a seal for /web cannot commit
 
     challenge = b"graviton-qualification " + secrets.token_hex(16).encode()
     keys = cli.call_tool("adamant_factotum", {"op": "pubkeys"})
@@ -509,7 +510,8 @@ def qualify_before_reboot(cli: adamantctl.AdamantAgentClient, agent: Callable[[s
     old = cli.call_tool("adamant_ns_walk", {"path": "/dump/0/web/index.html"})
     checks.add("snapshot_keeps_the_old_page", snap.get("ok") is True and old.get("content") == QUALIFY_PAGE, snap.get("ok"))
     checks.add("snapshot_is_read_only", (c := _status_of(cli.call_tool("adamant_ns_walk", {"path": "/dump/0/web/index.html", "op": "write"}))) in (403, 405), c)
-    checks.add("snapshot_restored", (r := cli.call_tool("adamant_snapshot_restore", {"slot": 0})).get("ok") is True, r.get("ok"))
+    c = _status_of(cli.call_tool("adamant_snapshot_restore", {"slot": 0}))  # a restore answers with the status of the machine
+    checks.add("snapshot_restored", c is None and cli._request("GET", "/")[2].decode() == QUALIFY_PAGE, c)
     checks.add("metrics_exposed", (n := cli.metrics().count("adamant_tls13_handshakes_total")) > 0, n)
 
 

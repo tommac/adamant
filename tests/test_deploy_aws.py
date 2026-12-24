@@ -482,6 +482,7 @@ class GoodMachine:
         return "adamant_tls13_handshakes_total 4\n"
 
     def acp_frame(self, opcode, **_):
+        self.w["staged_kv"] = self.w.get("staged_kv") or opcode == 3
         return {"ok": True, "status": 200}
 
     def _request(self, method, path, body=None, *_):
@@ -510,7 +511,12 @@ class GoodMachine:
             if op == "export_private_key":
                 return {"ok": False, "status": 403, "_is_error": True}
             return {"ok": True, "ed25519_pub": "00" * 32, "domain": "ADAMANT-ATTEST-v1", "signature": "00" * 64}
+        if name == "commit":
+            w["staged_kv"] = False
+            return {"os": "Adamant-OS"}
         if name == "put_file":
+            if args["commit"] and self.token == "cap_web" and w.get("staged_kv"):
+                return {"ok": False, "error": "uncommitted_changes_outside_scope", "status": 403, "_is_error": True}
             w["files"][args["path"]] = args["content"]
             return {"ok": True, "committed": args["commit"]}
         if name == "service_deploy":
@@ -519,6 +525,7 @@ class GoodMachine:
             w["snap"] = dict(w["files"])
         if name == "snapshot_restore":
             w["files"] = dict(w["snap"])
+            return {"os": "Adamant-OS"}
         if name == "ns_walk":
             return {"ok": False, "status": 405, "_is_error": True} if args.get("op") == "write" else {"ok": True, "content": w["snap"]["/index.html"]}
         if name == "system_power":
