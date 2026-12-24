@@ -14,7 +14,7 @@ import artifacts  # noqa: E402
 VERSION = json.loads((ROOT / "toolchain/lock.json").read_text())["os_version"]
 SHORT = VERSION.rsplit(".", 1)[0]
 # "Adamant OS 1.1", "Adamant-OS/1.1", "ADAMANT-OS/1.1", and the version field that follows the name in a JSON text.
-STATED = re.compile(r"adamant[- ]os[ /](\d+(?:\.\d+)+)|adamant[- ]os(?:-beacon)?\\*\",\s*\\*\"version\\*\":\s*\\*\"(\d+(?:\.\d+)+)", re.I)
+STATED = re.compile(r"adamant[- ]os[ /-](\d+(?:\.\d+)+)|adamant[- ]os(?:-beacon)?\\*\",\s*\\*\"version\\*\":\s*\\*\"(\d+(?:\.\d+)+)", re.I)
 PLACES = (
     "hal/arm64/boot.S", "hal/arm64/services_http_mcp.S", "tools/default_fs.py", "tools/build.py", "tools/adamantctl.py",
     "wasm/hal.bfc", "wasm/tab.bfc", "wasm/text.bfc", "wasm/site.bfc", "cloud/aws/deploy_ec2.py", "cloud/aws/marketplace/publish.py",
@@ -60,7 +60,7 @@ class Version(unittest.TestCase):
         self.assertEqual(re.findall(r'^version: "(.*)"$', (ROOT / "CITATION.cff").read_text(), re.M), [VERSION])
 
     def test_the_pattern_finds_each_form(self) -> None:
-        forms = 'ADAMANT-OS/1.0 ARM64', 'Adamant OS 1.0 &mdash;', '(Adamant-OS/1.0; BAIFAI', '{\\"os\\":\\"Adamant-OS\\",\\"version\\":\\"1.0\\"', '"os": "Adamant OS",\n  "version": "1.0"', '"name":"adamant-os-beacon","version":"1.0"'
+        forms = 'ADAMANT-OS/1.0 ARM64', 'Adamant OS 1.0 &mdash;', '"Adamant-OS-1.0-experimental"', '(Adamant-OS/1.0; BAIFAI', '{\\"os\\":\\"Adamant-OS\\",\\"version\\":\\"1.0\\"', '"os": "Adamant OS",\n  "version": "1.0"', '"name":"adamant-os-beacon","version":"1.0"'
         for form in forms:
             self.assertEqual(stated(form), ["1.0"], form)
         self.assertEqual(stated(utf16_source("  .short 'A','d','a','m','a','n','t',' '\n  .short 'O','S',' ','1','.','0',13,10,0")), ["1.0"])

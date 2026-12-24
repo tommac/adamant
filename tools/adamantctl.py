@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Adamant OS 1.1 — Zero-Shell AI Agent SDK & Binary ACP / 21-Tool MCP Client (`adamantctl`).
+"""Adamant OS 1.1 — Zero-Shell AI Agent SDK & Binary ACP / 23-Tool MCP Client (`adamantctl`).
 
 Designed for autonomous AI agents operating bare-metal Adamant OS instances over Native TLS 1.3 (:443):
   - Binary Machine-to-Machine ACP Frames (`POST /_acp`, 64-byte `ADMNTACP` state-vector & Merkle protocol)
-  - 21-Tool Synthetic Namespace MCP Portal (`POST /mcp`)
+  - 23-Tool Synthetic Namespace MCP Portal (`POST /mcp`)
   - Factotum zero-key-exposure Ed25519 attestation & attenuated per-agent `rfork` capability minting
 
 Transport policy (the bearer token is the root credential):
@@ -53,6 +53,7 @@ ACP_MAGIC = 0x504341544E4D4441  # b"ADMNTACP"
 LE_PROD_DIRECTORY = "https://acme-v02.api.letsencrypt.org/directory"
 LE_STAGING_DIRECTORY = "https://acme-staging-v02.api.letsencrypt.org/directory"
 MAX_RESPONSE = 64 << 20
+MAX_BODY = 0x20000 - 16 - 2048  # the machine takes requests of 131,056 bytes; 2 KiB of them are left for the head
 OPENSSL_TIMEOUT = 30.0
 
 
@@ -304,6 +305,9 @@ class AdamantAgentClient:
         content_type: str = "application/json",
     ) -> tuple[int, dict[str, str], bytes]:
         headers = {"User-Agent": "AdamantAgentSDK/1.0"}
+        if body is not None and len(body) > MAX_BODY:
+            # The machine answers 413 while the rest is still being sent, and that answer can get lost.
+            raise AdamantSecurityError(f"the request has {len(body)} bytes, but the machine takes {MAX_BODY} at once. It was not sent.")
         if body is not None:
             headers["Content-Type"] = content_type
         authorization = self._authorization()
@@ -1245,6 +1249,9 @@ def _run_command(cli: AdamantAgentClient, args: argparse.Namespace) -> int:
     elif args.cmd == "site-sync":
         uploaded = []
         files, hidden = site_sync_files(args.directory)
+        for rel, data in files:
+            if len(data) > MAX_BODY:
+                raise site_files.SiteError(f"{rel} has {len(data)} bytes, but the machine takes {MAX_BODY} at once. Nothing was uploaded")
         for rel, data in files:
             r = cli.put_site_file(rel, data)
             uploaded.append({"path": rel, "result": r})

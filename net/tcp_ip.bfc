@@ -292,15 +292,19 @@ fn tcp_over_share 2:
 ; Which slot may a new SYN take?
 ; $0 = state | same_source<<8 | over_share<<9, $1 = tx_len (bytes queued and not yet fully acknowledged),
 ; $2 = ticks since the slot last sent or accepted a segment, $3 = ticks per second (0 = no clock).
-; Returns 0 = free, 1 = half-open (SYN_RCVD), 2 = closing with nothing queued, 3 = idle for 8 s or more,
-; 4 = keep: a connection that is active or still has a response in flight is never evicted, and a source over
-; its share can only replace connections of its own.
+; Returns 0 = free, 1 = half-open for 2 s or more, 2 = closing with nothing queued, 3 = idle for 8 s or more, or
+; half-open for less than 2 s, 4 = keep: a connection that is active or still has a response in flight, and a handshake
+; in its first 125 ms. The SYN is dropped then and comes again after a second; taking the slot of a handshake that is under
+; way would reset its client. A source over its share can only replace connections of its own.
 fn tcp_evict_rank 4:
   (let ((st (bits $0 0 8))
         (idle (sel (> $3 0) (>= $2 (<< $3 3)) false))
         (aged (sel idle 3 4))
+        (fresh (< $2 (>>> $3 3)))
+        (young (< $2 (<< $3 1)))
+        (half (sel (> $3 0) (sel fresh 4 (sel young 3 1)) 1))
         (rank (sel (== st 0) 0
-                (sel (== st 1) 1
+                (sel (== st 1) half
                   (sel (== st 3) (sel (== $1 0) 2 aged) aged)))))
     (sel (== (bits $0 9 1) 0) rank
       (sel (== st 0) 4 (sel (== (bits $0 8 1) 1) rank 4))))

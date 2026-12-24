@@ -20,7 +20,8 @@ macOS so far, not a part of the bare-metal image; sections 1 and 2 are about the
 Port 80 answers discovery and `adamant_about` only. Every other control request
 there, and every request with an `Authorization` header, gets `403`
 (`tls_required`). A request carries one credential, once: the owner token or a
-seal `cap_<16 hex>_<16 hex>_<32 hex>`.
+seal `cap_<32 hex>_<32 hex>`. A request has at most 131,056 bytes, head included;
+a longer one gets `413`. In JSON a file counts with its escapes.
 
 ---
 
@@ -33,13 +34,13 @@ seal `cap_<16 hex>_<16 hex>_<32 hex>`.
 | `+0x00` | `u64` | `magic` | `0x504341544E4D4441` (`"ADMNTACP"`) |
 | `+0x08` | `u32` | `opcode` | `1=STATE_VEC`, `2=KV_GET_BIN`, `3=KV_PUT_CAS_BIN`, `4=RCPU_EVAL_BIN`, `5=FACTOTUM_SIGN_BIN`, `6=COMMIT_MERKLE` |
 | `+0x0C` | `u32` | `flags` | `bit 0`: auto-commit to NVMe (needs `COMMIT`); `bits [2:1]`: `cas_mode` (`0=any`, `1=if_ver_eq`, `2=if_absent`) |
-| `+0x10` | `u64` | `cap_word` | First part of a seal inside the frame, or `0` when the credential is in the `Authorization` header |
-| `+0x18` | `u64` | `cap_ext` | Second part of that seal (serial and expiry), or `0` |
+| `+0x10` | `u64` | `cap_word` | The first 16 hex digits of a seal inside the frame, as a number, or `0` when the credential is in the `Authorization` header |
+| `+0x18` | `u64` | `cap_ext` | The next 16 hex digits of that seal (serial and expiry), or `0` |
 | `+0x20` | `u64` | `arg0` | `key_len` (opcode `3`) or `handler_op` (`1..7`, opcode `4`) |
 | `+0x28` | `u64` | `arg1` | `expected_version` (opcode `3`) or `req_param` (opcode `4`) |
 | `+0x30` | `u64` | `reserved0` | `0` |
 | `+0x38` | `u64` | `payload_len` | Byte length (`0..16384`) immediately following the 64-byte header |
-| after the payload | `16B` | `cap_tag` | Third part of the seal, only if `cap_word` is not `0`. The length of the request has to be exact |
+| after the payload | `16B` | `cap_tag` | The 32 hex digits behind the second `_`, as bytes, only if `cap_word` is not `0`. The length of the request has to be exact |
 
 `STATE_VEC` (`1`) is public. The other opcodes need the tree and the right of the MCP tool they mirror: `/kv` `READ`
 (`2`), `/kv` `WRITE` (`3`), `/srv` `EXEC` (`4`), `/factotum` `SIGN` (`5`), and `COMMIT` with every tree that has staged

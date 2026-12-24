@@ -80,7 +80,7 @@ class Copy(unittest.TestCase):
     def test_claims_about_the_whole_system(self):
         for text in (
             "a fully verified kernel", "100% proven", "a formally verified operating system", "The entire OS is proven.", "Every instruction is verified.",
-            "All executable bytes in the image are proven", "provably secure", "It is formally verified bare-metal OS code",
+            "All executable bytes in the image are proven", "provably secure", "It is formally verified bare-metal OS code", "a 100% pure BAIFAI operating system",
         ):
             with self.subTest(text=text):
                 self.assertTrue(claims.lint(text, "x"), text)

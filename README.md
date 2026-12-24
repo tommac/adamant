@@ -20,7 +20,7 @@ This file describes the source in this tree. Release `v1.0.1` and earlier behave
 The <!--n functions-->210<!--/n--> policy and decision functions, all proven total, are compiled by the self-hosted **BAIFAI** compiler (`toolchain/rebuilt.bf`, `--cross-check`) and covered by **<!--n theorems_total-->262<!--/n--> Lean 4 (`v4.37.1`) theorems**: <!--n theorems_machine_code-->225<!--/n--> say that the machine code of each function computes what its source says, <!--n theorems_policy-->20<!--/n--> state properties of <!--n policy_functions-->17<!--/n--> policy functions, and <!--n theorems_bridge-->17<!--/n--> connect the two. They are about 10% of the source tokens. HTTP and JSON parsing, TLS record and handshake code, multi-round cryptography, TCP/IP, drivers and storage I/O are handwritten AArch64 assembly in `hal/arm64/`, which is tested but **not** formally verified (see the primary technical white paper **[Published in certXiv (`certxiv:2612.00177v1`)](https://certxiv.org/abs/certxiv:2612.00177v1)** and [`paper/adamant_whitepaper.pdf`](paper/adamant_whitepaper.pdf)).
 
 <!--coverage-->
-Of the 170,504 executable bytes in the image, 72,320 (42.4%) are BAIFAI functions whose machine code Lean has checked against their source. The other 98,184 bytes are handwritten assembly. They are tested, not proven. The assembly can reach 194 of the 210 functions. A theorem about a function says nothing about the code that calls it. The build writes these numbers to `proof/build_record.json`; `tools/release_gate.py` recomputes them.
+Of the 172,716 executable bytes in the image, 72,484 (41.9%) are BAIFAI functions whose machine code Lean has checked against their source. The other 100,232 bytes are handwritten assembly. They are tested, not proven. The assembly can reach 194 of the 210 functions. A theorem about a function says nothing about the code that calls it. The build writes these numbers to `proof/build_record.json`; `tools/release_gate.py` recomputes them.
 <!--/coverage-->
 
 ### Try It in a Browser Tab
@@ -74,10 +74,10 @@ flowchart LR
 ### Key Capabilities
 
 - **Zero-Shell Agent Control (`ACP` + `MCP` over Native TLS 1.3 `:443`)**:
-  - **Binary Agent Capsule Protocol (`POST /_acp`)**: Zero-ASCII 64-byte fixed-width `ADMNTACP` binary frames exchanging raw 64-bit executive registers, 256-bit SHA-256 Merkle roots, ACID Compare-And-Swap KV tuples, Ed25519 attestations, and `.bf` capsule evaluations in a single round-trip.
+  - **Binary Agent Capsule Protocol (`POST /_acp`)**: Zero-ASCII 64-byte fixed-width `ADMNTACP` binary frames exchanging raw 64-bit executive registers, 256-bit SHA-256 Merkle roots, ACID Compare-And-Swap KV tuples, Ed25519 attestations, and runs of built-in handlers in a single round-trip.
   - **23-Tool Namespace MCP Portal (`POST /mcp`)**: Standard Streamable HTTP Model Context Protocol (`2025-03-26`) auto-discovered via `/.well-known/adamant.json` and `/llms.txt` (including open unauthenticated `adamant_about`, sanitized `adamant_status`, and 5 `adamant://*` MCP resources, plus 21 Factotum-sealed operator tools).
 - **Plan 9-Inspired Private Namespaces, Factotum Enclave, & Zero-Key-Export Let's Encrypt**:
-  - **Monotonic `rfork` Capability Seals**: an agent with `ADMIN` on `/factotum` mints narrower seals (`cap_<16 hex>_<16 hex>_<32 hex>`) that limit the visible namespaces (`/web`, `/kv`, `/dump`, `/factotum`, `/net`, `/srv`, `/plumb`, `/sys`), the rights and the lifetime. Trees outside a seal are **unnameable (`404`)**. The tag is HMAC-SHA-256 cut to 128 bits, under a key that changes at every boot. One authorization table decides for MCP, `/_acp`, the `/_adamant/*` REST routes, the `commit` flag, namespace walks, RCPU, the Plumber and services.
+  - **Monotonic `rfork` Capability Seals**: an agent with `ADMIN` on `/factotum` mints narrower seals (`cap_<32 hex>_<32 hex>`) that limit the visible namespaces (`/web`, `/kv`, `/dump`, `/factotum`, `/net`, `/srv`, `/plumb`, `/sys`), the rights and the lifetime. Trees outside a seal are **unnameable (`404`)**. The tag is HMAC-SHA-256 cut to 128 bits, under a key that changes at every boot. One authorization table decides for MCP, `/_acp`, the `/_adamant/*` REST routes, the `commit` flag, namespace walks, RCPU, the Plumber and services.
   - **TLS only**: port 80 serves the public site, ACME challenges, discovery and `adamant_about`. Every other control request there, and every request with an `Authorization` header, is refused before the credential is read.
   - **Keys and Let's Encrypt (`ECDSA P-256`)**: keys come from the firmware's `EFI_RNG_PROTOCOL` and the CPU's `RNDR`. Without either the machine refuses to boot; no clock counts as entropy. Each TLS handshake has its own X25519 key. The TLS key signs handshakes and PKCS#10 requests for itself (`op="sign_p256"`), and nothing else. A separate Ed25519 key signs attestations (`op="sign"`) with a fixed prefix. No interface returns a private key (`403`). On disk the P-256 key and the credential verifier are in one block sealed with ChaCha20-Poly1305 under a key from a firmware variable. Files, key-value data and snapshots are **not** encrypted, so use EBS encryption and restrict snapshot access. `adamantctl.py acme-issue --domain <fqdn>` completes Let's Encrypt HTTP-01 validation and installs the chain (`adamant_tls_cert`), which has to be for this machine's key.
   - **`O(1)` Epoch Revocation**: `adamant_factotum(op="revoke_all")`, for the owner only, moves a 64-bit epoch and ends every seal at once (`401`).
@@ -91,7 +91,7 @@ flowchart LR
   - Handlers run at EL0 with two code pages and one stack page, after at most 1024 instructions they are stopped, and a self-test at boot has to show that nine ways out are closed. Otherwise no handler runs (`503`).
   - 4-level ARMv8 page tables whose descriptors are chosen by `bf_mmu_pte_attr` and checked by `bf_mmu_wx_valid`: active `Gen2` BAIFAI code is mapped **Read-Only + Executable (`RO+X`)**, bootstrap `Gen1` and guard pages are **unmapped**, and `SCTLR_EL1.WXN = 1`. If the tables cannot be completed or switched on, the boot stops.
 - **Cloud-Native Bare-Metal Hardware Support**:
-  - Native UEFI PE32+ (`\EFI\BOOT\BOOTAA64.EFI`) with ACPI `SPCR`/`FACP`/`MADT` discovery, polling AWS Nitro **ENA** (`IPv4` + `IPv6` `ICMPv6`/`NDP`, `DHCPv4`, `IMDSv2`), polling **NVMe**, Prometheus `/metrics`, and sub-second **ARM PSCI 1.0** (`HVC #0` / `SMC #0`) hardware reboot and shutdown.
+  - Native UEFI PE32+ (`\EFI\BOOT\BOOTAA64.EFI`) with ACPI `SPCR`/`FACP`/`MADT` discovery, polling AWS Nitro **ENA** (`IPv4` + `IPv6` `ICMPv6`/`NDP`, `DHCPv4`, `IMDSv2`), polling **NVMe**, Prometheus `/metrics`, and **ARM PSCI 1.0** (`HVC #0` / `SMC #0`) hardware reboot (median `3.24 s` in nine trials with an earlier image) and shutdown.
 
 ---
 
@@ -121,7 +121,7 @@ flowchart LR
 - `elan` / Lean 4 (`leanprover/lean4:v4.37.1`)
 - Python 3.12+ with `unicorn` (`2.1+`) and an OpenSSL with TLS 1.3
 
-### Full Formal Proof + Disk Build + Unicorn ARM64 Emulation
+### Build, Proof Checks, Disk Image and Emulation
 ```bash
 make verify
 ```

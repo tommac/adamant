@@ -18,12 +18,12 @@
   every emitted AArch64 function—and the linked whole-program entry theorem
   `checked_program`—is semantically equivalent to its BAIFAI SSA specification.
 - **Dual-Generation Boot Self-Reassembly**: Before serving a single packet,
-  Adamant's `bf_emit` function re-encodes all <!--n words-->18,080<!--/n--> kernel machine
+  Adamant's `bf_emit` function re-encodes all <!--n words-->18,121<!--/n--> kernel machine
   words twice (`Gen1 -> Gen2`) and verifies 100% byte equality against the
   immutable reference text, halting with `'F'` on any single-bit discrepancy.
 
 <!--coverage-->
-Of the 170,504 executable bytes in the image, 72,320 (42.4%) are BAIFAI functions whose machine code Lean has checked against their source. The other 98,184 bytes are handwritten assembly. They are tested, not proven. The assembly can reach 194 of the 210 functions. A theorem about a function says nothing about the code that calls it. The build writes these numbers to `proof/build_record.json`; `tools/release_gate.py` recomputes them.
+Of the 172,716 executable bytes in the image, 72,484 (41.9%) are BAIFAI functions whose machine code Lean has checked against their source. The other 100,232 bytes are handwritten assembly. They are tested, not proven. The assembly can reach 194 of the 210 functions. A theorem about a function says nothing about the code that calls it. The build writes these numbers to `proof/build_record.json`; `tools/release_gate.py` recomputes them.
 <!--/coverage-->
 
 ---
@@ -71,7 +71,7 @@ proven, and has had no independent audit:
    `Authorization` header, gets `403` before the credential or the body is read.
    After 10 wrong credentials an address gets one try every 4 seconds.
 3. **Capability seals**: `adamant_factotum(op="mint_cap")` makes seals
-   (`cap_<16 hex>_<16 hex>_<32 hex>`) with namespaces, rights and a lifetime,
+   (`cap_<32 hex>_<32 hex>`) with namespaces, rights and a lifetime,
    never more than the caller has.
    - The tag is HMAC-SHA-256 cut to 128 bits, over the capability word, serial,
      expiry and a 64-bit epoch, under a key that is made at every boot. Seals

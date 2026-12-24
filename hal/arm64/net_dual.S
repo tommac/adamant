@@ -562,6 +562,10 @@ tcp_pump_tx_window:
     and  w27, w0, #0xffff       // next_chunk_len
     cbz  w27, 9f
     ubfx w9, w0, #16, #1        // the last bytes, with room for the FIN
+    mov  w10, #TCP_SEG_BYTES
+    cmp  w27, w10
+    csel w27, w27, w10, ls
+    csel w9, w9, wzr, ls        // cut short: not the last bytes any more
     and  w9, w9, w22
     orr  w5, w9, #24            // PSH | ACK, FIN with the last segment
 
@@ -626,6 +630,10 @@ tcp_retransmit_una:
     invoke tcp_tx_window_step
     ands w7, w0, #0xffff
     b.eq 9f
+    mov  w9, #TCP_SEG_BYTES
+    cmp  w7, w9
+    csel w7, w7, w9, ls
+    csel w0, w0, wzr, ls        // cut short: no FIN with it
     ldrb w9, [x25, #TCS_SEND_FIN]
     ldr  w10, [x25, #TCS_TX_SENT]
     cmp  w26, w10
@@ -716,7 +724,7 @@ net_timers:
     add  x25, x19, x9
     mov  w28, #TCP_MAX_SLOTS
 3:  ldr  w0, [x25, #TCS_STATE]
-    cbz  w0, 8f
+    cbz  w0, 75f
     slot_ext x24, x25
     ldr  w22, [x25, #TCS_TX_LEN]
     ldr  w9, [x25, #TCS_RX_LEN]
@@ -796,6 +804,18 @@ net_timers:
     ldr  w9, [x19, #ST_NET_EXPIRED]
     add  w9, w9, #1
     str  w9, [x19, #ST_NET_EXPIRED]
+
+75: // No connection (any more). A reset, a time limit or an eviction ends one without tls13_on_tcp_data: the keys go here.
+    mov  w22, #TCP_MAX_SLOTS
+    sub  w22, w22, w28
+    mov  w0, w22
+    bl   tls13_slot_ptr
+    ldr  w9, [x0, #TLSS_STATE]
+    cbz  w9, 8f
+    cmp  w9, #3                 // closed: they are gone already
+    b.eq 8f
+    mov  w0, w22
+    bl   tls13_session_reset
 
 8:  add  x25, x25, #TCP_SLOT_SIZE
     subs w28, w28, #1
@@ -1360,7 +1380,11 @@ net_rx_ip4:
     mov  x0, x24
     mov  w1, w25
     bl   ip4_l4_csum_ok
-    orr  w1, w26, w0, lsl #10
+    cbnz w0, 2f
+    ldr  w9, [x19, #ST_L4_CSUM_BAD]
+    add  w9, w9, #1
+    str  w9, [x19, #ST_L4_CSUM_BAD]
+2:  orr  w1, w26, w0, lsl #10
     bl   1f
     mov  x9, x0
     mov  x0, x24
@@ -2043,8 +2067,8 @@ tcp_send_syn_ack:
     mov  w5, #18
     b    tcp_send_bare
 
-// Open a slot for the SYN at x28 and answer it. bf_tcp_evict_rank chooses: the lowest rank wins (0 free, 1 half-open,
-// 2 closing with nothing queued, 3 idle for 8 s, 4 keep), the longest idle breaks a tie. When every slot must be kept
+// Open a slot for the SYN at x28 and answer it. bf_tcp_evict_rank chooses: the lowest rank wins (0 free, 1 half-open for 2 s,
+// 2 closing with nothing queued, 3 idle for 8 s or a younger handshake, 4 keep), the longest idle breaks a tie. When every slot must be kept
 // the SYN is dropped: an active connection is never evicted, and a source with more than its share gets no other's slot.
 tcp_open_slot:
     stp  x29, x30, [sp, #-96]!

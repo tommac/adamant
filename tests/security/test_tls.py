@@ -693,6 +693,24 @@ def test_h18_session_secrets_are_wiped_at_the_end():
         check(k not in ws, "a session secret is left after the connection")
 
 
+def test_h18_session_secrets_are_wiped_when_the_client_is_gone():
+    for how in ("a reset", "silence"):
+        m = Machine()
+        c = Client(m).open()
+        at = session(m, "TLSS_STATE")
+        keys = [c.tx.secret, c.tx.key, c.rx.secret, c.rx.key]
+        live = m.workspace(at, 0x8000)
+        check(all(k in live for k in keys), "the test looks in the wrong place")
+        if how == "a reset":
+            c.drop()
+        else:
+            m.scale_clock(100)
+        m.sim.run_for(1)
+        check(not m.slots(), f"{how} did not end the connection")
+        ws = m.workspace(at, 0x8000)
+        check(not any(k in ws for k in keys), f"a session secret is left after {how}")
+
+
 # --- robustness --------------------------------------------------------------------------------------------------------
 
 def test_l06_fuzz_client_hello_and_records():

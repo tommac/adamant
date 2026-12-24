@@ -189,7 +189,7 @@ def check_instance(instance: dict, *, ami_id: str, groups: list[str]) -> None:
 def redact(text: str, *secrets: str) -> str:
     """Console text for a log or a report: without the one-time token and the given addresses and names."""
     text = re.sub(r"token=\S+", "token=<redacted>", text)
-    text = re.sub(r"cap_[0-9a-f]{16}_[0-9a-f]+", "cap_<redacted>", text)
+    text = re.sub(r"cap_[0-9a-f]{16}[0-9a-f_]*", "cap_<redacted>", text)
     for s in secrets:
         if s:
             text = text.replace(s, "<redacted>")

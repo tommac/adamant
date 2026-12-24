@@ -277,6 +277,7 @@
 .equ ST_TCP_TABLE,          0x1400
 .equ TCP_SLOT_SIZE,         64
 .equ TCP_MAX_SLOTS,         16
+.equ TCP_SEG_BYTES,         1240            // most payload in one segment: 1280 bytes with both headers. The peer's MSS is not read, and tunnels go down to 1280
 .equ TCS_STATE,             0x00            // u32 0=FREE 1=SYN_RCVD 2=ESTAB 3=CLOSING
 .equ TCS_PEER_IP,           0x04            // u32
 .equ TCS_PEER_PORT,         0x08            // u16 peer port, +0x0A u16 local port (80 or 443!)
@@ -289,7 +290,7 @@
 .equ TCS_TX_SENT,           0x20
 .equ TCS_IS_TLS,            0x24            // u8 1 if port 443 TLS 1.3 session
 .equ TCS_RTX_COUNT,         0x25            // u8 RTO retransmissions since the last forward ACK
-.equ TCP_MAX_RTX,           6               // give a slot up after this many unanswered RTO bursts
+.equ TCP_MAX_RTX,           8               // give a slot up after this many unanswered RTO bursts: 39.75 s, or its deadline
 .equ TCP_MAX_PROBES,        8               // ... or window probes
 .equ TCS_LAST_TICK,         0x28
 .equ TCS_TX_BUF_PTR,        0x30
@@ -361,6 +362,7 @@
 .equ ST_ENA_RX_NEXT,        0x3B5C          // u32 where the search for a free RX buffer starts
 .equ ST_ENA_TX_NEXT,        0x3B60          // u32 ... TX buffer
 .equ ST_ENA_BAD_CQE,        0x3B64          // u32 completions for a request id that was not outstanding
+.equ ST_L4_CSUM_BAD,        0x3B68          // u32 IPv4 packets for us whose TCP, UDP or ICMP checksum was wrong
 .equ ST_NVME_PRIV,          0x3C00          // 256B nvme_cow.S, uefi_seal.S
 .equ ST_AUDIT_HEAD,         0x3C00          // 32B head of the audit chain; ST_AUDIT_CHAIN shows its first 8 bytes
 .equ ST_KV_ISSUED,          0x3C20          // u64 highest record version given out since boot

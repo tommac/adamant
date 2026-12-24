@@ -306,6 +306,7 @@ def test_h10_blind_requests_never_reach_http():
         check(not any(s.data for s in tcp_out(sent)), f"the request was answered with ACK {guess}")
         check(all(s.flags & RST for s in tcp_out(sent)), f"the forged ACK {guess} drew {tcp_out(sent)}")
         check([s["state"] for s in m.slots() if s["port"] == c.sport] in ([1], []), f"ACK {guess} finished the handshake")
+        c.send(RST, seq=c.seq + 1)      # frees the slot: the next SYN does not replace a handshake under way
     check(m.digest() == before, "a blind request changed state")
     r = m.mcp("kv", {"op": "get", "key": "blind"}, token=owner)
     check("1" != r.data.get("value") if isinstance(r.data, dict) else True, f"the blind write arrived: {r}")
@@ -477,7 +478,8 @@ def test_m02_a_syn_flood_is_limited_and_passes():
         frames = [seg(0x0C000000 + burst * 100 + n, 1000 + n, 80, 7, 0, SYN) for n in range(100)]
         sent += tcp_out(m.exchange(*frames, step=300_000_000))
     answered = sum(s.flags == SYN | ACK for s in sent)
-    check(100 < answered < 320, f"{answered} of 1000 SYNs were answered, the bucket holds 256")
+    check(15 <= answered < 320, f"{answered} of 1000 SYNs were answered, the bucket holds 256")
+    check(m.state("ST_FW_SYN_TOKENS") < 64, "the flood was not charged to the bucket")
     m.poke_state("ST_TIMER_HZ", struct.pack("<Q", hz))
     check(sum(s["state"] == 1 for s in m.slots()) <= 16, "too many half-open slots")
     check(friend.alive(), "the flood cost an established connection")
@@ -487,6 +489,43 @@ def test_m02_a_syn_flood_is_limited_and_passes():
     m2 = m.tcp(80)
     m2.connect()
     check(m2.alive(), "no new connection after the flood")
+
+
+def grow_old(m: Machine, seconds: float) -> None:
+    """Move every clock reading the slots hold back, as if nothing had happened for so long."""
+    x19, back = m.sim.cpu.reg_read(UC_ARM64_REG_X19), int(seconds * m.state("ST_TIMER_HZ", 8))
+    for n in range(EQU["TCP_MAX_SLOTS"]):
+        slot = x19 + EQU["ST_TCP_TABLE"] + n * EQU["TCP_SLOT_SIZE"]
+        ext = x19 + (EQU["ST_TCP_TABLE"] + n * EQU["TCP_SLOT_SIZE"]) // 2
+        for at in (slot + EQU["TCS_LAST_TICK"], ext + EQU["TCX_SINCE"], ext + EQU["TCX_HEARD"]):
+            tick = struct.unpack("<Q", m.sim.cpu.mem_read(at, 8))[0]
+            if tick:
+                m.sim.cpu.mem_write(at, struct.pack("<Q", tick - back))
+
+
+def test_m02_parallel_handshakes_do_not_reset_each_other():
+    """A browser opens six connections at once. With no free slot left, a SYN takes an idle connection's place or waits
+    for its repetition; it never takes the slot of a handshake that is under way."""
+    for idle, seconds, at_once in ((15, 0, 1), (16, 8.5, 6), (0, 0, 16)):
+        m = Machine()
+        m.scale_clock(1 / 10)           # a loaded host needs longer than 125 ms for so many frames
+        for n in range(idle):
+            m.tcp(80, src_ip=0x0D000000 + n).connect()
+        grow_old(m, seconds)
+        clients = [m.tcp(80, src_ip=0x0E000000 + n) for n in range(6 if idle else 18)]
+        opened = []
+        for c in clients:               # all SYNs arrive before the first answer has reached its client
+            got = c.send(SYN, ack=0)
+            if got:
+                opened.append((c, got[0]))
+        check(len(opened) == at_once, f"{idle} connections idle for {seconds} s: {len(opened)} of {len(clients)} SYNs were answered")
+        for c, sa in opened:
+            c.seq, c.ack = c.seq + 1, (sa.seq + 1) & M32
+            check(not c.send(ACK) and c.alive(), f"{idle} connections idle for {seconds} s: a handshake under way was reset by the next SYN")
+        for c in clients:               # the rest is served when its SYN comes again
+            if all(c is not x for x, _ in opened):
+                c.connect()
+                check(c.alive(), "a client whose first SYN was dropped is not served")
 
 
 def test_m02_a_peer_that_never_acknowledges_loses_its_slot():
@@ -674,7 +713,7 @@ def test_m13_every_window_up_to_one_segment_is_honoured():
         got = c.push(GET)
         flight = max([(s.seq + len(s.data) + (s.flags & FIN) - c.ack) & M32 for s in got if s.data or s.flags & FIN], default=0)
         check(flight <= w, f"{flight} bytes were sent into a window of {w}")
-        check(flight == w or w > whole, f"a window of {w} got only {flight} bytes")
+        check(flight == min(w, EQU["TCP_SEG_BYTES"]) or w > whole, f"a window of {w} got only {flight} bytes")
         c.send(RST)
         check(not m.slots(), f"slots leak at window {w}: {m.slots()}")
 
@@ -689,6 +728,21 @@ def test_m13_whole_responses_through_small_and_odd_windows():
         check(most <= w, f"window {w}: {most} bytes in flight")
         check(total == whole, f"window {w}: {total} of {whole} bytes arrived")
         check(not m.slots(), f"window {w}: the slot was not released: {m.slots()}")
+
+
+def test_m13_every_segment_fits_a_path_of_1280_bytes():
+    """Tunnels and VPNs carry 1280 bytes and more. DF is set and the peer's MSS is not read, so nothing may be larger."""
+    m = Machine()
+    for port in (80, 443):
+        m.sim.tx_log = []
+        if port == 80:
+            c = m.tcp(80)
+            c.connect()
+            check(len(c.request() or b"") > 1500, "the page is too small to show anything")
+        else:
+            check(len(m.http("GET", "/", tls=True)[2]) > 1500, "the page is too small to show anything")
+        largest, m.sim.tx_log = max(len(f) - 14 for f in m.sim.tx_log), None
+        check(1000 < largest <= 1280, f"port {port}: a packet of {largest} bytes")
 
 
 def test_m13_the_policy_never_exceeds_any_window():
@@ -737,14 +791,54 @@ def test_m13_a_closed_window_is_probed_and_the_response_resumes():
     check(page.startswith(b"HTTP/1.1 200") and page.rstrip().endswith(b"</html>"), f"the response did not resume: {page[:60]!r} ... {page[-60:]!r}")
 
 
+def later(m: Machine, seconds: float) -> None:
+    """Let the kernel's timers run as if so much time had passed since everything it remembers."""
+    x19, back = m.sim.cpu.reg_read(UC_ARM64_REG_X19), int(seconds * m.state("ST_TIMER_HZ", 8))
+    ticks = [x19 + EQU["ST_NET_TICK"]]
+    for n in range(EQU["TCP_MAX_SLOTS"]):
+        slot = EQU["ST_TCP_TABLE"] + n * EQU["TCP_SLOT_SIZE"]
+        ticks += [x19 + slot + EQU["TCS_LAST_TICK"], x19 + slot // 2 + EQU["TCX_SINCE"], x19 + slot // 2 + EQU["TCX_HEARD"]]
+    for at in ticks:
+        tick = struct.unpack("<Q", m.sim.cpu.mem_read(at, 8))[0]
+        if tick:
+            m.sim.cpu.mem_write(at, struct.pack("<Q", tick - back))
+    m.sim.call("tcp_periodic_tick")
+
+
+def test_m13_a_response_survives_a_path_that_is_down_for_20_seconds():
+    m = Machine()
+    c = m.tcp(80)
+    c.connect()
+    c.push(GET)                         # this and everything sent in the next 20 s is lost
+    for _ in range(80):
+        later(m, 0.25)
+        check(not any(s.flags & RST for s in c.take()), "the connection was given up while the path was down")
+    got = []
+    for _ in range(40):                 # the path is back: the next repetition must come before the response's deadline
+        later(m, 0.25)
+        got = c.take()
+        if got:
+            break
+    check(got and not got[0].flags & RST and got[0].seq == c.ack, f"after the outage came {got[:1]}")
+    page, fin = b"", False
+    while got and not fin:
+        for s in got:
+            if s.seq == c.ack:
+                page += s.data
+                c.ack = (c.ack + len(s.data) + (s.flags & FIN)) & M32
+                fin = bool(s.flags & FIN)
+        got = c.send(ACK)
+    check(fin and page.startswith(b"HTTP/1.1 200") and len(page) > 1000, f"{len(page)} bytes arrived after the outage")
+
+
 def test_m13_a_window_that_shrinks_stops_the_sender():
     m = Machine()
     c = m.tcp(80)
-    c.window = 1360
+    c.window = first = EQU["TCP_SEG_BYTES"]
     c.connect()
     got = c.push(GET)
-    check(sum(len(s.data) for s in got) == 1360, f"unexpected first flight: {got}")
-    c.ack = (c.ack + 1360) & M32
+    check(sum(len(s.data) for s in got) == first, f"unexpected first flight: {got}")
+    c.ack = (c.ack + first) & M32
     c.window = 10
     got = c.send(ACK)
     check(sum(len(s.data) + (s.flags & FIN) for s in got) <= 10, f"more than 10 bytes after the window shrank: {got}")
@@ -761,13 +855,14 @@ def test_m13_a_long_response_survives_loss_and_changing_windows():
     st, _, out = m.http("POST", "/_adamant/commit", b"{}", token=owner)
     check(st == 200, f"could not commit: {st} {out[:200]!r}")
     m.scale_clock(20)
+    seg = EQU["TCP_SEG_BYTES"]
     for loss in (0.0, 0.15):
         c = m.tcp(80)
         c.window = 3000
         c.connect()
         edge = (c.ack + c.window) & M32
         got = c.push(b"GET /long.txt HTTP/1.1\r\nHost: adamant.local\r\n\r\n")
-        body, done, quiet, small, closed = b"", False, 0, 0, 0
+        body, done, quiet, small, closed, updates = b"", False, 0, 0, 0, 0
         for _ in range(4000):
             for s in got:
                 check(not s.flags & RST, f"reset after {len(body)} bytes")
@@ -782,9 +877,13 @@ def test_m13_a_long_response_survives_loss_and_changing_windows():
             if done:
                 break
             left = (edge - c.ack) & M32         # the right edge only ever moves on, and only when little is left
-            c.window = left if left >= 1360 else left + rng.choice((0, 0, 1, 100, 700, 1360, 3000, 9000))
+            if left >= seg:
+                c.window = left
+            else:                               # every eighth time not at all: how often a window closes must not depend on the host's timing
+                updates += 1
+                c.window = left + (0 if updates % 8 == 0 else rng.choice((0, 0, 1, 100, 700, seg, 3000, 9000)))
             edge = (c.ack + c.window) & M32
-            small += 0 < c.window < 1360
+            small += 0 < c.window < seg
             closed += c.window == 0
             quiet = 0 if got else quiet + 1
             check(quiet < 60, f"the sender stopped after {len(body)} bytes with a window of {c.window}: {m.slots()}")
@@ -1245,6 +1344,26 @@ def test_h16_a_full_frame_at_an_offset_is_read_where_it_is():
     m.sim.ena_rx_fault = shifted
     sent = m.exchange(frame)
     check(sent and sent[0][34] == 0 and b"y" * 100 in sent[0], f"the frame at offset 10 was not read: {sent}")
+
+
+def test_h16_a_boot_without_an_address_says_why():
+    """Only a boot on the real device shows whether it marks every frame as first and last and fills in every checksum."""
+    def bad_checksum(what, reply):
+        return [reply[:40] + bytes([reply[40] ^ 1 or 1, reply[41]]) + reply[42:]] if what in ("offer", "ack") else None
+
+    for name, rx, vpc, line in (
+        ("a device that never sets `first`", lambda c: [{**c, "flags": c["flags"] & ~(1 << 26)}], None, "[NET] no address: frames=0 refused=5 bad_checksum=0"),
+        ("replies with a wrong UDP checksum", None, bad_checksum, "[NET] no address: frames=5 refused=0 bad_checksum=5"),
+        ("a network that never answers", None, lambda what, reply: [], "[NET] no address: frames=0 refused=0 bad_checksum=0"),
+        ("a normal boot", None, None, None)):
+        m = Machine(boot=False)
+
+        def prep(sim):
+            sim.ena_rx_fault, sim.vpc_fault = rx, vpc
+
+        m.boot(prep, expect_ready=False)
+        said = [ln.strip() for ln in m.uart.splitlines() if "no address" in ln]
+        check(said == ([line] if line else []), f"{name}: the console says {said}")
 
 
 def test_h16_queue_indexes_wrap():

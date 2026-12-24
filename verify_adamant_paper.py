@@ -12,13 +12,15 @@ Runs offline on Python 3.10+ with zero external PyPI packages (< 3 seconds):
      are the ones of that record.
   3. Parses the decoded AArch64 machine-code procedures (`native<offset>`) in
      `AdamantProof/Arm64Verified.lean` and executes the AArch64 stack/ALU/BL
-     machine model across exhaustive & boundary 64-bit test vectors, verifying
-     100% bit-exact agreement with the `OSInvariants.lean` specifications of:
+     machine model on boundary and random 64-bit inputs, about 2,200 in all, and compares
+     the results with Python copies of 13 of the 17 specifications in `OSInvariants.lean`.
+     It does not read the Lean definitions. `AdamantProof/Bridge.lean` proves that those
+     agree with the compiled code, for all 17. The 13 are:
        - `mmu_pte_attr` & `mmu_wx_valid` (4-level ARMv8 W^X & EL1/EL0 PXN/UXN)
        - `rfork_namespace`, `ns_walk_decide` & `factotum_decide` (namespace and Factotum policy)
        - `cap_verify`, `cap_attenuate` & `cap_egress_allowed` (capabilities/IMDSv2)
        - `cow_root_tag`, `cow_root_valid` & `cow_recover_root` (Merkle CoW rings)
-       - `app_admit_module` (proof-carrying `.bf` server capsule admission)
+       - `app_admit_module` (admission of a service from the results of checks)
   4. Audits the 64-byte `ADMNTACP` binary protocol invariants and physical AWS
      EC2 Graviton (`t4g.nano`) qualification evidence (`0` B C/Rust/Go, `0` SSH).
   5. Requires the paper's text to take every number of the build from the record.

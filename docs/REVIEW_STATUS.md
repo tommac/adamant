@@ -111,11 +111,32 @@ fixed, and the scripts of that pass now fail.
 | R-5 | `/_acp` stored records that are not UTF-8. Every later scan was then invalid JSON. We found the same for binary files in `adamant_get_file` and `adamant_ns_walk`, and later for records stored with `PUT /_adamant/kv/<key>`, which the first fix had left out. | Such records are refused with `400` on every way in, and such files are not shown (`415`). | `test_r5_*` |
 | R-6 | A restart with `"commit": false` discarded the changes of others with the right `UPGRADE` alone. | It needs the rights of a rollback when something is uncommitted. | `test_r6_*` |
 | R-7 | Numbers in a `Range` header wrapped at 2^64. | Larger numbers count as beyond every file. | `test_r7_*` |
-| R-8 | The machine did not start when the firmware gave a device register window without its length: the page-table check refused the length 0. It came with the fixes for H-12 and H-16. | Such a window stays unmapped, and the device, or the part of it, is not used. | `test_h16_a_bar_without_a_length_does_not_stop_the_boot` |
 
 One observation is not a defect: after a `507` the new volume may be on the disk or not. The next successful commit or the next
 start decides it. That follows from a disk that does not answer. The second pass did not look at the IPv6 receive path, the EL0
 sandbox, the NVMe driver, the TLS decisions or the cryptographic arithmetic.
+
+## A third pass, before version 1.1.0
+
+The release candidate was reviewed once more, by another internal pass. It is no independent audit either. The defects below
+were reproduced on the candidate and are fixed.
+
+| ID | Defect | Fix | Tests |
+| :-- | :-- | :-- | :-- |
+| R-8 | The machine did not start when the firmware gave a device register window without its length: the page-table check refused the length 0. It came with the fixes for H-12 and H-16. | Such a window stays unmapped, and the device, or the part of it, is not used. | `test_h16_a_bar_without_a_length_does_not_stop_the_boot` |
+| R-9 | With few free connections left, new clients took each other's half-open connection, and those clients got a reset. A browser opens up to six at once. | A handshake keeps its connection for 125 ms, and for 2 s against everything but a free or closing one. A client that finds none tries again after a second. | `test_m02_parallel_handshakes_do_not_reset_each_other` |
+| R-10 | Every full segment was a packet of 1400 bytes that must not be split, and the size the client asked for was ignored. Through a VPN or tunnel that carries less, no page arrived. | No packet of a connection is larger than 1280 bytes. The client's own limit is still not read. | `test_m13_every_segment_fits_a_path_of_1280_bytes` |
+| R-11 | A response was given up when the path was down for 20 s. | Two more repetitions before that. The deadline of a response is unchanged. | `test_m13_a_response_survives_a_path_that_is_down_for_20_seconds` |
+| R-12 | The keys of a TLS connection stayed in memory when it ended by a reset or a deadline, until a new connection took its place. | They are cleared by the next run of the timers. | `test_h18_session_secrets_are_wiped_when_the_client_is_gone` |
+
+A boot that gets no address now says on the console how many frames arrived and how many were refused.
+
+These smaller points are known and not fixed in 1.1.0:
+
+- **One failed disk read during the boot** makes the machine treat its volume as unusable until the next boot. The volume is not changed.
+- **A disk controller that fails twice in a row** is not tried again until the next boot. Until then commits are refused.
+- **A client that has filled the whole receive window** has its bare acknowledgements ignored until the window moves.
+- **A firmware that does not set the frequency of the counter** leaves the kernel without deadlines. EC2 sets it.
 
 ## The browser port
 

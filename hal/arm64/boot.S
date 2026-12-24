@@ -826,6 +826,22 @@ bare_metal_entry:
     bl   uart_puts
     addr x0, str_crlf
     bl   uart_puts
+    ldr  w9, [x19, #ST_OUR_IP]
+    cbnz w9, 5f
+    addr x0, str_boot_rx        // no address: what became of the frames that arrived?
+    bl   uart_puts
+    ldr  x0, [x19, #ST_RX_PKTS]
+    bl   uart_put_dec
+    addr x0, str_boot_rx_refused
+    bl   uart_puts
+    ldr  w0, [x19, #ST_ENA_RX_DROPS]
+    bl   uart_put_dec
+    addr x0, str_boot_rx_csum
+    bl   uart_puts
+    ldr  w0, [x19, #ST_L4_CSUM_BAD]
+    bl   uart_put_dec
+    addr x0, str_crlf
+    bl   uart_puts
 
 5:  addr x0, str_aud_boot
     mov  w1, #17
@@ -1131,6 +1147,12 @@ str_boot_gw:
     .asciz " gw="
 str_boot_iid:
     .asciz " iid="
+str_boot_rx:
+    .asciz "[NET] no address: frames="
+str_boot_rx_refused:
+    .asciz " refused="
+str_boot_rx_csum:
+    .asciz " bad_checksum="
 str_boot_ready:
     .asciz "[PORTAL] LIVE TLS13=:443 HTTP=:80 ACP=/_acp MCP=/mcp SHELL=NONE\r\n"
 str_aud_boot:

@@ -368,7 +368,13 @@ test tcp_slots_are_shared_between_sources:
       (assert (== (@tcp_over_share 11 5) 1))
       ; state tx_len idle_ticks ticks_per_second
       (assert (== (@tcp_evict_rank 0 0 0 hz) 0))
-      (assert (== (@tcp_evict_rank 1 0 0 hz) 1))
+      ; a handshake keeps its slot for 125 ms, then goes after connections idle for 8 s, and from 2 s on before them
+      (assert (== (@tcp_evict_rank 1 0 0 hz) 4))
+      (assert (== (@tcp_evict_rank 1 0 124 hz) 4))
+      (assert (== (@tcp_evict_rank 1 0 125 hz) 3))
+      (assert (== (@tcp_evict_rank 1 0 1999 hz) 3))
+      (assert (== (@tcp_evict_rank 1 0 2000 hz) 1))
+      (assert (== (@tcp_evict_rank 1 0 0 0) 1))
       (assert (== (@tcp_evict_rank 3 0 0 hz) 2))
       (assert (== (@tcp_evict_rank 3 500 0 hz) 4))
       (assert (== (@tcp_evict_rank 2 0 0 hz) 4))
@@ -380,7 +386,9 @@ test tcp_slots_are_shared_between_sources:
       ; over its share a source takes neither a free slot nor another source's
       (assert (== (@tcp_evict_rank over 0 0 hz) 4))
       (assert (== (@tcp_evict_rank (bor over 1) 0 0 hz) 4))
-      (assert (== (@tcp_evict_rank (bor (bor over same) 1) 0 0 hz) 1))
+      (assert (== (@tcp_evict_rank (bor (bor over same) 1) 0 0 hz) 4))
+      (assert (== (@tcp_evict_rank (bor (bor over same) 1) 0 2000 hz) 1))
+      (assert (== (@tcp_evict_rank (bor over 1) 0 2000 hz) 4))
       (assert (== (@tcp_evict_rank (bor (bor over same) 2) 0 0 hz) 4))))
 
 test tcp_slots_expire:

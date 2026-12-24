@@ -156,6 +156,12 @@ def test_h06_the_readme_steps_work_with_the_real_client():
         half = op.run("--token-file", str(seal_file), "site-sync", str(site))
         check(half.returncode != 0 and b"by a seal for /web" in m.http("GET", "/")[2], f"half a site was published: {half}")
         check(not m.mcp("rollback", token=owner).error, "rollback")
+        (site / ("n" * 200 + ".html")).unlink()
+        for big in ("x" * 200_000, "x" * 1_000_000):
+            (site / "z.txt").write_text(big)
+            late = op.run("--token-file", str(seal_file), "site-sync", str(site))
+            check(late.returncode != 0 and "Nothing was uploaded" in late.stderr and "Traceback" not in late.stderr, f"a file no request can carry: {late}")
+            check(not json.loads(m.http("GET", "/_adamant/status", token=owner)[2])["staged_dirty"], "a part of the site was staged")
 
         op.ok(*own, "kv-put", "db/inventory", "500", "--commit")
         op.ok(*own, "service-deploy", "/api/inventory", "--op", "7", "--kv-key", "db/inventory", "--kv-read", "--kv-write", "--commit")

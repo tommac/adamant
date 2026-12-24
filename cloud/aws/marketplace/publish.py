@@ -32,8 +32,8 @@ def build_changeset(ami_id: str, role_arn: str, version_title: str = "1.1.0") ->
                 "DetailsDocument": {
                     "ProductTitle": "Adamant OS 1.1 (Experimental) — Zero-Shell Bare-Metal Cloud OS (ARM64)",
                     "ShortDescription": (
-                        "Experimental, not for production. 100% pure BAIFAI bare-metal ARM64 operating system with native TLS 1.3 Beacon web/API "
-                        "server, ACID KV database, Factotum enclave, and zero-shell MCP/ACP agent control."
+                        "Experimental, not for production. Bare-metal ARM64 operating system without Linux or a shell, made of BAIFAI policy functions "
+                        "and a larger part of handwritten assembly: TLS 1.3 web/API server, key-value database, and MCP/ACP agent control."
                     ),
                 },
             },
@@ -51,7 +51,7 @@ def build_changeset(ami_id: str, role_arn: str, version_title: str = "1.1.0") ->
                                         "AccessRoleArn": role_arn,
                                         "UserName": "none-zero-shell-mcp-tls13",
                                         "OperatingSystemName": "OTHERLINUX",
-                                        "OperatingSystemVersion": "Adamant-OS-1.0-experimental",
+                                        "OperatingSystemVersion": "Adamant-OS-1.1-experimental",
                                     },
                                     "UsageInstructions": (
                                         "Experimental: do not use for production workloads or sensitive data. "

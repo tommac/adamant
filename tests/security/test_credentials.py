@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import importlib.util
 import random
 import re
 import struct
@@ -260,6 +261,17 @@ def test_m07_kind_and_scope_are_checked_on_every_use():
     invalid = word(511, 255) & ~(1 << 56)
     check(works(m, forge(m, invalid)) in (401, 403), "a word without its valid bit was accepted")
     check(m.digest() == before, "something changed")
+
+
+def test_m08_logs_show_no_seal():
+    spec = importlib.util.spec_from_file_location("aws_policy", ROOT / "cloud/aws/policy.py")
+    aws = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(aws)
+    m = Machine()
+    m.claim()
+    seal = m.seal(NS_WEB, READ)
+    shown = aws.redact(f"sent {seal} and token={m.token} to it")
+    check(shown == "sent cap_<redacted> and token=<redacted> to it", f"a log shows {shown!r}")
 
 
 def test_l03_revocation_moves_a_64_bit_epoch():

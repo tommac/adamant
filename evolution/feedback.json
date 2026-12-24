@@ -212,6 +212,15 @@
       "observation": "`deploy_ec2.py verify-live` would have called a healthy machine not qualified. It expected `ok` in the answer of `adamant_snapshot_restore`, which is the status object and has no such member, and it let a seal for /web commit while /kv had something staged, which the image rightly refuses with 403. 29 tests passed, because they ask a hand-written model of a machine that answered what the tool expected. Another review found it by running the same checks against the built image in the emulator. `tests/test_verify_live.py` now does that.",
       "proposal": "A `reply` declaration in BAIFAI that names the members and types of each answer a tool can give, its refusals included. The function that writes the answer is checked against it, and `build-total` exports all declarations as JSON Schema, so that clients and test models can be checked against what the image really answers.",
       "acceptance_test": "A tool whose code writes a member that is not declared, or omits a required one, does not compile. The exported schema refuses a model that answers `adamant_snapshot_restore` with `{\"ok\": true}` and accepts the answer recorded from the image."
+    },
+    {
+      "iteration": 15,
+      "id": "BFC-OPT-WORD-025",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "The release candidate did not start when the firmware gave a device register window without its length. `pci_get_bar_phys` returned 0 for 'not stated', `ena_init` and `nvme_bringup` read 0 as 'not stated', but the check of the page tables read the same 0 as a wrong length and stopped the boot. Each part was right by its own rule and had its own tests. The simulator always stated a length, so 271 security tests passed. A regression test with a silent firmware failed on the candidate and passes now.",
+      "proposal": "An optional machine word `(opt u64)` in the total subset, lowered to two registers (present, value) without an allocation. `(some x)` and `none` make one, and `(opt-case $0 (none a) ((some x) b))` is the only way to the value. The generated assembler include names both registers, so a caller in assembly has to pass the first one too.",
+      "acceptance_test": "A policy function that uses an `(opt u64)` as a number does not compile. A length check written with `opt-case` gives different answers for `none` and `(some 0)`, compiles in `build-total` to code without calls or loads, and its certificate covers both cases."
     }
   ],
   "baifai_evolution_receipt_id": "8c5474942e0c8eaf73aba38ead1445227b0b9bd18dc1212affa79a3071519fab",

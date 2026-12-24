@@ -20,7 +20,7 @@ RECORD = "proof/build_record.json"
 PAPER = "paper/adamant_whitepaper.tex"
 NUMBERS = "paper/build_numbers.tex"
 DOCS = ("README.md", "TLDR.md", "llms-install.md", "docs/*.md", "cloud/aws/marketplace/*.md")
-OTHERS = ("server.json", "glama.json", "cloud/aws/marketplace/*.json", "cloud/aws/marketplace/*.yaml", PAPER)
+OTHERS = ("server.json", "glama.json", "cloud/aws/marketplace/*.json", "cloud/aws/marketplace/*.yaml", "cloud/aws/marketplace/*.py", PAPER)
 
 _NUMBER = re.compile(r"<!--n ([a-z_]+)-->(.*?)<!--/n-->", re.S)
 _COVERAGE = re.compile(r"<!--coverage-->\n(.*?)<!--/coverage-->", re.S)
@@ -42,6 +42,7 @@ _OVERCLAIMS = [
         rf"\b(?:entire|whole)\s+{_WHOLE}\s+(?:is|has been|was)\s+(?:formally\s+)?(?:verified|proven|proved)\b",
         r"\b(?:every|each|all)\s+(?:executable\s+)?(?:instructions?|bytes?)\s+(?:\w+\s+){0,3}(?:is|are)\s+(?:verified|proven|proved)\b",
         r"\bprovably\s+secure\b|\bunhackable\b|\bbug-?free\b",
+        r"\b100\s?%\s+(?:pure\s+)?BAIFAI\b",  # most of the code is handwritten assembly
     )
 ]
 _NEGATED = re.compile(r"\b(?:not|no|never|neither|cannot)\b[^.;:]{0,40}\Z", re.I)
