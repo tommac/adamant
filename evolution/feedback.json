@@ -194,6 +194,15 @@
       "observation": "`load` called `first` and `first` called `load`, both with the measure `(clamp $1 0 100)`, and `load` passed `$1` on unchanged. The guest compiler and the native host accepted it. Each new machine then stopped with `E_DEC_NOT_DECREASING` at run time; the program had built without a warning.",
       "proposal": "For calls inside a group of functions that call each other, the checker compares the measure of the caller with that of the callee after substituting the arguments. When both are the same expression, or the difference is a constant that is not negative, it reports `E_DEC_NOT_DECREASING` with the position of the call. All other cases stay a run-time check, and the build lists them.",
       "acceptance_test": "The two functions above fail to compile in both compilers with the position of the call. With `(- $1 1)` they compile. All existing modules compile and keep their program ids."
+    },
+    {
+      "iteration": 14,
+      "id": "BFC-RELEASE-RECORD-023",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "The version of the system is written by hand in 17 files: two assembly files, BAIFAI modules, Python tools, a CloudFormation template and documents. While 1.1.0 was prepared, the console banner in `hal/arm64/boot.S` still said 1.0 after all other texts had been changed. The build, the 210 proven functions and the gate had no reason to object. It was seen in the boot log of the emulator, after the test suites had been started; those runs were stopped and thrown away because the image had to change. `tests/test_version.py` now compares the places, but only in this repository and only for spellings it knows.",
+      "proposal": "A `release` record in the package manifest of a BAIFAI module (name, version, stability; `stability` was proposed separately for the website). `build-total` offers its fields as typed constants, `(release.version)` as `&bytes`, and writes the same values to a generated assembler include file and to the JSON report. A literal in a module that contains the name followed by another version is reported as `W_RELEASE_LITERAL`.",
+      "acceptance_test": "Changing the version in the manifest alone changes the console banner, the HTTP `Server` line, the MCP `serverInfo` and the pages of the built image, and nothing else in it. A module that spells `Adamant OS 1.0` in a literal while the manifest says 1.1.0 is reported with its position. The guest compiler and the native host give the same bytes."
     }
   ],
   "baifai_evolution_receipt_id": "8c5474942e0c8eaf73aba38ead1445227b0b9bd18dc1212affa79a3071519fab",

@@ -28,6 +28,7 @@ SHA-256 `4542965b0d9f24e64b836ee3ffa89f052a994f8381b8c882ae52fd8ca6906fe0`).
 | 13 | `BFC-FS-MODE-020` | An effect that creates a private directory | Unsigned proposal. Observed: Parley starts `/bin/mkdir -m 700` once per new machine |
 | 13 | `BFC-HOST-ARENA-021` | The stock host collects between requests in proportion to live data | Unsigned proposal. Observed: 0.32 to 0.75 GB resident for a machine with 1.1 MB on disk |
 | 13 | `BFC-DEC-STATIC-022` | Report a measure that is passed on unchanged at compile time | Unsigned proposal. Observed: a loop between two functions built without a warning and stopped every new machine at run time |
+| 14 | `BFC-RELEASE-RECORD-023` | A release record in the manifest, given to modules as constants and to the assembler as an include file | Unsigned proposal. Observed: the console banner still said 1.0 when every other text of the image said 1.1; the test runs already started were thrown away |
 
 ## Iteration 13: Parley, an MCP server without a web server
 
