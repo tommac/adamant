@@ -39,7 +39,7 @@ Tests named `test_x` are files in `tests/security/`; each test starts with the n
 | H-14 | **Partly.** Tools are pinned by digest. A second front end lowers the sources again and parses the certificates. Every theorem's axioms are checked. The build counts, byte by byte, what is proven. | `test_evidence.py`, `test_build_toolchain.py`, `test_coverage.py`, `test_bridge.py`, `test_reproducible.py` | **Handwritten assembly is measured but not proven**, and it is more than half of the executable bytes (`proof/build_record.json`). clang, rust-lld and the emulators are trusted. |
 | H-15 | One validator checks all extents, counts, paths and overlaps before a volume is used and before each commit. | `test_storage` | |
 | H-16 | Completions must match the one outstanding command. Lengths, offsets and doorbells are checked. After a timeout the device is stopped before its memory is reused. | `test_storage`, `test_network` | Without an IOMMU a malicious device can still write to memory. |
-| H-17 | A release must have the digest written in `deploy_ec2.py`, with or without `kernel.o`. A local build needs its own flag and has to pass the release gate. | `test_deploy_aws.py` | The pin still names v1.0.1, which is refused. A new release has to change tag and digest together. |
+| H-17 | A release must have the digest written in `deploy_ec2.py`, with or without `kernel.o`. A local build needs its own flag and has to pass the release gate. | `test_deploy_aws.py` | The pin names v1.2.0. The next release has to change tag and digest together again. |
 | H-18 | Randomness comes from EFI_RNG and RNDR, is checked, and feeds a ChaCha20 generator. Without a source the image does not boot. Each handshake has its own key. | `test_crypto`, `test_tls` | Graviton2 has no RNDR and depends on EFI_RNG of the EC2 firmware. This image started on one (`t4g.nano`); other types were not tried. |
 
 ## Medium
@@ -243,7 +243,7 @@ The review asks for more than emulation. These points are open:
    have not been tried on any.
 2. **Existing machines.** Format 1 volumes are not migrated. Export site and records, install the new image, claim it, import, and
    replace the certificate. Treat old snapshots and backups as containing keys.
-3. **Publish**, then change `RELEASE_TAG` and `PINNED_EFI_SHA256` together (H-17).
+3. **Done for v1.2.0:** published, then `RELEASE_TAG` and `PINNED_EFI_SHA256` changed together (H-17).
 4. **CI.** Look at the first run of the job `lean`, enter the digests of the other Linux tools, and require review of `.github/` and `toolchain/` (M-24).
 5. **H-14.** Prove the remaining assembly, or keep saying that it is trusted.
 

@@ -29,10 +29,10 @@ This describes the source in this tree. Release `v1.0.1` and earlier are weaker 
 
 ```sh
 git clone https://github.com/tommac/adamant.git && cd adamant
-make verify   # build, prove, emulate and attack the image
 
-# Registers the image as an AMI, starts a t4g.nano that only your network can reach, and makes you its owner
-python3 cloud/aws/deploy_ec2.py --region us-east-1 launch --allow-local-build \
+# Registers the pinned release as an AMI, starts a t4g.nano that only your network can reach, and makes you its owner
+# (for an image you built with `make verify`, add --allow-local-build after launch)
+python3 cloud/aws/deploy_ec2.py --region us-east-1 launch \
   --admin-cidr <YOUR_ADDRESS>/32 --vpc-id <VPC_ID> --subnet-id <SUBNET_ID>
 
 # Optional: a Let's Encrypt P-256 certificate for your domain (launch with --public-web, so that the CA reaches port 80)
