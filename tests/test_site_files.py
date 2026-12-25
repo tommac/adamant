@@ -8,7 +8,9 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import re
 import socket
+import struct
 import sys
 import tempfile
 import unittest
@@ -193,6 +195,24 @@ class Corpus(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "1025 documentation sections"):
             with mock.patch.object(mcp_catalog.site_files, "read_one", return_value=json.dumps([{"id": str(i)} for i in range(1025)]).encode()):
                 mcp_catalog.emit_mcp_docs_asm(self.work / "docs.S", self.site)
+
+    def test_question_words_have_no_scores(self):
+        docs = [{"id": f"/{i}/", "title": t, "url": f"https://baifai.dev/{i}/", "text": x} for i, (t, x) in enumerate(
+            [("Install", "how to install baifai"), ("Loops", "how do i do a loop in baifai, how do i stop it, what is a loop")])]
+        out = self.work / "docs.S"
+        with mock.patch.object(mcp_catalog.site_files, "read_one", return_value=json.dumps(docs).encode()):
+            mcp_catalog.emit_mcp_docs_asm(out, self.site)
+        tables = {}
+        for part in re.split(r"^(?=\w+:$)", out.read_text(), flags=re.M)[1:]:
+            name, body = part.split(":\n", 1)
+            tables[name] = bytes(int(x, 16) for x in re.findall(r"0x([0-9a-f]{2})\b", body))
+        blob, words = tables["mcp_docs_blob"], {}
+        for off, length, _, count, stop, _ in struct.iter_unpack("<6I", tables["mcp_docs_words"]):
+            words[blob[off:off + length].decode()] = (count, stop)
+        self.assertEqual({w for w, (_, stop) in words.items() if stop}, mcp_catalog.STOP)
+        self.assertEqual({w for w, (count, _) in words.items() if not count}, mcp_catalog.STOP)
+        self.assertEqual((words["baifai"], words["install"], words["loop"]), ((2, 0), (1, 0), (1, 0)))
+        self.assertEqual(len(tables["mcp_docs_postings"]), 8 * sum(count for count, _ in words.values()))
 
     def test_missing_directory(self):
         for read in READERS.values():

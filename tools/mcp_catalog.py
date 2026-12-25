@@ -177,10 +177,11 @@ def emit_mcp_docs_asm(out_asm: Path, site_dir: Path | None = None) -> dict[str, 
     postings_bin = bytearray()
     for w in vocab:
         w_off, w_len = add_span(w)
-        hits = posts[w]
+        is_stop = 1 if w in STOP else 0
+        # A question word gets no scores: "How do I install BAIFAI?" has to find what "install" finds.
+        hits = [] if is_stop else posts[w]
         p_start = len(postings_bin) // 8
         p_cnt = len(hits)
-        is_stop = 1 if w in STOP else 0
         # 24B WordEntry: u32 w_off, u32 w_len, u32 p_start, u32 p_cnt, u32 is_stop, u32 pad
         words_bin.extend(struct.pack("<IIIIII", w_off, w_len, p_start, p_cnt, is_stop, 0))
         if hits:

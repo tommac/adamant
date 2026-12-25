@@ -248,6 +248,15 @@
       "observation": "To get a certificate before a name points to the machine, `adamantctl` creates a TXT record and has to delete it again, also when the certificate authority refuses, a program fails or the connection breaks. The same shape was there before: the machine must stop answering a challenge, and a certificate that fails its trial must be taken back. Each time only the order of the statements keeps the promise. With the clean-up removed the program still ran and issued certificates; only a test that looks at the zone afterwards noticed.",
       "proposal": "An effect may name what it owes: `(effect dns-add (record value) owes (dns-remove record value))`. The result of a call carries the debt, and a function whose return paths, refusals included, neither pay it nor return it to the caller does not compile. A debt that could not be paid is a value of its own type, which the caller has to report.",
       "acceptance_test": "A function that adds a record, asks the authority and removes the record compiles. The same function without the removal on the path where the authority refuses gives a compile error that names the effect, the debt and the path. If `dns-remove` itself fails, the program compiles only if the failure reaches its output."
+    },
+    {
+      "iteration": 21,
+      "id": "BFC-TWIN-FUNCTION-031",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "The documentation search exists twice: in Go for the stand-alone Beacon, and in ARM64 assembly here. The Go one gives question words and the site's own name no weight. The copy marked the question words in its index and still added their scores, so \"How do I install BAIFAI?\" was answered with sections about loops, and \"install\" correctly. Every check passed: the two searches that the site check asked have no question word in them, and the questions of the Go test were never asked here. Of 24 questions written before the change and looked at after it, 18 had a right section among the first three, now 23.",
+      "proposal": "`(twin rank other.rank (cases \"questions.json\"))` declares that two functions, or a function and a foreign routine behind the bridge, give the same result. The build runs both on the cases and on generated inputs, and refuses an image in which they differ.",
+      "acceptance_test": "With the old index the build names the question \"How do I install BAIFAI?\" and both answers. With the corrected one it passes. A twin whose case file is empty or missing is an error."
     }
   ],
   "baifai_evolution_receipt_id": "8c5474942e0c8eaf73aba38ead1445227b0b9bd18dc1212affa79a3071519fab",

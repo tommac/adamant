@@ -255,6 +255,23 @@ def main() -> None:
     s2_inner = json.loads(json.loads(bm.decode("utf-8"))["result"]["content"][0]["text"])["results"]
     ce.require(s2_inner[0]["id"] == "/webserver/", f"search('Beacon') top hit mismatch: {s2_inner[:3]}")
 
+    # A full question finds what its keywords find: question words count nothing, the site's own name only when it stands alone.
+    def ids(query: str) -> list[str]:
+        _, _, b = mcp_post(sim, 41040 + len(asked), {"jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": {"name": "search", "arguments": {"query": query}}})
+        asked.append(query)
+        return [r["id"] for r in json.loads(json.loads(b)["result"]["content"][0]["text"])["results"]]
+
+    asked: list[str] = []
+    for query, keywords, first in (
+        ("How do I install BAIFAI?", "install", "/start/#1-build-the-cli"),
+        ("How to build the BAIFAI compiler", "build compiler", "/start/#1-build-the-cli"),
+        ("What is BAIFAI?", "baifai", "/"),
+        ("how do i inspect a typed hole", "inspect typed hole", "/agents/#inspect-a-typed-hole"),
+    ):
+        got = ids(query)
+        ce.require(got[:1] == [first] and got == ids(keywords), f"search({query!r}) expected {first} first and the answer to {keywords!r}, got {got}")
+    ce.require(ids("how do I") == [], "a query of question words alone has to find nothing")
+
     st, _, bm = mcp_post(
         sim,
         41025,

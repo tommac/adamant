@@ -8347,7 +8347,7 @@ mcp_handle_baifai_docs:
     mov  w9, #1
     str  w9,  [sp, #120]        // saw_baifai = 1
     str  w14, [sp, #124]        // baifai_wid
-    b    738f
+    b    71b                    // the site's own name is in every section: it scores below, and only without another keyword
 736:add  x1, x28, #0x210000
     add  x1, x1, #0x2000        // q_keys
     ldr  w2, [sp, #116]
@@ -8357,7 +8357,7 @@ mcp_handle_baifai_docs:
     add  w2, w2, #1
     str  w2, [sp, #116]
 
-738:// Accumulate postings for WordEntry* x15 into scores[]
+738:// Accumulate postings for WordEntry* x15 into scores[]. A question word has none (tools/mcp_catalog.py)
     ldr  w1, [x15, #0x08]       // p_start
     ldr  w2, [x15, #0x0C]       // p_cnt
     cbz  w2, 71b
@@ -8372,7 +8372,7 @@ mcp_handle_baifai_docs:
     b.ne 739b
     b    71b
 
-75: // Finished scanning query terms! If q_key_cnt == 0 && saw_baifai == 1, set q_keys = [baifai_wid]
+75: // Finished scanning query terms! If q_key_cnt == 0 && saw_baifai == 1, set q_keys = [baifai_wid] and add its scores
     ldr  w9, [sp, #116]
     cbnz w9, 752f
     ldr  w10, [sp, #120]
@@ -8383,6 +8383,21 @@ mcp_handle_baifai_docs:
     str  w11, [x1, #0]
     mov  w9, #1
     str  w9, [sp, #116]
+    addr x15, mcp_docs_words
+    mov  x12, #24
+    madd x15, x11, x12, x15     // WordEntry*
+    ldr  w1, [x15, #0x08]       // p_start
+    ldr  w2, [x15, #0x0C]       // p_cnt
+    cbz  w2, 752f
+    addr x3, mcp_docs_postings
+    add  x3, x3, x1, lsl #3
+    add  x4, x28, #0x210000     // scores[]
+751:ldp  w5, w6, [x3], #8       // doc_idx, score_milli
+    ldr  w7, [x4, w5, uxtw #2]
+    add  w7, w7, w6
+    str  w7, [x4, w5, uxtw #2]
+    subs w2, w2, #1
+    b.ne 751b
 
 752:// Apply totality-proven BAIFAI bf_mcp_doc_heading_bonus across all docs with scores[i] > 0!
     mov  w25, #0                // doc_idx
