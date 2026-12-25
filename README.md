@@ -152,7 +152,7 @@ You need **Python 3.10+**, the `openssl` program and the **AWS CLI v2** with per
 
 `deploy_ec2.py` uses one of two images and never decides between them by itself:
 
-- **The pinned release.** Its SHA-256 is written in `deploy_ec2.py`, not fetched. It applies to a downloaded file and to one already in `target/adamant` alike. The release pinned today is [`v1.2.0`](https://github.com/tommac/adamant/releases/tag/v1.2.0) (`5d1cc0e9131f915c27d521b71a565e4ddb9c729ea1969b935cad00341f6b7257`), which has not run on AWS yet. `register-ami` refuses `v1.0.1` and earlier: they take the instance id as root token and cannot be claimed as described below.
+- **The pinned release.** Its SHA-256 is written in `deploy_ec2.py`, not fetched. It applies to a downloaded file and to one already in `target/adamant` alike. The release pinned today is [`v1.2.0`](https://github.com/tommac/adamant/releases/tag/v1.2.0) (`5d1cc0e9131f915c27d521b71a565e4ddb9c729ea1969b935cad00341f6b7257`), which has run on AWS ([record](cloud/aws/live_qualification_v1.2.0.json)). `register-ami` refuses `v1.0.1` and earlier: they take the instance id as root token and cannot be claimed as described below.
 - **An image you built**, with `--allow-local-build`. It has to pass `tools/release_gate.py`, which recomputes the evidence and runs both test suites again. For an image built with `ADAMANT_SITE_DIR`, `tools/check_baifai_site_emulation.py` takes the place of `tools/check_emulation.py`.
 
 A development build (`--skip-lean`, `--unpinned-tools`) is refused in both cases.
