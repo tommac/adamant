@@ -36,8 +36,8 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "target/adamant"
 # The release this checkout deploys. Both lines change together, in a reviewed commit.
-RELEASE_TAG = "v1.0.1"
-PINNED_EFI_SHA256 = "4b30e17ef59300721c57155b0d4bd27366e9f59dde98673c62c9ac050c1cbe71"
+RELEASE_TAG = "v1.2.0"
+PINNED_EFI_SHA256 = "5d1cc0e9131f915c27d521b71a565e4ddb9c729ea1969b935cad00341f6b7257"
 RELEASE_BASE = f"https://github.com/tommac/adamant/releases/download/{RELEASE_TAG}"
 MAX_DOWNLOAD = 16 << 20
 sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "cloud/aws")]
@@ -261,7 +261,7 @@ def _upload_snapshot(region: str, blocks: dict[int, bytes], tags: dict[str, str]
 
 
 def register_ami(
-    region: str, name_prefix: str = "adamant-os-experimental-1.1-arm64", reuse_snapshot_id: str | None = None, *, allow_local_build: bool = False
+    region: str, name_prefix: str = "adamant-os-experimental-1.2-arm64", reuse_snapshot_id: str | None = None, *, allow_local_build: bool = False
 ) -> dict:
     """Snapshot and AMI of the verified image, bound to its digest by tags and by reading the blocks back."""
     manifest, efi_bytes, efi_sha = ensure_verified_boot_artifacts(allow_local_build=allow_local_build)
@@ -704,7 +704,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p_reg = sub.add_parser("register-ami", help="snapshot and AMI of the pinned release, or of a verified local build")
-    p_reg.add_argument("--name-prefix", default="adamant-os-experimental-1.1-arm64")
+    p_reg.add_argument("--name-prefix", default="adamant-os-experimental-1.2-arm64")
     p_reg.add_argument("--reuse-snapshot-id", default=None, help="a snapshot of this account that holds exactly this image")
     p_launch = sub.add_parser("launch", help="start an instance and claim it (registers the AMI first if there is none)")
     p_launch.add_argument("--name", default="adamant-os")

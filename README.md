@@ -5,7 +5,7 @@
 **Zero-Shell AI-Native Bare-Metal Cloud Operating System & Beacon TLS 1.3 Server**  
 *BAIFAI policy functions + handwritten AArch64 assembly &bull; `0` Bytes C &bull; `0` Bytes Rust &bull; `0` Bytes Go &bull; `0` Bytes Linux*
 
-**[Published in certXiv (`certxiv:2612.00177v1`, `TCB-0`)](https://certxiv.org/abs/certxiv:2612.00177v1)** &bull; **[Zenodo Archive (`10.5281/zenodo.25556956`)](https://doi.org/10.5281/zenodo.25556956)** &bull; **[Project Page (`baifai.dev/adamant`)](https://baifai.dev/adamant/)** &bull; **[Live Graviton Node (`adamant.baifai.dev`)](https://adamant.baifai.dev/)** &bull; **[v1.0.1 Release](https://github.com/tommac/adamant/releases/tag/v1.0.1)** &bull; **[TL;DR (`TLDR.md`)](TLDR.md)** &bull; **[Architecture](docs/ARCHITECTURE.md)** &bull; **[Security & Proofs](docs/SECURITY.md)** &bull; **[AI Agent Protocol (`ACP` & `MCP`)](docs/AI_AGENT_PROTOCOL.md)** &bull; **[AWS CloudFormation](cloud/aws/marketplace/cloudformation.yaml)**
+**[Published in certXiv (`certxiv:2612.00177v1`, `TCB-0`)](https://certxiv.org/abs/certxiv:2612.00177v1)** &bull; **[Zenodo Archive (`10.5281/zenodo.25556956`)](https://doi.org/10.5281/zenodo.25556956)** &bull; **[Project Page (`baifai.dev/adamant`)](https://baifai.dev/adamant/)** &bull; **[Live Graviton Node (`adamant.baifai.dev`)](https://adamant.baifai.dev/)** &bull; **[v1.2.0 Release](https://github.com/tommac/adamant/releases/tag/v1.2.0)** &bull; **[TL;DR (`TLDR.md`)](TLDR.md)** &bull; **[Architecture](docs/ARCHITECTURE.md)** &bull; **[Security & Proofs](docs/SECURITY.md)** &bull; **[AI Agent Protocol (`ACP` & `MCP`)](docs/AI_AGENT_PROTOCOL.md)** &bull; **[AWS CloudFormation](cloud/aws/marketplace/cloudformation.yaml)**
 
 ---
 
@@ -152,7 +152,7 @@ You need **Python 3.10+**, the `openssl` program and the **AWS CLI v2** with per
 
 `deploy_ec2.py` uses one of two images and never decides between them by itself:
 
-- **The pinned release.** Its SHA-256 is written in `deploy_ec2.py`, not fetched. It applies to a downloaded file and to one already in `target/adamant` alike. The release pinned today, [`v1.0.1`](https://github.com/tommac/adamant/releases/tag/v1.0.1) (`4b30e17ef59300721c57155b0d4bd27366e9f59dde98673c62c9ac050c1cbe71`), takes the instance id as root token and cannot be claimed as described below, so `register-ami` refuses it until a newer release is pinned.
+- **The pinned release.** Its SHA-256 is written in `deploy_ec2.py`, not fetched. It applies to a downloaded file and to one already in `target/adamant` alike. The release pinned today is [`v1.2.0`](https://github.com/tommac/adamant/releases/tag/v1.2.0) (`5d1cc0e9131f915c27d521b71a565e4ddb9c729ea1969b935cad00341f6b7257`), which has not run on AWS yet. `register-ami` refuses `v1.0.1` and earlier: they take the instance id as root token and cannot be claimed as described below.
 - **An image you built**, with `--allow-local-build`. It has to pass `tools/release_gate.py`, which recomputes the evidence and runs both test suites again. For an image built with `ADAMANT_SITE_DIR`, `tools/check_baifai_site_emulation.py` takes the place of `tools/check_emulation.py`.
 
 A development build (`--skip-lean`, `--unpinned-tools`) is refused in both cases.
@@ -161,11 +161,12 @@ A development build (`--skip-lean`, `--unpinned-tools`) is refused in both cases
 ```bash
 git clone https://github.com/tommac/adamant.git
 cd adamant
-make verify   # builds and checks the image (see above)
-python3 cloud/aws/deploy_ec2.py --region us-east-1 launch --allow-local-build \
+python3 cloud/aws/deploy_ec2.py --region us-east-1 launch \
   --admin-cidr <YOUR_ADDRESS>/32 --vpc-id vpc-xxxxxxxxxxxxxxxxx --subnet-id subnet-xxxxxxxxxxxxxxxxx
 ```
-This does the following, in this order:
+This uses the pinned release. For an image you built, run `make verify` first (see above) and add `--allow-local-build` after `launch`.
+
+The command does the following, in this order:
 
 1. It uploads the 1 GiB sparse image through EBS Direct, reads every block back, and registers an ARM64 UEFI AMI. Snapshot and AMI carry the SHA-256 of `BOOTAA64.EFI` and of the volume as tags. Before any later use the tags are compared again.
 2. It starts the instance with `IMDSv2` required, in a security group that admits only `--admin-cidr` to TCP `:443`, TCP `:80` and ICMP echo. There is no default network, and `0.0.0.0/0` is refused. An existing group is reused only if every rule in it is one of these. Port `:22` does not exist.
