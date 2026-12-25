@@ -2,6 +2,8 @@
 
 > **Experimental.** Adamant OS is research software. Do not use it for production workloads or sensitive data. Interfaces and on-disk formats may change without notice.
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-tommac-adamant-113217bd/badge.svg)](https://www.tensorblock.co/mcp/servers/github-tommac-adamant-113217bd)
+
 **Zero-Shell AI-Native Bare-Metal Cloud Operating System & Beacon TLS 1.3 Server**  
 *BAIFAI policy functions + handwritten AArch64 assembly &bull; `0` Bytes C &bull; `0` Bytes Rust &bull; `0` Bytes Go &bull; `0` Bytes Linux*
 
