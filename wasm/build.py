@@ -2,11 +2,13 @@
 """Build Adamant OS for WebAssembly with the BAIFAI toolchain.
 
   1. text.bfc and site.bfc must match the ARM64 sources (sync_text.py --check).
-  2. The pinned guest compiler, written in BAIFAI, compiles the kernel modules
+  2. gate.py proves that no call reaches a privileged action without the kernel's
+     decision; the build stops if one can.
+  3. The pinned guest compiler, written in BAIFAI, compiles the kernel modules
      and the wasm HAL; its output is cross-checked by the native host.
-  3. native/wasm/wasm_aot.bfc from the BAIFAI repository, also guest-compiled,
+  4. native/wasm/wasm_aot.bfc from the BAIFAI repository, also guest-compiled,
      emits the WebAssembly module. No C, Rust, LLVM or Emscripten is involved.
-  4. loader.html and the module are joined into one page.
+  5. loader.html and the module are joined into one page.
 
 Python only moves files and checks results here.
 """
@@ -30,7 +32,7 @@ OUT = ROOT / "target/wasm"
 KERNEL = """kernel/core kernel/capabilities kernel/supervisor kernel/plan9_ns fs/merkle_cow fs/snapshots
 db/kv_store crypto/sha2 crypto/x25519_ed25519 crypto/chacha20_poly1305 crypto/tls13 net/firewall
 services/beacon/server services/runtime/app_vm services/mcp/control_plane""".split()
-HAL = "lib crypto x509 text tab site hal ledger json tools http ui".split()
+HAL = "lib crypto x509 text tab site authority hal ledger json tools http ui".split()
 
 
 def run(cmd: list, **kw) -> str:
@@ -65,6 +67,7 @@ def compile_module(name: str, sources: list[Path], out: Path, unsupported_ok: bo
 
 def main() -> None:
     run([sys.executable, "-B", HERE / "sync_text.py", "--check"])
+    authority = json.loads(run([sys.executable, "-B", HERE / "gate.py"]))
     sources = [ROOT / f"{m}.bfc" for m in KERNEL] + [HERE / f"{m}.bfc" for m in HAL]
     rep = compile_module("adamant", sources, OUT)
     page = (HERE / "loader.html").read_text(encoding="utf-8")
@@ -75,7 +78,7 @@ def main() -> None:
     loader = re.search(r"<script>\n(.*?)</script>", page, re.S).group(1)
     rep |= {"sources": {str(p.relative_to(ROOT)): sha(p) for p in sources},
             "page_sha256": sha(OUT / "index.html"), "page_bytes": (OUT / "index.html").stat().st_size,
-            "loader_js_bytes": len(loader.encode()), "total_proven": False}
+            "loader_js_bytes": len(loader.encode()), "total_proven": False, "authority": authority}
     (OUT / "manifest.json").write_text(json.dumps(rep, indent=2) + "\n")
     print(json.dumps({k: rep[k] for k in ("nodes", "wasm_bytes", "wasm_sha256", "page_bytes", "loader_js_bytes")}, indent=2))
     print(f"open {OUT / 'index.html'}")

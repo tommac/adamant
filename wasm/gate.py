@@ -1,0 +1,417 @@
+#!/usr/bin/env python3
+"""Refuse the browser port and Parley when a privileged action can be reached without the kernel's decision.
+
+  gate.py            check the sources, print what was proven
+
+Each function in ACTIONS must state the precondition given there (the rules are in authority.bfc).
+BAIFAI's strict gate (build-total) must then prove, for every function with a precondition and
+every caller of one, that each such call meets it: authz allowed this caller this operation, or
+the function requires the same of its own caller. It also proves what authz, az and az_if
+promise: their status is the decision for the operation and the caller they were given.
+
+The strict gate does not accept the port as a whole: its byte helpers are not proven total.
+So each function is proven in a module of its own, made from the sources:
+  - the function itself, unchanged except that bytes, strings and lists become numbers whose
+    value is unknown;
+  - the rules, unchanged, over a decision whose value is unknown;
+  - every other function it calls, reduced to its types, precondition and promise. The body
+    calls itself, which keeps the prover from using anything else about the result.
+A value that is unknown here can only make a proof fail, never pass. tests/authorization.py
+checks that, and that removing a check is refused.
+
+Three things are read off the text instead: the wording of the preconditions and rules, that a
+caller value is read from the state and never made up, and that nothing in ONLY is called from
+elsewhere.
+
+Shown: no call reaches an action without its decision. Not shown: that the helpers are free of
+traps, or that a caller value was read before the request changed anything.
+Python only rewrites text and checks results here.
+"""
+from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+
+import build
+
+# What the operator requires of each action, by the rules of authority.bfc.
+FLAG = "(== (@may_if {} {} {}) 200)"
+ACTIONS = {
+    "draft_store": ["(@drafts $3 $5 $6)", "(@reaches $6 1 $1)"],
+    "draft_drop": ["(@allowed 12 $3 $4)", "(@owns $1 $4)"],
+    "draft_publish": ["(@commits $2 $3)", "(@publishes $2 $3)", "(@owns $1 $3)"],
+    "commit_bank": ["(@commits $2 $3)"],
+    "snap_create": ["(@allowed 13 $1 $2)"],
+    "snap_restore": ["(@allowed 14 $2 $3)"],
+    "kv_tx": ["(@allowed 16 $5 $6)", "(@reaches $6 2 $1)"],
+    "svc_deploy": ["(@allowed 17 $9 $10)", *(FLAG.format(op, flag, "$10") for op, flag in ((53, "$4"), (54, "$5"), (15, "$6"), (16, "$7")))],
+    "svc_run": ["(@runs $3 $4)"],
+    "evaluate": ["(@allowed 23 $3 $4)"],
+    "svc_probe": ["(@allowed 23 $2 $3)"],
+    "svc_keep": ["(@runs $4 $5)"],
+    "rcpu": ["(@allowed 23 $2 $3)", FLAG.format(15, "(.6 $1)", "$3"), FLAG.format(16, "(.7 $1)", "$3")],
+    "config_do": ["(@allowed 10 $7 $8)", FLAG.format(32, "$3", "$8"), FLAG.format(38, "$4", "$8")],
+    "rotate": ["(@allowed 37 $3 $4)"],
+    "power_set": ["(@allowed 20 $4 $5)", FLAG.format(32, "(> $2 0)", "$5"), FLAG.format(55, "(> $3 0)", "$5")],
+    "t_fw": ["(@allowed 18 $3 $4)", FLAG.format(32, "$2", "$4")],
+    "t_cert": ["(@allowed 26 $3 $4)", FLAG.format(32, "$2", "$4")],
+    "attest": ["(@allowed 33 $2 $3)"],
+    "t_p256": ["(@allowed 34 $2 $3)"],
+    "t_mint": ["(@allowed 35 $2 $3)"],
+    "t_revoke": ["(@allowed 36 $1 $2)"],
+}
+# The rules themselves. The last ones accept one of several operations; the number behind one of `drafts` is what else has to hold.
+OPERATIONS = {"commits": (11, 13, 14, 32, 37), "publishes": (11, 32), "runs": (24, 51, 52)}
+DRAFTS = {8: 0, 9: 1, 39: 0}
+RULES = {
+    "decision": "(@authz_decide (@authz_row $0) (.0 $1) (.1 $1))",
+    "may": "(bits (@decision $0 $1) 0 16)",
+    "may_if": "(sel $1 (@may $0 $2) 200)",
+    "allowed": "(& (== $1 $0) (== (@may $1 $2) 200))",
+    "owns": "(== (@may_if 55 (!= $0 (.2 $1)) $1) 200)",
+    "reaches": "(if (== (.3 $0) 0) true (@within $0 $1 $2))",
+    "drafts": "(case $1 " + " ".join(f"({n} (& (== $0 {removes}) (== (@may $1 $2) 200)))" for n, removes in DRAFTS.items()) + " (_ false))",
+} | {name: "(case $0 " + " ".join(f"({n} (== (@may $0 $1) 200))" for n in ops) + " (_ false))" for name, ops in OPERATIONS.items()}
+# Functions that write what the actions protect or say who is calling, and the only ones that may call each.
+ONLY = {
+    "own_grant": {"first", "svc_keep"},
+    "caller": {"nobody", "seal_accept", "root_text", "seat"},
+    "wdrafts": {"new_drafts", "fresh"},
+    "new_drafts": {"draft_store", "undraft"},
+    "undraft": {"draft_drop", "draft_publish"},
+    "dr_apply": {"draft_publish"},
+    "wlive": {"commit_bank", "reserve", "kv_tx", "svc_deploy", "svc_probe", "live64", "snap_create", "recover", "aud_ring"},
+    "live64": {"svc_run", "svc_keep"},
+    "wdisk": {"on_disk", "snap_create", "refusals_save"},
+    "on_disk": {"commit_bank", "reserve"},
+    "reserve": {"kv_tx"},
+    "wcert": {"t_cert", "restore_certs"},
+    "auth_mode": {"rotate", "unseal", "auth_init"},
+    "app_exec_node": {"svc_result", "evaluate"},
+    "svc_result": {"svc_run"},
+    "ed_sign": {"attest"},
+    "p256_sign": {"t_p256"},
+}
+# Where a caller value may come from. own_grant is a constant, so its promise is proven from the kernel's matrix.
+CALLER, GRANT = "asker", "own_grant"
+# The decision itself is an unknown number.
+UNKNOWN = {"decision", "may"}
+# Its result says which operation is asked for.
+KEPT = {"svc_call_op"}
+
+HEAD = re.compile(r"^(fn|type|adt|packed|test) ([A-Za-z_]\w*)")
+TOKEN = re.compile(r'\s+|;[^\n]*|b?"(?:[^"\\]|\\.)*"|[()\[\]{}]|[^\s()\[\]{}";]+')
+CALL = re.compile(r"@([A-Za-z_]\w*)")
+# Operations on bytes, strings and lists, and the unknown value that replaces each.
+OPAQUE = {"bytes_len": "x_size", "list_len": "x_size", "bytes_concat": "x_cat", "str_to_bytes": "x_bytes", "list_get": "x_item",
+          "clock_now": "x_clock"}
+OPAQUE_FNS = [("x_lit", ["I"], "I"), ("x_size", ["I"], "I"), ("x_cat", ["I", "I"], "I"), ("x_bytes", ["I"], "I"),
+              ("x_item", ["I", "I"], "(+ () I)"), ("x_clock", [], "I")]
+
+
+def tokens(text: str) -> list[str]:
+    toks = TOKEN.findall(text)
+    if "".join(toks) != text:
+        raise SystemExit(f"cannot read: {text[:80]}")
+    return [t for t in toks if not t.isspace() and not t.startswith(";")]
+
+
+def tree(text: str) -> list:
+    """The text as nested lists of tokens."""
+    stack: list[list] = [[]]
+    for t in tokens(text):
+        if t in "([{":
+            stack.append([t])
+        elif t in ")]}":
+            done = stack.pop()
+            stack[-1].append(done)
+        else:
+            stack[-1].append(t)
+    return stack[0]
+
+
+def split(text: str) -> list[str]:
+    """Items separated by blanks outside brackets."""
+    out, depth, cur = [], 0, ""
+    for c in text:
+        depth += (c in "([{") - (c in ")]}")
+        if c.isspace() and depth == 0:
+            out, cur = out + [cur] * bool(cur), ""
+        else:
+            cur += c
+    return out + [cur] * bool(cur)
+
+
+class Fn:
+    def __init__(self, name: str, text: str):
+        self.raw, text = text, re.sub(r"\s+eff\([^()]*\)", "", text, count=1)
+        self.name, self.text = name, text
+        self.calls = set(CALL.findall(text)) - {name}
+        short = re.match(r"fn \w+ ([0-8]):", text)
+        if short:
+            self.args, self.ret, self.pre, self.post = ["I"] * int(short[1]), "I", "", ""
+            return
+        head, depth, end = text[text.index("("):], 0, 0
+        for end, c in enumerate(head):
+            depth += (c in "([{") - (c in ")]}")
+            if c == ":" and depth == 0:
+                break
+        params, rest = re.split(r"\)\s*->", head[:end], maxsplit=1)
+        parts = split(rest)
+        self.args, self.ret = split(params[1:]), parts[0]
+        clause = dict(zip(parts[1::2], parts[2::2]))
+        self.pre, self.post = clause.get("?", ""), clause.get("!", "")
+
+
+class Source:
+    def __init__(self, texts: list[str]):
+        self.types, self.fns, cur = {}, {}, None
+        items: list[tuple] = []
+        for line in "\n".join(texts).split("\n"):
+            m = HEAD.match(line)
+            if m:
+                cur = (m[1], m[2], [line])
+                items.append(cur)
+            elif cur and not line.startswith((";", "!")):
+                cur[2].append(line)
+        for kind, name, lines in items:
+            body = "\n".join(lines).rstrip()
+            if kind == "fn":
+                if name in self.fns:
+                    raise SystemExit(f"{name} is defined twice")
+                self.fns[name] = Fn(name, body)
+            elif kind == "type":
+                self.types[name] = body.split("=", 1)[1].strip()
+        for f in self.fns.values():
+            f.calls &= self.fns.keys()
+        # What conditions name, and what that calls.
+        named = {n for f in self.fns.values() for n in CALL.findall(f.pre + f.post)} & self.fns.keys()
+        self.decides = self.reach(named) | KEPT
+
+    def reach(self, names) -> set[str]:
+        seen, todo = set(), list(names)
+        while todo:
+            n = todo.pop()
+            if n not in seen:
+                seen.add(n)
+                todo += self.fns[n].calls
+        return seen
+
+    def flat(self, t: str) -> bool:
+        """Numbers and booleans only."""
+        t = self.types.get(t, t)
+        return t in ("I", "B", "()") or t.startswith("(*") and all(self.flat(x) for x in split(t[2:-1]))
+
+    def shape(self, t: str) -> str:
+        """The type with aliases resolved and a number in place of bytes, strings and lists."""
+        t = self.types.get(t, t)
+        if t.startswith("(*"):
+            return "(* " + " ".join(self.shape(x) for x in split(t[2:-1])) + ")"
+        return "I" if t in ("Bytes", "S") or t.startswith("[") else t
+
+    def subjects(self) -> list[str]:
+        """Functions to prove: those with a precondition or a promise, and those that call one with a precondition."""
+        guarded = {n for n, f in self.fns.items() if f.pre}
+        return [n for n, f in self.fns.items() if f.pre or f.post or f.calls & guarded]
+
+    def module(self, name: str) -> str:
+        """The module that proves one function."""
+        used, real, stubs = list(self.fns[name].calls), {name}, set()
+        unknown = UNKNOWN - ({*UNKNOWN} if name == GRANT else set())
+        while used:
+            n = used.pop()
+            if n in real or n in stubs:
+                continue
+            f = self.fns[n]
+            if n in RULES.keys() - unknown or n == GRANT or n not in unknown and all(map(self.flat, [*f.args, f.ret])) and (
+                    n in self.decides or "I" not in " ".join(map(self.shape, f.args))):
+                real.add(n)
+                used += f.calls
+            else:
+                stubs.add(n)
+                used += set(CALL.findall(f.pre + f.post)) & self.fns.keys()
+        write = Writer(self)
+        granted = write.granted() if GRANT in real - {name} else ""
+        out = [f"type {n} = {self.shape(t)}" for n, t in self.types.items()]
+        out += [write.stand_in(*x) for x in OPAQUE_FNS]
+        out += [write.code(f.text) if n in real else granted if n == "may" and granted else write.stand_in(n, f.args, f.ret, f.pre, f.post)
+                for n, f in self.fns.items() if n in real or n in stubs]
+        return "!bf2 adamant_authority\n" + "\n".join(out) + "\n"
+
+
+class Writer:
+    """Writes functions with unknown numbers in place of bytes, strings and lists."""
+
+    def __init__(self, src: Source):
+        self.src, self.known = src, {}
+
+    def unknown(self, key: str) -> str:
+        """An unknown number, the same for the same literal."""
+        return f"(@x_lit {self.known.setdefault(key, len(self.known) + 1)})"
+
+    def code(self, text: str) -> str:
+        def item(t) -> str:
+            if isinstance(t, str):
+                return self.unknown(t) if t.endswith('"') else re.sub(r"^((?:->)?)(?:Bytes|S)(:?)$", r"\1I\2", t)
+            if t[0] == "[":
+                return "I"
+            if t[0] != "(":
+                raise SystemExit(f"cannot rewrite {t}")
+            xs = [item(x) for x in t[1:]]
+            if xs and xs[0] == "list":
+                return "".join(f"(@x_cat {x} " for x in xs[2:]) + "(@x_lit 0)" + ")" * len(xs[2:])
+            if xs and xs[0] in OPAQUE:
+                xs[0] = "@" + OPAQUE[xs[0]]
+            return "(" + " ".join(xs) + ")"
+        return " ".join(map(item, tree(text)))
+
+    def granted(self) -> str:
+        """An unknown decision, except what the proof of GRANT has shown about its constant."""
+        f = self.src.fns[GRANT]
+        who = split(f.text.rsplit(":", 1)[1].strip()[1:-1])[1:]
+        known = "".join(f"(if (== $0 {op}) 200 " for op in re.findall(r"@may (\d+) \$ret", f.post))
+        same = f"(& (== (.0 $1) {who[0]}) (== (.1 $1) {who[1]}))"
+        return self.stand_in("may_else", ["I", "Au"], "I") + f"\nfn may(I Au)->I:(if {same} {known}(@may_else $0 $1){')' * known.count('(if')} (@may_else $0 $1))"
+
+    def value(self, t: str, name: str) -> str:
+        if t.startswith("(*"):
+            return "(tup " + " ".join(self.value(x, name) for x in split(t[2:-1])) + ")"
+        if t.startswith("(+"):
+            return "(inj 0 (+ () I) ())"
+        return {"I": "0" if name.startswith("x_") else self.unknown(name), "B": "false", "()": "()"}[t]
+
+    def stand_in(self, name: str, args: list[str], ret: str, pre: str = "", post: str = "") -> str:
+        """The types, precondition and promise of a function, with a body that says nothing else."""
+        shapes, ret = [self.src.shape(a) for a in args], self.src.shape(ret)
+        if not args:
+            return f"fn {name}()->{ret}:{self.value(ret, name)}"
+
+        def zeroed(t: str, path: str) -> tuple[str, str]:
+            """The first number inside a value of type t, and that value with the number set to 0."""
+            if t == "I":
+                return path, "0"
+            parts = split(t[2:-1])
+            k = next(k for k, x in enumerate(parts) if "I" in x)
+            leaf, inner = zeroed(parts[k], f"(.{k} {path})")
+            return leaf, "(tup " + " ".join(inner if j == k else f"(.{j} {path})" for j in range(len(parts))) + ")"
+
+        n = next(n for n, t in enumerate(shapes) if "I" in t)
+        leaf, reset = zeroed(shapes[n], f"${n}")
+        again = " ".join(reset if j == n else f"${j}" for j in range(len(args)))
+        need = f" ? {self.code(pre)}" if pre else ""
+        result = self.value(ret, name)
+        if post:
+            m = re.fullmatch(r"\(== \(\.(\d) \$ret\) (\(.*\))\)", post)
+            if not m:
+                raise SystemExit(f"{name}: a promise has to be (== (.N $ret) VALUE)")
+            parts = [self.value(x, name) for x in split(ret[2:-1])]
+            parts[int(m[1])] = self.code(m[2])
+            need, result = f"{need} ! {self.code(post)}", "(tup " + " ".join(parts) + ")"
+        return (f"fn {name}({' '.join(shapes)})->{ret}{need} ~ (sel (== {leaf} 0) 0 1):"
+                f"(if (== {leaf} 0) {result} (@{name} {again}))")
+
+
+def requires(f: Fn) -> list:
+    """The conditions of a precondition that must all hold."""
+    def flat(t) -> list:
+        return [c for x in t[2:] for c in flat(x)] if t[:2] == ["(", "&"] else [t]
+    return [c for t in tree(f.pre) for c in flat(t)]
+
+
+def missing(src: Source) -> list[str]:
+    """Actions whose precondition is not the required one, and rules that say something else."""
+    def body(f: Fn) -> list:
+        return tree(f.text.split(":", 1)[1])
+    return [n for n, need in ACTIONS.items() if n not in src.fns or sorted(map(str, requires(src.fns[n]))) != sorted(str(tree(c)[0]) for c in need)] \
+        + [n for n, rule in RULES.items() if n not in src.fns or body(src.fns[n]) != tree(rule)]
+
+
+def around(src: Source) -> list[str]:
+    """Functions that call one of ONLY without being allowed to."""
+    return [n for n, f in src.fns.items() if any(raw in f.calls and n not in by for raw, by in ONLY.items())]
+
+
+def made_up(src: Source) -> list[str]:
+    """Functions that pass a caller value which they neither got as one nor read from the state."""
+    def bad(f: Fn) -> bool:
+        whole, read, other = tree(f.text), set(), set()
+
+        def names(t) -> None:
+            if isinstance(t, str):
+                return
+            if t[:2] == ["(", "let"]:
+                for _, var, value in t[2][1:]:
+                    (read if value[:2] in (["(", "@" + CALLER], ["(", "@" + GRANT]) else other).add(var)
+            for x in t:
+                names(x)
+
+        def passes(t) -> bool:
+            if isinstance(t, str):
+                return False
+            g = src.fns.get(t[1][1:]) if len(t) > 1 and isinstance(t[1], str) and t[1].startswith("@") else None
+            for x, kind in zip(t[2:], g.args if g else []):
+                own = isinstance(x, str) and (x in read - other or x.startswith("$") and x[1:].isdigit() and f.args[int(x[1:])] == "Au")
+                if kind == "Au" and not own and x[:2] not in (["(", "@" + CALLER], ["(", "@" + GRANT]):
+                    return True
+            return any(map(passes, t))
+        names(whole)
+        return passes(whole)
+    return [n for n, f in src.fns.items() if n not in {*RULES, GRANT} and bad(f)]
+
+
+def prove(module: str) -> list[tuple[str, str]]:
+    """Refusals of the strict gate as (code, function); empty when the module is accepted."""
+    host = os.environ.get("BAIFAI_BIN", build.BAIFAI / "target/release/baifai")
+    with tempfile.TemporaryDirectory() as tmp:
+        src, out = Path(tmp) / "authority.bfc", Path(tmp) / "authority.bf"
+        src.write_text(module, encoding="utf-8")
+        r = subprocess.run([str(host), "--json", "build-total", "--no-cache", str(src), str(out)], text=True, capture_output=True,
+                           env=os.environ | {"BAIFAI_COMPILER": str(build.ROOT / "toolchain/rebuilt.bf")})
+        try:
+            rep = json.loads(r.stdout or r.stderr)
+        except ValueError:
+            raise SystemExit(f"the strict gate gave no report: {(r.stdout + r.stderr)[-2000:]}")
+        if r.returncode == 0 and rep.get("success") and out.exists():
+            return []
+    return [(d["code"], d.get("alias") or "") for d in rep.get("diagnostics", [])] or [("E_NO_PROOF", "")]
+
+
+def sources() -> list[Path]:
+    return [build.ROOT / f"{m}.bfc" for m in build.KERNEL] + [build.HERE / f"{m}.bfc" for m in build.HAL]
+
+
+def parley() -> list[Path]:
+    """Parley's sources (Makefile): the same modules without the page, and its own."""
+    return [p for p in sources() if p.stem not in ("tab", "site", "http", "ui")] + [build.ROOT / "parley/parley.bfc"]
+
+
+def programs() -> list[tuple[Source, list[str]]]:
+    """Each program and the functions to prove in it. Parley's list leaves out what it shares with the port."""
+    port, own = (Source([p.read_text(encoding="utf-8") for p in ps]) for ps in (sources(), parley()))
+    return [(port, port.subjects()), (own, [n for n in own.subjects() if n not in port.fns or port.fns[n].text != own.fns[n].text])]
+
+
+def jobs() -> int:
+    return max(1, min(6, (os.cpu_count() or 4) // 2))
+
+
+def main() -> dict:
+    progs, bad = programs(), []
+    for src, _ in progs:
+        bad += [("E_ACTION_UNGUARDED", n) for n in missing(src)] + [("E_GOES_AROUND", n) for n in around(src)] + [("E_CALLER_MADE_UP", n) for n in made_up(src)]
+    todo = [(src, n) for src, names in progs for n in names]
+    if not bad:
+        with ThreadPoolExecutor(jobs()) as pool:
+            bad = [(c, f"{n} -> {a}" if a != n else n) for (_, n), r in zip(todo, pool.map(lambda x: prove(x[0].module(x[1])), todo)) for c, a in r]
+    if bad:
+        raise SystemExit("a privileged action can be reached without its decision:\n" + "\n".join(f"  {c} {n}" for c, n in dict.fromkeys(bad)))
+    return {"actions": len(ACTIONS), "proven_functions": len(todo)}
+
+
+if __name__ == "__main__":
+    print(json.dumps(main()))

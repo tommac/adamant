@@ -13,7 +13,7 @@ The build writes `target/wasm/index.html`, `target/wasm/adamant.wasm` and `targe
 | Part | Written in |
 |---|---|
 | Kernel policy: 15 modules from `kernel/`, `fs/`, `db/`, `crypto/`, `net/`, `services/`, unchanged | BAIFAI |
-| Storage, HTTP server, admin REST, MCP, ACP, services, snapshots, audit, boot, crypto (`lib`, `crypto`, `x509`, `hal`, `ledger`, `json`, `tools`, `http`) | BAIFAI, replacing the ARM64 assembly |
+| Storage, HTTP server, admin REST, MCP, ACP, services, snapshots, audit, boot, crypto (`lib`, `crypto`, `x509`, `authority`, `hal`, `ledger`, `json`, `tools`, `http`) | BAIFAI, replacing the ARM64 assembly |
 | Operator console (`ui.bfc`), including all HTML | BAIFAI |
 | WebAssembly emitter (`native/wasm/wasm_aot.bfc` in the BAIFAI repository) | BAIFAI |
 | Page loader (`loader.html`, about 9 KB of JavaScript) | JavaScript |
@@ -99,6 +99,24 @@ node test.mjs https://adamant-wasm.baifai.dev  # test the published site
 - A REST configuration that is not valid JSON is authorized as an ordinary setting. ARM64 looks for a token change in the raw text first.
 - Texts that would be false in a browser are different, among them the start page.
 
+## Who may do what
+
+Every function that performs a privileged action requires, as a precondition, that the kernel allowed this caller this operation: `(== (@may operation caller) 200)`. `authority.bfc` holds the rules. `authz` and `az` promise that their status is that decision, so code behind `200` may call the action. If a caller forgets to ask, or asks about another operation, `wasm/build.py` stops and names the function. Without the check in `acp_op`, for example:
+
+```text
+a privileged action can be reached without its decision:
+  E_COUNTEREXAMPLE acp_op -> op_commit
+```
+
+- `gate.py` lists the actions and the operation each one needs, for this port and for Parley. A new action has to be added there.
+- Actions on a file or key also require that the caller's seal covers its name (`reaches`). Those on drafts require that they are the caller's own, or that the caller may act on those of others (`owns`). A restart that drops drafts of others requires the same. How many there are is read from the state, not proven.
+- It proves one function at a time with BAIFAI's strict gate, in a small module where bytes are unknown numbers and other functions are known only by their types, preconditions and promises. The whole port is still not proven total.
+- Keep functions with such calls small. The prover refuses some long ones without saying what it could not prove. Splitting off the reading of arguments was enough each time.
+- Two functions act without a caller to ask about: Parley's first commit, and a service that keeps its result under its own key. They use `own_grant`, and `gate.py` lets nobody else use it. The files of the factory volume are written before there is a machine, without an action.
+- Not covered: reading, except the key that `rcpu_eval` reads. Two refusals are checked when they run, not by a precondition: the plumber's rule that the sender needs the service's rights to its key, and the one that ACP refuses a seal with a path.
+- This stops code that forgets the check. `gate.py` also refuses code that makes up a caller or writes the volume around the actions, but it reads that off the text and does not prove it.
+- The ARM64 build performs these actions in assembly, which has no preconditions. It is not covered.
+
 ## Audit log
 
 The volume keeps the 64 newest changes, as format 2 defines. The 16 newest refusals are in a second list, `"refusals"` in `adamant_audit_logs`.
@@ -123,6 +141,7 @@ python3 wasm/check.py
 |---|---|
 | `tests/units.bfc` | Known-answer vectors and digests of the whole state, on the BAIFAI VM and in WebAssembly (Node). The results must be equal. |
 | `tests/audit.mjs` | Rules of the audit log over MCP, REST and ACP. |
+| `tests/authorization.py` | Variants of the port and of Parley in which one action, caller or promise lost its check. The strict gate must refuse each one, although it compiles in an ordinary build. |
 | `tests/gaps.mjs` | Four requests that no other test sent. Planted faults that every test had missed led to them. |
 | `tests/security.py` | The kernel's own adversarial suites from `tests/security/`, unchanged, against the module. It lists every test that cannot apply to a tab, with the reason. |
 | `tests/page.mjs` | The finished page in headless Chrome: storage that fails, drafts of an agent, two tabs, damaged and old disks. `tools/cow_format.py` then verifies the disk that the browser stored. |

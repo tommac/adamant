@@ -69,7 +69,7 @@ moment of the commit.
 | Part | Written in |
 |---|---|
 | Kernel policy, from `kernel/`, `fs/`, `db/`, `crypto/`, `net/` and `services/`, unchanged | BAIFAI |
-| Storage, cryptography, tools, JSON: `../wasm/{lib,crypto,x509,text,hal,ledger,json,tools}.bfc`, shared with the browser build | BAIFAI |
+| Storage, cryptography, tools, JSON: `../wasm/{lib,crypto,x509,text,authority,hal,ledger,json,tools}.bfc`, shared with the browser build | BAIFAI |
 | MCP over standard input and output, state directory: `parley.bfc`, `main.bfc` | BAIFAI |
 | Tests: `check.bfc` | BAIFAI |
 | Compiler and C11 backend, from the BAIFAI repository | BAIFAI |
