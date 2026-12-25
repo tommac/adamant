@@ -699,9 +699,11 @@ def test_h15_a_damaged_table_in_memory_is_not_committed():
 
 # --- H-16: the device
 def fast_timeouts(m: Machine) -> None:
+    """The clock runs 10 times too fast. The network has the same clock: at 100 times, a host that stood still for 0.1 s looked like a
+    client that was silent for 10 s, and the connection was closed."""
     hz = m.state("ST_TIMER_HZ", 8)
-    m.poke_state("ST_TIMER_HZ", struct.pack("<Q", max(1, hz // 100)))
-    m.poke_state("ST_NVME_TICKS", struct.pack("<Q", max(1, hz // 100)))
+    m.poke_state("ST_TIMER_HZ", struct.pack("<Q", max(1, hz // 10)))
+    m.poke_state("ST_NVME_TICKS", struct.pack("<Q", max(1, hz // 10)))
 
 
 def test_h16_completions_must_match_the_command():
