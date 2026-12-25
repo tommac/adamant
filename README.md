@@ -29,7 +29,7 @@ Of the 182,756 executable bytes in the image, 74,332 (40.6%) are BAIFAI function
 
 ### Adamant Without a Web Server: Parley
 
-Websites are for people. For a machine that only AI uses, [`parley/`](parley/README.md) is the whole front door: an MCP server over standard input and output, written in BAIFAI, with the same kernel policy, files, key-value store, snapshots, seals and audit log. It has no port and no page. It runs as a program on macOS and is experimental: tested, not proven. On the bare-metal image, MCP is still served by Beacon at `POST /mcp`.
+Websites are for people. For a machine that only AI uses, [`parley/`](parley/README.md) is the whole front door: an MCP server over standard input and output, written in BAIFAI, with the same kernel policy, files, key-value store, snapshots, seals and audit log. It has no port and no page. It runs as a program on Macs with Apple silicon and is experimental: tested, not proven. On the bare-metal image, MCP is still served by Beacon at `POST /mcp`.
 
 ### Try the Open Public Adamant MCP Right Now (Zero Auth Token Needed)
 

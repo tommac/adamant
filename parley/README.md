@@ -12,8 +12,8 @@ audit log. Beacon, the web server, is its optional sibling for machines that als
 make parley
 ```
 
-This needs the [BAIFAI repository](https://github.com/tommac/baifai) next to this one, or at `BAIFAI_ROOT`, after
-`make rebuild` and `make target/dripstone/aot` there. An MCP client starts the program itself. For example, in `.mcp.json`:
+This needs a Mac with Apple silicon and the [BAIFAI repository](https://github.com/tommac/baifai) next to this one, or at `BAIFAI_ROOT`,
+after `make rebuild target/dripstone/native` there. An MCP client starts the program itself. For example, in `.mcp.json`:
 
 ```json
 {"mcpServers": {"adamant": {"command": "/path/to/adamant/target/parley/parley", "args": ["serve"]}}}
@@ -38,6 +38,8 @@ For a single request, pass the message as the argument: `parley '{"jsonrpc":"2.0
 - Files are written as **drafts** that only this process sees, until `adamant_commit` publishes all of them in one step, or
   `"commit": true` on the writing tool does. The commit answers with the files and records that it made durable. An answer with
   `"durable": true` is sent after the volume is on the disk.
+- A client may send several requests without waiting. The answers come in the same order, but can arrive together. The answer to a commit is
+  sent before the next commit flushes its volume.
 - An argument that a tool does not know is refused by name, instead of being ignored.
 - `adamant_status` is short; `"full": true` adds the Merkle root, the counters and the digests of the service handlers.
 
@@ -72,10 +74,12 @@ moment of the commit.
 | Storage, cryptography, tools, JSON: `../wasm/{lib,crypto,x509,text,authority,hal,ledger,json,tools}.bfc`, shared with the browser build | BAIFAI |
 | MCP over standard input and output, state directory: `parley.bfc`, `main.bfc` | BAIFAI |
 | Tests: `check.bfc` | BAIFAI |
-| Compiler and C11 backend, from the BAIFAI repository | BAIFAI |
-| Process start, pipes, files, clock and random bytes: BAIFAI's stock host (`runtime/baifai_shim.c`) | C, part of BAIFAI |
+| Compiler, and the backend that writes the finished and signed program: `toolchain/native.bfc` in the BAIFAI repository | BAIFAI |
+| Process start, pipes, files, clock, random bytes and memory: BAIFAI's runtime, `toolchain/native_rt.bfc` there | BAIFAI |
 
-The backend translates the compiled BAIFAI to C, and the system's C compiler makes the program. This directory has no C and no Python.
+No C compiler, assembler or linker takes part, and nothing in the program was written in C, Python or Rust. Outside it, these are not BAIFAI:
+macOS's system library `libSystem`, which the program calls; `make` and the shell; and BAIFAI's bootstrap host, a Rust program that runs the
+compiler during the build and compares its result with its own.
 Once per new machine Parley runs `/bin/mkdir -m 700`, because BAIFAI cannot yet create a private directory
 (`BFC-FS-MODE-020` in [`../evolution/feedback.json`](../evolution/feedback.json)).
 
@@ -85,10 +89,13 @@ Once per new machine Parley runs `/bin/mkdir -m 700`, because BAIFAI cannot yet 
 - **Whoever can read the state directory is the owner.** A seal limits an agent only if that agent cannot read the directory or start
   programs as the same user.
 - **An old copy is not noticed.** Damage to the volume is found and refused. Putting back an older copy of the whole directory is not.
-- **Memory:** about 0.3 GB after the start and up to about 0.75 GB later, because BAIFAI's runtime collects garbage only above 256 MB
+- **Only on Macs with Apple silicon.** BAIFAI's backend writes programs for macOS on ARM64. The earlier way through C, which other systems
+  could have used, is gone from BAIFAI (`BFC-NATIVE-TARGETS-033`).
+- **Memory:** about 0.06 GB after the first answer, up to about 0.26 GB in ordinary use and up to about 0.42 GB when the machine is full
   (`BFC-HOST-ARENA-021`).
-- **Not on the bare-metal image.** There, MCP is still assembly inside Beacon at `POST /mcp`. BAIFAI's ARM64 backend compiles integer functions
-  only and has no byte strings or lists (`BFC-NATIVE-BYTES-019`).
+- **Not on the bare-metal image.** There, MCP is still assembly inside Beacon at `POST /mcp`. The backend that makes the image's checked
+  ARM64 code compiles integer functions only and has no byte strings or lists (`BFC-NATIVE-BYTES-019`). The one that builds Parley writes
+  programs for macOS.
 - **Only on the same computer.** An agent elsewhere needs a connection that carries standard input and output, such as SSH.
 - Seals expire by the computer's clock. Setting it back makes them last longer.
 - Private-key arithmetic is not constant time. Drafts and audit entries since the last commit are lost when the process ends.
@@ -106,4 +113,4 @@ The tests are written in BAIFAI. They cover:
 - processes that race to create a machine, and to raise one counter
 - damaged key and volume files
 - a disk that kills the process or fails at any one step of four commits: what is found afterwards is always a whole state, and never
-  one older than the last commit that was reported as durable
+  one older than the last commit that was reported as durable. Each step there is flushed to the disk as in normal use
