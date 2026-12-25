@@ -177,9 +177,9 @@ so replace the certificate.
 [`REVIEW_STATUS.md`](REVIEW_STATUS.md) lists every finding of the security review with its tests and what remains open.
 
 All of this has been tested in emulation, on Unicorn and on a real EL1 virtual
-CPU. Version 1.1.0 also ran for about two minutes on one EC2 instance, a
-`t4g.nano` ([`live_qualification_v1.1.0.json`](../cloud/aws/live_qualification_v1.1.0.json));
-1.1.1 and 1.2.0 have not. There the firmware offered random numbers, kept its variables over a reboot and
+CPU. Version 1.2.0 also passed its live qualification on one EC2 instance, a
+`t4g.nano` ([`live_qualification_v1.2.0.json`](../cloud/aws/live_qualification_v1.2.0.json)).
+There the firmware offered random numbers, kept its variables over a reboot and
 over a stop and start, and could write them at run time. Not shown:
 
 - that it runs for days on EC2, or that other instance types behave the same;
