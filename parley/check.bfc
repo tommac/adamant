@@ -2,7 +2,7 @@
 ; Parley's own tests, compiled together with parley.bfc. `check` runs every
 ; case, six at a time: sessions in this process on a real disk, the parley
 ; program beside it, and `fault`, the same program on a disk that dies or fails
-; at any one step (BAIFAI's runtime/baifai_fault.h).
+; at any one step (test builds of BAIFAI's toolchain/native_rt.bfc).
 ; ============================================================================
 type Ss = {S Pl}                         ; open sessions by letter
 type Cx = (* Ss S Bytes)                 ; sessions, state directory, the seal minted last
@@ -408,7 +408,7 @@ fn count_l([Bytes] I S I)->I ~ (clamp (- (list_len $0) $1) 0 100000):
 ; the last value answered as durable or the one after it; it can go on writing, and no old record stays.
 fn cut1(Jb I S)->(+ S I) eff(fs.read fs.write net clock):
   (let ((d (@cat5 (.1 $0) "/" (@i2 $1) $2 "")) (j (tup (.0 $0) d (.2 $0))) (_m (@px (@cat "/bin/mkdir\t-p\t" d) b"")?)
-        (o (@px (@cat5 (@cat5 "/usr/bin/env\tBAIFAI_FS_FLUSH=os\tPARLEY_DIR=" d "/m\tBF_FS_COUNT=" d "/n\tBF_FS_FAULT=") (@i2 $1) (@cat " " $2) "\t/bin/sh\t-c\texec 2>/dev/null; \"$0\" serve; :\t" (@cat (.0 $0) "/fault")) (@s (@puts_l 1 "")))?))
+        (o (@px (@cat5 (@cat5 "/usr/bin/env\tPARLEY_DIR=" d "/m\tBF_FS_COUNT=" d "/n\tBF_FS_FAULT=") (@i2 $1) (@cat " " $2) "\t/bin/sh\t-c\texec 2>/dev/null; \"$0\" serve; :\t" (@cat (.0 $0) "/fault")) (@s (@puts_l 1 "")))?))
     (if (== $1 0) (ok (@u64 (@s (@env0 (@cat d "/n")))))
       (let ((a (@acked (@lines o 0 (list_new Bytes)) 0 0)) (at1 (@cat5 "step " (@i2 $1) $2 ": " ""))
             (p (@open (@s (@cat d "/m")) (tup false b""))) (g (@line p (@call_line (@s "kv_get") (@s "{'key':'n'}")))) (f (@flat (.1 g)))

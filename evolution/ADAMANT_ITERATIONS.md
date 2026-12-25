@@ -26,7 +26,7 @@ SHA-256 `4542965b0d9f24e64b836ee3ffa89f052a994f8381b8c882ae52fd8ca6906fe0`).
 | 12 | `BFC-CHECK-CERT-016` | Certificates bound to source and code, and a checker that shares no code with the compiler | Unsigned proposal. Observed: checking the evidence needed a second front end (`proof/bfc.py`), because a stale or exchanged certificate looks well formed |
 | 13 | `BFC-NATIVE-BYTES-019` | Byte strings, lists and sums in the ARM64 backend, one arena per request | Unsigned proposal. Observed: Parley is all BAIFAI, but only hosted; on the image the same protocol stays assembly |
 | 13 | `BFC-FS-MODE-020` | An effect that creates a private directory | Unsigned proposal. Observed: Parley starts `/bin/mkdir -m 700` once per new machine |
-| 13 | `BFC-HOST-ARENA-021` | The stock host collects between requests in proportion to live data | Unsigned proposal. Observed: 0.32 to 0.75 GB resident for a machine with 1.1 MB on disk |
+| 13 | `BFC-HOST-ARENA-021` | The stock host collects between requests in proportion to live data | Unsigned proposal. Observed: 0.32 to 0.75 GB resident for a machine with 1.1 MB on disk. With BAIFAI's own runtime 0.06 to 0.26 GB; the acceptance test asks for less than 0.15 |
 | 13 | `BFC-DEC-STATIC-022` | Report a measure that is passed on unchanged at compile time | Unsigned proposal. Observed: a loop between two functions built without a warning and stopped every new machine at run time |
 | 14 | `BFC-RELEASE-RECORD-023` | A release record in the manifest, given to modules as constants and to the assembler as an include file | Unsigned proposal. Observed: the console banner still said 1.0 when every other text of the image said 1.1; the test runs already started were thrown away |
 | 14 | `BFC-REPLY-SHAPE-024` | Declare what a tool may answer, check it at compile time and export it as JSON Schema | Unsigned proposal. Observed: the check of a live machine failed on a healthy one; 29 tests had asked a model instead of the image |
@@ -34,6 +34,38 @@ SHA-256 `4542965b0d9f24e64b836ee3ffa89f052a994f8381b8c882ae52fd8ca6906fe0`).
 | 17 | `BFC-DURABLE-FIELD-027` | State fields declared `durable` or `volatile`, with the volume writer and loader made from the same declaration | Unsigned proposal. Observed: two firewall settings were answered as `durable` and were gone after a restart; 278 security tests had passed. BAIFAI source of the two changed policy modules 14,157 to 14,252 visible tokens (`o200k_base`), of the three changed port modules 41,673 to 41,949, five assembly files 171,891 to 172,806; provider totals not measured |
 | 19 | `BFC-CLOSED-DECODE-029` | A decoder for a record type accepts the members of the type and no others | Unsigned proposal. Observed: `mint_cap` dropped an unknown `prefix` and made a seal for the whole tree. Version 1.1.1 refuses it (R-22). Two test repairs from the site branch came along: one wrote 0xFF over a byte that is 0xFF once in 256 runs, and one allowed random sequence numbers to lie close together less often than they do (0.6% of the runs). Retained failures: one build without the removed text `str_err_ns_404`, two with an extra `)`; token totals not measured |
 | 20 | `BFC-OWNED-STATE-030` | State whose items have an owner, so that touching the item of another principal needs a proof of the right | Unsigned proposal. Observed: every operation asked the authorization table, and still a commit published the unfinished work of others, because the table knows trees and rights, not whose a change is. Version 1.2.0 gives every draft an author (R-25 to R-27). Retained failures are listed below |
+| 22 | `BFC-REPLY-ORDER-032` | An answer leaves the process before a later request changes the disk, in every flush mode | Unsigned proposal. Observed: with `BAIFAI_FS_FLUSH=os` a killed process had two commits on the disk that nobody had been told about; all 8 crash groups of Parley failed. With the full flush all 150 faults pass |
+| 22 | `BFC-NATIVE-TARGETS-033` | A target argument for BAIFAI's backend and runtime, first Linux on ARM64 | Unsigned proposal. Observed: without the C backend Parley can be built for macOS on ARM64 only |
+
+## Iteration 22: Parley without C
+
+BAIFAI removed its C backend. Parley is now built by BAIFAI's own backend and runs on BAIFAI's own runtime. Its sources changed in two texts
+that name the runtime, and in the crash test. Checked with the published BAIFAI `7f9f62c` and with the later `f557a57`: all 22 groups pass. The
+guest compiler still makes the same module, byte for byte, from unchanged sources, so a difference can only come from the backend or the runtime.
+
+The old program (BAIFAI `74eca4d`, through C) and the new one got the same messages, about 10,900 in all: every tool with random arguments,
+damaged messages, long messages, both programs in turn on one machine, and requests sent without waiting. Apart from time and random values,
+the answers differ in two things:
+
+- the two texts that name the runtime.
+- **The old program ended with a bus error on long messages,** from about 460 KB in one string, or a list of about 200,000 numbers, although 1 MiB
+  is allowed. The new one answers them.
+
+| Median, on a busy MacBook | Old | New |
+|---|---:|---:|
+| Start and one read | 658 ms | 33 ms |
+| `adamant_kv_get` | 1.5 ms | 0.4 ms |
+| `adamant_put_file` with commit, full flush | 108 ms | 15 ms |
+| `adamant_factotum`, `sign` | 98 ms | 4 ms |
+| Most memory, 150 commits and 1,500 reads | 402 MB | 261 MB |
+| Most memory, full store | 819 MB | 416 MB |
+
+One attempt failed, kept here:
+
+- **The first native build failed all 8 crash groups.** See `BFC-REPLY-ORDER-032`. The old test had switched the full drive flush off to save
+  time. It now tests what users run.
+
+- **Visible source tokens (`o200k_base`):** 26,452 to 26,459 in the three changed BAIFAI files. **Provider totals:** not measured.
 
 ## Iteration 20: what three agents could not do
 

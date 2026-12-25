@@ -182,7 +182,7 @@
       "id": "BFC-HOST-ARENA-021",
       "status": "unsigned_proposal",
       "implemented_in_signed_population": false,
-      "observation": "The runtime collects garbage only when more than 256 MB are in use. Parley holds 0.32 to 0.39 GB after its first request and up to 0.75 GB later, although the disk of the measured machine has 1.1 MB. Several agents with a process each multiply that.",
+      "observation": "The runtime collects garbage only when more than 256 MB are in use. Parley holds 0.32 to 0.39 GB after its first request and up to 0.75 GB later, although the disk of the measured machine has 1.1 MB. Several agents with a process each multiply that. On 2026-12-25 with BAIFAI's own backend and runtime (`toolchain/native.bfc`, `toolchain/native_rt.bfc`): 63 MB after the first request, 260 MB in the run of the acceptance test, and 416 MB on a machine whose store is full. Better, but the 150 MB are not met.",
       "proposal": "The stock host collects after a `serve_line` call when the heap has grown by more than a set factor of the live data of the last collection, with a lower bound of 16 MB that a build option can change.",
       "acceptance_test": "150 commits and 1,500 reads through one Parley process stay below 150 MB resident, all answers are the same as before, and the median time of a commit grows by less than 10%."
     },
@@ -248,6 +248,24 @@
       "observation": "`adamant_commit` published whatever was staged, also the unfinished work of other principals, and `adamant_rollback` destroyed it. Both asked the authorization table and got the right answer: the caller had COMMIT on /web. The table knows trees and rights; nothing in the state said whose a change is, so nothing could ask. 293 security tests had passed. In 1.2.0 a draft has an author, and the check is written by hand in each of the loops over the drafts bank (`hal/arm64/drafts.S`, and again in the BAIFAI port).",
       "proposal": "`(owned Drafts (item Draft) (by principal u64))` declares a collection whose items have an owner. `(mine d)` gives the items of the caller and needs nothing. `(all-of d p w)` gives those of principal `p` and takes a witness `w` that only `authz_decide` of a named row can make. There is no other way to loop over the collection, so an operation that touches items of others without having asked does not compile.",
       "acceptance_test": "Write commit and rollback once over `(owned Drafts ...)`. Replacing `(mine d)` by a loop over all items does not compile. With a witness of row 55 it compiles, and the matrix test still shows 403 for a seal without ADMIN. The ARM64 code of `(mine d)` compares the owner once per item and has a Lean theorem that no item of another owner is returned."
+    },
+    {
+      "iteration": 22,
+      "id": "BFC-REPLY-ORDER-032",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "BAIFAI's own runtime holds an answer back while further requests have already been read, and sends what it holds before a full drive flush, a lock wait or a program start. With `BAIFAI_FS_FLUSH=os` there is no full flush, so the answers of finished commits stay in memory while the next ones change the disk. Parley's crash tests, which send four commits at once in that mode, failed in all 8 groups: after a kill at step 33 no commit had been answered as durable and the second one was on the disk. With the full flush, the default, all 150 faults pass. Parley's test now uses the full flush. Nothing in the language or its guide says when an answer leaves the process.",
+      "proposal": "Fix the order in the language: an answer made by `serve_line` leaves the process before a later `serve_line` call performs its first `fs_write`, `fs_rename` or `fs_remove`, in every flush mode. The runtime sends what it holds before the first such step of a call. Calls that only read keep the gain of sending answers together. The guide states the rule.",
+      "acceptance_test": "`make parley-check` passes with `BAIFAI_FS_FLUSH=os` set for the `fault` program in `cut1` of `parley/check.bfc`: with four commits sent at once and any of the 150 faults, a new process finds the last commit answered as durable or the one after it, never a later one. The time for 300 reads sent at once grows by less than 5%."
+    },
+    {
+      "iteration": 22,
+      "id": "BFC-NATIVE-TARGETS-033",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "Parley's source names no processor and no system. Since BAIFAI's C backend is gone, the program exists for macOS on ARM64 only, because that is what the backend and the runtime write. An agent on a Linux server cannot run Parley. The module of the guest compiler is the same byte for byte as before; only the last step is missing.",
+      "proposal": "Give the backend and the runtime a target argument, first `linux-arm64`: the same ARM64 code, an ELF file instead of Mach-O, and Linux system calls in the runtime. The module stays the same for every target, and a target that lacks an effect the module uses is refused when the program is built.",
+      "acceptance_test": "From one `parley.bf` the backend writes a program for macOS and one for Linux on ARM64, without a C compiler, assembler or linker. `make parley-check` passes on both with all 22 groups, and 1,000 recorded requests get the same answers from both apart from time and random values."
     }
   ],
   "baifai_evolution_receipt_id": "8c5474942e0c8eaf73aba38ead1445227b0b9bd18dc1212affa79a3071519fab",
