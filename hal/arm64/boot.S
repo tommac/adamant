@@ -1152,6 +1152,8 @@ str_boot_gw:
     .asciz " gw="
 str_boot_iid:
     .asciz " iid="
+str_net_late:
+    .asciz "[NET]"
 str_boot_rx:
     .asciz "[NET] no address: frames="
 str_boot_rx_refused:

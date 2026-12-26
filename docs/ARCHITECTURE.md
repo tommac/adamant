@@ -16,8 +16,8 @@ leakage).
 **Adamant OS** eliminates the shell, `POSIX` userland, `sshd`, `C`, `Rust`,
 `Go`, and `Linux` altogether. The entire operating system boots directly from
 ARM64 UEFI firmware (`\EFI\BOOT\BOOTAA64.EFI`) into bare-metal AArch64 machine
-code: <!--n functions-->215<!--/n--> total BAIFAI functions (<!--n words-->18,583<!--/n--> AArch64 words, checked by
-<!--n theorems_machine_code-->230<!--/n--> Lean 4 theorems, <!--n proven_percent-->40.6%<!--/n--> of the executable bytes) and a larger
+code: <!--n functions-->216<!--/n--> total BAIFAI functions (<!--n words-->18,628<!--/n--> AArch64 words, checked by
+<!--n theorems_machine_code-->231<!--/n--> Lean 4 theorems, <!--n proven_percent-->40.7%<!--/n--> of the executable bytes) and a larger
 handwritten hardware layer, which is tested and not proven (`0` bytes of C, `0` bytes of Rust, `0` bytes of Go).
 
 Human end-users consume the **workloads** hosted on Adamant—fast HTTPS/HTTP web

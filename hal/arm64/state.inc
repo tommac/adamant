@@ -366,6 +366,9 @@
 .equ ST_ENA_TX_NEXT,        0x3B60          // u32 ... TX buffer
 .equ ST_ENA_BAD_CQE,        0x3B64          // u32 completions for a request id that was not outstanding
 .equ ST_L4_CSUM_BAD,        0x3B68          // u32 IPv4 packets for us whose TCP, UDP or ICMP checksum was wrong
+.equ ST_IMDS_PAUSE,         0x3B6C          // u32 ms between the last failure and the next connection (bf_imds_pause)
+.equ ST_IMDS_DUE,           0x3B70          // u64 counter: the open connection is given up then, or the next one opened
+.equ ST_IMDS_SETTLED,       0x3B78          // u32 1 once the start no longer waits for the instance id
 .equ ST_NVME_PRIV,          0x3C00          // 256B nvme_cow.S, uefi_seal.S
 .equ ST_AUDIT_HEAD,         0x3C00          // 32B head of the audit chain; ST_AUDIT_CHAIN shows its first 8 bytes
 .equ ST_KV_ISSUED,          0x3C20          // u64 highest record version given out since boot

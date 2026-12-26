@@ -195,6 +195,19 @@ stood in the way, not how much faster agents are in general.
 
 What this does not do is in [`SECURITY.md`](SECURITY.md#3-who-may-do-what), under "Limits of drafts and paths".
 
+## After version 1.2.0: a start without its instance id
+
+Two starts on EC2 printed `iid=` with nothing behind it, both on 25 December 2026: the first start of a test build, and release 1.2.0 on its
+second instance after a stop and start. The id is only displayed, on the console and to the owner in the status, so nothing else failed.
+
+| ID | Defect | Fix | Tests |
+| :-- | :-- | :-- | :-- |
+| R-34 | The metadata service was asked during the start only. Twelve refused connections used up all tries in 0.6 s, and one error answer ended the question at once. The id then stayed unknown until the next start. A silent service delayed the start by 10 s. | The start waits at most 0.6 s for the id. The running machine goes on asking, up to 40 connections in about two minutes, with pauses that double from 50 ms to 3.2 s. After a malformed answer it waits 3.2 s and asks for a new token; nothing of that answer is used. An id that comes later gets its own `[NET]` line. | `test_h04_a_service_that_is_not_up_yet_is_asked_again`, `test_h04_an_error_answer_is_not_the_last_word`, `test_h04_a_silent_metadata_service_does_not_hold_the_boot`, `imds_pauses` |
+
+**What the service did at those two starts is not known.** In the simulator a refusal for 1 or 2 s gives the same empty line and makes the
+start 0.61 s longer. The start on EC2 took 0.58 and 0.66 s longer than the two good ones, so a refusal fits best. An error answer such as 503
+gives the same line without the delay, and other parts of a start vary too. The fix covers both. It has been tested in emulation only.
+
 These limits are known and not changed:
 
 - **Ten wrong credentials** from one address also lock out the owner at that address, until a try is free again. One comes back every four seconds.
@@ -218,7 +231,7 @@ downloaded the image from the GitHub release and checked its digest.
 - Then the instance was stopped and started. Key, owner, generation, content hash, page, records, service and snapshot were unchanged, and
   commits worked. The stop took 268 s, the start 5.6 s. Ports 22, 23 and 8080 did not answer.
 - **Inconclusive there, repeated on a second instance:** that the console prints no new bootstrap token after a stop and start. The first
-  script read the console before it was complete. On the second instance the complete console had none. That instance has served
+  script read the console before it was complete. On the second instance the complete console had none. It also shows no instance id (R-34). That instance has served
   `adamant.baifai.dev` since then.
 - `baifai.dev` runs an image of 1.2.0 with its own pages since 25 December 2026. That image passed the same suites and `verify-live`.
 

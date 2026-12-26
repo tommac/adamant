@@ -5,6 +5,8 @@
 // Decisions are bf_* policies (net/tcp_ip.bfc, net/firewall.bfc). Nothing received here is a credential.
 
 .equ IMDS_IP_LO,            0xa9fe          // 169.254.169.254, both halves are the same
+.equ IMDS_CONNECTIONS,      40              // to the metadata service per start: about two minutes with their pauses
+.equ IMDS_BOOT_WAIT_MS,     600             // the start waits no longer than this for the instance id
 .equ NET_SYN_REFILL,        4               // per run of net_timers, 256 a second: 1024 connections a second beyond the burst
 .equ NET_RST_REFILL,        2
 .equ NET_RST_BURST,         64
@@ -820,8 +822,9 @@ net_timers:
 8:  add  x25, x25, #TCP_SLOT_SIZE
     subs w28, w28, #1
     b.ne 3b
+    bl   imds_advance
 
-9:  ldr  x28, [sp, #64]
+    ldr  x28, [sp, #64]
     ldp  x26, x27, [sp, #48]
     ldp  x24, x25, [sp, #32]
     ldp  x22, x23, [sp, #16]
@@ -2189,7 +2192,7 @@ tcp_open_slot:
     ret
 
 // ============================================================================
-// AWS Nitro IMDSv2 Kernel-Only Boot Client (169.254.169.254:80)
+// AWS Nitro IMDSv2 Kernel-Only Client (169.254.169.254:80)
 // ============================================================================
 // It asks for a session token and for the instance id, which is only displayed. ST_IMDS_CONN_ST: 0 no connection,
 // 1 SYN sent, 2 request sent, 3 body complete, 4 malformed or cut short, 5 refused or reset.
@@ -2350,6 +2353,16 @@ imds_send_http_req:
     add  sp, sp, #544
     ret
 
+// x0 = the counter w0 milliseconds from now
+net_deadline:
+    ldr  x9, [x19, #ST_TIMER_HZ]
+    mul  x9, x9, x0
+    mov  x10, #1000
+    udiv x9, x9, x10
+    mrs  x10, cntvct_el0
+    add  x0, x10, x9
+    ret
+
 // Receive until the word at x1 is at least w2 or w0 milliseconds have passed -> w0 = 1 when it is
 net_receive_until:
     stp  x29, x30, [sp, #-48]!
@@ -2357,13 +2370,10 @@ net_receive_until:
     str  x24, [sp, #32]
     mov  x23, x1
     mov  w24, w2
-    ldr  x9, [x19, #ST_TIMER_HZ]
-    mul  x9, x9, x0
-    mov  x10, #1000
-    udiv x9, x9, x10
-    mrs  x22, cntvct_el0
-    add  x22, x22, x9
-1:  ldr  w9, [x23]
+    bl   net_deadline
+    mov  x22, x0
+1:  bl   imds_advance
+    ldr  w9, [x23]
     cmp  w9, w24
     b.hs 3f
     mrs  x9, cntvct_el0
@@ -2385,15 +2395,97 @@ net_receive_until:
     ldp  x29, x30, [sp], #48
     ret
 
-// One request (w0 = 1 session token, 2 instance id) -> w0 = length of the body in ST_IMDS_BUF, 0 = failed.
-// Every connection has a random port and sequence number of its own, so an answer to an earlier one fits no later one.
-// No answer or a refusal is tried again while ST_IMDS_TRIES lasts; a malformed answer ends the step.
-imds_run_step:
-    stp  x29, x30, [sp, #-48]!
+// The next step of the metadata client if one is due; it never waits. net_receive_until calls it during the start and
+// net_timers afterwards: on EC2 the service can refuse or fail while a machine starts, so it is asked until the id is known
+// or ST_IMDS_TRIES connections are used up. Each has a random port and sequence number of its own, so an answer to an
+// earlier one fits no later one, and 800 ms. After any failure the token is wiped and, after a pause, asked for again;
+// nothing of a malformed answer is used.
+imds_advance:
+    ldr  w9, [x19, #ST_IID_LEN]
+    cbnz w9, 1f                 // known
+    ldr  w9, [x19, #ST_IMDS_CONN_ST]
+    ldr  w10, [x19, #ST_IMDS_TRIES]
+    orr  w10, w10, w9
+    cbz  w10, 1f                // not begun, or given up
+    ldr  w10, [x19, #ST_GW_MAC_VALID]
+    cbz  w10, 1f
+    cmp  w9, #3
+    b.hs 2f                     // the connection has ended
+    mrs  x10, cntvct_el0
+    ldr  x11, [x19, #ST_IMDS_DUE]
+    cmp  x10, x11
+    b.hs 2f
+1:  ret
+
+2:  stp  x29, x30, [sp, #-48]!
     stp  x22, x23, [sp, #16]
-    str  w0, [x19, #ST_IMDS_STEP]
-1:  ldr  w9, [x19, #ST_IMDS_TRIES]
-    cbz  w9, 8f
+    mov  w22, w9
+    mov  w23, #1                // PUT /latest/api/token
+    cbz  w22, 5f                // the pause is over
+    str  wzr, [x19, #ST_IMDS_CONN_ST]
+    cmp  w22, #5
+    b.eq 4f
+    mov  w5, #17                // done: FIN | ACK, given up: RST | ACK
+    mov  w9, #20
+    cmp  w22, #3
+    csel w5, w5, w9, eq
+    bl   imds_send_bare
+    cmp  w22, #3
+    b.ne 4f
+
+    ldr  x9, [x19, #ST_IMDS_PARSE]
+    ubfx x2, x9, #16, #16       // length of the body in ST_IMDS_BUF
+    add  x1, x19, #ST_IMDS_BUF
+    ldr  w9, [x19, #ST_IMDS_STEP]
+    cmp  w9, #2
+    b.eq 3f
+    str  w2, [x19, #ST_IMDS_TOK_LEN]
+    add  x0, x19, #ST_IMDS_TOK_STR
+    bl   mem_copy_bytes
+    mov  w23, #2                // GET /latest/meta-data/instance-id
+    ldr  w9, [x19, #ST_IMDS_TRIES]
+    cbnz w9, 5f
+    b    4f
+
+3:  str  w2, [x19, #ST_IID_LEN]
+    add  x0, x19, #ST_IID_STR
+    strb wzr, [x0, x2]
+    bl   mem_copy_bytes
+    bl   imds_forget
+    mov  x0, x21
+    mov  x1, #9                 // stage 9 = LIVE
+    mov  x2, #128               // bit 7 = imds health ok
+    mov  x3, #1
+    invoke os_boot_advance
+    mov  x21, x0
+    ldr  w9, [x19, #ST_IMDS_SETTLED]
+    cbz  w9, 41f
+    addr x0, str_net_late       // the [NET] line of this start was printed without it
+    bl   uart_puts
+    addr x0, str_boot_iid
+    bl   uart_puts
+    add  x0, x19, #ST_IID_STR
+    bl   uart_puts
+    addr x0, str_crlf
+    bl   uart_puts
+    b    9f
+
+4:  bl   imds_forget
+    cmp  w22, #4
+    cset w1, eq
+    ldr  w0, [x19, #ST_IMDS_PAUSE]
+    invoke imds_pause
+    str  w0, [x19, #ST_IMDS_PAUSE]
+    bl   net_deadline
+    str  x0, [x19, #ST_IMDS_DUE]
+    cmp  w22, #4
+    b.ne 9f                     // the start does not wait for the long pause after a malformed answer
+41: mov  w9, #1
+    str  w9, [x19, #ST_IMDS_SETTLED]
+    b    9f
+
+5:  str  w23, [x19, #ST_IMDS_STEP]
+    ldr  w9, [x19, #ST_IMDS_TRIES]
     sub  w9, w9, #1
     str  w9, [x19, #ST_IMDS_TRIES]
     add  x0, sp, #32
@@ -2414,33 +2506,24 @@ imds_run_step:
     ldr  w9, [x19, #ST_IMDS_SND_UNA]
     add  w9, w9, #1
     str  w9, [x19, #ST_IMDS_SND_NXT]
-
     mov  w0, #800
-    add  x1, x19, #ST_IMDS_CONN_ST
-    mov  w2, #3
-    bl   net_receive_until
-    ldr  w22, [x19, #ST_IMDS_CONN_ST]
-    str  wzr, [x19, #ST_IMDS_CONN_ST]
-    cmp  w22, #5
-    b.eq 2f
-    mov  w5, #17                // done: FIN | ACK, given up: RST | ACK
-    mov  w9, #20
-    cmp  w22, #3
-    csel w5, w5, w9, eq
-    bl   imds_send_bare
-    cmp  w22, #3
-    b.eq 7f
-    cmp  w22, #4
-    b.eq 8f
-2:  mov  w0, #50000
-    bl   delay_us
-    b    1b
-7:  ldr  x9, [x19, #ST_IMDS_PARSE]
-    ubfx x0, x9, #16, #16
-    b    9f
-8:  mov  w0, #0
+    bl   net_deadline
+    str  x0, [x19, #ST_IMDS_DUE]
 9:  ldp  x22, x23, [sp, #16]
     ldp  x29, x30, [sp], #48
+    ret
+
+// Wipe the session token and the last answer
+imds_forget:
+    str  x30, [sp, #-16]!
+    str  wzr, [x19, #ST_IMDS_TOK_LEN]
+    add  x0, x19, #ST_IMDS_TOK_STR
+    mov  x1, #128
+    bl   mem_zero_bytes
+    add  x0, x19, #ST_IMDS_BUF
+    mov  x1, #128
+    bl   mem_zero_bytes
+    ldr  x30, [sp], #16
     ret
 
 // DHCP, the gateway's MAC and the instance id. Every wait is bounded; what fails here leaves the machine without a
@@ -2459,6 +2542,10 @@ net_boot_bringup:
     strb wzr, [x19, #ST_IID_STR]
     str  wzr, [x19, #ST_IMDS_TOK_LEN]
     str  wzr, [x19, #ST_IMDS_CONN_ST]
+    str  wzr, [x19, #ST_IMDS_TRIES]
+    str  wzr, [x19, #ST_IMDS_PAUSE]
+    str  xzr, [x19, #ST_IMDS_DUE]
+    str  wzr, [x19, #ST_IMDS_SETTLED]
 
     mov  w22, #5
 1:  mov  x0, #ST_DHCP_XID       // a transaction id nobody can guess, a new one for every attempt
@@ -2481,7 +2568,9 @@ net_boot_bringup:
     str  wzr, [x19, #ST_DHCP_STATE] // no exchange is open any more
     b    9f
 
-2:  mov  w22, #5
+2:  mov  w9, #IMDS_CONNECTIONS
+    str  w9, [x19, #ST_IMDS_TRIES]  // imds_advance asks as soon as the gateway is known
+    mov  w22, #5
 3:  bl   arp_ask_gateway
     mov  w0, #300
     add  x1, x19, #ST_GW_MAC_VALID
@@ -2490,43 +2579,19 @@ net_boot_bringup:
     cbnz w0, 4f
     subs w22, w22, #1
     b.ne 3b
-    b    7f                     // net_timers keeps asking
+    b    5f                     // net_timers keeps asking
 
-4:  mov  w23, #0
-    mov  w9, #12
-    str  w9, [x19, #ST_IMDS_TRIES]
-    mov  w0, #1                 // PUT /latest/api/token
-    bl   imds_run_step
-    cbz  w0, 6f
-    str  w0, [x19, #ST_IMDS_TOK_LEN]
-    uxtw x2, w0
-    add  x0, x19, #ST_IMDS_TOK_STR
-    add  x1, x19, #ST_IMDS_BUF
-    bl   mem_copy_bytes
-    mov  w0, #2                 // GET /latest/meta-data/instance-id
-    bl   imds_run_step
-    cbz  w0, 6f
-    str  w0, [x19, #ST_IID_LEN]
-    uxtw x2, w0
-    add  x0, x19, #ST_IID_STR
-    strb wzr, [x0, x2]
-    add  x1, x19, #ST_IMDS_BUF
-    bl   mem_copy_bytes
-    mov  w23, #1
-6:  add  x0, x19, #ST_IMDS_TOK_STR  // the session token is of no use any more
-    mov  x1, #128
-    bl   mem_zero_bytes
-    add  x0, x19, #ST_IMDS_BUF
-    mov  x1, #128
-    bl   mem_zero_bytes
-    str  wzr, [x19, #ST_IMDS_TOK_LEN]
-    b    8f
+4:  mov  w0, #IMDS_BOOT_WAIT_MS
+    staddr x1, ST_IMDS_SETTLED
+    mov  w2, #1
+    bl   net_receive_until
+5:  mov  w9, #1
+    str  w9, [x19, #ST_IMDS_SETTLED]
 
-7:  mov  w23, #0
-8:  mov  x0, x21
+    mov  x0, x21
     mov  x1, #9                 // stage 9 = LIVE
-    mov  x2, #128               // bit 7 = imds health ok
-    uxtw x3, w23
+    mov  x2, #128               // imds_advance sets bit 7 when it has the id
+    mov  x3, #0
     invoke os_boot_advance
     mov  x21, x0
 9:  ldp  x22, x23, [sp, #16]

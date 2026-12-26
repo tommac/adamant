@@ -461,8 +461,8 @@ theorem checked1692 (calls : Calls) (args : List Word) (sp lr : Word) :
     source1692 (.ref 1) rfl rfl
 #print axioms checked1692
 
-def native1748 : List (Row Load) := [.call 55964 [(.wide 200 []), (.wide 1 []), (.wide 1 []), (.ldr 2)], .call 55964 [(.wide 404 []), (.wide 1 []), (.wide 1 []), (.ldr 2)], .call 55964 [(.wide 405 []), (.wide 1 []), (.wide 1 []), (.ldr 2)], .pair .eq (.ldr 0) (.wide 7 []), .pair .eq (.ldr 1) (.wide 4 []), .call 61056 [(.wide 200 []), (.wide 25 []), (.wide 1 []), (.ldr 3)], .pair .eq (.ldr 1) (.wide 1 []), .call 61056 [(.wide 200 []), (.wide 26 []), (.wide 1 []), (.ldr 3)], .call 61056 [(.wide 405 []), (.wide 30 []), (.wide 1 []), (.ldr 5)], .sel (.ldr 9) (.ldr 10) (.ldr 11), .sel (.ldr 7) (.ldr 8) (.ldr 12), .pair .eq (.ldr 0) (.wide 8 []), .pair .eq (.ldr 1) (.wide 4 []), .call 61056 [(.wide 200 []), (.wide 27 []), (.wide 1 []), (.ldr 3)], .call 61056 [(.wide 405 []), (.wide 30 []), (.wide 1 []), (.ldr 5)], .sel (.ldr 15) (.ldr 16) (.ldr 17), .pair .eq (.ldr 0) (.wide 9 []), .pair .eq (.ldr 1) (.wide 3 []), .call 61056 [(.wide 200 []), (.wide 28 []), (.wide 1 []), (.ldr 3)], .call 61056 [(.wide 405 []), (.wide 30 []), (.wide 1 []), (.ldr 5)], .sel (.ldr 20) (.ldr 21) (.ldr 22), .call 61056 [(.wide 404 []), (.wide 3 []), (.wide 1 []), (.ldr 4)], .sel (.ldr 19) (.ldr 23) (.ldr 24), .sel (.ldr 14) (.ldr 18) (.ldr 25), .sel (.ldr 6) (.ldr 13) (.ldr 26)]
-def source1748 : List (Row Arg) := [.call 55964 [(.imm 200), (.imm 1), (.imm 1), (.ref 2)], .call 55964 [(.imm 404), (.imm 1), (.imm 1), (.ref 2)], .call 55964 [(.imm 405), (.imm 1), (.imm 1), (.ref 2)], .pair .eq (.ref 0) (.imm 7), .pair .eq (.ref 1) (.imm 4), .call 61056 [(.imm 200), (.imm 25), (.imm 1), (.ref 3)], .pair .eq (.ref 1) (.imm 1), .call 61056 [(.imm 200), (.imm 26), (.imm 1), (.ref 3)], .call 61056 [(.imm 405), (.imm 30), (.imm 1), (.ref 5)], .sel (.ref 9) (.ref 10) (.ref 11), .sel (.ref 7) (.ref 8) (.ref 12), .pair .eq (.ref 0) (.imm 8), .pair .eq (.ref 1) (.imm 4), .call 61056 [(.imm 200), (.imm 27), (.imm 1), (.ref 3)], .call 61056 [(.imm 405), (.imm 30), (.imm 1), (.ref 5)], .sel (.ref 15) (.ref 16) (.ref 17), .pair .eq (.ref 0) (.imm 9), .pair .eq (.ref 1) (.imm 3), .call 61056 [(.imm 200), (.imm 28), (.imm 1), (.ref 3)], .call 61056 [(.imm 405), (.imm 30), (.imm 1), (.ref 5)], .sel (.ref 20) (.ref 21) (.ref 22), .call 61056 [(.imm 404), (.imm 3), (.imm 1), (.ref 4)], .sel (.ref 19) (.ref 23) (.ref 24), .sel (.ref 14) (.ref 18) (.ref 25), .sel (.ref 6) (.ref 13) (.ref 26)]
+def native1748 : List (Row Load) := [.call 56144 [(.wide 200 []), (.wide 1 []), (.wide 1 []), (.ldr 2)], .call 56144 [(.wide 404 []), (.wide 1 []), (.wide 1 []), (.ldr 2)], .call 56144 [(.wide 405 []), (.wide 1 []), (.wide 1 []), (.ldr 2)], .pair .eq (.ldr 0) (.wide 7 []), .pair .eq (.ldr 1) (.wide 4 []), .call 61236 [(.wide 200 []), (.wide 25 []), (.wide 1 []), (.ldr 3)], .pair .eq (.ldr 1) (.wide 1 []), .call 61236 [(.wide 200 []), (.wide 26 []), (.wide 1 []), (.ldr 3)], .call 61236 [(.wide 405 []), (.wide 30 []), (.wide 1 []), (.ldr 5)], .sel (.ldr 9) (.ldr 10) (.ldr 11), .sel (.ldr 7) (.ldr 8) (.ldr 12), .pair .eq (.ldr 0) (.wide 8 []), .pair .eq (.ldr 1) (.wide 4 []), .call 61236 [(.wide 200 []), (.wide 27 []), (.wide 1 []), (.ldr 3)], .call 61236 [(.wide 405 []), (.wide 30 []), (.wide 1 []), (.ldr 5)], .sel (.ldr 15) (.ldr 16) (.ldr 17), .pair .eq (.ldr 0) (.wide 9 []), .pair .eq (.ldr 1) (.wide 3 []), .call 61236 [(.wide 200 []), (.wide 28 []), (.wide 1 []), (.ldr 3)], .call 61236 [(.wide 405 []), (.wide 30 []), (.wide 1 []), (.ldr 5)], .sel (.ldr 20) (.ldr 21) (.ldr 22), .call 61236 [(.wide 404 []), (.wide 3 []), (.wide 1 []), (.ldr 4)], .sel (.ldr 19) (.ldr 23) (.ldr 24), .sel (.ldr 14) (.ldr 18) (.ldr 25), .sel (.ldr 6) (.ldr 13) (.ldr 26)]
+def source1748 : List (Row Arg) := [.call 56144 [(.imm 200), (.imm 1), (.imm 1), (.ref 2)], .call 56144 [(.imm 404), (.imm 1), (.imm 1), (.ref 2)], .call 56144 [(.imm 405), (.imm 1), (.imm 1), (.ref 2)], .pair .eq (.ref 0) (.imm 7), .pair .eq (.ref 1) (.imm 4), .call 61236 [(.imm 200), (.imm 25), (.imm 1), (.ref 3)], .pair .eq (.ref 1) (.imm 1), .call 61236 [(.imm 200), (.imm 26), (.imm 1), (.ref 3)], .call 61236 [(.imm 405), (.imm 30), (.imm 1), (.ref 5)], .sel (.ref 9) (.ref 10) (.ref 11), .sel (.ref 7) (.ref 8) (.ref 12), .pair .eq (.ref 0) (.imm 8), .pair .eq (.ref 1) (.imm 4), .call 61236 [(.imm 200), (.imm 27), (.imm 1), (.ref 3)], .call 61236 [(.imm 405), (.imm 30), (.imm 1), (.ref 5)], .sel (.ref 15) (.ref 16) (.ref 17), .pair .eq (.ref 0) (.imm 9), .pair .eq (.ref 1) (.imm 3), .call 61236 [(.imm 200), (.imm 28), (.imm 1), (.ref 3)], .call 61236 [(.imm 405), (.imm 30), (.imm 1), (.ref 5)], .sel (.ref 20) (.ref 21) (.ref 22), .call 61236 [(.imm 404), (.imm 3), (.imm 1), (.ref 4)], .sel (.ref 19) (.ref 23) (.ref 24), .sel (.ref 14) (.ref 18) (.ref 25), .sel (.ref 6) (.ref 13) (.ref 26)]
 def machineProc1748 : Proc Load := ⟨3, native1748, (.ldr 27), 240⟩
 def vmProc1748 : Proc Arg := ⟨3, source1748, (.ref 27), 240⟩
 theorem checked1748 (calls : Calls) (args : List Word) (sp lr : Word) :
@@ -521,8 +521,8 @@ theorem checked3248 (calls : Calls) (args : List Word) (sp lr : Word) :
     source3248 (.ref 12) rfl rfl
 #print axioms checked3248
 
-def native3516 : List (Row Load) := [.pair .bit_and (.ldr 0) (.ldr 1), .pair .bit_and (.ldr 4) (.wide 511 []), .pair .ushr (.ldr 0) (.wide 24 []), .pair .bit_and (.ldr 6) (.wide 255 []), .call 70012 [(.ldr 7), (.ldr 2), (.wide 0 [])], .pair .bit_and (.ldr 3) (.wide 65535 []), .call 17388 [(.ldr 5), (.wide 9 []), (.ldr 8), (.ldr 9)]]
-def source3516 : List (Row Arg) := [.pair .bit_and (.ref 0) (.ref 1), .pair .bit_and (.ref 4) (.imm 511), .pair .ushr (.ref 0) (.imm 24), .pair .bit_and (.ref 6) (.imm 255), .call 70012 [(.ref 7), (.ref 2), (.imm 0)], .pair .bit_and (.ref 3) (.imm 65535), .call 17388 [(.ref 5), (.imm 9), (.ref 8), (.ref 9)]]
+def native3516 : List (Row Load) := [.pair .bit_and (.ldr 0) (.ldr 1), .pair .bit_and (.ldr 4) (.wide 511 []), .pair .ushr (.ldr 0) (.wide 24 []), .pair .bit_and (.ldr 6) (.wide 255 []), .call 70192 [(.ldr 7), (.ldr 2), (.wide 0 [])], .pair .bit_and (.ldr 3) (.wide 65535 []), .call 17568 [(.ldr 5), (.wide 9 []), (.ldr 8), (.ldr 9)]]
+def source3516 : List (Row Arg) := [.pair .bit_and (.ref 0) (.ref 1), .pair .bit_and (.ref 4) (.imm 511), .pair .ushr (.ref 0) (.imm 24), .pair .bit_and (.ref 6) (.imm 255), .call 70192 [(.ref 7), (.ref 2), (.imm 0)], .pair .bit_and (.ref 3) (.imm 65535), .call 17568 [(.ref 5), (.imm 9), (.ref 8), (.ref 9)]]
 def machineProc3516 : Proc Load := ⟨4, native3516, (.ldr 10), 96⟩
 def vmProc3516 : Proc Arg := ⟨4, source3516, (.ref 10), 96⟩
 theorem checked3516 (calls : Calls) (args : List Word) (sp lr : Word) :
@@ -605,2372 +605,2384 @@ theorem checked6176 (calls : Calls) (args : List Word) (sp lr : Word) :
     source6176 (.ref 25) rfl rfl
 #print axioms checked6176
 
-def native6652 : List (Row Load) := [.pair .gt (.ldr 0) (.wide 32 []), .sel (.ldr 1) (.wide 266 []) (.wide 0 [])]
-def source6652 : List (Row Arg) := [.pair .gt (.ref 0) (.imm 32), .sel (.ref 1) (.imm 266) (.imm 0)]
-def machineProc6652 : Proc Load := ⟨1, native6652, (.ldr 2), 32⟩
-def vmProc6652 : Proc Arg := ⟨1, source6652, (.ref 2), 32⟩
+def native6652 : List (Row Load) := [.pair .eq (.ldr 1) (.wide 1 []), .pair .lt (.ldr 0) (.wide 50 []), .pair .ge (.ldr 0) (.wide 1600 []), .pair .shl (.ldr 0) (.wide 1 []), .sel (.ldr 4) (.wide 3200 []) (.ldr 5), .sel (.ldr 3) (.wide 50 []) (.ldr 6), .sel (.ldr 2) (.wide 3200 []) (.ldr 7)]
+def source6652 : List (Row Arg) := [.pair .eq (.ref 1) (.imm 1), .pair .lt (.ref 0) (.imm 50), .pair .ge (.ref 0) (.imm 1600), .pair .shl (.ref 0) (.imm 1), .sel (.ref 4) (.imm 3200) (.ref 5), .sel (.ref 3) (.imm 50) (.ref 6), .sel (.ref 2) (.imm 3200) (.ref 7)]
+def machineProc6652 : Proc Load := ⟨2, native6652, (.ldr 8), 80⟩
+def vmProc6652 : Proc Arg := ⟨2, source6652, (.ref 8), 80⟩
 theorem checked6652 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 32 native6652 (.ldr 2) =
-      (vm calls (.ref 2) source6652 args.length (fun i => args[i]?)).map
+    execute calls args sp lr 80 native6652 (.ldr 8) =
+      (vm calls (.ref 8) source6652 args.length (fun i => args[i]?)).map
         (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 32 native6652 (.ldr 2)
-    source6652 (.ref 2) rfl rfl
+  function_correct calls args sp lr 80 native6652 (.ldr 8)
+    source6652 (.ref 8) rfl rfl
 #print axioms checked6652
 
-def native6724 : List (Row Load) := [.pair .wmul (.ldr 1) (.wide 38 []), .pair .wadd (.ldr 0) (.ldr 2)]
-def source6724 : List (Row Arg) := [.pair .wmul (.ref 1) (.imm 38), .pair .wadd (.ref 0) (.ref 2)]
-def machineProc6724 : Proc Load := ⟨2, native6724, (.ldr 3), 48⟩
-def vmProc6724 : Proc Arg := ⟨2, source6724, (.ref 3), 48⟩
-theorem checked6724 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 48 native6724 (.ldr 3) =
-      (vm calls (.ref 3) source6724 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 48 native6724 (.ldr 3)
-    source6724 (.ref 3) rfl rfl
-#print axioms checked6724
-
-def native6788 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 32767 []), .pair .wadd (.ldr 1) (.wide 1 []), .pair .bit_and (.ldr 2) (.wide 32767 []), .pair .eq (.ldr 3) (.wide 0 []), .sel (.ldr 4) (.wide 1 []) (.ldr 3)]
-def source6788 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 32767), .pair .wadd (.ref 1) (.imm 1), .pair .bit_and (.ref 2) (.imm 32767), .pair .eq (.ref 3) (.imm 0), .sel (.ref 4) (.imm 1) (.ref 3)]
-def machineProc6788 : Proc Load := ⟨1, native6788, (.ldr 5), 64⟩
-def vmProc6788 : Proc Arg := ⟨1, source6788, (.ref 5), 64⟩
-theorem checked6788 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 64 native6788 (.ldr 5) =
-      (vm calls (.ref 5) source6788 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 64 native6788 (.ldr 5)
-    source6788 (.ref 5) rfl rfl
-#print axioms checked6788
-
-def native6908 : List (Row Load) := [.pair .ushr (.ldr 1) (.wide 26 []), .pair .wmul (.ldr 2) (.wide 5 []), .pair .wadd (.ldr 0) (.ldr 3)]
-def source6908 : List (Row Arg) := [.pair .ushr (.ref 1) (.imm 26), .pair .wmul (.ref 2) (.imm 5), .pair .wadd (.ref 0) (.ref 3)]
-def machineProc6908 : Proc Load := ⟨2, native6908, (.ldr 4), 48⟩
-def vmProc6908 : Proc Arg := ⟨2, source6908, (.ref 4), 48⟩
-theorem checked6908 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 48 native6908 (.ldr 4) =
-      (vm calls (.ref 4) source6908 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 48 native6908 (.ldr 4)
-    source6908 (.ref 4) rfl rfl
-#print axioms checked6908
-
-def native6988 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_and (.ldr 1) (.wide 65535 [⟨1, 65535⟩]), .pair .eq (.ldr 2) (.wide 65535 [⟨1, 65535⟩]), .pair .eq (.ldr 3) (.wide 0 []), .pair .eq (.ldr 2) (.ldr 3), .sel (.ldr 6) (.wide 1 []) (.wide 0 []), .sel (.ldr 5) (.wide 1 []) (.ldr 7), .sel (.ldr 4) (.wide 1 []) (.ldr 8)]
-def source6988 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 4294967295), .pair .bit_and (.ref 1) (.imm 4294967295), .pair .eq (.ref 2) (.imm 4294967295), .pair .eq (.ref 3) (.imm 0), .pair .eq (.ref 2) (.ref 3), .sel (.ref 6) (.imm 1) (.imm 0), .sel (.ref 5) (.imm 1) (.ref 7), .sel (.ref 4) (.imm 1) (.ref 8)]
-def machineProc6988 : Proc Load := ⟨2, native6988, (.ldr 9), 96⟩
-def vmProc6988 : Proc Arg := ⟨2, source6988, (.ref 9), 96⟩
-theorem checked6988 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 96 native6988 (.ldr 9) =
-      (vm calls (.ref 9) source6988 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 96 native6988 (.ldr 9)
-    source6988 (.ref 9) rfl rfl
-#print axioms checked6988
-
-def native7196 : List (Row Load) := [.pair .bit_and (.ldr 2) (.wide 1 []), .pair .wsub (.wide 0 []) (.ldr 3), .pair .bit_xor (.ldr 0) (.ldr 1), .pair .bit_and (.ldr 4) (.ldr 5), .pair .bit_xor (.ldr 0) (.ldr 6)]
-def source7196 : List (Row Arg) := [.pair .bit_and (.ref 2) (.imm 1), .pair .wsub (.imm 0) (.ref 3), .pair .bit_xor (.ref 0) (.ref 1), .pair .bit_and (.ref 4) (.ref 5), .pair .bit_xor (.ref 0) (.ref 6)]
-def machineProc7196 : Proc Load := ⟨3, native7196, (.ldr 7), 80⟩
-def vmProc7196 : Proc Arg := ⟨3, source7196, (.ref 7), 80⟩
-theorem checked7196 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 80 native7196 (.ldr 7) =
-      (vm calls (.ref 7) source7196 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 80 native7196 (.ldr 7)
-    source7196 (.ref 7) rfl rfl
-#print axioms checked7196
-
-def native7312 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 255 []), .pair .ushr (.ldr 1) (.wide 0 []), .pair .bit_and (.ldr 2) (.wide 1 []), .pair .eq (.ldr 3) (.wide 0 []), .pair .ushr (.ldr 1) (.wide 1 []), .pair .bit_and (.ldr 5) (.wide 1 []), .pair .eq (.ldr 6) (.wide 0 []), .pair .ushr (.ldr 1) (.wide 2 []), .pair .bit_and (.ldr 8) (.wide 1 []), .pair .eq (.ldr 9) (.wide 0 []), .pair .ushr (.ldr 1) (.wide 3 []), .pair .bit_and (.ldr 11) (.wide 1 []), .pair .eq (.ldr 12) (.wide 0 []), .pair .ushr (.ldr 1) (.wide 4 []), .pair .bit_and (.ldr 14) (.wide 1 []), .pair .eq (.ldr 15) (.wide 0 []), .pair .ushr (.ldr 1) (.wide 5 []), .pair .bit_and (.ldr 17) (.wide 1 []), .pair .eq (.ldr 18) (.wide 0 []), .pair .ushr (.ldr 1) (.wide 6 []), .pair .bit_and (.ldr 20) (.wide 1 []), .pair .eq (.ldr 21) (.wide 0 []), .pair .ushr (.ldr 1) (.wide 7 []), .pair .bit_and (.ldr 23) (.wide 1 []), .pair .eq (.ldr 24) (.wide 0 []), .sel (.ldr 25) (.wide 7 []) (.wide 65535 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 65535⟩]), .sel (.ldr 22) (.wide 6 []) (.ldr 26), .sel (.ldr 19) (.wide 5 []) (.ldr 27), .sel (.ldr 16) (.wide 4 []) (.ldr 28), .sel (.ldr 13) (.wide 3 []) (.ldr 29), .sel (.ldr 10) (.wide 2 []) (.ldr 30), .sel (.ldr 7) (.wide 1 []) (.ldr 31), .sel (.ldr 4) (.wide 0 []) (.ldr 32)]
-def source7312 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 255), .pair .ushr (.ref 1) (.imm 0), .pair .bit_and (.ref 2) (.imm 1), .pair .eq (.ref 3) (.imm 0), .pair .ushr (.ref 1) (.imm 1), .pair .bit_and (.ref 5) (.imm 1), .pair .eq (.ref 6) (.imm 0), .pair .ushr (.ref 1) (.imm 2), .pair .bit_and (.ref 8) (.imm 1), .pair .eq (.ref 9) (.imm 0), .pair .ushr (.ref 1) (.imm 3), .pair .bit_and (.ref 11) (.imm 1), .pair .eq (.ref 12) (.imm 0), .pair .ushr (.ref 1) (.imm 4), .pair .bit_and (.ref 14) (.imm 1), .pair .eq (.ref 15) (.imm 0), .pair .ushr (.ref 1) (.imm 5), .pair .bit_and (.ref 17) (.imm 1), .pair .eq (.ref 18) (.imm 0), .pair .ushr (.ref 1) (.imm 6), .pair .bit_and (.ref 20) (.imm 1), .pair .eq (.ref 21) (.imm 0), .pair .ushr (.ref 1) (.imm 7), .pair .bit_and (.ref 23) (.imm 1), .pair .eq (.ref 24) (.imm 0), .sel (.ref 25) (.imm 7) (.imm 18446744073709551615), .sel (.ref 22) (.imm 6) (.ref 26), .sel (.ref 19) (.imm 5) (.ref 27), .sel (.ref 16) (.imm 4) (.ref 28), .sel (.ref 13) (.imm 3) (.ref 29), .sel (.ref 10) (.imm 2) (.ref 30), .sel (.ref 7) (.imm 1) (.ref 31), .sel (.ref 4) (.imm 0) (.ref 32)]
-def machineProc7312 : Proc Load := ⟨1, native7312, (.ldr 33), 288⟩
-def vmProc7312 : Proc Arg := ⟨1, source7312, (.ref 33), 288⟩
-theorem checked7312 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 288 native7312 (.ldr 33) =
-      (vm calls (.ref 33) source7312 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 288 native7312 (.ldr 33)
-    source7312 (.ref 33) rfl rfl
-#print axioms checked7312
-
-def native7976 : List (Row Load) := [.pair .lt (.ldr 0) (.wide 1 []), .pair .gt (.ldr 0) (.wide 15 []), .sel (.ldr 2) (.wide 0 []) (.ldr 0), .sel (.ldr 1) (.wide 0 []) (.ldr 3)]
-def source7976 : List (Row Arg) := [.pair .lt (.ref 0) (.imm 1), .pair .gt (.ref 0) (.imm 15), .sel (.ref 2) (.imm 0) (.ref 0), .sel (.ref 1) (.imm 0) (.ref 3)]
-def machineProc7976 : Proc Load := ⟨1, native7976, (.ldr 4), 48⟩
-def vmProc7976 : Proc Arg := ⟨1, source7976, (.ref 4), 48⟩
-theorem checked7976 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 48 native7976 (.ldr 4) =
-      (vm calls (.ref 4) source7976 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 48 native7976 (.ldr 4)
-    source7976 (.ref 4) rfl rfl
-#print axioms checked7976
-
-def native8092 : List (Row Load) := [.pair .bit_and (.ldr 1) (.wide 65535 []), .pair .bit_and (.ldr 0) (.wide 255 []), .pair .shl (.ldr 4) (.wide 16 []), .pair .bit_and (.ldr 2) (.wide 255 []), .pair .shl (.ldr 6) (.wide 24 []), .pair .bit_or (.ldr 5) (.ldr 7), .pair .bit_or (.ldr 3) (.ldr 8)]
-def source8092 : List (Row Arg) := [.pair .bit_and (.ref 1) (.imm 65535), .pair .bit_and (.ref 0) (.imm 255), .pair .shl (.ref 4) (.imm 16), .pair .bit_and (.ref 2) (.imm 255), .pair .shl (.ref 6) (.imm 24), .pair .bit_or (.ref 5) (.ref 7), .pair .bit_or (.ref 3) (.ref 8)]
-def machineProc8092 : Proc Load := ⟨3, native8092, (.ldr 9), 96⟩
-def vmProc8092 : Proc Arg := ⟨3, source8092, (.ref 9), 96⟩
-theorem checked8092 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 96 native8092 (.ldr 9) =
-      (vm calls (.ref 9) source8092 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 96 native8092 (.ldr 9)
-    source8092 (.ref 9) rfl rfl
-#print axioms checked8092
-
-def native8240 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65535 [⟨1, 1023⟩])]
-def source8240 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 67108863)]
-def machineProc8240 : Proc Load := ⟨1, native8240, (.ldr 1), 32⟩
-def vmProc8240 : Proc Arg := ⟨1, source8240, (.ref 1), 32⟩
-theorem checked8240 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 32 native8240 (.ldr 1) =
-      (vm calls (.ref 1) source8240 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 32 native8240 (.ldr 1)
-    source8240 (.ref 1) rfl rfl
-#print axioms checked8240
-
-def native8288 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 1 []), .pair .wadd (.ldr 1) (.ldr 2), .pair .le (.ldr 4) (.wide 17408 []), .sel (.ldr 5) (.wide 1 []) (.wide 0 []), .sel (.ldr 3) (.ldr 6) (.wide 0 [])]
-def source8288 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 1), .pair .wadd (.ref 1) (.ref 2), .pair .le (.ref 4) (.imm 17408), .sel (.ref 5) (.imm 1) (.imm 0), .sel (.ref 3) (.ref 6) (.imm 0)]
-def machineProc8288 : Proc Load := ⟨3, native8288, (.ldr 7), 80⟩
-def vmProc8288 : Proc Arg := ⟨3, source8288, (.ref 7), 80⟩
-theorem checked8288 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 80 native8288 (.ldr 7) =
-      (vm calls (.ref 7) source8288 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 80 native8288 (.ldr 7)
-    source8288 (.ref 7) rfl rfl
-#print axioms checked8288
-
-def native8428 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 46 []), .pair .ge (.ldr 0) (.wide 48 []), .pair .le (.ldr 0) (.wide 58 []), .sel (.ldr 2) (.ldr 3) (.wide 0 []), .pair .ge (.ldr 0) (.wide 65 []), .pair .le (.ldr 0) (.wide 70 []), .sel (.ldr 5) (.ldr 6) (.wide 0 []), .pair .ge (.ldr 0) (.wide 97 []), .pair .le (.ldr 0) (.wide 102 []), .sel (.ldr 8) (.ldr 9) (.wide 0 []), .sel (.ldr 10) (.wide 1 []) (.wide 0 []), .sel (.ldr 7) (.wide 1 []) (.ldr 11), .sel (.ldr 4) (.wide 1 []) (.ldr 12), .sel (.ldr 1) (.wide 1 []) (.ldr 13)]
-def source8428 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 46), .pair .ge (.ref 0) (.imm 48), .pair .le (.ref 0) (.imm 58), .sel (.ref 2) (.ref 3) (.imm 0), .pair .ge (.ref 0) (.imm 65), .pair .le (.ref 0) (.imm 70), .sel (.ref 5) (.ref 6) (.imm 0), .pair .ge (.ref 0) (.imm 97), .pair .le (.ref 0) (.imm 102), .sel (.ref 8) (.ref 9) (.imm 0), .sel (.ref 10) (.imm 1) (.imm 0), .sel (.ref 7) (.imm 1) (.ref 11), .sel (.ref 4) (.imm 1) (.ref 12), .sel (.ref 1) (.imm 1) (.ref 13)]
-def machineProc8428 : Proc Load := ⟨1, native8428, (.ldr 14), 128⟩
-def vmProc8428 : Proc Arg := ⟨1, source8428, (.ref 14), 128⟩
-theorem checked8428 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 128 native8428 (.ldr 14) =
-      (vm calls (.ref 14) source8428 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 128 native8428 (.ldr 14)
-    source8428 (.ref 14) rfl rfl
-#print axioms checked8428
-
-def native8764 : List (Row Load) := [.call 55740 [(.ldr 1)], .pair .eq (.ldr 4) (.wide 2 []), .sel (.ldr 5) (.wide 0 []) (.wide 1 []), .pair .bit_and (.ldr 3) (.wide 1 []), .pair .eq (.ldr 4) (.wide 1 []), .pair .eq (.ldr 4) (.wide 2 []), .sel (.ldr 9) (.wide 1 []) (.wide 0 []), .sel (.ldr 8) (.wide 1 []) (.ldr 10), .call 55964 [(.wide 200 []), (.wide 1 []), (.wide 1 []), (.ldr 7)], .call 55964 [(.wide 204 []), (.wide 1 []), (.wide 1 []), (.ldr 7)], .call 55964 [(.wide 401 []), (.wide 1 []), (.wide 1 []), (.ldr 7)], .call 55964 [(.wide 405 []), (.wide 1 []), (.wide 1 []), (.ldr 7)], .pair .eq (.ldr 4) (.wide 6 []), .call 61056 [(.wide 204 []), (.wide 19 []), (.wide 0 []), (.ldr 13)], .pair .eq (.ldr 0) (.wide 1 []), .pair .eq (.ldr 11) (.wide 1 []), .call 61056 [(.wide 200 []), (.wide 10 []), (.ldr 6), (.ldr 12)], .call 61056 [(.wide 405 []), (.wide 30 []), (.wide 1 []), (.ldr 15)], .sel (.ldr 19) (.ldr 20) (.ldr 21), .pair .eq (.ldr 2) (.wide 0 []), .call 61056 [(.wide 401 []), (.wide 11 []), (.wide 1 []), (.ldr 14)], .call 67424 [(.ldr 0), (.ldr 4), (.ldr 6), (.ldr 7)], .sel (.ldr 23) (.ldr 24) (.ldr 25), .sel (.ldr 18) (.ldr 22) (.ldr 26), .sel (.ldr 16) (.ldr 17) (.ldr 27)]
-def source8764 : List (Row Arg) := [.call 55740 [(.ref 1)], .pair .eq (.ref 4) (.imm 2), .sel (.ref 5) (.imm 0) (.imm 1), .pair .bit_and (.ref 3) (.imm 1), .pair .eq (.ref 4) (.imm 1), .pair .eq (.ref 4) (.imm 2), .sel (.ref 9) (.imm 1) (.imm 0), .sel (.ref 8) (.imm 1) (.ref 10), .call 55964 [(.imm 200), (.imm 1), (.imm 1), (.ref 7)], .call 55964 [(.imm 204), (.imm 1), (.imm 1), (.ref 7)], .call 55964 [(.imm 401), (.imm 1), (.imm 1), (.ref 7)], .call 55964 [(.imm 405), (.imm 1), (.imm 1), (.ref 7)], .pair .eq (.ref 4) (.imm 6), .call 61056 [(.imm 204), (.imm 19), (.imm 0), (.ref 13)], .pair .eq (.ref 0) (.imm 1), .pair .eq (.ref 11) (.imm 1), .call 61056 [(.imm 200), (.imm 10), (.ref 6), (.ref 12)], .call 61056 [(.imm 405), (.imm 30), (.imm 1), (.ref 15)], .sel (.ref 19) (.ref 20) (.ref 21), .pair .eq (.ref 2) (.imm 0), .call 61056 [(.imm 401), (.imm 11), (.imm 1), (.ref 14)], .call 67424 [(.ref 0), (.ref 4), (.ref 6), (.ref 7)], .sel (.ref 23) (.ref 24) (.ref 25), .sel (.ref 18) (.ref 22) (.ref 26), .sel (.ref 16) (.ref 17) (.ref 27)]
-def machineProc8764 : Proc Load := ⟨4, native8764, (.ldr 28), 240⟩
-def vmProc8764 : Proc Arg := ⟨4, source8764, (.ref 28), 240⟩
-theorem checked8764 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 240 native8764 (.ldr 28) =
-      (vm calls (.ref 28) source8764 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 240 native8764 (.ldr 28)
-    source8764 (.ref 28) rfl rfl
-#print axioms checked8764
-
-def native9396 : List (Row Load) := [.pair .gt (.ldr 3) (.wide 16320 []), .sel (.ldr 4) (.wide 16320 []) (.ldr 3), .pair .gt (.ldr 5) (.ldr 2), .pair .wsub (.ldr 5) (.ldr 2), .sel (.ldr 6) (.ldr 7) (.wide 0 []), .pair .gt (.ldr 0) (.ldr 1), .pair .wsub (.ldr 0) (.ldr 1), .sel (.ldr 9) (.ldr 10) (.wide 0 []), .pair .lt (.ldr 11) (.wide 1360 []), .sel (.ldr 12) (.ldr 11) (.wide 1360 []), .pair .eq (.ldr 2) (.wide 0 []), .sel (.ldr 14) (.ldr 8) (.wide 0 []), .pair .le (.ldr 13) (.ldr 8), .sel (.ldr 16) (.ldr 13) (.ldr 15), .pair .gt (.ldr 17) (.wide 0 []), .pair .wadd (.ldr 1) (.ldr 17), .pair .eq (.ldr 19) (.ldr 0), .pair .lt (.ldr 17) (.ldr 8), .sel (.ldr 21) (.wide 1 []) (.wide 0 []), .sel (.ldr 20) (.ldr 22) (.wide 0 []), .sel (.ldr 18) (.ldr 23) (.wide 0 []), .pair .bit_and (.ldr 17) (.wide 65535 []), .pair .shl (.ldr 24) (.wide 16 []), .pair .bit_or (.ldr 25) (.ldr 26)]
-def source9396 : List (Row Arg) := [.pair .gt (.ref 3) (.imm 16320), .sel (.ref 4) (.imm 16320) (.ref 3), .pair .gt (.ref 5) (.ref 2), .pair .wsub (.ref 5) (.ref 2), .sel (.ref 6) (.ref 7) (.imm 0), .pair .gt (.ref 0) (.ref 1), .pair .wsub (.ref 0) (.ref 1), .sel (.ref 9) (.ref 10) (.imm 0), .pair .lt (.ref 11) (.imm 1360), .sel (.ref 12) (.ref 11) (.imm 1360), .pair .eq (.ref 2) (.imm 0), .sel (.ref 14) (.ref 8) (.imm 0), .pair .le (.ref 13) (.ref 8), .sel (.ref 16) (.ref 13) (.ref 15), .pair .gt (.ref 17) (.imm 0), .pair .wadd (.ref 1) (.ref 17), .pair .eq (.ref 19) (.ref 0), .pair .lt (.ref 17) (.ref 8), .sel (.ref 21) (.imm 1) (.imm 0), .sel (.ref 20) (.ref 22) (.imm 0), .sel (.ref 18) (.ref 23) (.imm 0), .pair .bit_and (.ref 17) (.imm 65535), .pair .shl (.ref 24) (.imm 16), .pair .bit_or (.ref 25) (.ref 26)]
-def machineProc9396 : Proc Load := ⟨4, native9396, (.ldr 27), 240⟩
-def vmProc9396 : Proc Arg := ⟨4, source9396, (.ref 27), 240⟩
-theorem checked9396 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 240 native9396 (.ldr 27) =
-      (vm calls (.ref 27) source9396 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 240 native9396 (.ldr 27)
-    source9396 (.ref 27) rfl rfl
-#print axioms checked9396
-
-def native9928 : List (Row Load) := [.pair .bit_and (.ldr 1) (.wide 3 []), .pair .eq (.ldr 3) (.wide 3 []), .pair .ushr (.ldr 0) (.wide 32 []), .pair .bit_and (.ldr 5) (.wide 32767 []), .call 6788 [(.ldr 6)], .pair .bit_and (.ldr 0) (.wide 65535 [⟨1, 65535⟩, ⟨3, 65535⟩]), .pair .bit_and (.ldr 7) (.wide 65535 []), .pair .shl (.ldr 9) (.wide 32 []), .pair .bit_or (.ldr 8) (.ldr 10), .pair .bit_and (.ldr 2) (.wide 255 []), .pair .bit_and (.ldr 11) (.wide 65535 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 65280⟩]), .pair .bit_and (.ldr 12) (.wide 255 []), .pair .shl (.ldr 14) (.wide 48 []), .pair .bit_or (.ldr 13) (.ldr 15), .pair .bit_and (.ldr 16) (.wide 65535 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 65279⟩]), .pair .bit_and (.wide 0 []) (.wide 1 []), .pair .shl (.ldr 18) (.wide 56 []), .pair .bit_or (.ldr 17) (.ldr 19), .sel (.ldr 4) (.ldr 20) (.ldr 0)]
-def source9928 : List (Row Arg) := [.pair .bit_and (.ref 1) (.imm 3), .pair .eq (.ref 3) (.imm 3), .pair .ushr (.ref 0) (.imm 32), .pair .bit_and (.ref 5) (.imm 32767), .call 6788 [(.ref 6)], .pair .bit_and (.ref 0) (.imm 18446462603027808255), .pair .bit_and (.ref 7) (.imm 65535), .pair .shl (.ref 9) (.imm 32), .pair .bit_or (.ref 8) (.ref 10), .pair .bit_and (.ref 2) (.imm 255), .pair .bit_and (.ref 11) (.imm 18374967954648334335), .pair .bit_and (.ref 12) (.imm 255), .pair .shl (.ref 14) (.imm 48), .pair .bit_or (.ref 13) (.ref 15), .pair .bit_and (.ref 16) (.imm 18374686479671623679), .pair .bit_and (.imm 0) (.imm 1), .pair .shl (.ref 18) (.imm 56), .pair .bit_or (.ref 17) (.ref 19), .sel (.ref 4) (.ref 20) (.ref 0)]
-def machineProc9928 : Proc Load := ⟨3, native9928, (.ldr 21), 192⟩
-def vmProc9928 : Proc Arg := ⟨3, source9928, (.ref 21), 192⟩
-theorem checked9928 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 192 native9928 (.ldr 21) =
-      (vm calls (.ref 21) source9928 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 192 native9928 (.ldr 21)
-    source9928 (.ref 21) rfl rfl
-#print axioms checked9928
-
-def native10312 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 2 []), .pair .eq (.ldr 1) (.ldr 2), .pair .ge (.ldr 3) (.wide 0 []), .pair .le (.ldr 3) (.wide 0 [⟨1, 94⟩]), .pair .bit_and (.ldr 3) (.wide 7 []), .pair .eq (.ldr 8) (.wide 0 []), .sel (.ldr 9) (.wide 1 []) (.wide 0 []), .sel (.ldr 7) (.ldr 10) (.wide 0 []), .sel (.ldr 6) (.ldr 11) (.wide 0 []), .sel (.ldr 5) (.ldr 12) (.wide 0 []), .sel (.ldr 4) (.ldr 13) (.wide 0 [])]
-def source10312 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 2), .pair .eq (.ref 1) (.ref 2), .pair .ge (.ref 3) (.imm 0), .pair .le (.ref 3) (.imm 6160384), .pair .bit_and (.ref 3) (.imm 7), .pair .eq (.ref 8) (.imm 0), .sel (.ref 9) (.imm 1) (.imm 0), .sel (.ref 7) (.ref 10) (.imm 0), .sel (.ref 6) (.ref 11) (.imm 0), .sel (.ref 5) (.ref 12) (.imm 0), .sel (.ref 4) (.ref 13) (.imm 0)]
-def machineProc10312 : Proc Load := ⟨4, native10312, (.ldr 14), 128⟩
-def vmProc10312 : Proc Arg := ⟨4, source10312, (.ref 14), 128⟩
-theorem checked10312 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 128 native10312 (.ldr 14) =
-      (vm calls (.ref 14) source10312 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 128 native10312 (.ldr 14)
-    source10312 (.ref 14) rfl rfl
-#print axioms checked10312
-
-def native10592 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_and (.ldr 1) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_and (.ldr 2) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_and (.ldr 3) (.ldr 4), .pair .bit_xor (.ldr 3) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_and (.ldr 7) (.ldr 5), .pair .bit_xor (.ldr 6) (.ldr 8), .pair .bit_and (.ldr 9) (.wide 65535 [⟨1, 65535⟩])]
-def source10592 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 4294967295), .pair .bit_and (.ref 1) (.imm 4294967295), .pair .bit_and (.ref 2) (.imm 4294967295), .pair .bit_and (.ref 3) (.ref 4), .pair .bit_xor (.ref 3) (.imm 4294967295), .pair .bit_and (.ref 7) (.ref 5), .pair .bit_xor (.ref 6) (.ref 8), .pair .bit_and (.ref 9) (.imm 4294967295)]
-def machineProc10592 : Proc Load := ⟨3, native10592, (.ldr 10), 96⟩
-def vmProc10592 : Proc Arg := ⟨3, source10592, (.ref 10), 96⟩
-theorem checked10592 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 96 native10592 (.ldr 10) =
-      (vm calls (.ref 10) source10592 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 96 native10592 (.ldr 10)
-    source10592 (.ref 10) rfl rfl
-#print axioms checked10592
-
-def native10776 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 0 []), .pair .eq (.ldr 0) (.wide 1 []), .pair .eq (.ldr 1) (.wide 1 []), .pair .eq (.ldr 2) (.wide 1 []), .sel (.ldr 6) (.wide 1 []) (.wide 0 []), .sel (.ldr 5) (.ldr 7) (.wide 0 []), .pair .eq (.ldr 0) (.wide 2 []), .pair .eq (.ldr 1) (.wide 0 []), .sel (.ldr 10) (.wide 1 []) (.wide 0 []), .sel (.ldr 9) (.ldr 11) (.wide 0 []), .sel (.ldr 4) (.ldr 8) (.ldr 12), .sel (.ldr 3) (.wide 1 []) (.ldr 13)]
-def source10776 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 0), .pair .eq (.ref 0) (.imm 1), .pair .eq (.ref 1) (.imm 1), .pair .eq (.ref 2) (.imm 1), .sel (.ref 6) (.imm 1) (.imm 0), .sel (.ref 5) (.ref 7) (.imm 0), .pair .eq (.ref 0) (.imm 2), .pair .eq (.ref 1) (.imm 0), .sel (.ref 10) (.imm 1) (.imm 0), .sel (.ref 9) (.ref 11) (.imm 0), .sel (.ref 4) (.ref 8) (.ref 12), .sel (.ref 3) (.imm 1) (.ref 13)]
-def machineProc10776 : Proc Load := ⟨3, native10776, (.ldr 14), 128⟩
-def vmProc10776 : Proc Arg := ⟨3, source10776, (.ref 14), 128⟩
-theorem checked10776 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 128 native10776 (.ldr 14) =
-      (vm calls (.ref 14) source10776 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 128 native10776 (.ldr 14)
-    source10776 (.ref 14) rfl rfl
-#print axioms checked10776
-
-def native11076 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 1 []), .call 27224 [(.ldr 1), (.wide 16 []), (.wide 120 [])], .pair .eq (.ldr 1) (.wide 10 []), .pair .eq (.ldr 1) (.wide 19 []), .sel (.ldr 5) (.wide 1 []) (.wide 0 []), .sel (.ldr 4) (.wide 1 []) (.ldr 6), .sel (.ldr 2) (.ldr 3) (.ldr 7)]
-def source11076 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 1), .call 27224 [(.ref 1), (.imm 16), (.imm 120)], .pair .eq (.ref 1) (.imm 10), .pair .eq (.ref 1) (.imm 19), .sel (.ref 5) (.imm 1) (.imm 0), .sel (.ref 4) (.imm 1) (.ref 6), .sel (.ref 2) (.ref 3) (.ref 7)]
-def machineProc11076 : Proc Load := ⟨2, native11076, (.ldr 8), 80⟩
-def vmProc11076 : Proc Arg := ⟨2, source11076, (.ref 8), 80⟩
-theorem checked11076 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 80 native11076 (.ldr 8) =
-      (vm calls (.ref 8) source11076 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 80 native11076 (.ldr 8)
-    source11076 (.ref 8) rfl rfl
-#print axioms checked11076
-
-def native11264 : List (Row Load) := [.pair .ge (.ldr 0) (.wide 20 []), .pair .le (.ldr 0) (.wide 95 []), .sel (.ldr 2) (.ldr 3) (.wide 0 []), .pair .ushr (.ldr 1) (.wide 1 []), .pair .bit_and (.ldr 5) (.wide 1 []), .pair .eq (.ldr 6) (.wide 1 []), .pair .eq (.ldr 0) (.wide 43 []), .pair .ushr (.ldr 1) (.wide 2 []), .pair .bit_and (.ldr 9) (.wide 1 []), .pair .eq (.ldr 10) (.wide 1 []), .sel (.ldr 8) (.ldr 11) (.wide 0 []), .pair .ushr (.ldr 1) (.wide 0 []), .pair .bit_and (.ldr 13) (.wide 1 []), .pair .eq (.ldr 14) (.wide 1 []), .sel (.ldr 12) (.wide 0 []) (.wide 1 []), .sel (.ldr 7) (.wide 0 []) (.ldr 16), .sel (.ldr 4) (.ldr 17) (.wide 0 []), .sel (.ldr 15) (.ldr 18) (.wide 0 [])]
-def source11264 : List (Row Arg) := [.pair .ge (.ref 0) (.imm 20), .pair .le (.ref 0) (.imm 95), .sel (.ref 2) (.ref 3) (.imm 0), .pair .ushr (.ref 1) (.imm 1), .pair .bit_and (.ref 5) (.imm 1), .pair .eq (.ref 6) (.imm 1), .pair .eq (.ref 0) (.imm 43), .pair .ushr (.ref 1) (.imm 2), .pair .bit_and (.ref 9) (.imm 1), .pair .eq (.ref 10) (.imm 1), .sel (.ref 8) (.ref 11) (.imm 0), .pair .ushr (.ref 1) (.imm 0), .pair .bit_and (.ref 13) (.imm 1), .pair .eq (.ref 14) (.imm 1), .sel (.ref 12) (.imm 0) (.imm 1), .sel (.ref 7) (.imm 0) (.ref 16), .sel (.ref 4) (.ref 17) (.imm 0), .sel (.ref 15) (.ref 18) (.imm 0)]
-def machineProc11264 : Proc Load := ⟨2, native11264, (.ldr 19), 176⟩
-def vmProc11264 : Proc Arg := ⟨2, source11264, (.ref 19), 176⟩
-theorem checked11264 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 176 native11264 (.ldr 19) =
-      (vm calls (.ref 19) source11264 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 176 native11264 (.ldr 19)
-    source11264 (.ref 19) rfl rfl
-#print axioms checked11264
-
-def native11656 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 0 []), .pair .eq (.ldr 0) (.ldr 1), .pair .ushr (.ldr 0) (.wide 40 []), .pair .bit_and (.ldr 4) (.wide 1 []), .pair .eq (.ldr 5) (.wide 0 []), .sel (.ldr 6) (.wide 1 []) (.wide 0 []), .sel (.ldr 3) (.wide 0 []) (.ldr 7), .sel (.ldr 2) (.wide 0 []) (.ldr 8)]
-def source11656 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 0), .pair .eq (.ref 0) (.ref 1), .pair .ushr (.ref 0) (.imm 40), .pair .bit_and (.ref 4) (.imm 1), .pair .eq (.ref 5) (.imm 0), .sel (.ref 6) (.imm 1) (.imm 0), .sel (.ref 3) (.imm 0) (.ref 7), .sel (.ref 2) (.imm 0) (.ref 8)]
-def machineProc11656 : Proc Load := ⟨2, native11656, (.ldr 9), 96⟩
-def vmProc11656 : Proc Arg := ⟨2, source11656, (.ref 9), 96⟩
-theorem checked11656 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 96 native11656 (.ldr 9) =
-      (vm calls (.ref 9) source11656 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 96 native11656 (.ldr 9)
-    source11656 (.ref 9) rfl rfl
-#print axioms checked11656
-
-def native11852 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 32 []), .pair .bit_and (.ldr 2) (.wide 65535 [⟨1, 65535⟩]), .pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 4) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_and (.ldr 1) (.wide 65535 [⟨1, 65535⟩]), .call 26284 [(.ldr 3)], .call 30068 [(.ldr 3), (.ldr 5), (.ldr 6)], .pair .wadd (.ldr 7) (.ldr 8), .pair .bit_and (.ldr 9) (.wide 65535 [⟨1, 65535⟩])]
-def source11852 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 32), .pair .bit_and (.ref 2) (.imm 4294967295), .pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 4) (.imm 4294967295), .pair .bit_and (.ref 1) (.imm 4294967295), .call 26284 [(.ref 3)], .call 30068 [(.ref 3), (.ref 5), (.ref 6)], .pair .wadd (.ref 7) (.ref 8), .pair .bit_and (.ref 9) (.imm 4294967295)]
-def machineProc11852 : Proc Load := ⟨2, native11852, (.ldr 10), 96⟩
-def vmProc11852 : Proc Arg := ⟨2, source11852, (.ref 10), 96⟩
-theorem checked11852 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 96 native11852 (.ldr 10) =
-      (vm calls (.ref 10) source11852 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 96 native11852 (.ldr 10)
-    source11852 (.ref 10) rfl rfl
-#print axioms checked11852
-
-def native12052 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 4) (.wide 255 []), .pair .ushr (.ldr 0) (.wide 8 []), .pair .bit_and (.ldr 6) (.wide 65535 [⟨1, 255⟩]), .pair .ushr (.ldr 0) (.wide 32 []), .pair .wmul (.ldr 3) (.wide 5 []), .pair .ge (.ldr 1) (.ldr 9), .pair .wmul (.ldr 3) (.wide 10 []), .pair .ge (.ldr 2) (.ldr 11), .pair .ushr (.ldr 8) (.wide 13 []), .pair .wadd (.wide 20 []) (.ldr 13), .pair .wmul (.ldr 3) (.ldr 14), .pair .ge (.ldr 1) (.ldr 15), .pair .ushr (.ldr 7) (.wide 13 []), .pair .wadd (.wide 30 []) (.ldr 17), .pair .wmul (.ldr 3) (.ldr 18), .pair .ge (.ldr 1) (.ldr 19), .pair .le (.ldr 3) (.wide 0 []), .pair .eq (.ldr 5) (.wide 0 []), .pair .eq (.ldr 5) (.wide 1 []), .sel (.ldr 10) (.wide 1 []) (.wide 0 []), .pair .gt (.ldr 7) (.wide 0 []), .sel (.ldr 20) (.wide 2 []) (.wide 0 []), .sel (.ldr 16) (.wide 2 []) (.wide 0 []), .sel (.ldr 12) (.wide 2 []) (.ldr 27), .sel (.ldr 25) (.ldr 26) (.ldr 28), .sel (.ldr 23) (.ldr 24) (.ldr 29), .sel (.ldr 22) (.wide 0 []) (.ldr 30), .sel (.ldr 21) (.wide 0 []) (.ldr 31)]
-def source12052 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 4) (.imm 255), .pair .ushr (.ref 0) (.imm 8), .pair .bit_and (.ref 6) (.imm 16777215), .pair .ushr (.ref 0) (.imm 32), .pair .wmul (.ref 3) (.imm 5), .pair .ge (.ref 1) (.ref 9), .pair .wmul (.ref 3) (.imm 10), .pair .ge (.ref 2) (.ref 11), .pair .ushr (.ref 8) (.imm 13), .pair .wadd (.imm 20) (.ref 13), .pair .wmul (.ref 3) (.ref 14), .pair .ge (.ref 1) (.ref 15), .pair .ushr (.ref 7) (.imm 13), .pair .wadd (.imm 30) (.ref 17), .pair .wmul (.ref 3) (.ref 18), .pair .ge (.ref 1) (.ref 19), .pair .le (.ref 3) (.imm 0), .pair .eq (.ref 5) (.imm 0), .pair .eq (.ref 5) (.imm 1), .sel (.ref 10) (.imm 1) (.imm 0), .pair .gt (.ref 7) (.imm 0), .sel (.ref 20) (.imm 2) (.imm 0), .sel (.ref 16) (.imm 2) (.imm 0), .sel (.ref 12) (.imm 2) (.ref 27), .sel (.ref 25) (.ref 26) (.ref 28), .sel (.ref 23) (.ref 24) (.ref 29), .sel (.ref 22) (.imm 0) (.ref 30), .sel (.ref 21) (.imm 0) (.ref 31)]
-def machineProc12052 : Proc Load := ⟨4, native12052, (.ldr 32), 272⟩
-def vmProc12052 : Proc Arg := ⟨4, source12052, (.ref 32), 272⟩
-theorem checked12052 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 272 native12052 (.ldr 32) =
-      (vm calls (.ref 32) source12052 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 272 native12052 (.ldr 32)
-    source12052 (.ref 32) rfl rfl
-#print axioms checked12052
-
-def native12656 : List (Row Load) := [.pair .le (.ldr 0) (.ldr 1), .sel (.ldr 2) (.wide 1 []) (.wide 0 [])]
-def source12656 : List (Row Arg) := [.pair .le (.ref 0) (.ref 1), .sel (.ref 2) (.imm 1) (.imm 0)]
-def machineProc12656 : Proc Load := ⟨2, native12656, (.ldr 3), 48⟩
-def vmProc12656 : Proc Arg := ⟨2, source12656, (.ref 3), 48⟩
-theorem checked12656 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 48 native12656 (.ldr 3) =
-      (vm calls (.ref 3) source12656 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 48 native12656 (.ldr 3)
-    source12656 (.ref 3) rfl rfl
-#print axioms checked12656
-
-def native12732 : List (Row Load) := [.pair .eq (.ldr 2) (.wide 1 []), .pair .ne (.ldr 0) (.wide 0 []), .pair .ne (.ldr 1) (.wide 0 []), .sel (.ldr 5) (.wide 1 []) (.wide 0 []), .sel (.ldr 4) (.wide 1 []) (.ldr 6), .sel (.ldr 3) (.wide 0 []) (.ldr 7)]
-def source12732 : List (Row Arg) := [.pair .eq (.ref 2) (.imm 1), .pair .ne (.ref 0) (.imm 0), .pair .ne (.ref 1) (.imm 0), .sel (.ref 5) (.imm 1) (.imm 0), .sel (.ref 4) (.imm 1) (.ref 6), .sel (.ref 3) (.imm 0) (.ref 7)]
-def machineProc12732 : Proc Load := ⟨3, native12732, (.ldr 8), 80⟩
-def vmProc12732 : Proc Arg := ⟨3, source12732, (.ref 8), 80⟩
-theorem checked12732 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 80 native12732 (.ldr 8) =
-      (vm calls (.ref 8) source12732 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 80 native12732 (.ldr 8)
-    source12732 (.ref 8) rfl rfl
-#print axioms checked12732
-
-def native12900 : List (Row Load) := [.pair .le (.ldr 0) (.ldr 1), .pair .lt (.ldr 1) (.wide 0 [⟨1, 2⟩]), .pair .ge (.ldr 0) (.wide 0 [⟨1, 6⟩]), .sel (.ldr 4) (.wide 1 []) (.wide 0 []), .sel (.ldr 3) (.wide 1 []) (.ldr 5), .sel (.ldr 2) (.ldr 6) (.wide 0 [])]
-def source12900 : List (Row Arg) := [.pair .le (.ref 0) (.ref 1), .pair .lt (.ref 1) (.imm 131072), .pair .ge (.ref 0) (.imm 393216), .sel (.ref 4) (.imm 1) (.imm 0), .sel (.ref 3) (.imm 1) (.ref 5), .sel (.ref 2) (.ref 6) (.imm 0)]
-def machineProc12900 : Proc Load := ⟨2, native12900, (.ldr 7), 80⟩
-def vmProc12900 : Proc Arg := ⟨2, source12900, (.ref 7), 80⟩
-theorem checked12900 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 80 native12900 (.ldr 7) =
-      (vm calls (.ref 7) source12900 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 80 native12900 (.ldr 7)
-    source12900 (.ref 7) rfl rfl
-#print axioms checked12900
-
-def native13072 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 4) (.wide 1 []), .pair .ushr (.ldr 0) (.wide 1 []), .pair .bit_and (.ldr 6) (.wide 1 []), .pair .ushr (.ldr 0) (.wide 2 []), .pair .bit_and (.ldr 8) (.wide 1 []), .pair .eq (.ldr 5) (.ldr 7), .pair .eq (.ldr 5) (.wide 0 []), .pair .eq (.ldr 1) (.ldr 2), .sel (.ldr 11) (.wide 1 []) (.ldr 12), .sel (.ldr 10) (.ldr 13) (.wide 0 []), .pair .eq (.ldr 7) (.wide 1 []), .pair .eq (.ldr 9) (.wide 0 []), .pair .eq (.ldr 2) (.ldr 3), .sel (.ldr 16) (.ldr 17) (.wide 0 []), .pair .eq (.ldr 9) (.wide 1 []), .sel (.ldr 15) (.ldr 18) (.ldr 19), .sel (.ldr 20) (.wide 1 []) (.wide 0 []), .sel (.ldr 14) (.wide 1 []) (.ldr 21)]
-def source13072 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 4) (.imm 1), .pair .ushr (.ref 0) (.imm 1), .pair .bit_and (.ref 6) (.imm 1), .pair .ushr (.ref 0) (.imm 2), .pair .bit_and (.ref 8) (.imm 1), .pair .eq (.ref 5) (.ref 7), .pair .eq (.ref 5) (.imm 0), .pair .eq (.ref 1) (.ref 2), .sel (.ref 11) (.imm 1) (.ref 12), .sel (.ref 10) (.ref 13) (.imm 0), .pair .eq (.ref 7) (.imm 1), .pair .eq (.ref 9) (.imm 0), .pair .eq (.ref 2) (.ref 3), .sel (.ref 16) (.ref 17) (.imm 0), .pair .eq (.ref 9) (.imm 1), .sel (.ref 15) (.ref 18) (.ref 19), .sel (.ref 20) (.imm 1) (.imm 0), .sel (.ref 14) (.imm 1) (.ref 21)]
-def machineProc13072 : Proc Load := ⟨4, native13072, (.ldr 22), 192⟩
-def vmProc13072 : Proc Arg := ⟨4, source13072, (.ref 22), 192⟩
-theorem checked13072 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 192 native13072 (.ldr 22) =
-      (vm calls (.ref 22) source13072 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 192 native13072 (.ldr 22)
-    source13072 (.ref 22) rfl rfl
-#print axioms checked13072
-
-def native13492 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 0 []), .pair .lt (.ldr 1) (.ldr 0), .sel (.ldr 3) (.wide 1 []) (.wide 0 []), .sel (.ldr 2) (.wide 1 []) (.ldr 4)]
-def source13492 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 0), .pair .lt (.ref 1) (.ref 0), .sel (.ref 3) (.imm 1) (.imm 0), .sel (.ref 2) (.imm 1) (.ref 4)]
-def machineProc13492 : Proc Load := ⟨2, native13492, (.ldr 5), 64⟩
-def vmProc13492 : Proc Arg := ⟨2, source13492, (.ref 5), 64⟩
-theorem checked13492 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 64 native13492 (.ldr 5) =
-      (vm calls (.ref 5) source13492 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 64 native13492 (.ldr 5)
-    source13492 (.ref 5) rfl rfl
-#print axioms checked13492
-
-def native13612 : List (Row Load) := [.pair .eq (.ldr 3) (.wide 42 []), .pair .wsub (.ldr 1) (.wide 1 []), .pair .ge (.ldr 0) (.ldr 5), .sel (.ldr 6) (.wide 1 []) (.wide 0 []), .pair .eq (.ldr 3) (.wide 47 []), .pair .ge (.ldr 0) (.ldr 1), .sel (.ldr 9) (.wide 1 []) (.wide 0 []), .pair .eq (.ldr 0) (.ldr 1), .pair .eq (.ldr 2) (.ldr 1), .sel (.ldr 12) (.wide 1 []) (.wide 0 []), .sel (.ldr 11) (.ldr 13) (.wide 0 []), .sel (.ldr 8) (.ldr 10) (.ldr 14), .sel (.ldr 4) (.ldr 7) (.ldr 15)]
-def source13612 : List (Row Arg) := [.pair .eq (.ref 3) (.imm 42), .pair .wsub (.ref 1) (.imm 1), .pair .ge (.ref 0) (.ref 5), .sel (.ref 6) (.imm 1) (.imm 0), .pair .eq (.ref 3) (.imm 47), .pair .ge (.ref 0) (.ref 1), .sel (.ref 9) (.imm 1) (.imm 0), .pair .eq (.ref 0) (.ref 1), .pair .eq (.ref 2) (.ref 1), .sel (.ref 12) (.imm 1) (.imm 0), .sel (.ref 11) (.ref 13) (.imm 0), .sel (.ref 8) (.ref 10) (.ref 14), .sel (.ref 4) (.ref 7) (.ref 15)]
-def machineProc13612 : Proc Load := ⟨4, native13612, (.ldr 16), 144⟩
-def vmProc13612 : Proc Arg := ⟨4, source13612, (.ref 16), 144⟩
-theorem checked13612 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 144 native13612 (.ldr 16) =
-      (vm calls (.ref 16) source13612 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 144 native13612 (.ldr 16)
-    source13612 (.ref 16) rfl rfl
-#print axioms checked13612
-
-def native13932 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 1) (.wide 1 []), .pair .eq (.ldr 2) (.wide 1 []), .sel (.ldr 3) (.wide 52 []) (.wide 51 [])]
-def source13932 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 1) (.imm 1), .pair .eq (.ref 2) (.imm 1), .sel (.ref 3) (.imm 52) (.imm 51)]
-def machineProc13932 : Proc Load := ⟨1, native13932, (.ldr 4), 48⟩
-def vmProc13932 : Proc Arg := ⟨1, source13932, (.ref 4), 48⟩
-theorem checked13932 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 48 native13932 (.ldr 4) =
-      (vm calls (.ref 4) source13932 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 48 native13932 (.ldr 4)
-    source13932 (.ref 4) rfl rfl
-#print axioms checked13932
-
-def native14036 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 8 []), .pair .bit_and (.ldr 4) (.wide 255 []), .pair .eq (.ldr 3) (.wide 1 []), .pair .bit_and (.ldr 2) (.wide 255 []), .pair .bit_or (.ldr 5) (.ldr 7), .sel (.ldr 6) (.ldr 8) (.ldr 5), .pair .bit_and (.ldr 1) (.wide 255 []), .pair .bit_and (.ldr 0) (.wide 65280 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 65535⟩]), .pair .bit_and (.ldr 10) (.wide 255 []), .pair .shl (.ldr 12) (.wide 0 []), .pair .bit_or (.ldr 11) (.ldr 13), .pair .bit_and (.ldr 14) (.wide 255 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 65535⟩]), .pair .bit_and (.ldr 9) (.wide 255 []), .pair .shl (.ldr 16) (.wide 8 []), .pair .bit_or (.ldr 15) (.ldr 17)]
-def source14036 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 8), .pair .bit_and (.ref 4) (.imm 255), .pair .eq (.ref 3) (.imm 1), .pair .bit_and (.ref 2) (.imm 255), .pair .bit_or (.ref 5) (.ref 7), .sel (.ref 6) (.ref 8) (.ref 5), .pair .bit_and (.ref 1) (.imm 255), .pair .bit_and (.ref 0) (.imm 18446744073709551360), .pair .bit_and (.ref 10) (.imm 255), .pair .shl (.ref 12) (.imm 0), .pair .bit_or (.ref 11) (.ref 13), .pair .bit_and (.ref 14) (.imm 18446744073709486335), .pair .bit_and (.ref 9) (.imm 255), .pair .shl (.ref 16) (.imm 8), .pair .bit_or (.ref 15) (.ref 17)]
-def machineProc14036 : Proc Load := ⟨4, native14036, (.ldr 18), 160⟩
-def vmProc14036 : Proc Arg := ⟨4, source14036, (.ref 18), 160⟩
-theorem checked14036 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 160 native14036 (.ldr 18) =
-      (vm calls (.ref 18) source14036 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 160 native14036 (.ldr 18)
-    source14036 (.ref 18) rfl rfl
-#print axioms checked14036
-
-def native14352 : List (Row Load) := [.pair .gt (.ldr 0) (.wide 0 []), .pair .eq (.ldr 1) (.wide 1 []), .pair .eq (.ldr 2) (.wide 1 []), .sel (.ldr 5) (.wide 14464 [⟨1, 1⟩]) (.wide 40000 []), .pair .wadd (.ldr 0) (.ldr 6), .sel (.ldr 4) (.ldr 7) (.ldr 0), .sel (.ldr 3) (.ldr 8) (.wide 0 [])]
-def source14352 : List (Row Arg) := [.pair .gt (.ref 0) (.imm 0), .pair .eq (.ref 1) (.imm 1), .pair .eq (.ref 2) (.imm 1), .sel (.ref 5) (.imm 80000) (.imm 40000), .pair .wadd (.ref 0) (.ref 6), .sel (.ref 4) (.ref 7) (.ref 0), .sel (.ref 3) (.ref 8) (.imm 0)]
-def machineProc14352 : Proc Load := ⟨3, native14352, (.ldr 9), 96⟩
-def vmProc14352 : Proc Arg := ⟨3, source14352, (.ref 9), 96⟩
-theorem checked14352 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 96 native14352 (.ldr 9) =
-      (vm calls (.ref 9) source14352 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 96 native14352 (.ldr 9)
-    source14352 (.ref 9) rfl rfl
-#print axioms checked14352
-
-def native14540 : List (Row Load) := [.pair .lt (.ldr 0) (.wide 8 []), .pair .lt (.ldr 0) (.wide 16 []), .sel (.ldr 2) (.wide 25901 [⟨1, 25454⟩, ⟨2, 25711⟩, ⟨3, 28265⟩]) (.wide 103 []), .sel (.ldr 1) (.wide 29300 [⟨1, 28257⟩, ⟨2, 26227⟩, ⟨3, 29285⟩]) (.ldr 3), .pair .bit_and (.ldr 0) (.wide 7 []), .pair .shl (.ldr 5) (.wide 3 []), .pair .ushr (.ldr 4) (.ldr 6), .pair .bit_and (.ldr 7) (.wide 255 [])]
-def source14540 : List (Row Arg) := [.pair .lt (.ref 0) (.imm 8), .pair .lt (.ref 0) (.imm 16), .sel (.ref 2) (.imm 7956000646299018541) (.imm 103), .sel (.ref 1) (.imm 8243107338930713204) (.ref 3), .pair .bit_and (.ref 0) (.imm 7), .pair .shl (.ref 5) (.imm 3), .pair .ushr (.ref 4) (.ref 6), .pair .bit_and (.ref 7) (.imm 255)]
-def machineProc14540 : Proc Load := ⟨1, native14540, (.ldr 8), 80⟩
-def vmProc14540 : Proc Arg := ⟨1, source14540, (.ref 8), 80⟩
-theorem checked14540 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 80 native14540 (.ldr 8) =
-      (vm calls (.ref 8) source14540 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 80 native14540 (.ldr 8)
-    source14540 (.ref 8) rfl rfl
-#print axioms checked14540
-
-def native14744 : List (Row Load) := [.pair .wadd (.ldr 0) (.wide 1 []), .pair .bit_and (.ldr 1) (.wide 15 [])]
-def source14744 : List (Row Arg) := [.pair .wadd (.ref 0) (.imm 1), .pair .bit_and (.ref 1) (.imm 15)]
-def machineProc14744 : Proc Load := ⟨1, native14744, (.ldr 2), 32⟩
-def vmProc14744 : Proc Arg := ⟨1, source14744, (.ref 2), 32⟩
-theorem checked14744 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 32 native14744 (.ldr 2) =
-      (vm calls (.ref 2) source14744 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 32 native14744 (.ldr 2)
-    source14744 (.ref 2) rfl rfl
-#print axioms checked14744
-
-def native14804 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 2) (.wide 1 []), .pair .ushr (.ldr 0) (.wide 1 []), .pair .bit_and (.ldr 4) (.wide 1 []), .pair .ushr (.ldr 0) (.wide 2 []), .pair .bit_and (.ldr 6) (.wide 1 []), .pair .ushr (.ldr 0) (.wide 4 []), .pair .bit_and (.ldr 8) (.wide 1 []), .pair .ushr (.ldr 0) (.wide 5 []), .pair .bit_and (.ldr 10) (.wide 1 []), .call 55620 [(.ldr 3), (.ldr 9)], .call 55964 [(.wide 200 []), (.wide 1 []), (.wide 0 []), (.ldr 11)], .call 55964 [(.wide 301 []), (.wide 1 []), (.wide 0 []), (.ldr 11)], .call 55964 [(.wide 304 []), (.wide 1 []), (.wide 0 []), (.ldr 11)], .call 55964 [(.wide 404 []), (.wide 1 []), (.wide 0 []), (.ldr 11)], .pair .eq (.ldr 3) (.wide 1 []), .pair .eq (.ldr 7) (.wide 1 []), .call 61056 [(.wide 404 []), (.wide 3 []), (.ldr 1), (.ldr 16)], .pair .eq (.ldr 12) (.wide 1 []), .call 61056 [(.wide 304 []), (.wide 1 []), (.wide 0 []), (.ldr 15)], .call 61056 [(.wide 200 []), (.wide 1 []), (.ldr 1), (.ldr 13)], .sel (.ldr 20) (.ldr 21) (.ldr 22), .sel (.ldr 18) (.ldr 19) (.ldr 23), .pair .eq (.ldr 5) (.wide 1 []), .call 61056 [(.wide 301 []), (.wide 2 []), (.wide 0 []), (.ldr 14)], .call 61056 [(.wide 404 []), (.wide 3 []), (.ldr 1), (.ldr 16)], .sel (.ldr 25) (.ldr 26) (.ldr 27), .sel (.ldr 17) (.ldr 24) (.ldr 28)]
-def source14804 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 2) (.imm 1), .pair .ushr (.ref 0) (.imm 1), .pair .bit_and (.ref 4) (.imm 1), .pair .ushr (.ref 0) (.imm 2), .pair .bit_and (.ref 6) (.imm 1), .pair .ushr (.ref 0) (.imm 4), .pair .bit_and (.ref 8) (.imm 1), .pair .ushr (.ref 0) (.imm 5), .pair .bit_and (.ref 10) (.imm 1), .call 55620 [(.ref 3), (.ref 9)], .call 55964 [(.imm 200), (.imm 1), (.imm 0), (.ref 11)], .call 55964 [(.imm 301), (.imm 1), (.imm 0), (.ref 11)], .call 55964 [(.imm 304), (.imm 1), (.imm 0), (.ref 11)], .call 55964 [(.imm 404), (.imm 1), (.imm 0), (.ref 11)], .pair .eq (.ref 3) (.imm 1), .pair .eq (.ref 7) (.imm 1), .call 61056 [(.imm 404), (.imm 3), (.ref 1), (.ref 16)], .pair .eq (.ref 12) (.imm 1), .call 61056 [(.imm 304), (.imm 1), (.imm 0), (.ref 15)], .call 61056 [(.imm 200), (.imm 1), (.ref 1), (.ref 13)], .sel (.ref 20) (.ref 21) (.ref 22), .sel (.ref 18) (.ref 19) (.ref 23), .pair .eq (.ref 5) (.imm 1), .call 61056 [(.imm 301), (.imm 2), (.imm 0), (.ref 14)], .call 61056 [(.imm 404), (.imm 3), (.ref 1), (.ref 16)], .sel (.ref 25) (.ref 26) (.ref 27), .sel (.ref 17) (.ref 24) (.ref 28)]
-def machineProc14804 : Proc Load := ⟨2, native14804, (.ldr 29), 256⟩
-def vmProc14804 : Proc Arg := ⟨2, source14804, (.ref 29), 256⟩
-theorem checked14804 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 256 native14804 (.ldr 29) =
-      (vm calls (.ref 29) source14804 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 256 native14804 (.ldr 29)
-    source14804 (.ref 29) rfl rfl
-#print axioms checked14804
-
-def native15444 : List (Row Load) := [.pair .eq (.ldr 1) (.wide 0 []), .pair .eq (.ldr 1) (.wide 2 []), .sel (.ldr 5) (.wide 2 []) (.wide 306 []), .sel (.ldr 4) (.wide 266 []) (.ldr 6), .pair .eq (.ldr 2) (.wide 2 []), .sel (.ldr 8) (.wide 3 []) (.wide 266 []), .pair .eq (.ldr 0) (.wide 21 []), .pair .eq (.ldr 0) (.wide 23 []), .sel (.ldr 11) (.ldr 9) (.wide 266 []), .sel (.ldr 10) (.ldr 7) (.ldr 12), .pair .eq (.ldr 0) (.wide 22 []), .pair .eq (.ldr 1) (.wide 0 []), .sel (.ldr 15) (.wide 266 []) (.wide 1 []), .pair .eq (.ldr 3) (.wide 0 []), .sel (.ldr 17) (.ldr 13) (.wide 266 []), .sel (.ldr 14) (.ldr 16) (.ldr 18)]
-def source15444 : List (Row Arg) := [.pair .eq (.ref 1) (.imm 0), .pair .eq (.ref 1) (.imm 2), .sel (.ref 5) (.imm 2) (.imm 306), .sel (.ref 4) (.imm 266) (.ref 6), .pair .eq (.ref 2) (.imm 2), .sel (.ref 8) (.imm 3) (.imm 266), .pair .eq (.ref 0) (.imm 21), .pair .eq (.ref 0) (.imm 23), .sel (.ref 11) (.ref 9) (.imm 266), .sel (.ref 10) (.ref 7) (.ref 12), .pair .eq (.ref 0) (.imm 22), .pair .eq (.ref 1) (.imm 0), .sel (.ref 15) (.imm 266) (.imm 1), .pair .eq (.ref 3) (.imm 0), .sel (.ref 17) (.ref 13) (.imm 266), .sel (.ref 14) (.ref 16) (.ref 18)]
-def machineProc15444 : Proc Load := ⟨4, native15444, (.ldr 19), 176⟩
-def vmProc15444 : Proc Arg := ⟨4, source15444, (.ref 19), 176⟩
-theorem checked15444 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 176 native15444 (.ldr 19) =
-      (vm calls (.ref 19) source15444 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 176 native15444 (.ldr 19)
-    source15444 (.ref 19) rfl rfl
-#print axioms checked15444
-
-def native15836 : List (Row Load) := [.call 33276 [(.ldr 0)], .call 33276 [(.ldr 1)], .pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 4) (.wide 65535 []), .pair .ushr (.ldr 1) (.wide 0 []), .pair .bit_and (.ldr 6) (.wide 65535 []), .pair .gt (.ldr 7) (.ldr 5), .pair .eq (.ldr 2) (.wide 1 []), .pair .eq (.ldr 3) (.wide 1 []), .sel (.ldr 8) (.wide 2 []) (.wide 1 []), .sel (.ldr 10) (.ldr 11) (.wide 1 []), .pair .eq (.ldr 3) (.wide 1 []), .sel (.ldr 13) (.wide 2 []) (.wide 0 []), .sel (.ldr 9) (.ldr 12) (.ldr 14)]
-def source15836 : List (Row Arg) := [.call 33276 [(.ref 0)], .call 33276 [(.ref 1)], .pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 4) (.imm 65535), .pair .ushr (.ref 1) (.imm 0), .pair .bit_and (.ref 6) (.imm 65535), .pair .gt (.ref 7) (.ref 5), .pair .eq (.ref 2) (.imm 1), .pair .eq (.ref 3) (.imm 1), .sel (.ref 8) (.imm 2) (.imm 1), .sel (.ref 10) (.ref 11) (.imm 1), .pair .eq (.ref 3) (.imm 1), .sel (.ref 13) (.imm 2) (.imm 0), .sel (.ref 9) (.ref 12) (.ref 14)]
-def machineProc15836 : Proc Load := ⟨2, native15836, (.ldr 15), 144⟩
-def vmProc15836 : Proc Arg := ⟨2, source15836, (.ref 15), 144⟩
-theorem checked15836 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 144 native15836 (.ldr 15) =
-      (vm calls (.ref 15) source15836 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 144 native15836 (.ldr 15)
-    source15836 (.ref 15) rfl rfl
-#print axioms checked15836
-
-def native16140 : List (Row Load) := [.pair .lt (.ldr 0) (.wide 0 []), .pair .ge (.ldr 0) (.ldr 2), .pair .ge (.ldr 0) (.wide 32 []), .pair .bit_and (.ldr 0) (.wide 31 []), .pair .ushr (.ldr 1) (.ldr 6), .pair .bit_and (.ldr 7) (.wide 1 []), .sel (.ldr 5) (.wide 0 []) (.ldr 8), .sel (.ldr 4) (.wide 0 []) (.ldr 9), .sel (.ldr 3) (.wide 0 []) (.ldr 10)]
-def source16140 : List (Row Arg) := [.pair .lt (.ref 0) (.imm 0), .pair .ge (.ref 0) (.ref 2), .pair .ge (.ref 0) (.imm 32), .pair .bit_and (.ref 0) (.imm 31), .pair .ushr (.ref 1) (.ref 6), .pair .bit_and (.ref 7) (.imm 1), .sel (.ref 5) (.imm 0) (.ref 8), .sel (.ref 4) (.imm 0) (.ref 9), .sel (.ref 3) (.imm 0) (.ref 10)]
-def machineProc16140 : Proc Load := ⟨3, native16140, (.ldr 11), 112⟩
-def vmProc16140 : Proc Arg := ⟨3, source16140, (.ref 11), 112⟩
-theorem checked16140 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 112 native16140 (.ldr 11) =
-      (vm calls (.ref 11) source16140 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 112 native16140 (.ldr 11)
-    source16140 (.ref 11) rfl rfl
-#print axioms checked16140
-
-def native16356 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 57 []), .pair .bit_and (.ldr 3) (.wide 1 []), .pair .eq (.ldr 4) (.wide 0 []), .pair .eq (.ldr 2) (.wide 0 []), .sel (.ldr 6) (.wide 1 []) (.wide 0 []), .pair .eq (.ldr 2) (.wide 1 []), .pair .eq (.ldr 1) (.wide 1 []), .pair .eq (.ldr 1) (.wide 2 []), .sel (.ldr 9) (.wide 1 []) (.ldr 10), .pair .ushr (.ldr 0) (.wide 24 []), .pair .bit_and (.ldr 12) (.wide 65535 []), .pair .eq (.ldr 13) (.ldr 1), .sel (.ldr 14) (.wide 1 []) (.wide 0 []), .sel (.ldr 11) (.ldr 15) (.wide 0 []), .sel (.ldr 8) (.ldr 16) (.wide 0 []), .sel (.ldr 5) (.ldr 7) (.ldr 17)]
-def source16356 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 57), .pair .bit_and (.ref 3) (.imm 1), .pair .eq (.ref 4) (.imm 0), .pair .eq (.ref 2) (.imm 0), .sel (.ref 6) (.imm 1) (.imm 0), .pair .eq (.ref 2) (.imm 1), .pair .eq (.ref 1) (.imm 1), .pair .eq (.ref 1) (.imm 2), .sel (.ref 9) (.imm 1) (.ref 10), .pair .ushr (.ref 0) (.imm 24), .pair .bit_and (.ref 12) (.imm 65535), .pair .eq (.ref 13) (.ref 1), .sel (.ref 14) (.imm 1) (.imm 0), .sel (.ref 11) (.ref 15) (.imm 0), .sel (.ref 8) (.ref 16) (.imm 0), .sel (.ref 5) (.ref 7) (.ref 17)]
-def machineProc16356 : Proc Load := ⟨3, native16356, (.ldr 18), 160⟩
-def vmProc16356 : Proc Arg := ⟨3, source16356, (.ref 18), 160⟩
-theorem checked16356 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 160 native16356 (.ldr 18) =
-      (vm calls (.ref 18) source16356 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 160 native16356 (.ldr 18)
-    source16356 (.ref 18) rfl rfl
-#print axioms checked16356
-
-def native16720 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 32 []), .pair .bit_and (.ldr 3) (.wide 65535 [⟨1, 65535⟩]), .pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 5) (.wide 65535 [⟨1, 65535⟩]), .pair .ushr (.ldr 1) (.wide 32 []), .pair .bit_and (.ldr 7) (.wide 65535 [⟨1, 65535⟩]), .pair .ushr (.ldr 1) (.wide 0 []), .pair .bit_and (.ldr 9) (.wide 65535 [⟨1, 65535⟩]), .call 28976 [(.ldr 4)], .pair .wadd (.ldr 10) (.ldr 11), .call 10592 [(.ldr 4), (.ldr 6), (.ldr 8)], .pair .bit_and (.ldr 2) (.wide 65535 [⟨1, 65535⟩]), .pair .wadd (.ldr 13) (.ldr 14), .pair .wadd (.ldr 12) (.ldr 15), .pair .bit_and (.ldr 16) (.wide 65535 [⟨1, 65535⟩])]
-def source16720 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 32), .pair .bit_and (.ref 3) (.imm 4294967295), .pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 5) (.imm 4294967295), .pair .ushr (.ref 1) (.imm 32), .pair .bit_and (.ref 7) (.imm 4294967295), .pair .ushr (.ref 1) (.imm 0), .pair .bit_and (.ref 9) (.imm 4294967295), .call 28976 [(.ref 4)], .pair .wadd (.ref 10) (.ref 11), .call 10592 [(.ref 4), (.ref 6), (.ref 8)], .pair .bit_and (.ref 2) (.imm 4294967295), .pair .wadd (.ref 13) (.ref 14), .pair .wadd (.ref 12) (.ref 15), .pair .bit_and (.ref 16) (.imm 4294967295)]
-def machineProc16720 : Proc Load := ⟨3, native16720, (.ldr 17), 160⟩
-def vmProc16720 : Proc Arg := ⟨3, source16720, (.ref 17), 160⟩
-theorem checked16720 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 160 native16720 (.ldr 17) =
-      (vm calls (.ref 17) source16720 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 160 native16720 (.ldr 17)
-    source16720 (.ref 17) rfl rfl
-#print axioms checked16720
-
-def native17028 : List (Row Load) := [.pair .lt (.ldr 0) (.wide 8 []), .pair .lt (.ldr 0) (.wide 16 []), .sel (.ldr 2) (.wide 12832 [⟨1, 12336⟩, ⟨2, 20256⟩, ⟨3, 3403⟩]) (.wide 10 []), .sel (.ldr 1) (.wide 21576 [⟨1, 20564⟩, ⟨2, 12591⟩, ⟨3, 12590⟩]) (.ldr 3), .pair .bit_and (.ldr 0) (.wide 7 []), .pair .shl (.ldr 5) (.wide 3 []), .pair .ushr (.ldr 4) (.ldr 6), .pair .bit_and (.ldr 7) (.wide 255 [])]
-def source17028 : List (Row Arg) := [.pair .lt (.ref 0) (.imm 8), .pair .lt (.ref 0) (.imm 16), .sel (.ref 2) (.imm 957946345412375072) (.imm 10), .sel (.ref 1) (.imm 3543824036068086856) (.ref 3), .pair .bit_and (.ref 0) (.imm 7), .pair .shl (.ref 5) (.imm 3), .pair .ushr (.ref 4) (.ref 6), .pair .bit_and (.ref 7) (.imm 255)]
-def machineProc17028 : Proc Load := ⟨1, native17028, (.ldr 8), 80⟩
-def vmProc17028 : Proc Arg := ⟨1, source17028, (.ref 8), 80⟩
-theorem checked17028 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 80 native17028 (.ldr 8) =
-      (vm calls (.ref 8) source17028 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 80 native17028 (.ldr 8)
-    source17028 (.ref 8) rfl rfl
-#print axioms checked17028
-
-def native17232 : List (Row Load) := [.pair .wsub (.ldr 0) (.ldr 1), .pair .bit_and (.ldr 2) (.wide 65535 [⟨1, 65535⟩]), .pair .eq (.ldr 3) (.wide 0 []), .pair .lt (.ldr 3) (.wide 65535 []), .sel (.ldr 5) (.wide 1 []) (.wide 2 []), .sel (.ldr 4) (.wide 0 []) (.ldr 6)]
-def source17232 : List (Row Arg) := [.pair .wsub (.ref 0) (.ref 1), .pair .bit_and (.ref 2) (.imm 4294967295), .pair .eq (.ref 3) (.imm 0), .pair .lt (.ref 3) (.imm 65535), .sel (.ref 5) (.imm 1) (.imm 2), .sel (.ref 4) (.imm 0) (.ref 6)]
-def machineProc17232 : Proc Load := ⟨2, native17232, (.ldr 7), 80⟩
-def vmProc17232 : Proc Arg := ⟨2, source17232, (.ref 7), 80⟩
-theorem checked17232 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 80 native17232 (.ldr 7) =
-      (vm calls (.ref 7) source17232 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 80 native17232 (.ldr 7)
-    source17232 (.ref 7) rfl rfl
-#print axioms checked17232
-
-def native17388 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65535 []), .pair .bit_and (.ldr 1) (.wide 255 []), .pair .bit_and (.ldr 4) (.wide 65535 [⟨1, 65280⟩, ⟨2, 65535⟩, ⟨3, 65535⟩]), .pair .bit_and (.ldr 5) (.wide 255 []), .pair .shl (.ldr 7) (.wide 16 []), .pair .bit_or (.ldr 6) (.ldr 8), .pair .bit_and (.ldr 2) (.wide 65535 []), .pair .bit_and (.ldr 9) (.wide 65535 [⟨1, 255⟩, ⟨2, 65280⟩, ⟨3, 65535⟩]), .pair .bit_and (.ldr 10) (.wide 65535 []), .pair .shl (.ldr 12) (.wide 24 []), .pair .bit_or (.ldr 11) (.ldr 13), .pair .bit_and (.ldr 3) (.wide 65535 []), .pair .bit_and (.ldr 14) (.wide 65535 [⟨1, 65535⟩, ⟨2, 255⟩, ⟨3, 65280⟩]), .pair .bit_and (.ldr 15) (.wide 65535 []), .pair .shl (.ldr 17) (.wide 40 []), .pair .bit_or (.ldr 16) (.ldr 18), .pair .bit_and (.ldr 19) (.wide 65535 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 65279⟩]), .pair .bit_and (.wide 1 []) (.wide 1 []), .pair .shl (.ldr 21) (.wide 56 []), .pair .bit_or (.ldr 20) (.ldr 22)]
-def source17388 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 65535), .pair .bit_and (.ref 1) (.imm 255), .pair .bit_and (.ref 4) (.imm 18446744073692839935), .pair .bit_and (.ref 5) (.imm 255), .pair .shl (.ref 7) (.imm 16), .pair .bit_or (.ref 6) (.ref 8), .pair .bit_and (.ref 2) (.imm 65535), .pair .bit_and (.ref 9) (.imm 18446742974214701055), .pair .bit_and (.ref 10) (.imm 65535), .pair .shl (.ref 12) (.imm 24), .pair .bit_or (.ref 11) (.ref 13), .pair .bit_and (.ref 3) (.imm 65535), .pair .bit_and (.ref 14) (.imm 18374687579183251455), .pair .bit_and (.ref 15) (.imm 65535), .pair .shl (.ref 17) (.imm 40), .pair .bit_or (.ref 16) (.ref 18), .pair .bit_and (.ref 19) (.imm 18374686479671623679), .pair .bit_and (.imm 1) (.imm 1), .pair .shl (.ref 21) (.imm 56), .pair .bit_or (.ref 20) (.ref 22)]
-def machineProc17388 : Proc Load := ⟨4, native17388, (.ldr 23), 208⟩
-def vmProc17388 : Proc Arg := ⟨4, source17388, (.ref 23), 208⟩
-theorem checked17388 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 208 native17388 (.ldr 23) =
-      (vm calls (.ref 23) source17388 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 208 native17388 (.ldr 23)
-    source17388 (.ref 23) rfl rfl
-#print axioms checked17388
-
-def native17796 : List (Row Load) := [.pair .bit_xor (.ldr 0) (.ldr 1)]
-def source17796 : List (Row Arg) := [.pair .bit_xor (.ref 0) (.ref 1)]
-def machineProc17796 : Proc Load := ⟨2, native17796, (.ldr 2), 32⟩
-def vmProc17796 : Proc Arg := ⟨2, source17796, (.ref 2), 32⟩
-theorem checked17796 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 32 native17796 (.ldr 2) =
-      (vm calls (.ref 2) source17796 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 32 native17796 (.ldr 2)
-    source17796 (.ref 2) rfl rfl
-#print axioms checked17796
-
-def native17844 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 0 []), .pair .shl (.ldr 1) (.wide 1 []), .pair .gt (.ldr 0) (.ldr 3), .sel (.ldr 4) (.wide 1 []) (.wide 0 []), .sel (.ldr 2) (.wide 0 []) (.ldr 5)]
-def source17844 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 0), .pair .shl (.ref 1) (.imm 1), .pair .gt (.ref 0) (.ref 3), .sel (.ref 4) (.imm 1) (.imm 0), .sel (.ref 2) (.imm 0) (.ref 5)]
-def machineProc17844 : Proc Load := ⟨2, native17844, (.ldr 6), 64⟩
-def vmProc17844 : Proc Arg := ⟨2, source17844, (.ref 6), 64⟩
-theorem checked17844 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 64 native17844 (.ldr 6) =
-      (vm calls (.ref 6) source17844 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 64 native17844 (.ldr 6)
-    source17844 (.ref 6) rfl rfl
-#print axioms checked17844
-
-def native17980 : List (Row Load) := [.pair .ushr (.ldr 1) (.wide 48 []), .pair .bit_and (.ldr 4) (.wide 65535 []), .pair .ushr (.ldr 1) (.wide 0 []), .pair .bit_and (.ldr 6) (.wide 1 []), .pair .eq (.ldr 7) (.wide 1 []), .pair .ushr (.ldr 1) (.wide 16 []), .pair .bit_and (.ldr 9) (.wide 1 []), .pair .eq (.ldr 10) (.wide 1 []), .pair .ushr (.ldr 1) (.wide 33 []), .pair .bit_and (.ldr 12) (.wide 1 []), .pair .eq (.ldr 13) (.wide 1 []), .sel (.ldr 11) (.ldr 14) (.wide 0 []), .sel (.ldr 8) (.ldr 15) (.wide 0 []), .pair .eq (.ldr 3) (.wide 0 []), .pair .ge (.ldr 3) (.wide 128 []), .sel (.ldr 17) (.wide 1 []) (.ldr 18), .pair .bit_and (.ldr 0) (.wide 65535 [⟨1, 65535⟩]), .pair .gt (.ldr 20) (.wide 0 []), .pair .ushr (.ldr 0) (.wide 32 []), .pair .ge (.ldr 22) (.ldr 2), .sel (.ldr 19) (.ldr 23) (.wide 0 []), .sel (.ldr 21) (.ldr 24) (.wide 0 []), .pair .wsub (.wide 0 []) (.ldr 5), .pair .bit_and (.ldr 5) (.ldr 26), .sel (.ldr 25) (.ldr 27) (.wide 0 []), .sel (.ldr 16) (.ldr 28) (.wide 0 [])]
-def source17980 : List (Row Arg) := [.pair .ushr (.ref 1) (.imm 48), .pair .bit_and (.ref 4) (.imm 65535), .pair .ushr (.ref 1) (.imm 0), .pair .bit_and (.ref 6) (.imm 1), .pair .eq (.ref 7) (.imm 1), .pair .ushr (.ref 1) (.imm 16), .pair .bit_and (.ref 9) (.imm 1), .pair .eq (.ref 10) (.imm 1), .pair .ushr (.ref 1) (.imm 33), .pair .bit_and (.ref 12) (.imm 1), .pair .eq (.ref 13) (.imm 1), .sel (.ref 11) (.ref 14) (.imm 0), .sel (.ref 8) (.ref 15) (.imm 0), .pair .eq (.ref 3) (.imm 0), .pair .ge (.ref 3) (.imm 128), .sel (.ref 17) (.imm 1) (.ref 18), .pair .bit_and (.ref 0) (.imm 4294967295), .pair .gt (.ref 20) (.imm 0), .pair .ushr (.ref 0) (.imm 32), .pair .ge (.ref 22) (.ref 2), .sel (.ref 19) (.ref 23) (.imm 0), .sel (.ref 21) (.ref 24) (.imm 0), .pair .wsub (.imm 0) (.ref 5), .pair .bit_and (.ref 5) (.ref 26), .sel (.ref 25) (.ref 27) (.imm 0), .sel (.ref 16) (.ref 28) (.imm 0)]
-def machineProc17980 : Proc Load := ⟨4, native17980, (.ldr 29), 256⟩
-def vmProc17980 : Proc Arg := ⟨4, source17980, (.ref 29), 256⟩
-theorem checked17980 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 256 native17980 (.ldr 29) =
-      (vm calls (.ref 29) source17980 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 256 native17980 (.ldr 29)
-    source17980 (.ref 29) rfl rfl
-#print axioms checked17980
-
-def native18524 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 4) (.wide 65535 []), .pair .ushr (.ldr 0) (.wide 16 []), .pair .bit_and (.ldr 6) (.wide 255 []), .pair .ushr (.ldr 0) (.wide 24 []), .pair .bit_and (.ldr 8) (.wide 65535 []), .pair .bit_and (.ldr 3) (.wide 65535 []), .pair .eq (.ldr 9) (.wide 65535 []), .pair .bit_and (.ldr 2) (.wide 65535 []), .pair .eq (.ldr 9) (.ldr 12), .sel (.ldr 11) (.wide 1 []) (.ldr 13), .pair .bit_and (.ldr 5) (.ldr 10), .pair .eq (.ldr 15) (.ldr 10), .pair .bit_and (.ldr 1) (.wide 255 []), .pair .eq (.ldr 7) (.ldr 17), .sel (.ldr 16) (.wide 1 []) (.wide 0 []), .sel (.ldr 14) (.ldr 19) (.wide 0 []), .sel (.ldr 18) (.ldr 20) (.wide 0 [])]
-def source18524 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 4) (.imm 65535), .pair .ushr (.ref 0) (.imm 16), .pair .bit_and (.ref 6) (.imm 255), .pair .ushr (.ref 0) (.imm 24), .pair .bit_and (.ref 8) (.imm 65535), .pair .bit_and (.ref 3) (.imm 65535), .pair .eq (.ref 9) (.imm 65535), .pair .bit_and (.ref 2) (.imm 65535), .pair .eq (.ref 9) (.ref 12), .sel (.ref 11) (.imm 1) (.ref 13), .pair .bit_and (.ref 5) (.ref 10), .pair .eq (.ref 15) (.ref 10), .pair .bit_and (.ref 1) (.imm 255), .pair .eq (.ref 7) (.ref 17), .sel (.ref 16) (.imm 1) (.imm 0), .sel (.ref 14) (.ref 19) (.imm 0), .sel (.ref 18) (.ref 20) (.imm 0)]
-def machineProc18524 : Proc Load := ⟨4, native18524, (.ldr 21), 192⟩
-def vmProc18524 : Proc Arg := ⟨4, source18524, (.ref 21), 192⟩
-theorem checked18524 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 192 native18524 (.ldr 21) =
-      (vm calls (.ref 21) source18524 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 192 native18524 (.ldr 21)
-    source18524 (.ref 21) rfl rfl
-#print axioms checked18524
-
-def native18900 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 4) (.wide 65535 []), .pair .ushr (.ldr 0) (.wide 16 []), .pair .bit_and (.ldr 6) (.wide 1 []), .pair .ushr (.ldr 0) (.wide 17 []), .pair .bit_and (.ldr 8) (.wide 1 []), .pair .ushr (.ldr 0) (.wide 18 []), .pair .bit_and (.ldr 10) (.wide 255 []), .pair .ushr (.ldr 0) (.wide 26 []), .pair .bit_and (.ldr 12) (.wide 1 []), .pair .ge (.ldr 5) (.wide 1 []), .pair .le (.ldr 5) (.wide 64 []), .pair .eq (.ldr 7) (.wide 1 []), .sel (.ldr 15) (.ldr 16) (.wide 0 []), .sel (.ldr 14) (.ldr 17) (.wide 0 []), .pair .ge (.ldr 1) (.wide 0 []), .pair .le (.ldr 1) (.wide 16384 []), .sel (.ldr 19) (.ldr 20) (.wide 0 []), .call 10776 [(.ldr 2), (.ldr 9), (.ldr 3)], .pair .eq (.ldr 22) (.wide 1 []), .pair .eq (.ldr 13) (.wide 1 []), .pair .eq (.ldr 9) (.wide 1 []), .pair .lt (.ldr 11) (.wide 64 []), .sel (.ldr 25) (.wide 1 []) (.ldr 26), .sel (.ldr 24) (.ldr 27) (.wide 0 []), .pair .eq (.ldr 9) (.wide 1 []), .sel (.ldr 29) (.wide 200 []) (.wide 201 []), .sel (.ldr 28) (.ldr 30) (.wide 507 []), .sel (.ldr 23) (.ldr 31) (.wide 409 []), .sel (.ldr 21) (.ldr 32) (.wide 413 []), .sel (.ldr 18) (.ldr 33) (.wide 400 [])]
-def source18900 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 4) (.imm 65535), .pair .ushr (.ref 0) (.imm 16), .pair .bit_and (.ref 6) (.imm 1), .pair .ushr (.ref 0) (.imm 17), .pair .bit_and (.ref 8) (.imm 1), .pair .ushr (.ref 0) (.imm 18), .pair .bit_and (.ref 10) (.imm 255), .pair .ushr (.ref 0) (.imm 26), .pair .bit_and (.ref 12) (.imm 1), .pair .ge (.ref 5) (.imm 1), .pair .le (.ref 5) (.imm 64), .pair .eq (.ref 7) (.imm 1), .sel (.ref 15) (.ref 16) (.imm 0), .sel (.ref 14) (.ref 17) (.imm 0), .pair .ge (.ref 1) (.imm 0), .pair .le (.ref 1) (.imm 16384), .sel (.ref 19) (.ref 20) (.imm 0), .call 10776 [(.ref 2), (.ref 9), (.ref 3)], .pair .eq (.ref 22) (.imm 1), .pair .eq (.ref 13) (.imm 1), .pair .eq (.ref 9) (.imm 1), .pair .lt (.ref 11) (.imm 64), .sel (.ref 25) (.imm 1) (.ref 26), .sel (.ref 24) (.ref 27) (.imm 0), .pair .eq (.ref 9) (.imm 1), .sel (.ref 29) (.imm 200) (.imm 201), .sel (.ref 28) (.ref 30) (.imm 507), .sel (.ref 23) (.ref 31) (.imm 409), .sel (.ref 21) (.ref 32) (.imm 413), .sel (.ref 18) (.ref 33) (.imm 400)]
-def machineProc18900 : Proc Load := ⟨4, native18900, (.ldr 34), 288⟩
-def vmProc18900 : Proc Arg := ⟨4, source18900, (.ref 34), 288⟩
-theorem checked18900 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 288 native18900 (.ldr 34) =
-      (vm calls (.ref 34) source18900 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 288 native18900 (.ldr 34)
-    source18900 (.ref 34) rfl rfl
-#print axioms checked18900
-
-def native19564 : List (Row Load) := [.call 33028 [(.ldr 0)], .call 33028 [(.ldr 1)], .pair .ge (.ldr 2) (.ldr 3), .sel (.ldr 4) (.ldr 0) (.ldr 1), .pair .eq (.ldr 5) (.wide 7 []), .sel (.ldr 6) (.wide 2 []) (.ldr 5)]
-def source19564 : List (Row Arg) := [.call 33028 [(.ref 0)], .call 33028 [(.ref 1)], .pair .ge (.ref 2) (.ref 3), .sel (.ref 4) (.ref 0) (.ref 1), .pair .eq (.ref 5) (.imm 7), .sel (.ref 6) (.imm 2) (.ref 5)]
-def machineProc19564 : Proc Load := ⟨2, native19564, (.ldr 7), 80⟩
-def vmProc19564 : Proc Arg := ⟨2, source19564, (.ref 7), 80⟩
-theorem checked19564 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 80 native19564 (.ldr 7) =
-      (vm calls (.ref 7) source19564 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 80 native19564 (.ldr 7)
-    source19564 (.ref 7) rfl rfl
-#print axioms checked19564
-
-def native19716 : List (Row Load) := [.pair .bit_xor (.ldr 1) (.ldr 2), .pair .wmul (.ldr 3) (.wide 435 [⟨2, 256⟩]), .pair .bit_xor (.ldr 4) (.wide 8997 [⟨1, 33826⟩, ⟨2, 40164⟩, ⟨3, 52210⟩]), .pair .ge (.ldr 1) (.wide 0 []), .pair .le (.ldr 1) (.ldr 2), .sel (.ldr 6) (.ldr 7) (.wide 0 []), .pair .eq (.ldr 0) (.wide 1 []), .pair .wadd (.ldr 1) (.ldr 2), .pair .eq (.ldr 0) (.wide 2 []), .pair .wadd (.ldr 2) (.wide 1 []), .pair .eq (.ldr 0) (.wide 3 []), .pair .bit_and (.ldr 5) (.wide 65535 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 32767⟩]), .pair .eq (.ldr 0) (.wide 4 []), .pair .wmul (.ldr 1) (.ldr 2), .pair .eq (.ldr 0) (.wide 5 []), .pair .lt (.ldr 1) (.wide 0 []), .pair .gt (.ldr 1) (.ldr 2), .sel (.ldr 19) (.ldr 2) (.ldr 1), .sel (.ldr 18) (.wide 0 []) (.ldr 20), .pair .eq (.ldr 0) (.wide 6 []), .pair .gt (.ldr 1) (.ldr 2), .sel (.ldr 23) (.ldr 1) (.ldr 2), .pair .eq (.ldr 0) (.wide 7 []), .pair .wsub (.ldr 2) (.ldr 1), .sel (.ldr 8) (.ldr 26) (.ldr 2), .sel (.ldr 25) (.ldr 27) (.ldr 2), .sel (.ldr 22) (.ldr 24) (.ldr 28), .sel (.ldr 17) (.ldr 21) (.ldr 29), .sel (.ldr 15) (.ldr 16) (.ldr 30), .sel (.ldr 13) (.ldr 14) (.ldr 31), .sel (.ldr 11) (.ldr 12) (.ldr 32), .sel (.ldr 9) (.ldr 10) (.ldr 33)]
-def source19716 : List (Row Arg) := [.pair .bit_xor (.ref 1) (.ref 2), .pair .wmul (.ref 3) (.imm 1099511628211), .pair .bit_xor (.ref 4) (.imm 14695981039346656037), .pair .ge (.ref 1) (.imm 0), .pair .le (.ref 1) (.ref 2), .sel (.ref 6) (.ref 7) (.imm 0), .pair .eq (.ref 0) (.imm 1), .pair .wadd (.ref 1) (.ref 2), .pair .eq (.ref 0) (.imm 2), .pair .wadd (.ref 2) (.imm 1), .pair .eq (.ref 0) (.imm 3), .pair .bit_and (.ref 5) (.imm 9223372036854775807), .pair .eq (.ref 0) (.imm 4), .pair .wmul (.ref 1) (.ref 2), .pair .eq (.ref 0) (.imm 5), .pair .lt (.ref 1) (.imm 0), .pair .gt (.ref 1) (.ref 2), .sel (.ref 19) (.ref 2) (.ref 1), .sel (.ref 18) (.imm 0) (.ref 20), .pair .eq (.ref 0) (.imm 6), .pair .gt (.ref 1) (.ref 2), .sel (.ref 23) (.ref 1) (.ref 2), .pair .eq (.ref 0) (.imm 7), .pair .wsub (.ref 2) (.ref 1), .sel (.ref 8) (.ref 26) (.ref 2), .sel (.ref 25) (.ref 27) (.ref 2), .sel (.ref 22) (.ref 24) (.ref 28), .sel (.ref 17) (.ref 21) (.ref 29), .sel (.ref 15) (.ref 16) (.ref 30), .sel (.ref 13) (.ref 14) (.ref 31), .sel (.ref 11) (.ref 12) (.ref 32), .sel (.ref 9) (.ref 10) (.ref 33)]
-def machineProc19716 : Proc Load := ⟨3, native19716, (.ldr 34), 288⟩
-def vmProc19716 : Proc Arg := ⟨3, source19716, (.ref 34), 288⟩
-theorem checked19716 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 288 native19716 (.ldr 34) =
-      (vm calls (.ref 34) source19716 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 288 native19716 (.ldr 34)
-    source19716 (.ref 34) rfl rfl
-#print axioms checked19716
-
-def native20436 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 4) (.wide 255 []), .pair .ushr (.ldr 0) (.wide 8 []), .pair .bit_and (.ldr 6) (.wide 255 []), .pair .ushr (.ldr 0) (.wide 32 []), .pair .bit_and (.ldr 8) (.wide 65535 []), .pair .ushr (.ldr 1) (.wide 32 []), .pair .ushr (.ldr 2) (.wide 32 []), .pair .bit_and (.ldr 3) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_and (.ldr 7) (.wide 22 []), .pair .eq (.ldr 13) (.wide 16 []), .pair .bit_and (.ldr 7) (.wide 1 []), .pair .bit_or (.ldr 9) (.ldr 15), .pair .eq (.ldr 16) (.wide 0 []), .pair .wadd (.ldr 2) (.wide 65535 []), .call 41968 [(.ldr 1), (.ldr 18)], .sel (.ldr 17) (.ldr 19) (.wide 0 []), .sel (.ldr 14) (.ldr 20) (.wide 0 []), .pair .eq (.ldr 21) (.wide 1 []), .call 17232 [(.ldr 1), (.ldr 2)], .sel (.ldr 22) (.wide 1 []) (.ldr 23), .pair .ushr (.ldr 0) (.wide 16 []), .pair .bit_and (.ldr 25) (.wide 65535 []), .call 29096 [(.ldr 10), (.ldr 12), (.ldr 11), (.ldr 26)], .pair .bit_and (.ldr 7) (.wide 1 []), .pair .shl (.ldr 28) (.wide 8 []), .pair .bit_or (.ldr 5) (.ldr 29), .pair .shl (.ldr 9) (.wide 16 []), .pair .bit_or (.ldr 30) (.ldr 31), .pair .ushr (.ldr 3) (.wide 32 []), .pair .bit_and (.ldr 33) (.wide 1 []), .call 41968 [(.ldr 10), (.ldr 11)], .pair .shl (.ldr 35) (.wide 1 []), .pair .bit_or (.ldr 34) (.ldr 36), .pair .ushr (.ldr 7) (.wide 2 []), .pair .bit_and (.ldr 38) (.wide 1 []), .pair .eq (.ldr 39) (.wide 1 []), .pair .bit_and (.ldr 7) (.wide 23 []), .pair .eq (.ldr 41) (.wide 2 []), .sel (.ldr 42) (.wide 513 [⟨1, 1⟩]) (.wide 256 []), .sel (.ldr 40) (.wide 0 []) (.ldr 43), .pair .eq (.ldr 13) (.wide 16 []), .call 37872 [(.ldr 32), (.ldr 24), (.ldr 27), (.ldr 37)], .pair .wadd (.ldr 1) (.wide 1 []), .call 41968 [(.ldr 47), (.ldr 2)], .call 6176 [(.ldr 5), (.ldr 7), (.ldr 24), (.ldr 48)], .sel (.ldr 45) (.ldr 46) (.ldr 49), .pair .eq (.ldr 5) (.wide 0 []), .call 272 [(.ldr 32), (.ldr 13), (.ldr 24), (.ldr 27)], .pair .shl (.ldr 52) (.wide 16 []), .pair .bit_or (.ldr 50) (.ldr 53), .sel (.ldr 51) (.ldr 44) (.ldr 54)]
-def source20436 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 4) (.imm 255), .pair .ushr (.ref 0) (.imm 8), .pair .bit_and (.ref 6) (.imm 255), .pair .ushr (.ref 0) (.imm 32), .pair .bit_and (.ref 8) (.imm 65535), .pair .ushr (.ref 1) (.imm 32), .pair .ushr (.ref 2) (.imm 32), .pair .bit_and (.ref 3) (.imm 4294967295), .pair .bit_and (.ref 7) (.imm 22), .pair .eq (.ref 13) (.imm 16), .pair .bit_and (.ref 7) (.imm 1), .pair .bit_or (.ref 9) (.ref 15), .pair .eq (.ref 16) (.imm 0), .pair .wadd (.ref 2) (.imm 65535), .call 41968 [(.ref 1), (.ref 18)], .sel (.ref 17) (.ref 19) (.imm 0), .sel (.ref 14) (.ref 20) (.imm 0), .pair .eq (.ref 21) (.imm 1), .call 17232 [(.ref 1), (.ref 2)], .sel (.ref 22) (.imm 1) (.ref 23), .pair .ushr (.ref 0) (.imm 16), .pair .bit_and (.ref 25) (.imm 65535), .call 29096 [(.ref 10), (.ref 12), (.ref 11), (.ref 26)], .pair .bit_and (.ref 7) (.imm 1), .pair .shl (.ref 28) (.imm 8), .pair .bit_or (.ref 5) (.ref 29), .pair .shl (.ref 9) (.imm 16), .pair .bit_or (.ref 30) (.ref 31), .pair .ushr (.ref 3) (.imm 32), .pair .bit_and (.ref 33) (.imm 1), .call 41968 [(.ref 10), (.ref 11)], .pair .shl (.ref 35) (.imm 1), .pair .bit_or (.ref 34) (.ref 36), .pair .ushr (.ref 7) (.imm 2), .pair .bit_and (.ref 38) (.imm 1), .pair .eq (.ref 39) (.imm 1), .pair .bit_and (.ref 7) (.imm 23), .pair .eq (.ref 41) (.imm 2), .sel (.ref 42) (.imm 66049) (.imm 256), .sel (.ref 40) (.imm 0) (.ref 43), .pair .eq (.ref 13) (.imm 16), .call 37872 [(.ref 32), (.ref 24), (.ref 27), (.ref 37)], .pair .wadd (.ref 1) (.imm 1), .call 41968 [(.ref 47), (.ref 2)], .call 6176 [(.ref 5), (.ref 7), (.ref 24), (.ref 48)], .sel (.ref 45) (.ref 46) (.ref 49), .pair .eq (.ref 5) (.imm 0), .call 272 [(.ref 32), (.ref 13), (.ref 24), (.ref 27)], .pair .shl (.ref 52) (.imm 16), .pair .bit_or (.ref 50) (.ref 53), .sel (.ref 51) (.ref 44) (.ref 54)]
-def machineProc20436 : Proc Load := ⟨4, native20436, (.ldr 55), 464⟩
-def vmProc20436 : Proc Arg := ⟨4, source20436, (.ref 55), 464⟩
-theorem checked20436 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 464 native20436 (.ldr 55) =
-      (vm calls (.ref 55) source20436 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 464 native20436 (.ldr 55)
-    source20436 (.ref 55) rfl rfl
-#print axioms checked20436
-
-def native21464 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 3) (.wide 65535 []), .pair .ushr (.ldr 0) (.wide 24 []), .pair .bit_and (.ldr 5) (.wide 65535 []), .pair .bit_and (.ldr 1) (.wide 65535 []), .pair .bit_and (.ldr 4) (.ldr 7), .pair .eq (.ldr 6) (.wide 65535 []), .pair .bit_and (.ldr 2) (.wide 65535 []), .sel (.ldr 9) (.ldr 10) (.ldr 6), .pair .bit_and (.ldr 0) (.wide 0 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 65535⟩]), .pair .bit_and (.ldr 8) (.wide 65535 []), .pair .shl (.ldr 13) (.wide 0 []), .pair .bit_or (.ldr 12) (.ldr 14), .pair .bit_and (.ldr 15) (.wide 65535 [⟨1, 255⟩, ⟨2, 65280⟩, ⟨3, 65535⟩]), .pair .bit_and (.ldr 11) (.wide 65535 []), .pair .shl (.ldr 17) (.wide 24 []), .pair .bit_or (.ldr 16) (.ldr 18)]
-def source21464 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 3) (.imm 65535), .pair .ushr (.ref 0) (.imm 24), .pair .bit_and (.ref 5) (.imm 65535), .pair .bit_and (.ref 1) (.imm 65535), .pair .bit_and (.ref 4) (.ref 7), .pair .eq (.ref 6) (.imm 65535), .pair .bit_and (.ref 2) (.imm 65535), .sel (.ref 9) (.ref 10) (.ref 6), .pair .bit_and (.ref 0) (.imm 18446744073709486080), .pair .bit_and (.ref 8) (.imm 65535), .pair .shl (.ref 13) (.imm 0), .pair .bit_or (.ref 12) (.ref 14), .pair .bit_and (.ref 15) (.imm 18446742974214701055), .pair .bit_and (.ref 11) (.imm 65535), .pair .shl (.ref 17) (.imm 24), .pair .bit_or (.ref 16) (.ref 18)]
-def machineProc21464 : Proc Load := ⟨3, native21464, (.ldr 19), 176⟩
-def vmProc21464 : Proc Arg := ⟨3, source21464, (.ref 19), 176⟩
-theorem checked21464 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 176 native21464 (.ldr 19) =
-      (vm calls (.ref 19) source21464 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 176 native21464 (.ldr 19)
-    source21464 (.ref 19) rfl rfl
-#print axioms checked21464
-
-def native21808 : List (Row Load) := [.call 55964 [(.wide 200 []), (.wide 1 []), (.wide 0 []), (.ldr 2)], .call 55964 [(.wide 200 []), (.wide 1 []), (.wide 1 []), (.ldr 2)], .pair .eq (.ldr 0) (.wide 1 []), .call 61056 [(.wide 200 []), (.wide 4 []), (.ldr 1), (.ldr 3)], .pair .eq (.ldr 0) (.wide 2 []), .call 61056 [(.wide 200 []), (.wide 5 []), (.ldr 1), (.ldr 3)], .pair .eq (.ldr 0) (.wide 3 []), .call 61056 [(.wide 200 []), (.wide 6 []), (.ldr 1), (.ldr 4)], .call 61056 [(.wide 200 []), (.wide 7 []), (.ldr 1), (.ldr 3)], .sel (.ldr 9) (.ldr 10) (.ldr 11), .sel (.ldr 7) (.ldr 8) (.ldr 12), .sel (.ldr 5) (.ldr 6) (.ldr 13)]
-def source21808 : List (Row Arg) := [.call 55964 [(.imm 200), (.imm 1), (.imm 0), (.ref 2)], .call 55964 [(.imm 200), (.imm 1), (.imm 1), (.ref 2)], .pair .eq (.ref 0) (.imm 1), .call 61056 [(.imm 200), (.imm 4), (.ref 1), (.ref 3)], .pair .eq (.ref 0) (.imm 2), .call 61056 [(.imm 200), (.imm 5), (.ref 1), (.ref 3)], .pair .eq (.ref 0) (.imm 3), .call 61056 [(.imm 200), (.imm 6), (.ref 1), (.ref 4)], .call 61056 [(.imm 200), (.imm 7), (.ref 1), (.ref 3)], .sel (.ref 9) (.ref 10) (.ref 11), .sel (.ref 7) (.ref 8) (.ref 12), .sel (.ref 5) (.ref 6) (.ref 13)]
-def machineProc21808 : Proc Load := ⟨3, native21808, (.ldr 14), 128⟩
-def vmProc21808 : Proc Arg := ⟨3, source21808, (.ref 14), 128⟩
-theorem checked21808 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 128 native21808 (.ldr 14) =
-      (vm calls (.ref 14) source21808 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 128 native21808 (.ldr 14)
-    source21808 (.ref 14) rfl rfl
-#print axioms checked21808
-
-def native22144 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 1 []), .pair .eq (.ldr 0) (.wide 2 []), .pair .eq (.ldr 0) (.wide 3 []), .pair .eq (.ldr 0) (.wide 4 []), .pair .eq (.ldr 0) (.wide 5 []), .pair .eq (.ldr 0) (.wide 6 []), .sel (.ldr 6) (.wide 11 []) (.wide 0 []), .sel (.ldr 5) (.wide 33 []) (.ldr 7), .sel (.ldr 4) (.wide 23 []) (.ldr 8), .sel (.ldr 3) (.wide 16 []) (.ldr 9), .sel (.ldr 2) (.wide 15 []) (.ldr 10), .sel (.ldr 1) (.wide 5 []) (.ldr 11)]
-def source22144 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 1), .pair .eq (.ref 0) (.imm 2), .pair .eq (.ref 0) (.imm 3), .pair .eq (.ref 0) (.imm 4), .pair .eq (.ref 0) (.imm 5), .pair .eq (.ref 0) (.imm 6), .sel (.ref 6) (.imm 11) (.imm 0), .sel (.ref 5) (.imm 33) (.ref 7), .sel (.ref 4) (.imm 23) (.ref 8), .sel (.ref 3) (.imm 16) (.ref 9), .sel (.ref 2) (.imm 15) (.ref 10), .sel (.ref 1) (.imm 5) (.ref 11)]
-def machineProc22144 : Proc Load := ⟨1, native22144, (.ldr 12), 112⟩
-def vmProc22144 : Proc Arg := ⟨1, source22144, (.ref 12), 112⟩
-theorem checked22144 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 112 native22144 (.ldr 12) =
-      (vm calls (.ref 12) source22144 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 112 native22144 (.ldr 12)
-    source22144 (.ref 12) rfl rfl
-#print axioms checked22144
-
-def native22436 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65535 []), .pair .ushr (.ldr 0) (.wide 16 []), .pair .wadd (.ldr 1) (.ldr 2), .pair .bit_and (.ldr 3) (.wide 65535 []), .pair .ushr (.ldr 3) (.wide 16 []), .pair .wadd (.ldr 4) (.ldr 5), .pair .bit_xor (.ldr 6) (.wide 65535 []), .pair .bit_and (.ldr 7) (.wide 65535 [])]
-def source22436 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 65535), .pair .ushr (.ref 0) (.imm 16), .pair .wadd (.ref 1) (.ref 2), .pair .bit_and (.ref 3) (.imm 65535), .pair .ushr (.ref 3) (.imm 16), .pair .wadd (.ref 4) (.ref 5), .pair .bit_xor (.ref 6) (.imm 65535), .pair .bit_and (.ref 7) (.imm 65535)]
-def machineProc22436 : Proc Load := ⟨1, native22436, (.ldr 8), 80⟩
-def vmProc22436 : Proc Arg := ⟨1, source22436, (.ref 8), 80⟩
-theorem checked22436 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 80 native22436 (.ldr 8) =
-      (vm calls (.ref 8) source22436 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 80 native22436 (.ldr 8)
-    source22436 (.ref 8) rfl rfl
-#print axioms checked22436
-
-def native22592 : List (Row Load) := [.pair .ge (.ldr 0) (.wide 0 []), .pair .lt (.ldr 0) (.wide 65535 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 32767⟩]), .pair .wadd (.ldr 0) (.wide 1 []), .sel (.ldr 2) (.ldr 3) (.wide 0 []), .sel (.ldr 1) (.ldr 4) (.wide 0 [])]
-def source22592 : List (Row Arg) := [.pair .ge (.ref 0) (.imm 0), .pair .lt (.ref 0) (.imm 9223372036854775807), .pair .wadd (.ref 0) (.imm 1), .sel (.ref 2) (.ref 3) (.imm 0), .sel (.ref 1) (.ref 4) (.imm 0)]
-def machineProc22592 : Proc Load := ⟨1, native22592, (.ldr 5), 64⟩
-def vmProc22592 : Proc Arg := ⟨1, source22592, (.ref 5), 64⟩
-theorem checked22592 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 64 native22592 (.ldr 5) =
-      (vm calls (.ref 5) source22592 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 64 native22592 (.ldr 5)
-    source22592 (.ref 5) rfl rfl
-#print axioms checked22592
-
-def native22736 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 2048 []), .pair .le (.ldr 1) (.wide 1472 []), .sel (.ldr 3) (.wide 1 []) (.wide 0 []), .sel (.ldr 2) (.ldr 4) (.wide 0 [])]
-def source22736 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 2048), .pair .le (.ref 1) (.imm 1472), .sel (.ref 3) (.imm 1) (.imm 0), .sel (.ref 2) (.ref 4) (.imm 0)]
-def machineProc22736 : Proc Load := ⟨2, native22736, (.ldr 5), 64⟩
-def vmProc22736 : Proc Arg := ⟨2, source22736, (.ref 5), 64⟩
-theorem checked22736 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 64 native22736 (.ldr 5) =
-      (vm calls (.ref 5) source22736 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 64 native22736 (.ldr 5)
-    source22736 (.ref 5) rfl rfl
-#print axioms checked22736
-
-def native22856 : List (Row Load) := [.pair .lt (.ldr 0) (.wide 0 []), .pair .wsub (.ldr 2) (.ldr 1), .pair .le (.ldr 0) (.ldr 4), .sel (.ldr 5) (.wide 1 []) (.wide 0 []), .sel (.ldr 3) (.wide 0 []) (.ldr 6)]
-def source22856 : List (Row Arg) := [.pair .lt (.ref 0) (.imm 0), .pair .wsub (.ref 2) (.ref 1), .pair .le (.ref 0) (.ref 4), .sel (.ref 5) (.imm 1) (.imm 0), .sel (.ref 3) (.imm 0) (.ref 6)]
-def machineProc22856 : Proc Load := ⟨3, native22856, (.ldr 7), 80⟩
-def vmProc22856 : Proc Arg := ⟨3, source22856, (.ref 7), 80⟩
-theorem checked22856 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 80 native22856 (.ldr 7) =
-      (vm calls (.ref 7) source22856 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 80 native22856 (.ldr 7)
-    source22856 (.ref 7) rfl rfl
-#print axioms checked22856
-
-def native22996 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65532 [⟨1, 4095⟩, ⟨2, 65532⟩, ⟨3, 4095⟩])]
-def source22996 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 1152921487695413244)]
-def machineProc22996 : Proc Load := ⟨1, native22996, (.ldr 1), 32⟩
-def vmProc22996 : Proc Arg := ⟨1, source22996, (.ref 1), 32⟩
-theorem checked22996 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 32 native22996 (.ldr 1) =
-      (vm calls (.ref 1) source22996 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 32 native22996 (.ldr 1)
-    source22996 (.ref 1) rfl rfl
-#print axioms checked22996
-
-def native23052 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 16 []), .pair .bit_and (.ldr 4) (.wide 65535 []), .pair .eq (.ldr 5) (.ldr 1), .pair .ushr (.ldr 0) (.wide 32 []), .pair .bit_and (.ldr 7) (.wide 65535 []), .pair .eq (.ldr 8) (.ldr 2), .pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 10) (.wide 65535 []), .pair .lt (.ldr 11) (.ldr 3), .sel (.ldr 12) (.wide 1 []) (.wide 0 []), .sel (.ldr 9) (.ldr 13) (.wide 0 []), .sel (.ldr 6) (.ldr 14) (.wide 0 [])]
-def source23052 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 16), .pair .bit_and (.ref 4) (.imm 65535), .pair .eq (.ref 5) (.ref 1), .pair .ushr (.ref 0) (.imm 32), .pair .bit_and (.ref 7) (.imm 65535), .pair .eq (.ref 8) (.ref 2), .pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 10) (.imm 65535), .pair .lt (.ref 11) (.ref 3), .sel (.ref 12) (.imm 1) (.imm 0), .sel (.ref 9) (.ref 13) (.imm 0), .sel (.ref 6) (.ref 14) (.imm 0)]
-def machineProc23052 : Proc Load := ⟨4, native23052, (.ldr 15), 144⟩
-def vmProc23052 : Proc Arg := ⟨4, source23052, (.ref 15), 144⟩
-theorem checked23052 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 144 native23052 (.ldr 15) =
-      (vm calls (.ref 15) source23052 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 144 native23052 (.ldr 15)
-    source23052 (.ref 15) rfl rfl
-#print axioms checked23052
-
-def native23320 : List (Row Load) := [.call 55740 [(.ldr 0)], .pair .eq (.ldr 3) (.wide 2 []), .sel (.ldr 4) (.wide 0 []) (.wide 1 []), .pair .ushr (.ldr 1) (.wide 5 []), .pair .bit_and (.ldr 6) (.wide 1 []), .pair .eq (.ldr 3) (.wide 1 []), .pair .eq (.ldr 3) (.wide 2 []), .sel (.ldr 9) (.wide 1 []) (.wide 0 []), .sel (.ldr 8) (.wide 1 []) (.ldr 10), .pair .eq (.ldr 3) (.wide 1 []), .pair .eq (.ldr 3) (.wide 3 []), .sel (.ldr 13) (.wide 1 []) (.wide 0 []), .sel (.ldr 12) (.wide 1 []) (.ldr 14), .call 55964 [(.wide 200 []), (.wide 1 []), (.wide 1 []), (.ldr 7)], .call 55964 [(.wide 405 []), (.wide 1 []), (.wide 1 []), (.ldr 7)], .pair .gt (.ldr 2) (.wide 0 []), .call 21808 [(.ldr 2), (.ldr 5), (.ldr 7)], .call 14804 [(.ldr 1), (.ldr 5)], .sel (.ldr 18) (.ldr 19) (.ldr 20), .pair .eq (.ldr 3) (.wide 6 []), .call 55964 [(.wide 204 []), (.wide 1 []), (.wide 1 []), (.ldr 7)], .call 61056 [(.wide 204 []), (.wide 19 []), (.wide 0 []), (.ldr 23)], .pair .eq (.ldr 2) (.wide 5 []), .pair .eq (.ldr 15) (.wide 1 []), .call 61056 [(.wide 200 []), (.wide 8 []), (.ldr 5), (.ldr 16)], .call 61056 [(.wide 405 []), (.wide 30 []), (.wide 0 []), (.ldr 17)], .sel (.ldr 26) (.ldr 27) (.ldr 28), .pair .eq (.ldr 11) (.wide 1 []), .call 61056 [(.wide 405 []), (.wide 30 []), (.wide 0 []), (.ldr 17)], .sel (.ldr 30) (.ldr 21) (.ldr 31), .sel (.ldr 25) (.ldr 29) (.ldr 32), .sel (.ldr 22) (.ldr 24) (.ldr 33)]
-def source23320 : List (Row Arg) := [.call 55740 [(.ref 0)], .pair .eq (.ref 3) (.imm 2), .sel (.ref 4) (.imm 0) (.imm 1), .pair .ushr (.ref 1) (.imm 5), .pair .bit_and (.ref 6) (.imm 1), .pair .eq (.ref 3) (.imm 1), .pair .eq (.ref 3) (.imm 2), .sel (.ref 9) (.imm 1) (.imm 0), .sel (.ref 8) (.imm 1) (.ref 10), .pair .eq (.ref 3) (.imm 1), .pair .eq (.ref 3) (.imm 3), .sel (.ref 13) (.imm 1) (.imm 0), .sel (.ref 12) (.imm 1) (.ref 14), .call 55964 [(.imm 200), (.imm 1), (.imm 1), (.ref 7)], .call 55964 [(.imm 405), (.imm 1), (.imm 1), (.ref 7)], .pair .gt (.ref 2) (.imm 0), .call 21808 [(.ref 2), (.ref 5), (.ref 7)], .call 14804 [(.ref 1), (.ref 5)], .sel (.ref 18) (.ref 19) (.ref 20), .pair .eq (.ref 3) (.imm 6), .call 55964 [(.imm 204), (.imm 1), (.imm 1), (.ref 7)], .call 61056 [(.imm 204), (.imm 19), (.imm 0), (.ref 23)], .pair .eq (.ref 2) (.imm 5), .pair .eq (.ref 15) (.imm 1), .call 61056 [(.imm 200), (.imm 8), (.ref 5), (.ref 16)], .call 61056 [(.imm 405), (.imm 30), (.imm 0), (.ref 17)], .sel (.ref 26) (.ref 27) (.ref 28), .pair .eq (.ref 11) (.imm 1), .call 61056 [(.imm 405), (.imm 30), (.imm 0), (.ref 17)], .sel (.ref 30) (.ref 21) (.ref 31), .sel (.ref 25) (.ref 29) (.ref 32), .sel (.ref 22) (.ref 24) (.ref 33)]
-def machineProc23320 : Proc Load := ⟨3, native23320, (.ldr 34), 288⟩
-def vmProc23320 : Proc Arg := ⟨3, source23320, (.ref 34), 288⟩
-theorem checked23320 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 288 native23320 (.ldr 34) =
-      (vm calls (.ref 34) source23320 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 288 native23320 (.ldr 34)
-    source23320 (.ref 34) rfl rfl
-#print axioms checked23320
-
-def native24084 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 4) (.wide 255 []), .pair .gt (.ldr 3) (.wide 0 []), .pair .shl (.ldr 3) (.wide 3 []), .pair .ge (.ldr 2) (.ldr 7), .sel (.ldr 6) (.ldr 8) (.wide 0 []), .sel (.ldr 9) (.wide 3 []) (.wide 4 []), .pair .ushr (.ldr 3) (.wide 3 []), .pair .lt (.ldr 2) (.ldr 11), .pair .shl (.ldr 3) (.wide 1 []), .pair .lt (.ldr 2) (.ldr 13), .pair .gt (.ldr 3) (.wide 0 []), .sel (.ldr 14) (.wide 3 []) (.wide 1 []), .sel (.ldr 12) (.wide 4 []) (.ldr 16), .sel (.ldr 15) (.ldr 17) (.wide 1 []), .pair .eq (.ldr 5) (.wide 0 []), .pair .eq (.ldr 5) (.wide 1 []), .pair .eq (.ldr 5) (.wide 3 []), .pair .eq (.ldr 1) (.wide 0 []), .sel (.ldr 22) (.wide 2 []) (.ldr 10), .sel (.ldr 21) (.ldr 23) (.ldr 10), .sel (.ldr 20) (.ldr 18) (.ldr 24), .sel (.ldr 19) (.wide 0 []) (.ldr 25), .pair .ushr (.ldr 0) (.wide 9 []), .pair .bit_and (.ldr 27) (.wide 1 []), .pair .eq (.ldr 28) (.wide 0 []), .pair .eq (.ldr 5) (.wide 0 []), .pair .ushr (.ldr 0) (.wide 8 []), .pair .bit_and (.ldr 31) (.wide 1 []), .pair .eq (.ldr 32) (.wide 1 []), .sel (.ldr 33) (.ldr 26) (.wide 4 []), .sel (.ldr 30) (.wide 4 []) (.ldr 34), .sel (.ldr 29) (.ldr 26) (.ldr 35)]
-def source24084 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 4) (.imm 255), .pair .gt (.ref 3) (.imm 0), .pair .shl (.ref 3) (.imm 3), .pair .ge (.ref 2) (.ref 7), .sel (.ref 6) (.ref 8) (.imm 0), .sel (.ref 9) (.imm 3) (.imm 4), .pair .ushr (.ref 3) (.imm 3), .pair .lt (.ref 2) (.ref 11), .pair .shl (.ref 3) (.imm 1), .pair .lt (.ref 2) (.ref 13), .pair .gt (.ref 3) (.imm 0), .sel (.ref 14) (.imm 3) (.imm 1), .sel (.ref 12) (.imm 4) (.ref 16), .sel (.ref 15) (.ref 17) (.imm 1), .pair .eq (.ref 5) (.imm 0), .pair .eq (.ref 5) (.imm 1), .pair .eq (.ref 5) (.imm 3), .pair .eq (.ref 1) (.imm 0), .sel (.ref 22) (.imm 2) (.ref 10), .sel (.ref 21) (.ref 23) (.ref 10), .sel (.ref 20) (.ref 18) (.ref 24), .sel (.ref 19) (.imm 0) (.ref 25), .pair .ushr (.ref 0) (.imm 9), .pair .bit_and (.ref 27) (.imm 1), .pair .eq (.ref 28) (.imm 0), .pair .eq (.ref 5) (.imm 0), .pair .ushr (.ref 0) (.imm 8), .pair .bit_and (.ref 31) (.imm 1), .pair .eq (.ref 32) (.imm 1), .sel (.ref 33) (.ref 26) (.imm 4), .sel (.ref 30) (.imm 4) (.ref 34), .sel (.ref 29) (.ref 26) (.ref 35)]
-def machineProc24084 : Proc Load := ⟨4, native24084, (.ldr 36), 304⟩
-def vmProc24084 : Proc Arg := ⟨4, source24084, (.ref 36), 304⟩
-theorem checked24084 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 304 native24084 (.ldr 36) =
-      (vm calls (.ref 36) source24084 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 304 native24084 (.ldr 36)
-    source24084 (.ref 36) rfl rfl
-#print axioms checked24084
-
-def native24796 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65535 [⟨1, 255⟩]), .pair .gt (.ldr 4) (.wide 0 []), .pair .wsub (.ldr 4) (.wide 1 []), .pair .ge (.ldr 2) (.wide 0 []), .pair .ge (.ldr 3) (.ldr 2), .pair .lt (.ldr 2) (.ldr 4), .sel (.ldr 8) (.ldr 9) (.wide 0 []), .sel (.ldr 7) (.ldr 10) (.wide 0 []), .sel (.ldr 5) (.ldr 11) (.wide 0 []), .pair .lt (.ldr 3) (.ldr 6), .sel (.ldr 13) (.ldr 3) (.ldr 6), .pair .wsub (.ldr 14) (.ldr 2), .pair .wadd (.ldr 15) (.wide 1 []), .pair .ge (.ldr 2) (.wide 0 []), .pair .lt (.ldr 2) (.ldr 4), .sel (.ldr 17) (.ldr 18) (.wide 0 []), .sel (.ldr 5) (.ldr 19) (.wide 0 []), .pair .wsub (.ldr 4) (.ldr 2), .pair .gt (.ldr 2) (.wide 0 []), .sel (.ldr 5) (.ldr 22) (.wide 0 []), .pair .lt (.ldr 2) (.ldr 4), .sel (.ldr 24) (.ldr 2) (.ldr 4), .pair .wsub (.ldr 4) (.ldr 25), .pair .eq (.ldr 1) (.wide 0 []), .pair .bit_and (.wide 200 []) (.wide 65535 [⟨2, 65280⟩, ⟨3, 65535⟩]), .pair .bit_and (.wide 0 []) (.wide 65535 [⟨1, 255⟩]), .pair .shl (.ldr 29) (.wide 16 []), .pair .bit_or (.ldr 28) (.ldr 30), .pair .bit_and (.ldr 31) (.wide 65535 [⟨1, 65535⟩, ⟨2, 255⟩]), .pair .bit_and (.ldr 4) (.wide 65535 [⟨1, 255⟩]), .pair .shl (.ldr 33) (.wide 40 []), .pair .bit_or (.ldr 32) (.ldr 34), .pair .eq (.ldr 1) (.wide 1 []), .pair .bit_and (.ldr 2) (.wide 65535 [⟨1, 255⟩]), .pair .bit_and (.wide 206 []) (.wide 65535 [⟨2, 65280⟩, ⟨3, 65535⟩]), .pair .bit_and (.ldr 37) (.wide 65535 [⟨1, 255⟩]), .pair .shl (.ldr 39) (.wide 16 []), .pair .bit_or (.ldr 38) (.ldr 40), .pair .bit_and (.ldr 16) (.wide 65535 [⟨1, 255⟩]), .pair .bit_and (.ldr 41) (.wide 65535 [⟨1, 65535⟩, ⟨2, 255⟩]), .pair .bit_and (.ldr 42) (.wide 65535 [⟨1, 255⟩]), .pair .shl (.ldr 44) (.wide 40 []), .pair .bit_or (.ldr 43) (.ldr 45), .sel (.ldr 12) (.ldr 46) (.wide 416 []), .pair .eq (.ldr 1) (.wide 2 []), .pair .bit_and (.ldr 2) (.wide 65535 [⟨1, 255⟩]), .pair .bit_and (.wide 206 []) (.wide 65535 [⟨2, 65280⟩, ⟨3, 65535⟩]), .pair .bit_and (.ldr 49) (.wide 65535 [⟨1, 255⟩]), .pair .shl (.ldr 51) (.wide 16 []), .pair .bit_or (.ldr 50) (.ldr 52), .pair .bit_and (.ldr 21) (.wide 65535 [⟨1, 255⟩]), .pair .bit_and (.ldr 53) (.wide 65535 [⟨1, 65535⟩, ⟨2, 255⟩]), .pair .bit_and (.ldr 54) (.wide 65535 [⟨1, 255⟩]), .pair .shl (.ldr 56) (.wide 40 []), .pair .bit_or (.ldr 55) (.ldr 57), .sel (.ldr 20) (.ldr 58) (.wide 416 []), .pair .eq (.ldr 1) (.wide 3 []), .pair .bit_and (.ldr 26) (.wide 65535 [⟨1, 255⟩]), .pair .bit_and (.wide 206 []) (.wide 65535 [⟨2, 65280⟩, ⟨3, 65535⟩]), .pair .bit_and (.ldr 61) (.wide 65535 [⟨1, 255⟩]), .pair .shl (.ldr 63) (.wide 16 []), .pair .bit_or (.ldr 62) (.ldr 64), .pair .bit_and (.ldr 25) (.wide 65535 [⟨1, 255⟩]), .pair .bit_and (.ldr 65) (.wide 65535 [⟨1, 65535⟩, ⟨2, 255⟩]), .pair .bit_and (.ldr 66) (.wide 65535 [⟨1, 255⟩]), .pair .shl (.ldr 68) (.wide 40 []), .pair .bit_or (.ldr 67) (.ldr 69), .sel (.ldr 23) (.ldr 70) (.wide 416 []), .sel (.ldr 60) (.ldr 71) (.wide 416 []), .sel (.ldr 48) (.ldr 59) (.ldr 72), .sel (.ldr 36) (.ldr 47) (.ldr 73), .sel (.ldr 27) (.ldr 35) (.ldr 74)]
-def source24796 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 16777215), .pair .gt (.ref 4) (.imm 0), .pair .wsub (.ref 4) (.imm 1), .pair .ge (.ref 2) (.imm 0), .pair .ge (.ref 3) (.ref 2), .pair .lt (.ref 2) (.ref 4), .sel (.ref 8) (.ref 9) (.imm 0), .sel (.ref 7) (.ref 10) (.imm 0), .sel (.ref 5) (.ref 11) (.imm 0), .pair .lt (.ref 3) (.ref 6), .sel (.ref 13) (.ref 3) (.ref 6), .pair .wsub (.ref 14) (.ref 2), .pair .wadd (.ref 15) (.imm 1), .pair .ge (.ref 2) (.imm 0), .pair .lt (.ref 2) (.ref 4), .sel (.ref 17) (.ref 18) (.imm 0), .sel (.ref 5) (.ref 19) (.imm 0), .pair .wsub (.ref 4) (.ref 2), .pair .gt (.ref 2) (.imm 0), .sel (.ref 5) (.ref 22) (.imm 0), .pair .lt (.ref 2) (.ref 4), .sel (.ref 24) (.ref 2) (.ref 4), .pair .wsub (.ref 4) (.ref 25), .pair .eq (.ref 1) (.imm 0), .pair .bit_and (.imm 200) (.imm 18446742974197989375), .pair .bit_and (.imm 0) (.imm 16777215), .pair .shl (.ref 29) (.imm 16), .pair .bit_or (.ref 28) (.ref 30), .pair .bit_and (.ref 31) (.imm 1099511627775), .pair .bit_and (.ref 4) (.imm 16777215), .pair .shl (.ref 33) (.imm 40), .pair .bit_or (.ref 32) (.ref 34), .pair .eq (.ref 1) (.imm 1), .pair .bit_and (.ref 2) (.imm 16777215), .pair .bit_and (.imm 206) (.imm 18446742974197989375), .pair .bit_and (.ref 37) (.imm 16777215), .pair .shl (.ref 39) (.imm 16), .pair .bit_or (.ref 38) (.ref 40), .pair .bit_and (.ref 16) (.imm 16777215), .pair .bit_and (.ref 41) (.imm 1099511627775), .pair .bit_and (.ref 42) (.imm 16777215), .pair .shl (.ref 44) (.imm 40), .pair .bit_or (.ref 43) (.ref 45), .sel (.ref 12) (.ref 46) (.imm 416), .pair .eq (.ref 1) (.imm 2), .pair .bit_and (.ref 2) (.imm 16777215), .pair .bit_and (.imm 206) (.imm 18446742974197989375), .pair .bit_and (.ref 49) (.imm 16777215), .pair .shl (.ref 51) (.imm 16), .pair .bit_or (.ref 50) (.ref 52), .pair .bit_and (.ref 21) (.imm 16777215), .pair .bit_and (.ref 53) (.imm 1099511627775), .pair .bit_and (.ref 54) (.imm 16777215), .pair .shl (.ref 56) (.imm 40), .pair .bit_or (.ref 55) (.ref 57), .sel (.ref 20) (.ref 58) (.imm 416), .pair .eq (.ref 1) (.imm 3), .pair .bit_and (.ref 26) (.imm 16777215), .pair .bit_and (.imm 206) (.imm 18446742974197989375), .pair .bit_and (.ref 61) (.imm 16777215), .pair .shl (.ref 63) (.imm 16), .pair .bit_or (.ref 62) (.ref 64), .pair .bit_and (.ref 25) (.imm 16777215), .pair .bit_and (.ref 65) (.imm 1099511627775), .pair .bit_and (.ref 66) (.imm 16777215), .pair .shl (.ref 68) (.imm 40), .pair .bit_or (.ref 67) (.ref 69), .sel (.ref 23) (.ref 70) (.imm 416), .sel (.ref 60) (.ref 71) (.imm 416), .sel (.ref 48) (.ref 59) (.ref 72), .sel (.ref 36) (.ref 47) (.ref 73), .sel (.ref 27) (.ref 35) (.ref 74)]
-def machineProc24796 : Proc Load := ⟨4, native24796, (.ldr 75), 624⟩
-def vmProc24796 : Proc Arg := ⟨4, source24796, (.ref 75), 624⟩
-theorem checked24796 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 624 native24796 (.ldr 75) =
-      (vm calls (.ref 75) source24796 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 624 native24796 (.ldr 75)
-    source24796 (.ref 75) rfl rfl
-#print axioms checked24796
-
-def native26284 : List (Row Load) := [.call 60796 [(.ldr 0), (.wide 2 [])], .call 60796 [(.ldr 0), (.wide 13 [])], .pair .bit_xor (.ldr 1) (.ldr 2), .call 60796 [(.ldr 0), (.wide 22 [])], .pair .bit_xor (.ldr 3) (.ldr 4)]
-def source26284 : List (Row Arg) := [.call 60796 [(.ref 0), (.imm 2)], .call 60796 [(.ref 0), (.imm 13)], .pair .bit_xor (.ref 1) (.ref 2), .call 60796 [(.ref 0), (.imm 22)], .pair .bit_xor (.ref 3) (.ref 4)]
-def machineProc26284 : Proc Load := ⟨1, native26284, (.ldr 5), 64⟩
-def vmProc26284 : Proc Arg := ⟨1, source26284, (.ref 5), 64⟩
-theorem checked26284 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 64 native26284 (.ldr 5) =
-      (vm calls (.ref 5) source26284 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 64 native26284 (.ldr 5)
-    source26284 (.ref 5) rfl rfl
-#print axioms checked26284
-
-def native26404 : List (Row Load) := [.pair .ushr (.ldr 1) (.wide 17 []), .pair .bit_and (.ldr 2) (.wide 1 []), .pair .ushr (.ldr 1) (.wide 14 []), .pair .bit_and (.ldr 4) (.wide 1 []), .pair .eq (.ldr 0) (.wide 5 []), .pair .eq (.ldr 0) (.wide 6 []), .sel (.ldr 6) (.wide 1 []) (.ldr 7), .pair .eq (.ldr 0) (.wide 11 []), .pair .eq (.ldr 0) (.wide 12 []), .sel (.ldr 9) (.wide 1 []) (.ldr 10), .pair .ushr (.ldr 1) (.wide 63 []), .pair .bit_and (.ldr 12) (.wide 1 []), .pair .eq (.ldr 13) (.wide 1 []), .pair .eq (.ldr 3) (.wide 1 []), .pair .eq (.ldr 5) (.wide 1 []), .sel (.ldr 16) (.wide 2 []) (.wide 1 []), .pair .eq (.ldr 5) (.wide 1 []), .sel (.ldr 18) (.wide 3 []) (.wide 0 []), .sel (.ldr 15) (.ldr 17) (.ldr 19), .sel (.ldr 11) (.wide 4 []) (.wide 0 []), .sel (.ldr 8) (.ldr 20) (.ldr 21), .sel (.ldr 14) (.ldr 22) (.wide 0 [])]
-def source26404 : List (Row Arg) := [.pair .ushr (.ref 1) (.imm 17), .pair .bit_and (.ref 2) (.imm 1), .pair .ushr (.ref 1) (.imm 14), .pair .bit_and (.ref 4) (.imm 1), .pair .eq (.ref 0) (.imm 5), .pair .eq (.ref 0) (.imm 6), .sel (.ref 6) (.imm 1) (.ref 7), .pair .eq (.ref 0) (.imm 11), .pair .eq (.ref 0) (.imm 12), .sel (.ref 9) (.imm 1) (.ref 10), .pair .ushr (.ref 1) (.imm 63), .pair .bit_and (.ref 12) (.imm 1), .pair .eq (.ref 13) (.imm 1), .pair .eq (.ref 3) (.imm 1), .pair .eq (.ref 5) (.imm 1), .sel (.ref 16) (.imm 2) (.imm 1), .pair .eq (.ref 5) (.imm 1), .sel (.ref 18) (.imm 3) (.imm 0), .sel (.ref 15) (.ref 17) (.ref 19), .sel (.ref 11) (.imm 4) (.imm 0), .sel (.ref 8) (.ref 20) (.ref 21), .sel (.ref 14) (.ref 22) (.imm 0)]
-def machineProc26404 : Proc Load := ⟨2, native26404, (.ldr 23), 208⟩
-def vmProc26404 : Proc Arg := ⟨2, source26404, (.ref 23), 208⟩
-theorem checked26404 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 208 native26404 (.ldr 23) =
-      (vm calls (.ref 23) source26404 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 208 native26404 (.ldr 23)
-    source26404 (.ref 23) rfl rfl
-#print axioms checked26404
-
-def native26884 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 1 []), .pair .eq (.ldr 0) (.wide 2 []), .sel (.ldr 1) (.wide 1 []) (.ldr 2), .pair .eq (.ldr 0) (.wide 6 []), .pair .eq (.ldr 0) (.wide 7 []), .sel (.ldr 4) (.wide 1 []) (.ldr 5), .sel (.ldr 6) (.wide 1 []) (.wide 0 []), .sel (.ldr 3) (.wide 1 []) (.ldr 7)]
-def source26884 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 1), .pair .eq (.ref 0) (.imm 2), .sel (.ref 1) (.imm 1) (.ref 2), .pair .eq (.ref 0) (.imm 6), .pair .eq (.ref 0) (.imm 7), .sel (.ref 4) (.imm 1) (.ref 5), .sel (.ref 6) (.imm 1) (.imm 0), .sel (.ref 3) (.imm 1) (.ref 7)]
-def machineProc26884 : Proc Load := ⟨1, native26884, (.ldr 8), 80⟩
-def vmProc26884 : Proc Arg := ⟨1, source26884, (.ref 8), 80⟩
-theorem checked26884 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 80 native26884 (.ldr 8) =
-      (vm calls (.ref 8) source26884 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 80 native26884 (.ldr 8)
-    source26884 (.ref 8) rfl rfl
-#print axioms checked26884
-
-def native27088 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65535 [⟨1, 65535⟩]), .call 60796 [(.ldr 1), (.wide 17 [])], .call 60796 [(.ldr 1), (.wide 19 [])], .pair .bit_xor (.ldr 2) (.ldr 3), .pair .ushr (.ldr 1) (.wide 10 []), .pair .bit_xor (.ldr 4) (.ldr 5)]
-def source27088 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 4294967295), .call 60796 [(.ref 1), (.imm 17)], .call 60796 [(.ref 1), (.imm 19)], .pair .bit_xor (.ref 2) (.ref 3), .pair .ushr (.ref 1) (.imm 10), .pair .bit_xor (.ref 4) (.ref 5)]
-def machineProc27088 : Proc Load := ⟨1, native27088, (.ldr 6), 64⟩
-def vmProc27088 : Proc Arg := ⟨1, source27088, (.ref 6), 64⟩
-theorem checked27088 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 64 native27088 (.ldr 6) =
-      (vm calls (.ref 6) source27088 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 64 native27088 (.ldr 6)
-    source27088 (.ref 6) rfl rfl
-#print axioms checked27088
-
-def native27224 : List (Row Load) := [.pair .ge (.ldr 0) (.ldr 1), .pair .le (.ldr 0) (.ldr 2), .sel (.ldr 4) (.wide 1 []) (.wide 0 []), .sel (.ldr 3) (.ldr 5) (.wide 0 [])]
-def source27224 : List (Row Arg) := [.pair .ge (.ref 0) (.ref 1), .pair .le (.ref 0) (.ref 2), .sel (.ref 4) (.imm 1) (.imm 0), .sel (.ref 3) (.ref 5) (.imm 0)]
-def machineProc27224 : Proc Load := ⟨3, native27224, (.ldr 6), 64⟩
-def vmProc27224 : Proc Arg := ⟨3, source27224, (.ref 6), 64⟩
-theorem checked27224 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 64 native27224 (.ldr 6) =
-      (vm calls (.ref 6) source27224 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 64 native27224 (.ldr 6)
-    source27224 (.ref 6) rfl rfl
-#print axioms checked27224
-
-def native27348 : List (Row Load) := [.pair .bit_and (.ldr 2) (.wide 3 []), .pair .ushr (.ldr 0) (.wide 24 []), .pair .bit_and (.ldr 4) (.wide 255 []), .pair .bit_and (.ldr 5) (.wide 2 []), .pair .eq (.ldr 6) (.wide 2 []), .pair .ushr (.ldr 2) (.wide 2 []), .pair .bit_and (.ldr 8) (.wide 1 []), .pair .eq (.ldr 9) (.wide 1 []), .pair .bit_and (.ldr 5) (.wide 6 []), .pair .eq (.ldr 11) (.wide 2 []), .sel (.ldr 10) (.wide 1 []) (.ldr 12), .pair .ushr (.ldr 1) (.wide 24 []), .pair .bit_and (.ldr 14) (.wide 255 []), .pair .ushr (.ldr 0) (.wide 16 []), .pair .bit_and (.ldr 16) (.wide 255 []), .pair .bit_and (.ldr 15) (.ldr 17), .pair .bit_and (.ldr 5) (.wide 64 []), .pair .eq (.ldr 19) (.wide 64 []), .pair .ne (.ldr 18) (.wide 0 []), .pair .eq (.ldr 18) (.ldr 17), .sel (.ldr 20) (.ldr 21) (.ldr 22), .pair .bit_and (.ldr 0) (.wide 65535 []), .pair .bit_and (.ldr 1) (.ldr 24), .pair .bit_and (.ldr 0) (.wide 65535 []), .pair .eq (.ldr 25) (.ldr 26), .pair .bit_and (.ldr 5) (.wide 32 []), .pair .eq (.ldr 28) (.wide 32 []), .pair .ushr (.ldr 2) (.wide 8 []), .pair .bit_and (.ldr 30) (.wide 255 []), .pair .bit_xor (.ldr 15) (.wide 255 []), .pair .bit_and (.ldr 31) (.ldr 32), .pair .eq (.ldr 33) (.wide 0 []), .sel (.ldr 29) (.ldr 34) (.wide 1 []), .pair .ushr (.ldr 1) (.wide 57 []), .pair .bit_and (.ldr 36) (.wide 1 []), .pair .eq (.ldr 37) (.wide 0 []), .pair .bit_and (.ldr 5) (.wide 128 []), .pair .eq (.ldr 39) (.wide 128 []), .sel (.ldr 38) (.wide 1 []) (.ldr 40), .pair .ushr (.ldr 1) (.wide 16 []), .pair .bit_and (.ldr 42) (.wide 255 []), .pair .eq (.ldr 43) (.wide 9 []), .pair .ushr (.ldr 1) (.wide 32 []), .pair .bit_and (.ldr 45) (.wide 255 []), .pair .eq (.ldr 46) (.wide 0 []), .pair .ushr (.ldr 1) (.wide 56 []), .pair .bit_and (.ldr 48) (.wide 1 []), .pair .eq (.ldr 49) (.wide 1 []), .sel (.ldr 47) (.ldr 50) (.wide 0 []), .sel (.ldr 44) (.ldr 51) (.wide 0 []), .pair .eq (.ldr 3) (.wide 0 []), .pair .eq (.ldr 3) (.wide 3 []), .pair .bit_and (.ldr 5) (.wide 8 []), .pair .eq (.ldr 55) (.wide 8 []), .sel (.ldr 56) (.wide 200 []) (.wide 401 [⟨1, 3⟩]), .pair .eq (.ldr 0) (.wide 0 []), .pair .eq (.ldr 3) (.wide 1 []), .pair .bit_and (.ldr 5) (.wide 1 []), .pair .eq (.ldr 60) (.wide 1 []), .sel (.ldr 35) (.wide 200 []) (.wide 403 [⟨1, 8⟩]), .sel (.ldr 41) (.ldr 62) (.wide 403 [⟨1, 10⟩]), .sel (.ldr 27) (.ldr 63) (.wide 403 [⟨1, 7⟩]), .sel (.ldr 23) (.ldr 64) (.wide 404 [⟨1, 6⟩]), .sel (.ldr 61) (.wide 403 [⟨1, 5⟩]) (.ldr 65), .sel (.ldr 52) (.ldr 66) (.wide 403 [⟨1, 4⟩]), .sel (.ldr 59) (.wide 200 []) (.ldr 67), .sel (.ldr 58) (.wide 404 [⟨1, 9⟩]) (.ldr 68), .sel (.ldr 54) (.ldr 57) (.ldr 69), .sel (.ldr 53) (.wide 401 [⟨1, 2⟩]) (.ldr 70), .sel (.ldr 7) (.wide 200 []) (.ldr 71), .sel (.ldr 13) (.ldr 72) (.wide 403 [⟨1, 1⟩])]
-def source27348 : List (Row Arg) := [.pair .bit_and (.ref 2) (.imm 3), .pair .ushr (.ref 0) (.imm 24), .pair .bit_and (.ref 4) (.imm 255), .pair .bit_and (.ref 5) (.imm 2), .pair .eq (.ref 6) (.imm 2), .pair .ushr (.ref 2) (.imm 2), .pair .bit_and (.ref 8) (.imm 1), .pair .eq (.ref 9) (.imm 1), .pair .bit_and (.ref 5) (.imm 6), .pair .eq (.ref 11) (.imm 2), .sel (.ref 10) (.imm 1) (.ref 12), .pair .ushr (.ref 1) (.imm 24), .pair .bit_and (.ref 14) (.imm 255), .pair .ushr (.ref 0) (.imm 16), .pair .bit_and (.ref 16) (.imm 255), .pair .bit_and (.ref 15) (.ref 17), .pair .bit_and (.ref 5) (.imm 64), .pair .eq (.ref 19) (.imm 64), .pair .ne (.ref 18) (.imm 0), .pair .eq (.ref 18) (.ref 17), .sel (.ref 20) (.ref 21) (.ref 22), .pair .bit_and (.ref 0) (.imm 65535), .pair .bit_and (.ref 1) (.ref 24), .pair .bit_and (.ref 0) (.imm 65535), .pair .eq (.ref 25) (.ref 26), .pair .bit_and (.ref 5) (.imm 32), .pair .eq (.ref 28) (.imm 32), .pair .ushr (.ref 2) (.imm 8), .pair .bit_and (.ref 30) (.imm 255), .pair .bit_xor (.ref 15) (.imm 255), .pair .bit_and (.ref 31) (.ref 32), .pair .eq (.ref 33) (.imm 0), .sel (.ref 29) (.ref 34) (.imm 1), .pair .ushr (.ref 1) (.imm 57), .pair .bit_and (.ref 36) (.imm 1), .pair .eq (.ref 37) (.imm 0), .pair .bit_and (.ref 5) (.imm 128), .pair .eq (.ref 39) (.imm 128), .sel (.ref 38) (.imm 1) (.ref 40), .pair .ushr (.ref 1) (.imm 16), .pair .bit_and (.ref 42) (.imm 255), .pair .eq (.ref 43) (.imm 9), .pair .ushr (.ref 1) (.imm 32), .pair .bit_and (.ref 45) (.imm 255), .pair .eq (.ref 46) (.imm 0), .pair .ushr (.ref 1) (.imm 56), .pair .bit_and (.ref 48) (.imm 1), .pair .eq (.ref 49) (.imm 1), .sel (.ref 47) (.ref 50) (.imm 0), .sel (.ref 44) (.ref 51) (.imm 0), .pair .eq (.ref 3) (.imm 0), .pair .eq (.ref 3) (.imm 3), .pair .bit_and (.ref 5) (.imm 8), .pair .eq (.ref 55) (.imm 8), .sel (.ref 56) (.imm 200) (.imm 197009), .pair .eq (.ref 0) (.imm 0), .pair .eq (.ref 3) (.imm 1), .pair .bit_and (.ref 5) (.imm 1), .pair .eq (.ref 60) (.imm 1), .sel (.ref 35) (.imm 200) (.imm 524691), .sel (.ref 41) (.ref 62) (.imm 655763), .sel (.ref 27) (.ref 63) (.imm 459155), .sel (.ref 23) (.ref 64) (.imm 393620), .sel (.ref 61) (.imm 328083) (.ref 65), .sel (.ref 52) (.ref 66) (.imm 262547), .sel (.ref 59) (.imm 200) (.ref 67), .sel (.ref 58) (.imm 590228) (.ref 68), .sel (.ref 54) (.ref 57) (.ref 69), .sel (.ref 53) (.imm 131473) (.ref 70), .sel (.ref 7) (.imm 200) (.ref 71), .sel (.ref 13) (.ref 72) (.imm 65939)]
-def machineProc27348 : Proc Load := ⟨3, native27348, (.ldr 73), 608⟩
-def vmProc27348 : Proc Arg := ⟨3, source27348, (.ref 73), 608⟩
-theorem checked27348 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 608 native27348 (.ldr 73) =
-      (vm calls (.ref 73) source27348 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 608 native27348 (.ldr 73)
-    source27348 (.ref 73) rfl rfl
-#print axioms checked27348
-
-def native28792 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 4095 []), .pair .bit_and (.ldr 1) (.wide 4095 []), .pair .eq (.ldr 2) (.ldr 3), .pair .ushr (.ldr 0) (.wide 16 []), .pair .bit_and (.ldr 5) (.wide 255 []), .pair .eq (.ldr 6) (.wide 0 []), .sel (.ldr 7) (.wide 1 []) (.wide 2 []), .sel (.ldr 4) (.ldr 8) (.wide 0 [])]
-def source28792 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 4095), .pair .bit_and (.ref 1) (.imm 4095), .pair .eq (.ref 2) (.ref 3), .pair .ushr (.ref 0) (.imm 16), .pair .bit_and (.ref 5) (.imm 255), .pair .eq (.ref 6) (.imm 0), .sel (.ref 7) (.imm 1) (.imm 2), .sel (.ref 4) (.ref 8) (.imm 0)]
-def machineProc28792 : Proc Load := ⟨2, native28792, (.ldr 9), 96⟩
-def vmProc28792 : Proc Arg := ⟨2, source28792, (.ref 9), 96⟩
-theorem checked28792 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 96 native28792 (.ldr 9) =
-      (vm calls (.ref 9) source28792 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 96 native28792 (.ldr 9)
-    source28792 (.ref 9) rfl rfl
-#print axioms checked28792
-
-def native28976 : List (Row Load) := [.call 60796 [(.ldr 0), (.wide 6 [])], .call 60796 [(.ldr 0), (.wide 11 [])], .pair .bit_xor (.ldr 1) (.ldr 2), .call 60796 [(.ldr 0), (.wide 25 [])], .pair .bit_xor (.ldr 3) (.ldr 4)]
-def source28976 : List (Row Arg) := [.call 60796 [(.ref 0), (.imm 6)], .call 60796 [(.ref 0), (.imm 11)], .pair .bit_xor (.ref 1) (.ref 2), .call 60796 [(.ref 0), (.imm 25)], .pair .bit_xor (.ref 3) (.ref 4)]
-def machineProc28976 : Proc Load := ⟨1, native28976, (.ldr 5), 64⟩
-def vmProc28976 : Proc Arg := ⟨1, source28976, (.ref 5), 64⟩
-theorem checked28976 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 64 native28976 (.ldr 5) =
-      (vm calls (.ref 5) source28976 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 64 native28976 (.ldr 5)
-    source28976 (.ref 5) rfl rfl
-#print axioms checked28976
-
-def native29096 : List (Row Load) := [.pair .wsub (.ldr 0) (.ldr 1), .pair .bit_and (.ldr 4) (.wide 65535 [⟨1, 65535⟩]), .pair .wsub (.ldr 2) (.ldr 1), .pair .bit_and (.ldr 6) (.wide 65535 [⟨1, 65535⟩]), .pair .wsub (.ldr 1) (.ldr 0), .pair .bit_and (.ldr 8) (.wide 65535 [⟨1, 65535⟩]), .pair .eq (.ldr 5) (.wide 0 []), .pair .le (.ldr 5) (.ldr 7), .pair .le (.ldr 9) (.ldr 3), .sel (.ldr 12) (.wide 1 []) (.wide 0 []), .sel (.ldr 11) (.wide 3 []) (.ldr 13), .sel (.ldr 10) (.wide 2 []) (.ldr 14)]
-def source29096 : List (Row Arg) := [.pair .wsub (.ref 0) (.ref 1), .pair .bit_and (.ref 4) (.imm 4294967295), .pair .wsub (.ref 2) (.ref 1), .pair .bit_and (.ref 6) (.imm 4294967295), .pair .wsub (.ref 1) (.ref 0), .pair .bit_and (.ref 8) (.imm 4294967295), .pair .eq (.ref 5) (.imm 0), .pair .le (.ref 5) (.ref 7), .pair .le (.ref 9) (.ref 3), .sel (.ref 12) (.imm 1) (.imm 0), .sel (.ref 11) (.imm 3) (.ref 13), .sel (.ref 10) (.imm 2) (.ref 14)]
-def machineProc29096 : Proc Load := ⟨4, native29096, (.ldr 15), 144⟩
-def vmProc29096 : Proc Arg := ⟨4, source29096, (.ref 15), 144⟩
-theorem checked29096 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 144 native29096 (.ldr 15) =
-      (vm calls (.ref 15) source29096 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 144 native29096 (.ldr 15)
-    source29096 (.ref 15) rfl rfl
-#print axioms checked29096
-
-def native29376 : List (Row Load) := [.pair .wadd (.ldr 0) (.wide 1 []), .pair .eq (.ldr 2) (.wide 1 []), .pair .ge (.ldr 3) (.ldr 1), .sel (.ldr 5) (.wide 1 []) (.wide 0 []), .sel (.ldr 4) (.ldr 6) (.wide 0 [])]
-def source29376 : List (Row Arg) := [.pair .wadd (.ref 0) (.imm 1), .pair .eq (.ref 2) (.imm 1), .pair .ge (.ref 3) (.ref 1), .sel (.ref 5) (.imm 1) (.imm 0), .sel (.ref 4) (.ref 6) (.imm 0)]
-def machineProc29376 : Proc Load := ⟨3, native29376, (.ldr 7), 80⟩
-def vmProc29376 : Proc Arg := ⟨3, source29376, (.ref 7), 80⟩
-theorem checked29376 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 80 native29376 (.ldr 7) =
-      (vm calls (.ref 7) source29376 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 80 native29376 (.ldr 7)
-    source29376 (.ref 7) rfl rfl
-#print axioms checked29376
-
-def native29516 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 63 []), .pair .ushr (.wide 0 [⟨2, 24576⟩, ⟨3, 1023⟩]) (.ldr 1), .pair .bit_and (.ldr 2) (.wide 1 []), .pair .bit_and (.ldr 0) (.wide 63 []), .pair .ushr (.wide 65534 [⟨1, 2047⟩, ⟨2, 65534⟩, ⟨3, 2047⟩]) (.ldr 4), .pair .bit_and (.ldr 5) (.wide 1 []), .pair .lt (.ldr 0) (.wide 0 []), .pair .lt (.ldr 0) (.wide 64 []), .pair .lt (.ldr 0) (.wide 128 []), .sel (.ldr 9) (.ldr 6) (.wide 0 []), .sel (.ldr 8) (.ldr 3) (.ldr 10), .sel (.ldr 7) (.wide 0 []) (.ldr 11)]
-def source29516 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 63), .pair .ushr (.imm 288054454291267584) (.ref 1), .pair .bit_and (.ref 2) (.imm 1), .pair .bit_and (.ref 0) (.imm 63), .pair .ushr (.imm 576460743847706622) (.ref 4), .pair .bit_and (.ref 5) (.imm 1), .pair .lt (.ref 0) (.imm 0), .pair .lt (.ref 0) (.imm 64), .pair .lt (.ref 0) (.imm 128), .sel (.ref 9) (.ref 6) (.imm 0), .sel (.ref 8) (.ref 3) (.ref 10), .sel (.ref 7) (.imm 0) (.ref 11)]
-def machineProc29516 : Proc Load := ⟨1, native29516, (.ldr 12), 112⟩
-def vmProc29516 : Proc Arg := ⟨1, source29516, (.ref 12), 112⟩
-theorem checked29516 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 112 native29516 (.ldr 12) =
-      (vm calls (.ref 12) source29516 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 112 native29516 (.ldr 12)
-    source29516 (.ref 12) rfl rfl
-#print axioms checked29516
-
-def native29792 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 2 []), .pair .bit_and (.ldr 3) (.wide 1 []), .pair .eq (.ldr 4) (.wide 0 []), .pair .eq (.ldr 1) (.wide 1 []), .sel (.ldr 5) (.wide 1 []) (.ldr 6), .pair .ushr (.ldr 0) (.wide 3 []), .pair .bit_and (.ldr 8) (.wide 1 []), .pair .eq (.ldr 9) (.wide 0 []), .pair .eq (.ldr 2) (.wide 1 []), .sel (.ldr 10) (.wide 1 []) (.ldr 11), .sel (.ldr 12) (.wide 1 []) (.wide 0 []), .sel (.ldr 7) (.ldr 13) (.wide 0 [])]
-def source29792 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 2), .pair .bit_and (.ref 3) (.imm 1), .pair .eq (.ref 4) (.imm 0), .pair .eq (.ref 1) (.imm 1), .sel (.ref 5) (.imm 1) (.ref 6), .pair .ushr (.ref 0) (.imm 3), .pair .bit_and (.ref 8) (.imm 1), .pair .eq (.ref 9) (.imm 0), .pair .eq (.ref 2) (.imm 1), .sel (.ref 10) (.imm 1) (.ref 11), .sel (.ref 12) (.imm 1) (.imm 0), .sel (.ref 7) (.ref 13) (.imm 0)]
-def machineProc29792 : Proc Load := ⟨3, native29792, (.ldr 14), 128⟩
-def vmProc29792 : Proc Arg := ⟨3, source29792, (.ref 14), 128⟩
-theorem checked29792 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 128 native29792 (.ldr 14) =
-      (vm calls (.ref 14) source29792 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 128 native29792 (.ldr 14)
-    source29792 (.ref 14) rfl rfl
-#print axioms checked29792
-
-def native30068 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_and (.ldr 1) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_and (.ldr 2) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_and (.ldr 3) (.ldr 4), .pair .bit_and (.ldr 3) (.ldr 5), .pair .bit_xor (.ldr 6) (.ldr 7), .pair .bit_and (.ldr 4) (.ldr 5), .pair .bit_xor (.ldr 8) (.ldr 9), .pair .bit_and (.ldr 10) (.wide 65535 [⟨1, 65535⟩])]
-def source30068 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 4294967295), .pair .bit_and (.ref 1) (.imm 4294967295), .pair .bit_and (.ref 2) (.imm 4294967295), .pair .bit_and (.ref 3) (.ref 4), .pair .bit_and (.ref 3) (.ref 5), .pair .bit_xor (.ref 6) (.ref 7), .pair .bit_and (.ref 4) (.ref 5), .pair .bit_xor (.ref 8) (.ref 9), .pair .bit_and (.ref 10) (.imm 4294967295)]
-def machineProc30068 : Proc Load := ⟨3, native30068, (.ldr 11), 112⟩
-def vmProc30068 : Proc Arg := ⟨3, source30068, (.ref 11), 112⟩
-theorem checked30068 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 112 native30068 (.ldr 11) =
-      (vm calls (.ref 11) source30068 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 112 native30068 (.ldr 11)
-    source30068 (.ref 11) rfl rfl
-#print axioms checked30068
-
-def native30264 : List (Row Load) := [.pair .wadd (.ldr 0) (.ldr 1), .pair .ushr (.ldr 3) (.wide 16 []), .pair .bit_and (.ldr 5) (.wide 65535 []), .pair .ushr (.ldr 3) (.wide 0 []), .pair .bit_and (.ldr 7) (.wide 65535 []), .pair .ge (.ldr 1) (.wide 0 []), .pair .le (.ldr 4) (.ldr 2), .sel (.ldr 9) (.ldr 10) (.wide 0 []), .pair .le (.ldr 6) (.ldr 8), .sel (.ldr 12) (.wide 1 []) (.wide 0 []), .sel (.ldr 11) (.ldr 13) (.wide 0 [])]
-def source30264 : List (Row Arg) := [.pair .wadd (.ref 0) (.ref 1), .pair .ushr (.ref 3) (.imm 16), .pair .bit_and (.ref 5) (.imm 65535), .pair .ushr (.ref 3) (.imm 0), .pair .bit_and (.ref 7) (.imm 65535), .pair .ge (.ref 1) (.imm 0), .pair .le (.ref 4) (.ref 2), .sel (.ref 9) (.ref 10) (.imm 0), .pair .le (.ref 6) (.ref 8), .sel (.ref 12) (.imm 1) (.imm 0), .sel (.ref 11) (.ref 13) (.imm 0)]
-def machineProc30264 : Proc Load := ⟨4, native30264, (.ldr 14), 128⟩
-def vmProc30264 : Proc Arg := ⟨4, source30264, (.ref 14), 128⟩
-theorem checked30264 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 128 native30264 (.ldr 14) =
-      (vm calls (.ref 14) source30264 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 128 native30264 (.ldr 14)
-    source30264 (.ref 14) rfl rfl
-#print axioms checked30264
-
-def native30516 : List (Row Load) := [.pair .bit_xor (.ldr 0) (.ldr 1), .pair .wmul (.ldr 2) (.wide 435 [⟨2, 256⟩])]
-def source30516 : List (Row Arg) := [.pair .bit_xor (.ref 0) (.ref 1), .pair .wmul (.ref 2) (.imm 1099511628211)]
-def machineProc30516 : Proc Load := ⟨2, native30516, (.ldr 3), 48⟩
-def vmProc30516 : Proc Arg := ⟨2, source30516, (.ref 3), 48⟩
-theorem checked30516 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 48 native30516 (.ldr 3) =
-      (vm calls (.ref 3) source30516 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 48 native30516 (.ldr 3)
-    source30516 (.ref 3) rfl rfl
-#print axioms checked30516
-
-def native30584 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 32767 []), .pair .bit_and (.ldr 1) (.wide 65535 []), .pair .bit_and (.ldr 2) (.wide 255 []), .pair .bit_and (.ldr 3) (.wide 511 []), .pair .bit_and (.ldr 7) (.wide 1 []), .pair .ushr (.ldr 7) (.wide 1 []), .pair .bit_and (.ldr 4) (.wide 32767 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 65535⟩]), .pair .bit_and (.ldr 8) (.wide 1 []), .pair .shl (.ldr 11) (.wide 15 []), .pair .bit_or (.ldr 10) (.ldr 12), .pair .bit_and (.ldr 13) (.wide 65535 [⟨2, 65535⟩, ⟨3, 65535⟩]), .pair .bit_and (.ldr 5) (.wide 65535 []), .pair .shl (.ldr 15) (.wide 16 []), .pair .bit_or (.ldr 14) (.ldr 16), .pair .bit_and (.ldr 17) (.wide 65535 [⟨1, 65535⟩, ⟨2, 65280⟩, ⟨3, 65535⟩]), .pair .bit_and (.ldr 6) (.wide 255 []), .pair .shl (.ldr 19) (.wide 32 []), .pair .bit_or (.ldr 18) (.ldr 20), .pair .bit_and (.ldr 21) (.wide 65535 [⟨1, 65535⟩, ⟨2, 255⟩, ⟨3, 65535⟩]), .pair .bit_and (.ldr 9) (.wide 255 []), .pair .shl (.ldr 23) (.wide 40 []), .pair .bit_or (.ldr 22) (.ldr 24), .call 63608 [(.ldr 25)], .pair .bit_and (.ldr 25) (.wide 65535 [⟨1, 65535⟩, ⟨2, 65535⟩]), .pair .bit_and (.ldr 26) (.wide 65535 []), .pair .shl (.ldr 28) (.wide 48 []), .pair .bit_or (.ldr 27) (.ldr 29)]
-def source30584 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 32767), .pair .bit_and (.ref 1) (.imm 65535), .pair .bit_and (.ref 2) (.imm 255), .pair .bit_and (.ref 3) (.imm 511), .pair .bit_and (.ref 7) (.imm 1), .pair .ushr (.ref 7) (.imm 1), .pair .bit_and (.ref 4) (.imm 18446744073709518847), .pair .bit_and (.ref 8) (.imm 1), .pair .shl (.ref 11) (.imm 15), .pair .bit_or (.ref 10) (.ref 12), .pair .bit_and (.ref 13) (.imm 18446744069414649855), .pair .bit_and (.ref 5) (.imm 65535), .pair .shl (.ref 15) (.imm 16), .pair .bit_or (.ref 14) (.ref 16), .pair .bit_and (.ref 17) (.imm 18446742978492891135), .pair .bit_and (.ref 6) (.imm 255), .pair .shl (.ref 19) (.imm 32), .pair .bit_or (.ref 18) (.ref 20), .pair .bit_and (.ref 21) (.imm 18446463698244468735), .pair .bit_and (.ref 9) (.imm 255), .pair .shl (.ref 23) (.imm 40), .pair .bit_or (.ref 22) (.ref 24), .call 63608 [(.ref 25)], .pair .bit_and (.ref 25) (.imm 281474976710655), .pair .bit_and (.ref 26) (.imm 65535), .pair .shl (.ref 28) (.imm 48), .pair .bit_or (.ref 27) (.ref 29)]
-def machineProc30584 : Proc Load := ⟨4, native30584, (.ldr 30), 256⟩
-def vmProc30584 : Proc Arg := ⟨4, source30584, (.ref 30), 256⟩
-theorem checked30584 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 256 native30584 (.ldr 30) =
-      (vm calls (.ref 30) source30584 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 256 native30584 (.ldr 30)
-    source30584 (.ref 30) rfl rfl
-#print axioms checked30584
-
-def native31108 : List (Row Load) := [.pair .ge (.ldr 1) (.wide 0 []), .pair .le (.ldr 1) (.wide 15 []), .sel (.ldr 4) (.ldr 5) (.wide 0 []), .pair .ushr (.ldr 0) (.ldr 1), .pair .bit_and (.ldr 7) (.wide 1 []), .pair .eq (.ldr 8) (.wide 1 []), .sel (.ldr 6) (.ldr 9) (.wide 0 []), .pair .eq (.ldr 2) (.wide 1 []), .pair .lt (.ldr 3) (.wide 64 []), .sel (.ldr 12) (.wide 200 []) (.wide 429 []), .sel (.ldr 11) (.ldr 13) (.wide 403 []), .sel (.ldr 10) (.ldr 14) (.wide 404 [])]
-def source31108 : List (Row Arg) := [.pair .ge (.ref 1) (.imm 0), .pair .le (.ref 1) (.imm 15), .sel (.ref 4) (.ref 5) (.imm 0), .pair .ushr (.ref 0) (.ref 1), .pair .bit_and (.ref 7) (.imm 1), .pair .eq (.ref 8) (.imm 1), .sel (.ref 6) (.ref 9) (.imm 0), .pair .eq (.ref 2) (.imm 1), .pair .lt (.ref 3) (.imm 64), .sel (.ref 12) (.imm 200) (.imm 429), .sel (.ref 11) (.ref 13) (.imm 403), .sel (.ref 10) (.ref 14) (.imm 404)]
-def machineProc31108 : Proc Load := ⟨4, native31108, (.ldr 15), 144⟩
-def vmProc31108 : Proc Arg := ⟨4, source31108, (.ref 15), 144⟩
-theorem checked31108 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 144 native31108 (.ldr 15) =
-      (vm calls (.ref 15) source31108 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 144 native31108 (.ldr 15)
-    source31108 (.ref 15) rfl rfl
-#print axioms checked31108
-
-def native31400 : List (Row Load) := [.pair .ushr (.ldr 2) (.wide 0 []), .pair .bit_and (.ldr 4) (.wide 65535 []), .pair .eq (.ldr 0) (.wide 1 []), .pair .ge (.ldr 1) (.wide 1 []), .pair .le (.ldr 1) (.wide 7 []), .pair .ushr (.ldr 2) (.wide 16 []), .pair .bit_and (.ldr 9) (.wide 3 []), .pair .eq (.ldr 10) (.wide 3 []), .pair .ge (.ldr 5) (.wide 6 []), .pair .le (.ldr 5) (.wide 63 []), .pair .ushr (.ldr 3) (.wide 0 []), .pair .bit_and (.ldr 14) (.wide 65535 [⟨1, 65535⟩]), .pair .le (.ldr 15) (.wide 63 []), .pair .ushr (.ldr 3) (.wide 32 []), .pair .bit_and (.ldr 17) (.wide 65535 [⟨1, 65535⟩]), .pair .le (.ldr 18) (.wide 255 []), .sel (.ldr 19) (.wide 1 []) (.wide 0 []), .sel (.ldr 16) (.ldr 20) (.wide 0 []), .sel (.ldr 13) (.ldr 21) (.wide 0 []), .sel (.ldr 12) (.ldr 22) (.wide 0 []), .sel (.ldr 11) (.ldr 23) (.wide 0 []), .sel (.ldr 8) (.ldr 24) (.wide 0 []), .sel (.ldr 7) (.ldr 25) (.wide 0 []), .sel (.ldr 6) (.ldr 26) (.wide 0 [])]
-def source31400 : List (Row Arg) := [.pair .ushr (.ref 2) (.imm 0), .pair .bit_and (.ref 4) (.imm 65535), .pair .eq (.ref 0) (.imm 1), .pair .ge (.ref 1) (.imm 1), .pair .le (.ref 1) (.imm 7), .pair .ushr (.ref 2) (.imm 16), .pair .bit_and (.ref 9) (.imm 3), .pair .eq (.ref 10) (.imm 3), .pair .ge (.ref 5) (.imm 6), .pair .le (.ref 5) (.imm 63), .pair .ushr (.ref 3) (.imm 0), .pair .bit_and (.ref 14) (.imm 4294967295), .pair .le (.ref 15) (.imm 63), .pair .ushr (.ref 3) (.imm 32), .pair .bit_and (.ref 17) (.imm 4294967295), .pair .le (.ref 18) (.imm 255), .sel (.ref 19) (.imm 1) (.imm 0), .sel (.ref 16) (.ref 20) (.imm 0), .sel (.ref 13) (.ref 21) (.imm 0), .sel (.ref 12) (.ref 22) (.imm 0), .sel (.ref 11) (.ref 23) (.imm 0), .sel (.ref 8) (.ref 24) (.imm 0), .sel (.ref 7) (.ref 25) (.imm 0), .sel (.ref 6) (.ref 26) (.imm 0)]
-def machineProc31400 : Proc Load := ⟨4, native31400, (.ldr 27), 240⟩
-def vmProc31400 : Proc Arg := ⟨4, source31400, (.ref 27), 240⟩
-theorem checked31400 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 240 native31400 (.ldr 27) =
-      (vm calls (.ref 27) source31400 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 240 native31400 (.ldr 27)
-    source31400 (.ref 27) rfl rfl
-#print axioms checked31400
-
-def native31928 : List (Row Load) := [.pair .eq (.ldr 1) (.wide 1 []), .pair .eq (.ldr 3) (.wide 1 []), .pair .gt (.ldr 2) (.ldr 0), .sel (.ldr 6) (.wide 2 []) (.wide 1 []), .sel (.ldr 5) (.ldr 7) (.wide 1 []), .pair .eq (.ldr 3) (.wide 1 []), .sel (.ldr 9) (.wide 2 []) (.wide 0 []), .sel (.ldr 4) (.ldr 8) (.ldr 10)]
-def source31928 : List (Row Arg) := [.pair .eq (.ref 1) (.imm 1), .pair .eq (.ref 3) (.imm 1), .pair .gt (.ref 2) (.ref 0), .sel (.ref 6) (.imm 2) (.imm 1), .sel (.ref 5) (.ref 7) (.imm 1), .pair .eq (.ref 3) (.imm 1), .sel (.ref 9) (.imm 2) (.imm 0), .sel (.ref 4) (.ref 8) (.ref 10)]
-def machineProc31928 : Proc Load := ⟨4, native31928, (.ldr 11), 112⟩
-def vmProc31928 : Proc Arg := ⟨4, source31928, (.ref 11), 112⟩
-theorem checked31928 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 112 native31928 (.ldr 11) =
-      (vm calls (.ref 11) source31928 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 112 native31928 (.ldr 11)
-    source31928 (.ref 11) rfl rfl
-#print axioms checked31928
-
-def native32144 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 15 []), .pair .shl (.wide 4 []) (.ldr 3), .pair .wmul (.wide 3 []) (.ldr 4), .pair .wadd (.ldr 5) (.wide 4 []), .pair .wadd (.wide 4096 []) (.ldr 6), .pair .le (.ldr 7) (.ldr 1), .pair .le (.ldr 7) (.ldr 2), .sel (.ldr 9) (.wide 1 []) (.wide 0 []), .sel (.ldr 8) (.ldr 10) (.wide 0 [])]
-def source32144 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 15), .pair .shl (.imm 4) (.ref 3), .pair .wmul (.imm 3) (.ref 4), .pair .wadd (.ref 5) (.imm 4), .pair .wadd (.imm 4096) (.ref 6), .pair .le (.ref 7) (.ref 1), .pair .le (.ref 7) (.ref 2), .sel (.ref 9) (.imm 1) (.imm 0), .sel (.ref 8) (.ref 10) (.imm 0)]
-def machineProc32144 : Proc Load := ⟨3, native32144, (.ldr 11), 112⟩
-def vmProc32144 : Proc Arg := ⟨3, source32144, (.ref 11), 112⟩
-theorem checked32144 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 112 native32144 (.ldr 11) =
-      (vm calls (.ref 11) source32144 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 112 native32144 (.ldr 11)
-    source32144 (.ref 11) rfl rfl
-#print axioms checked32144
-
-def native32348 : List (Row Load) := [.pair .wadd (.ldr 0) (.ldr 1), .pair .shr (.ldr 2) (.wide 16 [])]
-def source32348 : List (Row Arg) := [.pair .wadd (.ref 0) (.ref 1), .pair .shr (.ref 2) (.imm 16)]
-def machineProc32348 : Proc Load := ⟨2, native32348, (.ldr 3), 48⟩
-def vmProc32348 : Proc Arg := ⟨2, source32348, (.ref 3), 48⟩
-theorem checked32348 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 48 native32348 (.ldr 3) =
-      (vm calls (.ref 3) source32348 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 48 native32348 (.ldr 3)
-    source32348 (.ref 3) rfl rfl
-#print axioms checked32348
-
-def native32412 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65528 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 65535⟩])]
-def source32412 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 18446744073709551608)]
-def machineProc32412 : Proc Load := ⟨1, native32412, (.ldr 1), 32⟩
-def vmProc32412 : Proc Arg := ⟨1, source32412, (.ref 1), 32⟩
-theorem checked32412 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 32 native32412 (.ldr 1) =
-      (vm calls (.ref 1) source32412 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 32 native32412 (.ldr 1)
-    source32412 (.ref 1) rfl rfl
-#print axioms checked32412
-
-def native32468 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65535 []), .pair .bit_and (.ldr 1) (.wide 65535 []), .pair .eq (.ldr 4) (.ldr 5), .pair .ushr (.ldr 2) (.wide 15 []), .pair .bit_and (.ldr 7) (.wide 1 []), .pair .ushr (.ldr 2) (.wide 9 []), .pair .bit_and (.ldr 9) (.wide 1 []), .pair .bit_and (.ldr 2) (.wide 15 []), .pair .eq (.ldr 8) (.wide 1 []), .pair .eq (.ldr 10) (.wide 0 []), .pair .eq (.ldr 11) (.wide 0 []), .pair .gt (.ldr 3) (.wide 0 []), .sel (.ldr 15) (.wide 1 []) (.wide 0 []), .pair .eq (.ldr 11) (.wide 3 []), .sel (.ldr 17) (.wide 3 []) (.wide 0 []), .sel (.ldr 14) (.ldr 16) (.ldr 18), .sel (.ldr 13) (.ldr 19) (.wide 0 []), .sel (.ldr 12) (.ldr 20) (.wide 0 []), .sel (.ldr 6) (.ldr 21) (.wide 0 [])]
-def source32468 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 65535), .pair .bit_and (.ref 1) (.imm 65535), .pair .eq (.ref 4) (.ref 5), .pair .ushr (.ref 2) (.imm 15), .pair .bit_and (.ref 7) (.imm 1), .pair .ushr (.ref 2) (.imm 9), .pair .bit_and (.ref 9) (.imm 1), .pair .bit_and (.ref 2) (.imm 15), .pair .eq (.ref 8) (.imm 1), .pair .eq (.ref 10) (.imm 0), .pair .eq (.ref 11) (.imm 0), .pair .gt (.ref 3) (.imm 0), .sel (.ref 15) (.imm 1) (.imm 0), .pair .eq (.ref 11) (.imm 3), .sel (.ref 17) (.imm 3) (.imm 0), .sel (.ref 14) (.ref 16) (.ref 18), .sel (.ref 13) (.ref 19) (.imm 0), .sel (.ref 12) (.ref 20) (.imm 0), .sel (.ref 6) (.ref 21) (.imm 0)]
-def machineProc32468 : Proc Load := ⟨4, native32468, (.ldr 22), 192⟩
-def vmProc32468 : Proc Arg := ⟨4, source32468, (.ref 22), 192⟩
-theorem checked32468 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 192 native32468 (.ldr 22) =
-      (vm calls (.ref 22) source32468 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 192 native32468 (.ldr 22)
-    source32468 (.ref 22) rfl rfl
-#print axioms checked32468
-
-def native32884 : List (Row Load) := [.pair .ge (.ldr 0) (.wide 1 []), .pair .lt (.ldr 0) (.wide 65535 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 32767⟩]), .pair .wadd (.ldr 0) (.wide 1 []), .sel (.ldr 2) (.ldr 3) (.wide 0 []), .sel (.ldr 1) (.ldr 4) (.wide 0 [])]
-def source32884 : List (Row Arg) := [.pair .ge (.ref 0) (.imm 1), .pair .lt (.ref 0) (.imm 9223372036854775807), .pair .wadd (.ref 0) (.imm 1), .sel (.ref 2) (.ref 3) (.imm 0), .sel (.ref 1) (.ref 4) (.imm 0)]
-def machineProc32884 : Proc Load := ⟨1, native32884, (.ldr 5), 64⟩
-def vmProc32884 : Proc Arg := ⟨1, source32884, (.ref 5), 64⟩
-theorem checked32884 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 64 native32884 (.ldr 5) =
-      (vm calls (.ref 5) source32884 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 64 native32884 (.ldr 5)
-    source32884 (.ref 5) rfl rfl
-#print axioms checked32884
-
-def native33028 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 4 []), .pair .eq (.ldr 0) (.wide 3 []), .pair .eq (.ldr 0) (.wide 1 []), .pair .eq (.ldr 0) (.wide 6 []), .pair .eq (.ldr 0) (.wide 2 []), .sel (.ldr 5) (.wide 2 []) (.wide 1 []), .sel (.ldr 4) (.wide 3 []) (.ldr 6), .sel (.ldr 3) (.wide 4 []) (.ldr 7), .sel (.ldr 2) (.wide 5 []) (.ldr 8), .sel (.ldr 1) (.wide 6 []) (.ldr 9)]
-def source33028 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 4), .pair .eq (.ref 0) (.imm 3), .pair .eq (.ref 0) (.imm 1), .pair .eq (.ref 0) (.imm 6), .pair .eq (.ref 0) (.imm 2), .sel (.ref 5) (.imm 2) (.imm 1), .sel (.ref 4) (.imm 3) (.ref 6), .sel (.ref 3) (.imm 4) (.ref 7), .sel (.ref 2) (.imm 5) (.ref 8), .sel (.ref 1) (.imm 6) (.ref 9)]
-def machineProc33028 : Proc Load := ⟨1, native33028, (.ldr 10), 96⟩
-def vmProc33028 : Proc Arg := ⟨1, source33028, (.ref 10), 96⟩
-theorem checked33028 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 96 native33028 (.ldr 10) =
-      (vm calls (.ref 10) source33028 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 96 native33028 (.ldr 10)
-    source33028 (.ref 10) rfl rfl
-#print axioms checked33028
-
-def native33276 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 16 []), .pair .bit_and (.ldr 1) (.wide 15 []), .pair .ushr (.ldr 0) (.wide 20 []), .pair .bit_and (.ldr 3) (.wide 1 []), .pair .ushr (.ldr 0) (.wide 21 []), .pair .bit_and (.ldr 5) (.wide 1 []), .pair .eq (.ldr 6) (.wide 1 []), .pair .eq (.ldr 4) (.wide 1 []), .pair .gt (.ldr 2) (.wide 0 []), .sel (.ldr 9) (.wide 1 []) (.wide 0 []), .sel (.ldr 8) (.wide 1 []) (.ldr 10), .sel (.ldr 7) (.ldr 11) (.wide 0 [])]
-def source33276 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 16), .pair .bit_and (.ref 1) (.imm 15), .pair .ushr (.ref 0) (.imm 20), .pair .bit_and (.ref 3) (.imm 1), .pair .ushr (.ref 0) (.imm 21), .pair .bit_and (.ref 5) (.imm 1), .pair .eq (.ref 6) (.imm 1), .pair .eq (.ref 4) (.imm 1), .pair .gt (.ref 2) (.imm 0), .sel (.ref 9) (.imm 1) (.imm 0), .sel (.ref 8) (.imm 1) (.ref 10), .sel (.ref 7) (.ref 11) (.imm 0)]
-def machineProc33276 : Proc Load := ⟨1, native33276, (.ldr 12), 112⟩
-def vmProc33276 : Proc Arg := ⟨1, source33276, (.ref 12), 112⟩
-theorem checked33276 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 112 native33276 (.ldr 12) =
-      (vm calls (.ref 12) source33276 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 112 native33276 (.ldr 12)
-    source33276 (.ref 12) rfl rfl
-#print axioms checked33276
-
-def native33532 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 0 []), .pair .eq (.ldr 1) (.wide 0 []), .pair .eq (.ldr 2) (.wide 0 []), .pair .eq (.ldr 3) (.wide 1 []), .sel (.ldr 7) (.wide 422 []) (.wide 200 []), .sel (.ldr 6) (.wide 422 []) (.ldr 8), .sel (.ldr 5) (.wide 401 []) (.ldr 9), .sel (.ldr 4) (.wide 400 []) (.ldr 10)]
-def source33532 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 0), .pair .eq (.ref 1) (.imm 0), .pair .eq (.ref 2) (.imm 0), .pair .eq (.ref 3) (.imm 1), .sel (.ref 7) (.imm 422) (.imm 200), .sel (.ref 6) (.imm 422) (.ref 8), .sel (.ref 5) (.imm 401) (.ref 9), .sel (.ref 4) (.imm 400) (.ref 10)]
-def machineProc33532 : Proc Load := ⟨4, native33532, (.ldr 11), 112⟩
-def vmProc33532 : Proc Arg := ⟨4, source33532, (.ref 11), 112⟩
-theorem checked33532 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 112 native33532 (.ldr 11) =
-      (vm calls (.ref 11) source33532 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 112 native33532 (.ldr 11)
-    source33532 (.ref 11) rfl rfl
-#print axioms checked33532
-
-def native33748 : List (Row Load) := [.pair .lt (.ldr 1) (.wide 0 []), .pair .gt (.ldr 1) (.wide 16960 [⟨1, 15⟩]), .sel (.ldr 5) (.wide 16960 [⟨1, 15⟩]) (.ldr 1), .sel (.ldr 4) (.wide 0 []) (.ldr 6), .pair .bit_and (.ldr 2) (.wide 31 []), .pair .ushr (.ldr 7) (.ldr 8), .pair .wadd (.ldr 0) (.ldr 9), .pair .lt (.ldr 3) (.ldr 10), .sel (.ldr 11) (.ldr 3) (.ldr 10)]
-def source33748 : List (Row Arg) := [.pair .lt (.ref 1) (.imm 0), .pair .gt (.ref 1) (.imm 1000000), .sel (.ref 5) (.imm 1000000) (.ref 1), .sel (.ref 4) (.imm 0) (.ref 6), .pair .bit_and (.ref 2) (.imm 31), .pair .ushr (.ref 7) (.ref 8), .pair .wadd (.ref 0) (.ref 9), .pair .lt (.ref 3) (.ref 10), .sel (.ref 11) (.ref 3) (.ref 10)]
-def machineProc33748 : Proc Load := ⟨4, native33748, (.ldr 12), 112⟩
-def vmProc33748 : Proc Arg := ⟨4, source33748, (.ref 12), 112⟩
-theorem checked33748 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 112 native33748 (.ldr 12) =
-      (vm calls (.ref 12) source33748 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 112 native33748 (.ldr 12)
-    source33748 (.ref 12) rfl rfl
-#print axioms checked33748
-
-def native33976 : List (Row Load) := [.pair .eq (.ldr 2) (.wide 1 []), .pair .eq (.ldr 2) (.wide 2 []), .sel (.ldr 4) (.wide 1 []) (.ldr 5), .pair .eq (.ldr 2) (.wide 1 []), .pair .eq (.ldr 2) (.wide 3 []), .sel (.ldr 7) (.wide 1 []) (.ldr 8), .pair .eq (.ldr 0) (.wide 2054 []), .sel (.ldr 6) (.wide 1 []) (.wide 0 []), .pair .eq (.ldr 0) (.wide 2048 []), .sel (.ldr 6) (.wide 2 []) (.wide 0 []), .pair .eq (.ldr 0) (.wide 34525 []), .sel (.ldr 9) (.wide 3 []) (.wide 0 []), .sel (.ldr 14) (.ldr 15) (.wide 0 []), .sel (.ldr 12) (.ldr 13) (.ldr 16), .sel (.ldr 10) (.ldr 11) (.ldr 17), .pair .lt (.ldr 1) (.wide 14 []), .pair .gt (.ldr 1) (.wide 9014 []), .pair .eq (.ldr 3) (.wide 1 []), .sel (.ldr 21) (.ldr 18) (.wide 0 []), .sel (.ldr 20) (.wide 0 []) (.ldr 22), .sel (.ldr 19) (.wide 0 []) (.ldr 23)]
-def source33976 : List (Row Arg) := [.pair .eq (.ref 2) (.imm 1), .pair .eq (.ref 2) (.imm 2), .sel (.ref 4) (.imm 1) (.ref 5), .pair .eq (.ref 2) (.imm 1), .pair .eq (.ref 2) (.imm 3), .sel (.ref 7) (.imm 1) (.ref 8), .pair .eq (.ref 0) (.imm 2054), .sel (.ref 6) (.imm 1) (.imm 0), .pair .eq (.ref 0) (.imm 2048), .sel (.ref 6) (.imm 2) (.imm 0), .pair .eq (.ref 0) (.imm 34525), .sel (.ref 9) (.imm 3) (.imm 0), .sel (.ref 14) (.ref 15) (.imm 0), .sel (.ref 12) (.ref 13) (.ref 16), .sel (.ref 10) (.ref 11) (.ref 17), .pair .lt (.ref 1) (.imm 14), .pair .gt (.ref 1) (.imm 9014), .pair .eq (.ref 3) (.imm 1), .sel (.ref 21) (.ref 18) (.imm 0), .sel (.ref 20) (.imm 0) (.ref 22), .sel (.ref 19) (.imm 0) (.ref 23)]
-def machineProc33976 : Proc Load := ⟨4, native33976, (.ldr 24), 208⟩
-def vmProc33976 : Proc Arg := ⟨4, source33976, (.ref 24), 208⟩
-theorem checked33976 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 208 native33976 (.ldr 24) =
-      (vm calls (.ref 24) source33976 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 208 native33976 (.ldr 24)
-    source33976 (.ref 24) rfl rfl
-#print axioms checked33976
-
-def native34480 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 0 []), .pair .eq (.ldr 0) (.wide 1 []), .sel (.ldr 2) (.wide 1 []) (.wide 303 []), .sel (.ldr 1) (.wide 0 []) (.ldr 3)]
-def source34480 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 0), .pair .eq (.ref 0) (.imm 1), .sel (.ref 2) (.imm 1) (.imm 303), .sel (.ref 1) (.imm 0) (.ref 3)]
-def machineProc34480 : Proc Load := ⟨1, native34480, (.ldr 4), 48⟩
-def vmProc34480 : Proc Arg := ⟨1, source34480, (.ref 4), 48⟩
-theorem checked34480 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 48 native34480 (.ldr 4) =
-      (vm calls (.ref 4) source34480 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 48 native34480 (.ldr 4)
-    source34480 (.ref 4) rfl rfl
-#print axioms checked34480
-
-def native34596 : List (Row Load) := [.pair .bit_or (.ldr 2) (.ldr 3), .pair .bit_or (.ldr 1) (.ldr 4), .pair .bit_and (.ldr 0) (.wide 4109 [⟨1, 8⟩]), .pair .eq (.ldr 6) (.wide 4109 [⟨1, 8⟩]), .pair .eq (.ldr 5) (.wide 0 []), .sel (.ldr 8) (.wide 1 []) (.wide 0 []), .sel (.ldr 7) (.ldr 9) (.wide 0 [])]
-def source34596 : List (Row Arg) := [.pair .bit_or (.ref 2) (.ref 3), .pair .bit_or (.ref 1) (.ref 4), .pair .bit_and (.ref 0) (.imm 528397), .pair .eq (.ref 6) (.imm 528397), .pair .eq (.ref 5) (.imm 0), .sel (.ref 8) (.imm 1) (.imm 0), .sel (.ref 7) (.ref 9) (.imm 0)]
-def machineProc34596 : Proc Load := ⟨4, native34596, (.ldr 10), 96⟩
-def vmProc34596 : Proc Arg := ⟨4, source34596, (.ref 10), 96⟩
-theorem checked34596 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 96 native34596 (.ldr 10) =
-      (vm calls (.ref 10) source34596 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 96 native34596 (.ldr 10)
-    source34596 (.ref 10) rfl rfl
-#print axioms checked34596
-
-def native34780 : List (Row Load) := [.pair .ge (.ldr 2) (.wide 1 []), .pair .le (.ldr 2) (.wide 512 []), .sel (.ldr 3) (.ldr 4) (.wide 0 []), .pair .ge (.ldr 2) (.wide 1 []), .pair .le (.ldr 2) (.wide 1024 []), .sel (.ldr 6) (.ldr 7) (.wide 0 []), .pair .eq (.ldr 0) (.wide 4 []), .pair .eq (.ldr 0) (.wide 1 []), .pair .eq (.ldr 1) (.wide 0 []), .pair .eq (.ldr 0) (.wide 2 []), .sel (.ldr 5) (.wide 200 []) (.wide 400 []), .pair .eq (.ldr 0) (.wide 5 []), .sel (.ldr 8) (.wide 200 []) (.wide 400 []), .pair .eq (.ldr 0) (.wide 3 []), .sel (.ldr 16) (.wide 200 []) (.wide 400 []), .sel (.ldr 14) (.ldr 15) (.ldr 17), .sel (.ldr 12) (.ldr 13) (.ldr 18), .sel (.ldr 11) (.wide 401 []) (.ldr 19), .sel (.ldr 10) (.wide 200 []) (.ldr 20), .sel (.ldr 9) (.wide 403 []) (.ldr 21)]
-def source34780 : List (Row Arg) := [.pair .ge (.ref 2) (.imm 1), .pair .le (.ref 2) (.imm 512), .sel (.ref 3) (.ref 4) (.imm 0), .pair .ge (.ref 2) (.imm 1), .pair .le (.ref 2) (.imm 1024), .sel (.ref 6) (.ref 7) (.imm 0), .pair .eq (.ref 0) (.imm 4), .pair .eq (.ref 0) (.imm 1), .pair .eq (.ref 1) (.imm 0), .pair .eq (.ref 0) (.imm 2), .sel (.ref 5) (.imm 200) (.imm 400), .pair .eq (.ref 0) (.imm 5), .sel (.ref 8) (.imm 200) (.imm 400), .pair .eq (.ref 0) (.imm 3), .sel (.ref 16) (.imm 200) (.imm 400), .sel (.ref 14) (.ref 15) (.ref 17), .sel (.ref 12) (.ref 13) (.ref 18), .sel (.ref 11) (.imm 401) (.ref 19), .sel (.ref 10) (.imm 200) (.ref 20), .sel (.ref 9) (.imm 403) (.ref 21)]
-def machineProc34780 : Proc Load := ⟨3, native34780, (.ldr 22), 192⟩
-def vmProc34780 : Proc Arg := ⟨3, source34780, (.ref 22), 192⟩
-theorem checked34780 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 192 native34780 (.ldr 22) =
-      (vm calls (.ref 22) source34780 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 192 native34780 (.ldr 22)
-    source34780 (.ref 22) rfl rfl
-#print axioms checked34780
-
-def native35256 : List (Row Load) := [.pair .gt (.ldr 0) (.ldr 1), .sel (.ldr 2) (.ldr 0) (.ldr 1), .pair .ge (.ldr 3) (.wide 0 []), .pair .lt (.ldr 3) (.wide 65535 [⟨1, 65535⟩]), .pair .wadd (.ldr 3) (.wide 1 []), .sel (.ldr 5) (.ldr 6) (.wide 0 []), .sel (.ldr 4) (.ldr 7) (.wide 0 [])]
-def source35256 : List (Row Arg) := [.pair .gt (.ref 0) (.ref 1), .sel (.ref 2) (.ref 0) (.ref 1), .pair .ge (.ref 3) (.imm 0), .pair .lt (.ref 3) (.imm 4294967295), .pair .wadd (.ref 3) (.imm 1), .sel (.ref 5) (.ref 6) (.imm 0), .sel (.ref 4) (.ref 7) (.imm 0)]
-def machineProc35256 : Proc Load := ⟨2, native35256, (.ldr 8), 80⟩
-def vmProc35256 : Proc Arg := ⟨2, source35256, (.ref 8), 80⟩
-theorem checked35256 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 80 native35256 (.ldr 8) =
-      (vm calls (.ref 8) source35256 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 80 native35256 (.ldr 8)
-    source35256 (.ref 8) rfl rfl
-#print axioms checked35256
-
-def native35440 : List (Row Load) := [.pair .lt (.ldr 1) (.wide 0 []), .pair .bit_and (.ldr 0) (.wide 255 []), .pair .gt (.ldr 1) (.wide 7 []), .pair .bit_and (.ldr 0) (.wide 255 []), .pair .bit_and (.ldr 0) (.wide 255 []), .pair .shl (.wide 1 []) (.ldr 1), .pair .bit_xor (.wide 255 []) (.ldr 7), .pair .bit_and (.ldr 6) (.ldr 8), .sel (.ldr 4) (.ldr 5) (.ldr 9), .sel (.ldr 2) (.ldr 3) (.ldr 10)]
-def source35440 : List (Row Arg) := [.pair .lt (.ref 1) (.imm 0), .pair .bit_and (.ref 0) (.imm 255), .pair .gt (.ref 1) (.imm 7), .pair .bit_and (.ref 0) (.imm 255), .pair .bit_and (.ref 0) (.imm 255), .pair .shl (.imm 1) (.ref 1), .pair .bit_xor (.imm 255) (.ref 7), .pair .bit_and (.ref 6) (.ref 8), .sel (.ref 4) (.ref 5) (.ref 9), .sel (.ref 2) (.ref 3) (.ref 10)]
-def machineProc35440 : Proc Load := ⟨2, native35440, (.ldr 11), 112⟩
-def vmProc35440 : Proc Arg := ⟨2, source35440, (.ref 11), 112⟩
-theorem checked35440 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 112 native35440 (.ldr 11) =
-      (vm calls (.ref 11) source35440 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 112 native35440 (.ldr 11)
-    source35440 (.ref 11) rfl rfl
-#print axioms checked35440
-
-def native35656 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 32768 []), .pair .le (.ldr 1) (.wide 1232 []), .sel (.ldr 3) (.wide 1 []) (.wide 0 []), .pair .eq (.ldr 0) (.wide 34560 []), .pair .ge (.ldr 1) (.wide 16 []), .sel (.ldr 6) (.wide 2 []) (.wide 0 []), .sel (.ldr 5) (.ldr 7) (.wide 0 []), .sel (.ldr 2) (.ldr 4) (.ldr 8)]
-def source35656 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 32768), .pair .le (.ref 1) (.imm 1232), .sel (.ref 3) (.imm 1) (.imm 0), .pair .eq (.ref 0) (.imm 34560), .pair .ge (.ref 1) (.imm 16), .sel (.ref 6) (.imm 2) (.imm 0), .sel (.ref 5) (.ref 7) (.imm 0), .sel (.ref 2) (.ref 4) (.ref 8)]
-def machineProc35656 : Proc Load := ⟨2, native35656, (.ldr 9), 96⟩
-def vmProc35656 : Proc Arg := ⟨2, source35656, (.ref 9), 96⟩
-theorem checked35656 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 96 native35656 (.ldr 9) =
-      (vm calls (.ref 9) source35656 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 96 native35656 (.ldr 9)
-    source35656 (.ref 9) rfl rfl
-#print axioms checked35656
-
-def native35864 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 1) (.wide 15 []), .pair .eq (.ldr 2) (.wide 15 []), .pair .eq (.ldr 2) (.wide 7 []), .pair .ushr (.ldr 0) (.wide 32 []), .pair .bit_and (.ldr 5) (.wide 65535 []), .pair .ushr (.ldr 0) (.wide 16 []), .pair .bit_and (.ldr 7) (.wide 65535 []), .pair .eq (.ldr 6) (.ldr 8), .sel (.ldr 9) (.wide 1 []) (.wide 0 []), .sel (.ldr 4) (.ldr 10) (.wide 0 []), .sel (.ldr 3) (.wide 2 []) (.ldr 11)]
-def source35864 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 1) (.imm 15), .pair .eq (.ref 2) (.imm 15), .pair .eq (.ref 2) (.imm 7), .pair .ushr (.ref 0) (.imm 32), .pair .bit_and (.ref 5) (.imm 65535), .pair .ushr (.ref 0) (.imm 16), .pair .bit_and (.ref 7) (.imm 65535), .pair .eq (.ref 6) (.ref 8), .sel (.ref 9) (.imm 1) (.imm 0), .sel (.ref 4) (.ref 10) (.imm 0), .sel (.ref 3) (.imm 2) (.ref 11)]
-def machineProc35864 : Proc Load := ⟨1, native35864, (.ldr 12), 112⟩
-def vmProc35864 : Proc Arg := ⟨1, source35864, (.ref 12), 112⟩
-theorem checked35864 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 112 native35864 (.ldr 12) =
-      (vm calls (.ref 12) source35864 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 112 native35864 (.ldr 12)
-    source35864 (.ref 12) rfl rfl
-#print axioms checked35864
-
-def native36120 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 3 []), .pair .eq (.ldr 1) (.wide 3 []), .pair .ushr (.ldr 0) (.wide 2 []), .pair .bit_and (.ldr 3) (.wide 7 []), .pair .ushr (.ldr 0) (.wide 7 []), .pair .bit_and (.ldr 5) (.wide 1 []), .pair .eq (.ldr 6) (.wide 0 []), .pair .ushr (.ldr 0) (.wide 53 []), .pair .bit_and (.ldr 8) (.wide 1 []), .pair .ushr (.ldr 0) (.wide 54 []), .pair .bit_and (.ldr 10) (.wide 1 []), .pair .bit_and (.ldr 9) (.ldr 11), .pair .eq (.ldr 12) (.wide 1 []), .sel (.ldr 13) (.wide 1 []) (.wide 0 []), .sel (.ldr 7) (.ldr 14) (.wide 1 []), .pair .eq (.ldr 11) (.wide 0 []), .pair .eq (.ldr 9) (.wide 1 []), .sel (.ldr 17) (.wide 1 []) (.wide 0 []), .sel (.ldr 16) (.ldr 18) (.wide 1 []), .pair .eq (.ldr 4) (.wide 1 []), .pair .eq (.ldr 4) (.wide 0 []), .pair .eq (.ldr 4) (.wide 2 []), .sel (.ldr 22) (.ldr 12) (.wide 0 []), .sel (.ldr 21) (.ldr 12) (.ldr 23), .sel (.ldr 20) (.wide 1 []) (.ldr 24), .pair .eq (.ldr 15) (.wide 1 []), .pair .eq (.ldr 19) (.wide 1 []), .sel (.ldr 27) (.ldr 25) (.wide 0 []), .sel (.ldr 26) (.ldr 28) (.wide 0 []), .pair .eq (.ldr 0) (.wide 0 []), .sel (.ldr 30) (.wide 1 []) (.wide 0 []), .sel (.ldr 2) (.ldr 29) (.ldr 31)]
-def source36120 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 3), .pair .eq (.ref 1) (.imm 3), .pair .ushr (.ref 0) (.imm 2), .pair .bit_and (.ref 3) (.imm 7), .pair .ushr (.ref 0) (.imm 7), .pair .bit_and (.ref 5) (.imm 1), .pair .eq (.ref 6) (.imm 0), .pair .ushr (.ref 0) (.imm 53), .pair .bit_and (.ref 8) (.imm 1), .pair .ushr (.ref 0) (.imm 54), .pair .bit_and (.ref 10) (.imm 1), .pair .bit_and (.ref 9) (.ref 11), .pair .eq (.ref 12) (.imm 1), .sel (.ref 13) (.imm 1) (.imm 0), .sel (.ref 7) (.ref 14) (.imm 1), .pair .eq (.ref 11) (.imm 0), .pair .eq (.ref 9) (.imm 1), .sel (.ref 17) (.imm 1) (.imm 0), .sel (.ref 16) (.ref 18) (.imm 1), .pair .eq (.ref 4) (.imm 1), .pair .eq (.ref 4) (.imm 0), .pair .eq (.ref 4) (.imm 2), .sel (.ref 22) (.ref 12) (.imm 0), .sel (.ref 21) (.ref 12) (.ref 23), .sel (.ref 20) (.imm 1) (.ref 24), .pair .eq (.ref 15) (.imm 1), .pair .eq (.ref 19) (.imm 1), .sel (.ref 27) (.ref 25) (.imm 0), .sel (.ref 26) (.ref 28) (.imm 0), .pair .eq (.ref 0) (.imm 0), .sel (.ref 30) (.imm 1) (.imm 0), .sel (.ref 2) (.ref 29) (.ref 31)]
-def machineProc36120 : Proc Load := ⟨1, native36120, (.ldr 32), 272⟩
-def vmProc36120 : Proc Arg := ⟨1, source36120, (.ref 32), 272⟩
-theorem checked36120 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 272 native36120 (.ldr 32) =
-      (vm calls (.ref 32) source36120 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 272 native36120 (.ldr 32)
-    source36120 (.ref 32) rfl rfl
-#print axioms checked36120
-
-def native36792 : List (Row Load) := [.pair .lt (.ldr 0) (.wide 8 []), .sel (.ldr 1) (.wide 28515 [⟨1, 29806⟩, ⟨2, 28261⟩, ⟨3, 11636⟩]) (.wide 25964 [⟨1, 26478⟩, ⟨2, 26740⟩]), .pair .bit_and (.ldr 0) (.wide 7 []), .pair .shl (.ldr 3) (.wide 3 []), .pair .ushr (.ldr 2) (.ldr 4), .pair .bit_and (.ldr 5) (.wide 255 [])]
-def source36792 : List (Row Arg) := [.pair .lt (.ref 0) (.imm 8), .sel (.ref 1) (.imm 3275364211029340003) (.imm 114849160783212), .pair .bit_and (.ref 0) (.imm 7), .pair .shl (.ref 3) (.imm 3), .pair .ushr (.ref 2) (.ref 4), .pair .bit_and (.ref 5) (.imm 255)]
-def machineProc36792 : Proc Load := ⟨1, native36792, (.ldr 6), 64⟩
-def vmProc36792 : Proc Arg := ⟨1, source36792, (.ref 6), 64⟩
-theorem checked36792 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 64 native36792 (.ldr 6) =
-      (vm calls (.ref 6) source36792 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 64 native36792 (.ldr 6)
-    source36792 (.ref 6) rfl rfl
-#print axioms checked36792
-
-def native36948 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 28 []), .pair .bit_and (.ldr 1) (.wide 1 [])]
-def source36948 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 28), .pair .bit_and (.ref 1) (.imm 1)]
-def machineProc36948 : Proc Load := ⟨1, native36948, (.ldr 2), 32⟩
-def vmProc36948 : Proc Arg := ⟨1, source36948, (.ref 2), 32⟩
-theorem checked36948 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 32 native36948 (.ldr 2) =
-      (vm calls (.ref 2) source36948 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 32 native36948 (.ldr 2)
-    source36948 (.ref 2) rfl rfl
-#print axioms checked36948
-
-def native37008 : List (Row Load) := [.pair .ushr (.ldr 2) (.wide 0 []), .pair .bit_and (.ldr 4) (.wide 1 []), .pair .ushr (.ldr 2) (.wide 1 []), .pair .bit_and (.ldr 6) (.wide 1 []), .pair .ushr (.ldr 2) (.wide 2 []), .pair .bit_and (.ldr 8) (.wide 1 []), .pair .eq (.ldr 1) (.wide 80 []), .pair .eq (.ldr 1) (.wide 443 []), .sel (.ldr 10) (.wide 1 []) (.ldr 11), .pair .eq (.ldr 9) (.wide 1 []), .pair .gt (.ldr 3) (.wide 0 []), .sel (.ldr 13) (.ldr 14) (.wide 1 []), .sel (.ldr 15) (.wide 1 []) (.wide 2 []), .pair .eq (.ldr 0) (.wide 0 []), .pair .eq (.ldr 5) (.wide 1 []), .pair .eq (.ldr 7) (.wide 1 []), .sel (.ldr 19) (.wide 1 []) (.ldr 16), .sel (.ldr 12) (.ldr 20) (.wide 0 []), .sel (.ldr 18) (.wide 0 []) (.ldr 21), .sel (.ldr 17) (.wide 1 []) (.ldr 22)]
-def source37008 : List (Row Arg) := [.pair .ushr (.ref 2) (.imm 0), .pair .bit_and (.ref 4) (.imm 1), .pair .ushr (.ref 2) (.imm 1), .pair .bit_and (.ref 6) (.imm 1), .pair .ushr (.ref 2) (.imm 2), .pair .bit_and (.ref 8) (.imm 1), .pair .eq (.ref 1) (.imm 80), .pair .eq (.ref 1) (.imm 443), .sel (.ref 10) (.imm 1) (.ref 11), .pair .eq (.ref 9) (.imm 1), .pair .gt (.ref 3) (.imm 0), .sel (.ref 13) (.ref 14) (.imm 1), .sel (.ref 15) (.imm 1) (.imm 2), .pair .eq (.ref 0) (.imm 0), .pair .eq (.ref 5) (.imm 1), .pair .eq (.ref 7) (.imm 1), .sel (.ref 19) (.imm 1) (.ref 16), .sel (.ref 12) (.ref 20) (.imm 0), .sel (.ref 18) (.imm 0) (.ref 21), .sel (.ref 17) (.imm 1) (.ref 22)]
-def machineProc37008 : Proc Load := ⟨4, native37008, (.ldr 23), 208⟩
-def vmProc37008 : Proc Arg := ⟨4, source37008, (.ref 23), 208⟩
-theorem checked37008 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 208 native37008 (.ldr 23) =
-      (vm calls (.ref 23) source37008 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 208 native37008 (.ldr 23)
-    source37008 (.ref 23) rfl rfl
-#print axioms checked37008
-
-def native37452 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65535 [⟨1, 65535⟩]), .pair .ushr (.ldr 3) (.wide 24 []), .pair .ushr (.ldr 3) (.wide 16 []), .pair .eq (.ldr 5) (.wide 43518 []), .pair .eq (.ldr 3) (.wide 43518 [⟨1, 43518⟩]), .pair .eq (.ldr 2) (.wide 6 []), .sel (.ldr 7) (.ldr 8) (.wide 0 []), .pair .eq (.ldr 4) (.wide 0 []), .pair .eq (.ldr 4) (.wide 127 []), .pair .ge (.ldr 4) (.wide 224 []), .pair .bit_and (.ldr 1) (.wide 65535 [⟨1, 65535⟩]), .pair .eq (.ldr 3) (.ldr 13), .sel (.ldr 9) (.wide 1 []) (.wide 0 []), .sel (.ldr 6) (.ldr 15) (.wide 1 []), .sel (.ldr 14) (.wide 0 []) (.ldr 16), .sel (.ldr 12) (.wide 0 []) (.ldr 17), .sel (.ldr 11) (.wide 0 []) (.ldr 18), .sel (.ldr 10) (.wide 0 []) (.ldr 19)]
-def source37452 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 4294967295), .pair .ushr (.ref 3) (.imm 24), .pair .ushr (.ref 3) (.imm 16), .pair .eq (.ref 5) (.imm 43518), .pair .eq (.ref 3) (.imm 2852039166), .pair .eq (.ref 2) (.imm 6), .sel (.ref 7) (.ref 8) (.imm 0), .pair .eq (.ref 4) (.imm 0), .pair .eq (.ref 4) (.imm 127), .pair .ge (.ref 4) (.imm 224), .pair .bit_and (.ref 1) (.imm 4294967295), .pair .eq (.ref 3) (.ref 13), .sel (.ref 9) (.imm 1) (.imm 0), .sel (.ref 6) (.ref 15) (.imm 1), .sel (.ref 14) (.imm 0) (.ref 16), .sel (.ref 12) (.imm 0) (.ref 17), .sel (.ref 11) (.imm 0) (.ref 18), .sel (.ref 10) (.imm 0) (.ref 19)]
-def machineProc37452 : Proc Load := ⟨3, native37452, (.ldr 20), 176⟩
-def vmProc37452 : Proc Arg := ⟨3, source37452, (.ref 20), 176⟩
-theorem checked37452 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 176 native37452 (.ldr 20) =
-      (vm calls (.ref 20) source37452 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 176 native37452 (.ldr 20)
-    source37452 (.ref 20) rfl rfl
-#print axioms checked37452
-
-def native37872 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 4) (.wide 255 []), .pair .ushr (.ldr 0) (.wide 8 []), .pair .bit_and (.ldr 6) (.wide 1 []), .pair .ushr (.ldr 0) (.wide 16 []), .pair .bit_and (.ldr 8) (.wide 65535 []), .pair .gt (.ldr 9) (.wide 0 []), .pair .eq (.ldr 7) (.wide 1 []), .sel (.ldr 10) (.wide 1 []) (.ldr 11), .pair .eq (.ldr 5) (.wide 1 []), .sel (.ldr 13) (.wide 2 []) (.ldr 5), .pair .bit_or (.ldr 5) (.wide 768 []), .pair .bit_or (.ldr 5) (.wide 1792 []), .sel (.ldr 12) (.ldr 15) (.ldr 16), .sel (.ldr 13) (.wide 1793 []) (.ldr 17), .pair .bit_or (.ldr 14) (.wide 768 []), .sel (.ldr 12) (.ldr 19) (.ldr 14), .pair .eq (.ldr 1) (.wide 0 []), .call 54096 [(.ldr 14), (.ldr 7), (.ldr 9), (.ldr 3)], .sel (.ldr 21) (.ldr 22) (.ldr 20), .pair .eq (.ldr 1) (.wide 2 []), .pair .eq (.ldr 2) (.wide 3 []), .sel (.ldr 25) (.ldr 23) (.wide 1 []), .pair .eq (.ldr 2) (.wide 0 []), .pair .bit_or (.ldr 5) (.wide 1792 []), .sel (.ldr 27) (.ldr 28) (.ldr 23), .sel (.ldr 13) (.ldr 26) (.ldr 29), .sel (.ldr 24) (.ldr 18) (.ldr 30)]
-def source37872 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 4) (.imm 255), .pair .ushr (.ref 0) (.imm 8), .pair .bit_and (.ref 6) (.imm 1), .pair .ushr (.ref 0) (.imm 16), .pair .bit_and (.ref 8) (.imm 65535), .pair .gt (.ref 9) (.imm 0), .pair .eq (.ref 7) (.imm 1), .sel (.ref 10) (.imm 1) (.ref 11), .pair .eq (.ref 5) (.imm 1), .sel (.ref 13) (.imm 2) (.ref 5), .pair .bit_or (.ref 5) (.imm 768), .pair .bit_or (.ref 5) (.imm 1792), .sel (.ref 12) (.ref 15) (.ref 16), .sel (.ref 13) (.imm 1793) (.ref 17), .pair .bit_or (.ref 14) (.imm 768), .sel (.ref 12) (.ref 19) (.ref 14), .pair .eq (.ref 1) (.imm 0), .call 54096 [(.ref 14), (.ref 7), (.ref 9), (.ref 3)], .sel (.ref 21) (.ref 22) (.ref 20), .pair .eq (.ref 1) (.imm 2), .pair .eq (.ref 2) (.imm 3), .sel (.ref 25) (.ref 23) (.imm 1), .pair .eq (.ref 2) (.imm 0), .pair .bit_or (.ref 5) (.imm 1792), .sel (.ref 27) (.ref 28) (.ref 23), .sel (.ref 13) (.ref 26) (.ref 29), .sel (.ref 24) (.ref 18) (.ref 30)]
-def machineProc37872 : Proc Load := ⟨4, native37872, (.ldr 31), 272⟩
-def vmProc37872 : Proc Arg := ⟨4, source37872, (.ref 31), 272⟩
-theorem checked37872 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 272 native37872 (.ldr 31) =
-      (vm calls (.ref 31) source37872 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 272 native37872 (.ldr 31)
-    source37872 (.ref 31) rfl rfl
-#print axioms checked37872
-
-def native38480 : List (Row Load) := [.pair .bit_and (.ldr 2) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_xor (.ldr 3) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_and (.ldr 0) (.ldr 4), .pair .bit_and (.ldr 0) (.ldr 2), .pair .bit_and (.ldr 1) (.ldr 2), .pair .eq (.ldr 6) (.ldr 7), .pair .eq (.ldr 5) (.wide 0 []), .pair .eq (.ldr 5) (.ldr 4), .sel (.ldr 10) (.wide 0 []) (.wide 1 []), .sel (.ldr 9) (.wide 0 []) (.ldr 11), .sel (.ldr 8) (.ldr 12) (.wide 0 [])]
-def source38480 : List (Row Arg) := [.pair .bit_and (.ref 2) (.imm 4294967295), .pair .bit_xor (.ref 3) (.imm 4294967295), .pair .bit_and (.ref 0) (.ref 4), .pair .bit_and (.ref 0) (.ref 2), .pair .bit_and (.ref 1) (.ref 2), .pair .eq (.ref 6) (.ref 7), .pair .eq (.ref 5) (.imm 0), .pair .eq (.ref 5) (.ref 4), .sel (.ref 10) (.imm 0) (.imm 1), .sel (.ref 9) (.imm 0) (.ref 11), .sel (.ref 8) (.ref 12) (.imm 0)]
-def machineProc38480 : Proc Load := ⟨3, native38480, (.ldr 13), 128⟩
-def vmProc38480 : Proc Arg := ⟨3, source38480, (.ref 13), 128⟩
-theorem checked38480 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 128 native38480 (.ldr 13) =
-      (vm calls (.ref 13) source38480 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 128 native38480 (.ldr 13)
-    source38480 (.ref 13) rfl rfl
-#print axioms checked38480
-
-def native38736 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65535 [⟨1, 65535⟩]), .call 42084 [(.ldr 1)], .pair .wadd (.ldr 4) (.ldr 5), .pair .bit_and (.ldr 2) (.wide 65535 [⟨1, 65535⟩]), .call 27088 [(.ldr 3)], .pair .wadd (.ldr 7) (.ldr 8), .pair .wadd (.ldr 6) (.ldr 9), .pair .bit_and (.ldr 10) (.wide 65535 [⟨1, 65535⟩])]
-def source38736 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 4294967295), .call 42084 [(.ref 1)], .pair .wadd (.ref 4) (.ref 5), .pair .bit_and (.ref 2) (.imm 4294967295), .call 27088 [(.ref 3)], .pair .wadd (.ref 7) (.ref 8), .pair .wadd (.ref 6) (.ref 9), .pair .bit_and (.ref 10) (.imm 4294967295)]
-def machineProc38736 : Proc Load := ⟨4, native38736, (.ldr 11), 112⟩
-def vmProc38736 : Proc Arg := ⟨4, source38736, (.ref 11), 112⟩
-theorem checked38736 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 112 native38736 (.ldr 11) =
-      (vm calls (.ref 11) source38736 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 112 native38736 (.ldr 11)
-    source38736 (.ref 11) rfl rfl
-#print axioms checked38736
-
-def native38916 : List (Row Load) := [.pair .wsub (.ldr 0) (.ldr 1), .pair .eq (.ldr 3) (.wide 1 []), .pair .gt (.ldr 2) (.wide 0 []), .pair .ge (.ldr 4) (.ldr 2), .sel (.ldr 7) (.wide 1 []) (.wide 0 []), .sel (.ldr 6) (.ldr 8) (.wide 0 []), .sel (.ldr 5) (.ldr 9) (.wide 0 [])]
-def source38916 : List (Row Arg) := [.pair .wsub (.ref 0) (.ref 1), .pair .eq (.ref 3) (.imm 1), .pair .gt (.ref 2) (.imm 0), .pair .ge (.ref 4) (.ref 2), .sel (.ref 7) (.imm 1) (.imm 0), .sel (.ref 6) (.ref 8) (.imm 0), .sel (.ref 5) (.ref 9) (.imm 0)]
-def machineProc38916 : Proc Load := ⟨4, native38916, (.ldr 10), 96⟩
-def vmProc38916 : Proc Arg := ⟨4, source38916, (.ref 10), 96⟩
+def native6832 : List (Row Load) := [.pair .gt (.ldr 0) (.wide 32 []), .sel (.ldr 1) (.wide 266 []) (.wide 0 [])]
+def source6832 : List (Row Arg) := [.pair .gt (.ref 0) (.imm 32), .sel (.ref 1) (.imm 266) (.imm 0)]
+def machineProc6832 : Proc Load := ⟨1, native6832, (.ldr 2), 32⟩
+def vmProc6832 : Proc Arg := ⟨1, source6832, (.ref 2), 32⟩
+theorem checked6832 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 32 native6832 (.ldr 2) =
+      (vm calls (.ref 2) source6832 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 32 native6832 (.ldr 2)
+    source6832 (.ref 2) rfl rfl
+#print axioms checked6832
+
+def native6904 : List (Row Load) := [.pair .wmul (.ldr 1) (.wide 38 []), .pair .wadd (.ldr 0) (.ldr 2)]
+def source6904 : List (Row Arg) := [.pair .wmul (.ref 1) (.imm 38), .pair .wadd (.ref 0) (.ref 2)]
+def machineProc6904 : Proc Load := ⟨2, native6904, (.ldr 3), 48⟩
+def vmProc6904 : Proc Arg := ⟨2, source6904, (.ref 3), 48⟩
+theorem checked6904 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 48 native6904 (.ldr 3) =
+      (vm calls (.ref 3) source6904 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 48 native6904 (.ldr 3)
+    source6904 (.ref 3) rfl rfl
+#print axioms checked6904
+
+def native6968 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 32767 []), .pair .wadd (.ldr 1) (.wide 1 []), .pair .bit_and (.ldr 2) (.wide 32767 []), .pair .eq (.ldr 3) (.wide 0 []), .sel (.ldr 4) (.wide 1 []) (.ldr 3)]
+def source6968 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 32767), .pair .wadd (.ref 1) (.imm 1), .pair .bit_and (.ref 2) (.imm 32767), .pair .eq (.ref 3) (.imm 0), .sel (.ref 4) (.imm 1) (.ref 3)]
+def machineProc6968 : Proc Load := ⟨1, native6968, (.ldr 5), 64⟩
+def vmProc6968 : Proc Arg := ⟨1, source6968, (.ref 5), 64⟩
+theorem checked6968 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 64 native6968 (.ldr 5) =
+      (vm calls (.ref 5) source6968 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 64 native6968 (.ldr 5)
+    source6968 (.ref 5) rfl rfl
+#print axioms checked6968
+
+def native7088 : List (Row Load) := [.pair .ushr (.ldr 1) (.wide 26 []), .pair .wmul (.ldr 2) (.wide 5 []), .pair .wadd (.ldr 0) (.ldr 3)]
+def source7088 : List (Row Arg) := [.pair .ushr (.ref 1) (.imm 26), .pair .wmul (.ref 2) (.imm 5), .pair .wadd (.ref 0) (.ref 3)]
+def machineProc7088 : Proc Load := ⟨2, native7088, (.ldr 4), 48⟩
+def vmProc7088 : Proc Arg := ⟨2, source7088, (.ref 4), 48⟩
+theorem checked7088 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 48 native7088 (.ldr 4) =
+      (vm calls (.ref 4) source7088 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 48 native7088 (.ldr 4)
+    source7088 (.ref 4) rfl rfl
+#print axioms checked7088
+
+def native7168 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_and (.ldr 1) (.wide 65535 [⟨1, 65535⟩]), .pair .eq (.ldr 2) (.wide 65535 [⟨1, 65535⟩]), .pair .eq (.ldr 3) (.wide 0 []), .pair .eq (.ldr 2) (.ldr 3), .sel (.ldr 6) (.wide 1 []) (.wide 0 []), .sel (.ldr 5) (.wide 1 []) (.ldr 7), .sel (.ldr 4) (.wide 1 []) (.ldr 8)]
+def source7168 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 4294967295), .pair .bit_and (.ref 1) (.imm 4294967295), .pair .eq (.ref 2) (.imm 4294967295), .pair .eq (.ref 3) (.imm 0), .pair .eq (.ref 2) (.ref 3), .sel (.ref 6) (.imm 1) (.imm 0), .sel (.ref 5) (.imm 1) (.ref 7), .sel (.ref 4) (.imm 1) (.ref 8)]
+def machineProc7168 : Proc Load := ⟨2, native7168, (.ldr 9), 96⟩
+def vmProc7168 : Proc Arg := ⟨2, source7168, (.ref 9), 96⟩
+theorem checked7168 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 96 native7168 (.ldr 9) =
+      (vm calls (.ref 9) source7168 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 96 native7168 (.ldr 9)
+    source7168 (.ref 9) rfl rfl
+#print axioms checked7168
+
+def native7376 : List (Row Load) := [.pair .bit_and (.ldr 2) (.wide 1 []), .pair .wsub (.wide 0 []) (.ldr 3), .pair .bit_xor (.ldr 0) (.ldr 1), .pair .bit_and (.ldr 4) (.ldr 5), .pair .bit_xor (.ldr 0) (.ldr 6)]
+def source7376 : List (Row Arg) := [.pair .bit_and (.ref 2) (.imm 1), .pair .wsub (.imm 0) (.ref 3), .pair .bit_xor (.ref 0) (.ref 1), .pair .bit_and (.ref 4) (.ref 5), .pair .bit_xor (.ref 0) (.ref 6)]
+def machineProc7376 : Proc Load := ⟨3, native7376, (.ldr 7), 80⟩
+def vmProc7376 : Proc Arg := ⟨3, source7376, (.ref 7), 80⟩
+theorem checked7376 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 80 native7376 (.ldr 7) =
+      (vm calls (.ref 7) source7376 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 80 native7376 (.ldr 7)
+    source7376 (.ref 7) rfl rfl
+#print axioms checked7376
+
+def native7492 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 255 []), .pair .ushr (.ldr 1) (.wide 0 []), .pair .bit_and (.ldr 2) (.wide 1 []), .pair .eq (.ldr 3) (.wide 0 []), .pair .ushr (.ldr 1) (.wide 1 []), .pair .bit_and (.ldr 5) (.wide 1 []), .pair .eq (.ldr 6) (.wide 0 []), .pair .ushr (.ldr 1) (.wide 2 []), .pair .bit_and (.ldr 8) (.wide 1 []), .pair .eq (.ldr 9) (.wide 0 []), .pair .ushr (.ldr 1) (.wide 3 []), .pair .bit_and (.ldr 11) (.wide 1 []), .pair .eq (.ldr 12) (.wide 0 []), .pair .ushr (.ldr 1) (.wide 4 []), .pair .bit_and (.ldr 14) (.wide 1 []), .pair .eq (.ldr 15) (.wide 0 []), .pair .ushr (.ldr 1) (.wide 5 []), .pair .bit_and (.ldr 17) (.wide 1 []), .pair .eq (.ldr 18) (.wide 0 []), .pair .ushr (.ldr 1) (.wide 6 []), .pair .bit_and (.ldr 20) (.wide 1 []), .pair .eq (.ldr 21) (.wide 0 []), .pair .ushr (.ldr 1) (.wide 7 []), .pair .bit_and (.ldr 23) (.wide 1 []), .pair .eq (.ldr 24) (.wide 0 []), .sel (.ldr 25) (.wide 7 []) (.wide 65535 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 65535⟩]), .sel (.ldr 22) (.wide 6 []) (.ldr 26), .sel (.ldr 19) (.wide 5 []) (.ldr 27), .sel (.ldr 16) (.wide 4 []) (.ldr 28), .sel (.ldr 13) (.wide 3 []) (.ldr 29), .sel (.ldr 10) (.wide 2 []) (.ldr 30), .sel (.ldr 7) (.wide 1 []) (.ldr 31), .sel (.ldr 4) (.wide 0 []) (.ldr 32)]
+def source7492 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 255), .pair .ushr (.ref 1) (.imm 0), .pair .bit_and (.ref 2) (.imm 1), .pair .eq (.ref 3) (.imm 0), .pair .ushr (.ref 1) (.imm 1), .pair .bit_and (.ref 5) (.imm 1), .pair .eq (.ref 6) (.imm 0), .pair .ushr (.ref 1) (.imm 2), .pair .bit_and (.ref 8) (.imm 1), .pair .eq (.ref 9) (.imm 0), .pair .ushr (.ref 1) (.imm 3), .pair .bit_and (.ref 11) (.imm 1), .pair .eq (.ref 12) (.imm 0), .pair .ushr (.ref 1) (.imm 4), .pair .bit_and (.ref 14) (.imm 1), .pair .eq (.ref 15) (.imm 0), .pair .ushr (.ref 1) (.imm 5), .pair .bit_and (.ref 17) (.imm 1), .pair .eq (.ref 18) (.imm 0), .pair .ushr (.ref 1) (.imm 6), .pair .bit_and (.ref 20) (.imm 1), .pair .eq (.ref 21) (.imm 0), .pair .ushr (.ref 1) (.imm 7), .pair .bit_and (.ref 23) (.imm 1), .pair .eq (.ref 24) (.imm 0), .sel (.ref 25) (.imm 7) (.imm 18446744073709551615), .sel (.ref 22) (.imm 6) (.ref 26), .sel (.ref 19) (.imm 5) (.ref 27), .sel (.ref 16) (.imm 4) (.ref 28), .sel (.ref 13) (.imm 3) (.ref 29), .sel (.ref 10) (.imm 2) (.ref 30), .sel (.ref 7) (.imm 1) (.ref 31), .sel (.ref 4) (.imm 0) (.ref 32)]
+def machineProc7492 : Proc Load := ⟨1, native7492, (.ldr 33), 288⟩
+def vmProc7492 : Proc Arg := ⟨1, source7492, (.ref 33), 288⟩
+theorem checked7492 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 288 native7492 (.ldr 33) =
+      (vm calls (.ref 33) source7492 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 288 native7492 (.ldr 33)
+    source7492 (.ref 33) rfl rfl
+#print axioms checked7492
+
+def native8156 : List (Row Load) := [.pair .lt (.ldr 0) (.wide 1 []), .pair .gt (.ldr 0) (.wide 15 []), .sel (.ldr 2) (.wide 0 []) (.ldr 0), .sel (.ldr 1) (.wide 0 []) (.ldr 3)]
+def source8156 : List (Row Arg) := [.pair .lt (.ref 0) (.imm 1), .pair .gt (.ref 0) (.imm 15), .sel (.ref 2) (.imm 0) (.ref 0), .sel (.ref 1) (.imm 0) (.ref 3)]
+def machineProc8156 : Proc Load := ⟨1, native8156, (.ldr 4), 48⟩
+def vmProc8156 : Proc Arg := ⟨1, source8156, (.ref 4), 48⟩
+theorem checked8156 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 48 native8156 (.ldr 4) =
+      (vm calls (.ref 4) source8156 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 48 native8156 (.ldr 4)
+    source8156 (.ref 4) rfl rfl
+#print axioms checked8156
+
+def native8272 : List (Row Load) := [.pair .bit_and (.ldr 1) (.wide 65535 []), .pair .bit_and (.ldr 0) (.wide 255 []), .pair .shl (.ldr 4) (.wide 16 []), .pair .bit_and (.ldr 2) (.wide 255 []), .pair .shl (.ldr 6) (.wide 24 []), .pair .bit_or (.ldr 5) (.ldr 7), .pair .bit_or (.ldr 3) (.ldr 8)]
+def source8272 : List (Row Arg) := [.pair .bit_and (.ref 1) (.imm 65535), .pair .bit_and (.ref 0) (.imm 255), .pair .shl (.ref 4) (.imm 16), .pair .bit_and (.ref 2) (.imm 255), .pair .shl (.ref 6) (.imm 24), .pair .bit_or (.ref 5) (.ref 7), .pair .bit_or (.ref 3) (.ref 8)]
+def machineProc8272 : Proc Load := ⟨3, native8272, (.ldr 9), 96⟩
+def vmProc8272 : Proc Arg := ⟨3, source8272, (.ref 9), 96⟩
+theorem checked8272 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 96 native8272 (.ldr 9) =
+      (vm calls (.ref 9) source8272 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 96 native8272 (.ldr 9)
+    source8272 (.ref 9) rfl rfl
+#print axioms checked8272
+
+def native8420 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65535 [⟨1, 1023⟩])]
+def source8420 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 67108863)]
+def machineProc8420 : Proc Load := ⟨1, native8420, (.ldr 1), 32⟩
+def vmProc8420 : Proc Arg := ⟨1, source8420, (.ref 1), 32⟩
+theorem checked8420 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 32 native8420 (.ldr 1) =
+      (vm calls (.ref 1) source8420 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 32 native8420 (.ldr 1)
+    source8420 (.ref 1) rfl rfl
+#print axioms checked8420
+
+def native8468 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 1 []), .pair .wadd (.ldr 1) (.ldr 2), .pair .le (.ldr 4) (.wide 17408 []), .sel (.ldr 5) (.wide 1 []) (.wide 0 []), .sel (.ldr 3) (.ldr 6) (.wide 0 [])]
+def source8468 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 1), .pair .wadd (.ref 1) (.ref 2), .pair .le (.ref 4) (.imm 17408), .sel (.ref 5) (.imm 1) (.imm 0), .sel (.ref 3) (.ref 6) (.imm 0)]
+def machineProc8468 : Proc Load := ⟨3, native8468, (.ldr 7), 80⟩
+def vmProc8468 : Proc Arg := ⟨3, source8468, (.ref 7), 80⟩
+theorem checked8468 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 80 native8468 (.ldr 7) =
+      (vm calls (.ref 7) source8468 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 80 native8468 (.ldr 7)
+    source8468 (.ref 7) rfl rfl
+#print axioms checked8468
+
+def native8608 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 46 []), .pair .ge (.ldr 0) (.wide 48 []), .pair .le (.ldr 0) (.wide 58 []), .sel (.ldr 2) (.ldr 3) (.wide 0 []), .pair .ge (.ldr 0) (.wide 65 []), .pair .le (.ldr 0) (.wide 70 []), .sel (.ldr 5) (.ldr 6) (.wide 0 []), .pair .ge (.ldr 0) (.wide 97 []), .pair .le (.ldr 0) (.wide 102 []), .sel (.ldr 8) (.ldr 9) (.wide 0 []), .sel (.ldr 10) (.wide 1 []) (.wide 0 []), .sel (.ldr 7) (.wide 1 []) (.ldr 11), .sel (.ldr 4) (.wide 1 []) (.ldr 12), .sel (.ldr 1) (.wide 1 []) (.ldr 13)]
+def source8608 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 46), .pair .ge (.ref 0) (.imm 48), .pair .le (.ref 0) (.imm 58), .sel (.ref 2) (.ref 3) (.imm 0), .pair .ge (.ref 0) (.imm 65), .pair .le (.ref 0) (.imm 70), .sel (.ref 5) (.ref 6) (.imm 0), .pair .ge (.ref 0) (.imm 97), .pair .le (.ref 0) (.imm 102), .sel (.ref 8) (.ref 9) (.imm 0), .sel (.ref 10) (.imm 1) (.imm 0), .sel (.ref 7) (.imm 1) (.ref 11), .sel (.ref 4) (.imm 1) (.ref 12), .sel (.ref 1) (.imm 1) (.ref 13)]
+def machineProc8608 : Proc Load := ⟨1, native8608, (.ldr 14), 128⟩
+def vmProc8608 : Proc Arg := ⟨1, source8608, (.ref 14), 128⟩
+theorem checked8608 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 128 native8608 (.ldr 14) =
+      (vm calls (.ref 14) source8608 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 128 native8608 (.ldr 14)
+    source8608 (.ref 14) rfl rfl
+#print axioms checked8608
+
+def native8944 : List (Row Load) := [.call 55920 [(.ldr 1)], .pair .eq (.ldr 4) (.wide 2 []), .sel (.ldr 5) (.wide 0 []) (.wide 1 []), .pair .bit_and (.ldr 3) (.wide 1 []), .pair .eq (.ldr 4) (.wide 1 []), .pair .eq (.ldr 4) (.wide 2 []), .sel (.ldr 9) (.wide 1 []) (.wide 0 []), .sel (.ldr 8) (.wide 1 []) (.ldr 10), .call 56144 [(.wide 200 []), (.wide 1 []), (.wide 1 []), (.ldr 7)], .call 56144 [(.wide 204 []), (.wide 1 []), (.wide 1 []), (.ldr 7)], .call 56144 [(.wide 401 []), (.wide 1 []), (.wide 1 []), (.ldr 7)], .call 56144 [(.wide 405 []), (.wide 1 []), (.wide 1 []), (.ldr 7)], .pair .eq (.ldr 4) (.wide 6 []), .call 61236 [(.wide 204 []), (.wide 19 []), (.wide 0 []), (.ldr 13)], .pair .eq (.ldr 0) (.wide 1 []), .pair .eq (.ldr 11) (.wide 1 []), .call 61236 [(.wide 200 []), (.wide 10 []), (.ldr 6), (.ldr 12)], .call 61236 [(.wide 405 []), (.wide 30 []), (.wide 1 []), (.ldr 15)], .sel (.ldr 19) (.ldr 20) (.ldr 21), .pair .eq (.ldr 2) (.wide 0 []), .call 61236 [(.wide 401 []), (.wide 11 []), (.wide 1 []), (.ldr 14)], .call 67604 [(.ldr 0), (.ldr 4), (.ldr 6), (.ldr 7)], .sel (.ldr 23) (.ldr 24) (.ldr 25), .sel (.ldr 18) (.ldr 22) (.ldr 26), .sel (.ldr 16) (.ldr 17) (.ldr 27)]
+def source8944 : List (Row Arg) := [.call 55920 [(.ref 1)], .pair .eq (.ref 4) (.imm 2), .sel (.ref 5) (.imm 0) (.imm 1), .pair .bit_and (.ref 3) (.imm 1), .pair .eq (.ref 4) (.imm 1), .pair .eq (.ref 4) (.imm 2), .sel (.ref 9) (.imm 1) (.imm 0), .sel (.ref 8) (.imm 1) (.ref 10), .call 56144 [(.imm 200), (.imm 1), (.imm 1), (.ref 7)], .call 56144 [(.imm 204), (.imm 1), (.imm 1), (.ref 7)], .call 56144 [(.imm 401), (.imm 1), (.imm 1), (.ref 7)], .call 56144 [(.imm 405), (.imm 1), (.imm 1), (.ref 7)], .pair .eq (.ref 4) (.imm 6), .call 61236 [(.imm 204), (.imm 19), (.imm 0), (.ref 13)], .pair .eq (.ref 0) (.imm 1), .pair .eq (.ref 11) (.imm 1), .call 61236 [(.imm 200), (.imm 10), (.ref 6), (.ref 12)], .call 61236 [(.imm 405), (.imm 30), (.imm 1), (.ref 15)], .sel (.ref 19) (.ref 20) (.ref 21), .pair .eq (.ref 2) (.imm 0), .call 61236 [(.imm 401), (.imm 11), (.imm 1), (.ref 14)], .call 67604 [(.ref 0), (.ref 4), (.ref 6), (.ref 7)], .sel (.ref 23) (.ref 24) (.ref 25), .sel (.ref 18) (.ref 22) (.ref 26), .sel (.ref 16) (.ref 17) (.ref 27)]
+def machineProc8944 : Proc Load := ⟨4, native8944, (.ldr 28), 240⟩
+def vmProc8944 : Proc Arg := ⟨4, source8944, (.ref 28), 240⟩
+theorem checked8944 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 240 native8944 (.ldr 28) =
+      (vm calls (.ref 28) source8944 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 240 native8944 (.ldr 28)
+    source8944 (.ref 28) rfl rfl
+#print axioms checked8944
+
+def native9576 : List (Row Load) := [.pair .gt (.ldr 3) (.wide 16320 []), .sel (.ldr 4) (.wide 16320 []) (.ldr 3), .pair .gt (.ldr 5) (.ldr 2), .pair .wsub (.ldr 5) (.ldr 2), .sel (.ldr 6) (.ldr 7) (.wide 0 []), .pair .gt (.ldr 0) (.ldr 1), .pair .wsub (.ldr 0) (.ldr 1), .sel (.ldr 9) (.ldr 10) (.wide 0 []), .pair .lt (.ldr 11) (.wide 1360 []), .sel (.ldr 12) (.ldr 11) (.wide 1360 []), .pair .eq (.ldr 2) (.wide 0 []), .sel (.ldr 14) (.ldr 8) (.wide 0 []), .pair .le (.ldr 13) (.ldr 8), .sel (.ldr 16) (.ldr 13) (.ldr 15), .pair .gt (.ldr 17) (.wide 0 []), .pair .wadd (.ldr 1) (.ldr 17), .pair .eq (.ldr 19) (.ldr 0), .pair .lt (.ldr 17) (.ldr 8), .sel (.ldr 21) (.wide 1 []) (.wide 0 []), .sel (.ldr 20) (.ldr 22) (.wide 0 []), .sel (.ldr 18) (.ldr 23) (.wide 0 []), .pair .bit_and (.ldr 17) (.wide 65535 []), .pair .shl (.ldr 24) (.wide 16 []), .pair .bit_or (.ldr 25) (.ldr 26)]
+def source9576 : List (Row Arg) := [.pair .gt (.ref 3) (.imm 16320), .sel (.ref 4) (.imm 16320) (.ref 3), .pair .gt (.ref 5) (.ref 2), .pair .wsub (.ref 5) (.ref 2), .sel (.ref 6) (.ref 7) (.imm 0), .pair .gt (.ref 0) (.ref 1), .pair .wsub (.ref 0) (.ref 1), .sel (.ref 9) (.ref 10) (.imm 0), .pair .lt (.ref 11) (.imm 1360), .sel (.ref 12) (.ref 11) (.imm 1360), .pair .eq (.ref 2) (.imm 0), .sel (.ref 14) (.ref 8) (.imm 0), .pair .le (.ref 13) (.ref 8), .sel (.ref 16) (.ref 13) (.ref 15), .pair .gt (.ref 17) (.imm 0), .pair .wadd (.ref 1) (.ref 17), .pair .eq (.ref 19) (.ref 0), .pair .lt (.ref 17) (.ref 8), .sel (.ref 21) (.imm 1) (.imm 0), .sel (.ref 20) (.ref 22) (.imm 0), .sel (.ref 18) (.ref 23) (.imm 0), .pair .bit_and (.ref 17) (.imm 65535), .pair .shl (.ref 24) (.imm 16), .pair .bit_or (.ref 25) (.ref 26)]
+def machineProc9576 : Proc Load := ⟨4, native9576, (.ldr 27), 240⟩
+def vmProc9576 : Proc Arg := ⟨4, source9576, (.ref 27), 240⟩
+theorem checked9576 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 240 native9576 (.ldr 27) =
+      (vm calls (.ref 27) source9576 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 240 native9576 (.ldr 27)
+    source9576 (.ref 27) rfl rfl
+#print axioms checked9576
+
+def native10108 : List (Row Load) := [.pair .bit_and (.ldr 1) (.wide 3 []), .pair .eq (.ldr 3) (.wide 3 []), .pair .ushr (.ldr 0) (.wide 32 []), .pair .bit_and (.ldr 5) (.wide 32767 []), .call 6968 [(.ldr 6)], .pair .bit_and (.ldr 0) (.wide 65535 [⟨1, 65535⟩, ⟨3, 65535⟩]), .pair .bit_and (.ldr 7) (.wide 65535 []), .pair .shl (.ldr 9) (.wide 32 []), .pair .bit_or (.ldr 8) (.ldr 10), .pair .bit_and (.ldr 2) (.wide 255 []), .pair .bit_and (.ldr 11) (.wide 65535 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 65280⟩]), .pair .bit_and (.ldr 12) (.wide 255 []), .pair .shl (.ldr 14) (.wide 48 []), .pair .bit_or (.ldr 13) (.ldr 15), .pair .bit_and (.ldr 16) (.wide 65535 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 65279⟩]), .pair .bit_and (.wide 0 []) (.wide 1 []), .pair .shl (.ldr 18) (.wide 56 []), .pair .bit_or (.ldr 17) (.ldr 19), .sel (.ldr 4) (.ldr 20) (.ldr 0)]
+def source10108 : List (Row Arg) := [.pair .bit_and (.ref 1) (.imm 3), .pair .eq (.ref 3) (.imm 3), .pair .ushr (.ref 0) (.imm 32), .pair .bit_and (.ref 5) (.imm 32767), .call 6968 [(.ref 6)], .pair .bit_and (.ref 0) (.imm 18446462603027808255), .pair .bit_and (.ref 7) (.imm 65535), .pair .shl (.ref 9) (.imm 32), .pair .bit_or (.ref 8) (.ref 10), .pair .bit_and (.ref 2) (.imm 255), .pair .bit_and (.ref 11) (.imm 18374967954648334335), .pair .bit_and (.ref 12) (.imm 255), .pair .shl (.ref 14) (.imm 48), .pair .bit_or (.ref 13) (.ref 15), .pair .bit_and (.ref 16) (.imm 18374686479671623679), .pair .bit_and (.imm 0) (.imm 1), .pair .shl (.ref 18) (.imm 56), .pair .bit_or (.ref 17) (.ref 19), .sel (.ref 4) (.ref 20) (.ref 0)]
+def machineProc10108 : Proc Load := ⟨3, native10108, (.ldr 21), 192⟩
+def vmProc10108 : Proc Arg := ⟨3, source10108, (.ref 21), 192⟩
+theorem checked10108 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 192 native10108 (.ldr 21) =
+      (vm calls (.ref 21) source10108 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 192 native10108 (.ldr 21)
+    source10108 (.ref 21) rfl rfl
+#print axioms checked10108
+
+def native10492 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 2 []), .pair .eq (.ldr 1) (.ldr 2), .pair .ge (.ldr 3) (.wide 0 []), .pair .le (.ldr 3) (.wide 0 [⟨1, 94⟩]), .pair .bit_and (.ldr 3) (.wide 7 []), .pair .eq (.ldr 8) (.wide 0 []), .sel (.ldr 9) (.wide 1 []) (.wide 0 []), .sel (.ldr 7) (.ldr 10) (.wide 0 []), .sel (.ldr 6) (.ldr 11) (.wide 0 []), .sel (.ldr 5) (.ldr 12) (.wide 0 []), .sel (.ldr 4) (.ldr 13) (.wide 0 [])]
+def source10492 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 2), .pair .eq (.ref 1) (.ref 2), .pair .ge (.ref 3) (.imm 0), .pair .le (.ref 3) (.imm 6160384), .pair .bit_and (.ref 3) (.imm 7), .pair .eq (.ref 8) (.imm 0), .sel (.ref 9) (.imm 1) (.imm 0), .sel (.ref 7) (.ref 10) (.imm 0), .sel (.ref 6) (.ref 11) (.imm 0), .sel (.ref 5) (.ref 12) (.imm 0), .sel (.ref 4) (.ref 13) (.imm 0)]
+def machineProc10492 : Proc Load := ⟨4, native10492, (.ldr 14), 128⟩
+def vmProc10492 : Proc Arg := ⟨4, source10492, (.ref 14), 128⟩
+theorem checked10492 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 128 native10492 (.ldr 14) =
+      (vm calls (.ref 14) source10492 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 128 native10492 (.ldr 14)
+    source10492 (.ref 14) rfl rfl
+#print axioms checked10492
+
+def native10772 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_and (.ldr 1) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_and (.ldr 2) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_and (.ldr 3) (.ldr 4), .pair .bit_xor (.ldr 3) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_and (.ldr 7) (.ldr 5), .pair .bit_xor (.ldr 6) (.ldr 8), .pair .bit_and (.ldr 9) (.wide 65535 [⟨1, 65535⟩])]
+def source10772 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 4294967295), .pair .bit_and (.ref 1) (.imm 4294967295), .pair .bit_and (.ref 2) (.imm 4294967295), .pair .bit_and (.ref 3) (.ref 4), .pair .bit_xor (.ref 3) (.imm 4294967295), .pair .bit_and (.ref 7) (.ref 5), .pair .bit_xor (.ref 6) (.ref 8), .pair .bit_and (.ref 9) (.imm 4294967295)]
+def machineProc10772 : Proc Load := ⟨3, native10772, (.ldr 10), 96⟩
+def vmProc10772 : Proc Arg := ⟨3, source10772, (.ref 10), 96⟩
+theorem checked10772 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 96 native10772 (.ldr 10) =
+      (vm calls (.ref 10) source10772 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 96 native10772 (.ldr 10)
+    source10772 (.ref 10) rfl rfl
+#print axioms checked10772
+
+def native10956 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 0 []), .pair .eq (.ldr 0) (.wide 1 []), .pair .eq (.ldr 1) (.wide 1 []), .pair .eq (.ldr 2) (.wide 1 []), .sel (.ldr 6) (.wide 1 []) (.wide 0 []), .sel (.ldr 5) (.ldr 7) (.wide 0 []), .pair .eq (.ldr 0) (.wide 2 []), .pair .eq (.ldr 1) (.wide 0 []), .sel (.ldr 10) (.wide 1 []) (.wide 0 []), .sel (.ldr 9) (.ldr 11) (.wide 0 []), .sel (.ldr 4) (.ldr 8) (.ldr 12), .sel (.ldr 3) (.wide 1 []) (.ldr 13)]
+def source10956 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 0), .pair .eq (.ref 0) (.imm 1), .pair .eq (.ref 1) (.imm 1), .pair .eq (.ref 2) (.imm 1), .sel (.ref 6) (.imm 1) (.imm 0), .sel (.ref 5) (.ref 7) (.imm 0), .pair .eq (.ref 0) (.imm 2), .pair .eq (.ref 1) (.imm 0), .sel (.ref 10) (.imm 1) (.imm 0), .sel (.ref 9) (.ref 11) (.imm 0), .sel (.ref 4) (.ref 8) (.ref 12), .sel (.ref 3) (.imm 1) (.ref 13)]
+def machineProc10956 : Proc Load := ⟨3, native10956, (.ldr 14), 128⟩
+def vmProc10956 : Proc Arg := ⟨3, source10956, (.ref 14), 128⟩
+theorem checked10956 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 128 native10956 (.ldr 14) =
+      (vm calls (.ref 14) source10956 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 128 native10956 (.ldr 14)
+    source10956 (.ref 14) rfl rfl
+#print axioms checked10956
+
+def native11256 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 1 []), .call 27404 [(.ldr 1), (.wide 16 []), (.wide 120 [])], .pair .eq (.ldr 1) (.wide 10 []), .pair .eq (.ldr 1) (.wide 19 []), .sel (.ldr 5) (.wide 1 []) (.wide 0 []), .sel (.ldr 4) (.wide 1 []) (.ldr 6), .sel (.ldr 2) (.ldr 3) (.ldr 7)]
+def source11256 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 1), .call 27404 [(.ref 1), (.imm 16), (.imm 120)], .pair .eq (.ref 1) (.imm 10), .pair .eq (.ref 1) (.imm 19), .sel (.ref 5) (.imm 1) (.imm 0), .sel (.ref 4) (.imm 1) (.ref 6), .sel (.ref 2) (.ref 3) (.ref 7)]
+def machineProc11256 : Proc Load := ⟨2, native11256, (.ldr 8), 80⟩
+def vmProc11256 : Proc Arg := ⟨2, source11256, (.ref 8), 80⟩
+theorem checked11256 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 80 native11256 (.ldr 8) =
+      (vm calls (.ref 8) source11256 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 80 native11256 (.ldr 8)
+    source11256 (.ref 8) rfl rfl
+#print axioms checked11256
+
+def native11444 : List (Row Load) := [.pair .ge (.ldr 0) (.wide 20 []), .pair .le (.ldr 0) (.wide 95 []), .sel (.ldr 2) (.ldr 3) (.wide 0 []), .pair .ushr (.ldr 1) (.wide 1 []), .pair .bit_and (.ldr 5) (.wide 1 []), .pair .eq (.ldr 6) (.wide 1 []), .pair .eq (.ldr 0) (.wide 43 []), .pair .ushr (.ldr 1) (.wide 2 []), .pair .bit_and (.ldr 9) (.wide 1 []), .pair .eq (.ldr 10) (.wide 1 []), .sel (.ldr 8) (.ldr 11) (.wide 0 []), .pair .ushr (.ldr 1) (.wide 0 []), .pair .bit_and (.ldr 13) (.wide 1 []), .pair .eq (.ldr 14) (.wide 1 []), .sel (.ldr 12) (.wide 0 []) (.wide 1 []), .sel (.ldr 7) (.wide 0 []) (.ldr 16), .sel (.ldr 4) (.ldr 17) (.wide 0 []), .sel (.ldr 15) (.ldr 18) (.wide 0 [])]
+def source11444 : List (Row Arg) := [.pair .ge (.ref 0) (.imm 20), .pair .le (.ref 0) (.imm 95), .sel (.ref 2) (.ref 3) (.imm 0), .pair .ushr (.ref 1) (.imm 1), .pair .bit_and (.ref 5) (.imm 1), .pair .eq (.ref 6) (.imm 1), .pair .eq (.ref 0) (.imm 43), .pair .ushr (.ref 1) (.imm 2), .pair .bit_and (.ref 9) (.imm 1), .pair .eq (.ref 10) (.imm 1), .sel (.ref 8) (.ref 11) (.imm 0), .pair .ushr (.ref 1) (.imm 0), .pair .bit_and (.ref 13) (.imm 1), .pair .eq (.ref 14) (.imm 1), .sel (.ref 12) (.imm 0) (.imm 1), .sel (.ref 7) (.imm 0) (.ref 16), .sel (.ref 4) (.ref 17) (.imm 0), .sel (.ref 15) (.ref 18) (.imm 0)]
+def machineProc11444 : Proc Load := ⟨2, native11444, (.ldr 19), 176⟩
+def vmProc11444 : Proc Arg := ⟨2, source11444, (.ref 19), 176⟩
+theorem checked11444 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 176 native11444 (.ldr 19) =
+      (vm calls (.ref 19) source11444 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 176 native11444 (.ldr 19)
+    source11444 (.ref 19) rfl rfl
+#print axioms checked11444
+
+def native11836 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 0 []), .pair .eq (.ldr 0) (.ldr 1), .pair .ushr (.ldr 0) (.wide 40 []), .pair .bit_and (.ldr 4) (.wide 1 []), .pair .eq (.ldr 5) (.wide 0 []), .sel (.ldr 6) (.wide 1 []) (.wide 0 []), .sel (.ldr 3) (.wide 0 []) (.ldr 7), .sel (.ldr 2) (.wide 0 []) (.ldr 8)]
+def source11836 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 0), .pair .eq (.ref 0) (.ref 1), .pair .ushr (.ref 0) (.imm 40), .pair .bit_and (.ref 4) (.imm 1), .pair .eq (.ref 5) (.imm 0), .sel (.ref 6) (.imm 1) (.imm 0), .sel (.ref 3) (.imm 0) (.ref 7), .sel (.ref 2) (.imm 0) (.ref 8)]
+def machineProc11836 : Proc Load := ⟨2, native11836, (.ldr 9), 96⟩
+def vmProc11836 : Proc Arg := ⟨2, source11836, (.ref 9), 96⟩
+theorem checked11836 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 96 native11836 (.ldr 9) =
+      (vm calls (.ref 9) source11836 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 96 native11836 (.ldr 9)
+    source11836 (.ref 9) rfl rfl
+#print axioms checked11836
+
+def native12032 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 32 []), .pair .bit_and (.ldr 2) (.wide 65535 [⟨1, 65535⟩]), .pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 4) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_and (.ldr 1) (.wide 65535 [⟨1, 65535⟩]), .call 26464 [(.ldr 3)], .call 30248 [(.ldr 3), (.ldr 5), (.ldr 6)], .pair .wadd (.ldr 7) (.ldr 8), .pair .bit_and (.ldr 9) (.wide 65535 [⟨1, 65535⟩])]
+def source12032 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 32), .pair .bit_and (.ref 2) (.imm 4294967295), .pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 4) (.imm 4294967295), .pair .bit_and (.ref 1) (.imm 4294967295), .call 26464 [(.ref 3)], .call 30248 [(.ref 3), (.ref 5), (.ref 6)], .pair .wadd (.ref 7) (.ref 8), .pair .bit_and (.ref 9) (.imm 4294967295)]
+def machineProc12032 : Proc Load := ⟨2, native12032, (.ldr 10), 96⟩
+def vmProc12032 : Proc Arg := ⟨2, source12032, (.ref 10), 96⟩
+theorem checked12032 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 96 native12032 (.ldr 10) =
+      (vm calls (.ref 10) source12032 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 96 native12032 (.ldr 10)
+    source12032 (.ref 10) rfl rfl
+#print axioms checked12032
+
+def native12232 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 4) (.wide 255 []), .pair .ushr (.ldr 0) (.wide 8 []), .pair .bit_and (.ldr 6) (.wide 65535 [⟨1, 255⟩]), .pair .ushr (.ldr 0) (.wide 32 []), .pair .wmul (.ldr 3) (.wide 5 []), .pair .ge (.ldr 1) (.ldr 9), .pair .wmul (.ldr 3) (.wide 10 []), .pair .ge (.ldr 2) (.ldr 11), .pair .ushr (.ldr 8) (.wide 13 []), .pair .wadd (.wide 20 []) (.ldr 13), .pair .wmul (.ldr 3) (.ldr 14), .pair .ge (.ldr 1) (.ldr 15), .pair .ushr (.ldr 7) (.wide 13 []), .pair .wadd (.wide 30 []) (.ldr 17), .pair .wmul (.ldr 3) (.ldr 18), .pair .ge (.ldr 1) (.ldr 19), .pair .le (.ldr 3) (.wide 0 []), .pair .eq (.ldr 5) (.wide 0 []), .pair .eq (.ldr 5) (.wide 1 []), .sel (.ldr 10) (.wide 1 []) (.wide 0 []), .pair .gt (.ldr 7) (.wide 0 []), .sel (.ldr 20) (.wide 2 []) (.wide 0 []), .sel (.ldr 16) (.wide 2 []) (.wide 0 []), .sel (.ldr 12) (.wide 2 []) (.ldr 27), .sel (.ldr 25) (.ldr 26) (.ldr 28), .sel (.ldr 23) (.ldr 24) (.ldr 29), .sel (.ldr 22) (.wide 0 []) (.ldr 30), .sel (.ldr 21) (.wide 0 []) (.ldr 31)]
+def source12232 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 4) (.imm 255), .pair .ushr (.ref 0) (.imm 8), .pair .bit_and (.ref 6) (.imm 16777215), .pair .ushr (.ref 0) (.imm 32), .pair .wmul (.ref 3) (.imm 5), .pair .ge (.ref 1) (.ref 9), .pair .wmul (.ref 3) (.imm 10), .pair .ge (.ref 2) (.ref 11), .pair .ushr (.ref 8) (.imm 13), .pair .wadd (.imm 20) (.ref 13), .pair .wmul (.ref 3) (.ref 14), .pair .ge (.ref 1) (.ref 15), .pair .ushr (.ref 7) (.imm 13), .pair .wadd (.imm 30) (.ref 17), .pair .wmul (.ref 3) (.ref 18), .pair .ge (.ref 1) (.ref 19), .pair .le (.ref 3) (.imm 0), .pair .eq (.ref 5) (.imm 0), .pair .eq (.ref 5) (.imm 1), .sel (.ref 10) (.imm 1) (.imm 0), .pair .gt (.ref 7) (.imm 0), .sel (.ref 20) (.imm 2) (.imm 0), .sel (.ref 16) (.imm 2) (.imm 0), .sel (.ref 12) (.imm 2) (.ref 27), .sel (.ref 25) (.ref 26) (.ref 28), .sel (.ref 23) (.ref 24) (.ref 29), .sel (.ref 22) (.imm 0) (.ref 30), .sel (.ref 21) (.imm 0) (.ref 31)]
+def machineProc12232 : Proc Load := ⟨4, native12232, (.ldr 32), 272⟩
+def vmProc12232 : Proc Arg := ⟨4, source12232, (.ref 32), 272⟩
+theorem checked12232 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 272 native12232 (.ldr 32) =
+      (vm calls (.ref 32) source12232 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 272 native12232 (.ldr 32)
+    source12232 (.ref 32) rfl rfl
+#print axioms checked12232
+
+def native12836 : List (Row Load) := [.pair .le (.ldr 0) (.ldr 1), .sel (.ldr 2) (.wide 1 []) (.wide 0 [])]
+def source12836 : List (Row Arg) := [.pair .le (.ref 0) (.ref 1), .sel (.ref 2) (.imm 1) (.imm 0)]
+def machineProc12836 : Proc Load := ⟨2, native12836, (.ldr 3), 48⟩
+def vmProc12836 : Proc Arg := ⟨2, source12836, (.ref 3), 48⟩
+theorem checked12836 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 48 native12836 (.ldr 3) =
+      (vm calls (.ref 3) source12836 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 48 native12836 (.ldr 3)
+    source12836 (.ref 3) rfl rfl
+#print axioms checked12836
+
+def native12912 : List (Row Load) := [.pair .eq (.ldr 2) (.wide 1 []), .pair .ne (.ldr 0) (.wide 0 []), .pair .ne (.ldr 1) (.wide 0 []), .sel (.ldr 5) (.wide 1 []) (.wide 0 []), .sel (.ldr 4) (.wide 1 []) (.ldr 6), .sel (.ldr 3) (.wide 0 []) (.ldr 7)]
+def source12912 : List (Row Arg) := [.pair .eq (.ref 2) (.imm 1), .pair .ne (.ref 0) (.imm 0), .pair .ne (.ref 1) (.imm 0), .sel (.ref 5) (.imm 1) (.imm 0), .sel (.ref 4) (.imm 1) (.ref 6), .sel (.ref 3) (.imm 0) (.ref 7)]
+def machineProc12912 : Proc Load := ⟨3, native12912, (.ldr 8), 80⟩
+def vmProc12912 : Proc Arg := ⟨3, source12912, (.ref 8), 80⟩
+theorem checked12912 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 80 native12912 (.ldr 8) =
+      (vm calls (.ref 8) source12912 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 80 native12912 (.ldr 8)
+    source12912 (.ref 8) rfl rfl
+#print axioms checked12912
+
+def native13080 : List (Row Load) := [.pair .le (.ldr 0) (.ldr 1), .pair .lt (.ldr 1) (.wide 0 [⟨1, 2⟩]), .pair .ge (.ldr 0) (.wide 0 [⟨1, 6⟩]), .sel (.ldr 4) (.wide 1 []) (.wide 0 []), .sel (.ldr 3) (.wide 1 []) (.ldr 5), .sel (.ldr 2) (.ldr 6) (.wide 0 [])]
+def source13080 : List (Row Arg) := [.pair .le (.ref 0) (.ref 1), .pair .lt (.ref 1) (.imm 131072), .pair .ge (.ref 0) (.imm 393216), .sel (.ref 4) (.imm 1) (.imm 0), .sel (.ref 3) (.imm 1) (.ref 5), .sel (.ref 2) (.ref 6) (.imm 0)]
+def machineProc13080 : Proc Load := ⟨2, native13080, (.ldr 7), 80⟩
+def vmProc13080 : Proc Arg := ⟨2, source13080, (.ref 7), 80⟩
+theorem checked13080 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 80 native13080 (.ldr 7) =
+      (vm calls (.ref 7) source13080 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 80 native13080 (.ldr 7)
+    source13080 (.ref 7) rfl rfl
+#print axioms checked13080
+
+def native13252 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 4) (.wide 1 []), .pair .ushr (.ldr 0) (.wide 1 []), .pair .bit_and (.ldr 6) (.wide 1 []), .pair .ushr (.ldr 0) (.wide 2 []), .pair .bit_and (.ldr 8) (.wide 1 []), .pair .eq (.ldr 5) (.ldr 7), .pair .eq (.ldr 5) (.wide 0 []), .pair .eq (.ldr 1) (.ldr 2), .sel (.ldr 11) (.wide 1 []) (.ldr 12), .sel (.ldr 10) (.ldr 13) (.wide 0 []), .pair .eq (.ldr 7) (.wide 1 []), .pair .eq (.ldr 9) (.wide 0 []), .pair .eq (.ldr 2) (.ldr 3), .sel (.ldr 16) (.ldr 17) (.wide 0 []), .pair .eq (.ldr 9) (.wide 1 []), .sel (.ldr 15) (.ldr 18) (.ldr 19), .sel (.ldr 20) (.wide 1 []) (.wide 0 []), .sel (.ldr 14) (.wide 1 []) (.ldr 21)]
+def source13252 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 4) (.imm 1), .pair .ushr (.ref 0) (.imm 1), .pair .bit_and (.ref 6) (.imm 1), .pair .ushr (.ref 0) (.imm 2), .pair .bit_and (.ref 8) (.imm 1), .pair .eq (.ref 5) (.ref 7), .pair .eq (.ref 5) (.imm 0), .pair .eq (.ref 1) (.ref 2), .sel (.ref 11) (.imm 1) (.ref 12), .sel (.ref 10) (.ref 13) (.imm 0), .pair .eq (.ref 7) (.imm 1), .pair .eq (.ref 9) (.imm 0), .pair .eq (.ref 2) (.ref 3), .sel (.ref 16) (.ref 17) (.imm 0), .pair .eq (.ref 9) (.imm 1), .sel (.ref 15) (.ref 18) (.ref 19), .sel (.ref 20) (.imm 1) (.imm 0), .sel (.ref 14) (.imm 1) (.ref 21)]
+def machineProc13252 : Proc Load := ⟨4, native13252, (.ldr 22), 192⟩
+def vmProc13252 : Proc Arg := ⟨4, source13252, (.ref 22), 192⟩
+theorem checked13252 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 192 native13252 (.ldr 22) =
+      (vm calls (.ref 22) source13252 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 192 native13252 (.ldr 22)
+    source13252 (.ref 22) rfl rfl
+#print axioms checked13252
+
+def native13672 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 0 []), .pair .lt (.ldr 1) (.ldr 0), .sel (.ldr 3) (.wide 1 []) (.wide 0 []), .sel (.ldr 2) (.wide 1 []) (.ldr 4)]
+def source13672 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 0), .pair .lt (.ref 1) (.ref 0), .sel (.ref 3) (.imm 1) (.imm 0), .sel (.ref 2) (.imm 1) (.ref 4)]
+def machineProc13672 : Proc Load := ⟨2, native13672, (.ldr 5), 64⟩
+def vmProc13672 : Proc Arg := ⟨2, source13672, (.ref 5), 64⟩
+theorem checked13672 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 64 native13672 (.ldr 5) =
+      (vm calls (.ref 5) source13672 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 64 native13672 (.ldr 5)
+    source13672 (.ref 5) rfl rfl
+#print axioms checked13672
+
+def native13792 : List (Row Load) := [.pair .eq (.ldr 3) (.wide 42 []), .pair .wsub (.ldr 1) (.wide 1 []), .pair .ge (.ldr 0) (.ldr 5), .sel (.ldr 6) (.wide 1 []) (.wide 0 []), .pair .eq (.ldr 3) (.wide 47 []), .pair .ge (.ldr 0) (.ldr 1), .sel (.ldr 9) (.wide 1 []) (.wide 0 []), .pair .eq (.ldr 0) (.ldr 1), .pair .eq (.ldr 2) (.ldr 1), .sel (.ldr 12) (.wide 1 []) (.wide 0 []), .sel (.ldr 11) (.ldr 13) (.wide 0 []), .sel (.ldr 8) (.ldr 10) (.ldr 14), .sel (.ldr 4) (.ldr 7) (.ldr 15)]
+def source13792 : List (Row Arg) := [.pair .eq (.ref 3) (.imm 42), .pair .wsub (.ref 1) (.imm 1), .pair .ge (.ref 0) (.ref 5), .sel (.ref 6) (.imm 1) (.imm 0), .pair .eq (.ref 3) (.imm 47), .pair .ge (.ref 0) (.ref 1), .sel (.ref 9) (.imm 1) (.imm 0), .pair .eq (.ref 0) (.ref 1), .pair .eq (.ref 2) (.ref 1), .sel (.ref 12) (.imm 1) (.imm 0), .sel (.ref 11) (.ref 13) (.imm 0), .sel (.ref 8) (.ref 10) (.ref 14), .sel (.ref 4) (.ref 7) (.ref 15)]
+def machineProc13792 : Proc Load := ⟨4, native13792, (.ldr 16), 144⟩
+def vmProc13792 : Proc Arg := ⟨4, source13792, (.ref 16), 144⟩
+theorem checked13792 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 144 native13792 (.ldr 16) =
+      (vm calls (.ref 16) source13792 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 144 native13792 (.ldr 16)
+    source13792 (.ref 16) rfl rfl
+#print axioms checked13792
+
+def native14112 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 1) (.wide 1 []), .pair .eq (.ldr 2) (.wide 1 []), .sel (.ldr 3) (.wide 52 []) (.wide 51 [])]
+def source14112 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 1) (.imm 1), .pair .eq (.ref 2) (.imm 1), .sel (.ref 3) (.imm 52) (.imm 51)]
+def machineProc14112 : Proc Load := ⟨1, native14112, (.ldr 4), 48⟩
+def vmProc14112 : Proc Arg := ⟨1, source14112, (.ref 4), 48⟩
+theorem checked14112 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 48 native14112 (.ldr 4) =
+      (vm calls (.ref 4) source14112 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 48 native14112 (.ldr 4)
+    source14112 (.ref 4) rfl rfl
+#print axioms checked14112
+
+def native14216 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 8 []), .pair .bit_and (.ldr 4) (.wide 255 []), .pair .eq (.ldr 3) (.wide 1 []), .pair .bit_and (.ldr 2) (.wide 255 []), .pair .bit_or (.ldr 5) (.ldr 7), .sel (.ldr 6) (.ldr 8) (.ldr 5), .pair .bit_and (.ldr 1) (.wide 255 []), .pair .bit_and (.ldr 0) (.wide 65280 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 65535⟩]), .pair .bit_and (.ldr 10) (.wide 255 []), .pair .shl (.ldr 12) (.wide 0 []), .pair .bit_or (.ldr 11) (.ldr 13), .pair .bit_and (.ldr 14) (.wide 255 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 65535⟩]), .pair .bit_and (.ldr 9) (.wide 255 []), .pair .shl (.ldr 16) (.wide 8 []), .pair .bit_or (.ldr 15) (.ldr 17)]
+def source14216 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 8), .pair .bit_and (.ref 4) (.imm 255), .pair .eq (.ref 3) (.imm 1), .pair .bit_and (.ref 2) (.imm 255), .pair .bit_or (.ref 5) (.ref 7), .sel (.ref 6) (.ref 8) (.ref 5), .pair .bit_and (.ref 1) (.imm 255), .pair .bit_and (.ref 0) (.imm 18446744073709551360), .pair .bit_and (.ref 10) (.imm 255), .pair .shl (.ref 12) (.imm 0), .pair .bit_or (.ref 11) (.ref 13), .pair .bit_and (.ref 14) (.imm 18446744073709486335), .pair .bit_and (.ref 9) (.imm 255), .pair .shl (.ref 16) (.imm 8), .pair .bit_or (.ref 15) (.ref 17)]
+def machineProc14216 : Proc Load := ⟨4, native14216, (.ldr 18), 160⟩
+def vmProc14216 : Proc Arg := ⟨4, source14216, (.ref 18), 160⟩
+theorem checked14216 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 160 native14216 (.ldr 18) =
+      (vm calls (.ref 18) source14216 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 160 native14216 (.ldr 18)
+    source14216 (.ref 18) rfl rfl
+#print axioms checked14216
+
+def native14532 : List (Row Load) := [.pair .gt (.ldr 0) (.wide 0 []), .pair .eq (.ldr 1) (.wide 1 []), .pair .eq (.ldr 2) (.wide 1 []), .sel (.ldr 5) (.wide 14464 [⟨1, 1⟩]) (.wide 40000 []), .pair .wadd (.ldr 0) (.ldr 6), .sel (.ldr 4) (.ldr 7) (.ldr 0), .sel (.ldr 3) (.ldr 8) (.wide 0 [])]
+def source14532 : List (Row Arg) := [.pair .gt (.ref 0) (.imm 0), .pair .eq (.ref 1) (.imm 1), .pair .eq (.ref 2) (.imm 1), .sel (.ref 5) (.imm 80000) (.imm 40000), .pair .wadd (.ref 0) (.ref 6), .sel (.ref 4) (.ref 7) (.ref 0), .sel (.ref 3) (.ref 8) (.imm 0)]
+def machineProc14532 : Proc Load := ⟨3, native14532, (.ldr 9), 96⟩
+def vmProc14532 : Proc Arg := ⟨3, source14532, (.ref 9), 96⟩
+theorem checked14532 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 96 native14532 (.ldr 9) =
+      (vm calls (.ref 9) source14532 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 96 native14532 (.ldr 9)
+    source14532 (.ref 9) rfl rfl
+#print axioms checked14532
+
+def native14720 : List (Row Load) := [.pair .lt (.ldr 0) (.wide 8 []), .pair .lt (.ldr 0) (.wide 16 []), .sel (.ldr 2) (.wide 25901 [⟨1, 25454⟩, ⟨2, 25711⟩, ⟨3, 28265⟩]) (.wide 103 []), .sel (.ldr 1) (.wide 29300 [⟨1, 28257⟩, ⟨2, 26227⟩, ⟨3, 29285⟩]) (.ldr 3), .pair .bit_and (.ldr 0) (.wide 7 []), .pair .shl (.ldr 5) (.wide 3 []), .pair .ushr (.ldr 4) (.ldr 6), .pair .bit_and (.ldr 7) (.wide 255 [])]
+def source14720 : List (Row Arg) := [.pair .lt (.ref 0) (.imm 8), .pair .lt (.ref 0) (.imm 16), .sel (.ref 2) (.imm 7956000646299018541) (.imm 103), .sel (.ref 1) (.imm 8243107338930713204) (.ref 3), .pair .bit_and (.ref 0) (.imm 7), .pair .shl (.ref 5) (.imm 3), .pair .ushr (.ref 4) (.ref 6), .pair .bit_and (.ref 7) (.imm 255)]
+def machineProc14720 : Proc Load := ⟨1, native14720, (.ldr 8), 80⟩
+def vmProc14720 : Proc Arg := ⟨1, source14720, (.ref 8), 80⟩
+theorem checked14720 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 80 native14720 (.ldr 8) =
+      (vm calls (.ref 8) source14720 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 80 native14720 (.ldr 8)
+    source14720 (.ref 8) rfl rfl
+#print axioms checked14720
+
+def native14924 : List (Row Load) := [.pair .wadd (.ldr 0) (.wide 1 []), .pair .bit_and (.ldr 1) (.wide 15 [])]
+def source14924 : List (Row Arg) := [.pair .wadd (.ref 0) (.imm 1), .pair .bit_and (.ref 1) (.imm 15)]
+def machineProc14924 : Proc Load := ⟨1, native14924, (.ldr 2), 32⟩
+def vmProc14924 : Proc Arg := ⟨1, source14924, (.ref 2), 32⟩
+theorem checked14924 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 32 native14924 (.ldr 2) =
+      (vm calls (.ref 2) source14924 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 32 native14924 (.ldr 2)
+    source14924 (.ref 2) rfl rfl
+#print axioms checked14924
+
+def native14984 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 2) (.wide 1 []), .pair .ushr (.ldr 0) (.wide 1 []), .pair .bit_and (.ldr 4) (.wide 1 []), .pair .ushr (.ldr 0) (.wide 2 []), .pair .bit_and (.ldr 6) (.wide 1 []), .pair .ushr (.ldr 0) (.wide 4 []), .pair .bit_and (.ldr 8) (.wide 1 []), .pair .ushr (.ldr 0) (.wide 5 []), .pair .bit_and (.ldr 10) (.wide 1 []), .call 55800 [(.ldr 3), (.ldr 9)], .call 56144 [(.wide 200 []), (.wide 1 []), (.wide 0 []), (.ldr 11)], .call 56144 [(.wide 301 []), (.wide 1 []), (.wide 0 []), (.ldr 11)], .call 56144 [(.wide 304 []), (.wide 1 []), (.wide 0 []), (.ldr 11)], .call 56144 [(.wide 404 []), (.wide 1 []), (.wide 0 []), (.ldr 11)], .pair .eq (.ldr 3) (.wide 1 []), .pair .eq (.ldr 7) (.wide 1 []), .call 61236 [(.wide 404 []), (.wide 3 []), (.ldr 1), (.ldr 16)], .pair .eq (.ldr 12) (.wide 1 []), .call 61236 [(.wide 304 []), (.wide 1 []), (.wide 0 []), (.ldr 15)], .call 61236 [(.wide 200 []), (.wide 1 []), (.ldr 1), (.ldr 13)], .sel (.ldr 20) (.ldr 21) (.ldr 22), .sel (.ldr 18) (.ldr 19) (.ldr 23), .pair .eq (.ldr 5) (.wide 1 []), .call 61236 [(.wide 301 []), (.wide 2 []), (.wide 0 []), (.ldr 14)], .call 61236 [(.wide 404 []), (.wide 3 []), (.ldr 1), (.ldr 16)], .sel (.ldr 25) (.ldr 26) (.ldr 27), .sel (.ldr 17) (.ldr 24) (.ldr 28)]
+def source14984 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 2) (.imm 1), .pair .ushr (.ref 0) (.imm 1), .pair .bit_and (.ref 4) (.imm 1), .pair .ushr (.ref 0) (.imm 2), .pair .bit_and (.ref 6) (.imm 1), .pair .ushr (.ref 0) (.imm 4), .pair .bit_and (.ref 8) (.imm 1), .pair .ushr (.ref 0) (.imm 5), .pair .bit_and (.ref 10) (.imm 1), .call 55800 [(.ref 3), (.ref 9)], .call 56144 [(.imm 200), (.imm 1), (.imm 0), (.ref 11)], .call 56144 [(.imm 301), (.imm 1), (.imm 0), (.ref 11)], .call 56144 [(.imm 304), (.imm 1), (.imm 0), (.ref 11)], .call 56144 [(.imm 404), (.imm 1), (.imm 0), (.ref 11)], .pair .eq (.ref 3) (.imm 1), .pair .eq (.ref 7) (.imm 1), .call 61236 [(.imm 404), (.imm 3), (.ref 1), (.ref 16)], .pair .eq (.ref 12) (.imm 1), .call 61236 [(.imm 304), (.imm 1), (.imm 0), (.ref 15)], .call 61236 [(.imm 200), (.imm 1), (.ref 1), (.ref 13)], .sel (.ref 20) (.ref 21) (.ref 22), .sel (.ref 18) (.ref 19) (.ref 23), .pair .eq (.ref 5) (.imm 1), .call 61236 [(.imm 301), (.imm 2), (.imm 0), (.ref 14)], .call 61236 [(.imm 404), (.imm 3), (.ref 1), (.ref 16)], .sel (.ref 25) (.ref 26) (.ref 27), .sel (.ref 17) (.ref 24) (.ref 28)]
+def machineProc14984 : Proc Load := ⟨2, native14984, (.ldr 29), 256⟩
+def vmProc14984 : Proc Arg := ⟨2, source14984, (.ref 29), 256⟩
+theorem checked14984 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 256 native14984 (.ldr 29) =
+      (vm calls (.ref 29) source14984 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 256 native14984 (.ldr 29)
+    source14984 (.ref 29) rfl rfl
+#print axioms checked14984
+
+def native15624 : List (Row Load) := [.pair .eq (.ldr 1) (.wide 0 []), .pair .eq (.ldr 1) (.wide 2 []), .sel (.ldr 5) (.wide 2 []) (.wide 306 []), .sel (.ldr 4) (.wide 266 []) (.ldr 6), .pair .eq (.ldr 2) (.wide 2 []), .sel (.ldr 8) (.wide 3 []) (.wide 266 []), .pair .eq (.ldr 0) (.wide 21 []), .pair .eq (.ldr 0) (.wide 23 []), .sel (.ldr 11) (.ldr 9) (.wide 266 []), .sel (.ldr 10) (.ldr 7) (.ldr 12), .pair .eq (.ldr 0) (.wide 22 []), .pair .eq (.ldr 1) (.wide 0 []), .sel (.ldr 15) (.wide 266 []) (.wide 1 []), .pair .eq (.ldr 3) (.wide 0 []), .sel (.ldr 17) (.ldr 13) (.wide 266 []), .sel (.ldr 14) (.ldr 16) (.ldr 18)]
+def source15624 : List (Row Arg) := [.pair .eq (.ref 1) (.imm 0), .pair .eq (.ref 1) (.imm 2), .sel (.ref 5) (.imm 2) (.imm 306), .sel (.ref 4) (.imm 266) (.ref 6), .pair .eq (.ref 2) (.imm 2), .sel (.ref 8) (.imm 3) (.imm 266), .pair .eq (.ref 0) (.imm 21), .pair .eq (.ref 0) (.imm 23), .sel (.ref 11) (.ref 9) (.imm 266), .sel (.ref 10) (.ref 7) (.ref 12), .pair .eq (.ref 0) (.imm 22), .pair .eq (.ref 1) (.imm 0), .sel (.ref 15) (.imm 266) (.imm 1), .pair .eq (.ref 3) (.imm 0), .sel (.ref 17) (.ref 13) (.imm 266), .sel (.ref 14) (.ref 16) (.ref 18)]
+def machineProc15624 : Proc Load := ⟨4, native15624, (.ldr 19), 176⟩
+def vmProc15624 : Proc Arg := ⟨4, source15624, (.ref 19), 176⟩
+theorem checked15624 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 176 native15624 (.ldr 19) =
+      (vm calls (.ref 19) source15624 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 176 native15624 (.ldr 19)
+    source15624 (.ref 19) rfl rfl
+#print axioms checked15624
+
+def native16016 : List (Row Load) := [.call 33456 [(.ldr 0)], .call 33456 [(.ldr 1)], .pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 4) (.wide 65535 []), .pair .ushr (.ldr 1) (.wide 0 []), .pair .bit_and (.ldr 6) (.wide 65535 []), .pair .gt (.ldr 7) (.ldr 5), .pair .eq (.ldr 2) (.wide 1 []), .pair .eq (.ldr 3) (.wide 1 []), .sel (.ldr 8) (.wide 2 []) (.wide 1 []), .sel (.ldr 10) (.ldr 11) (.wide 1 []), .pair .eq (.ldr 3) (.wide 1 []), .sel (.ldr 13) (.wide 2 []) (.wide 0 []), .sel (.ldr 9) (.ldr 12) (.ldr 14)]
+def source16016 : List (Row Arg) := [.call 33456 [(.ref 0)], .call 33456 [(.ref 1)], .pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 4) (.imm 65535), .pair .ushr (.ref 1) (.imm 0), .pair .bit_and (.ref 6) (.imm 65535), .pair .gt (.ref 7) (.ref 5), .pair .eq (.ref 2) (.imm 1), .pair .eq (.ref 3) (.imm 1), .sel (.ref 8) (.imm 2) (.imm 1), .sel (.ref 10) (.ref 11) (.imm 1), .pair .eq (.ref 3) (.imm 1), .sel (.ref 13) (.imm 2) (.imm 0), .sel (.ref 9) (.ref 12) (.ref 14)]
+def machineProc16016 : Proc Load := ⟨2, native16016, (.ldr 15), 144⟩
+def vmProc16016 : Proc Arg := ⟨2, source16016, (.ref 15), 144⟩
+theorem checked16016 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 144 native16016 (.ldr 15) =
+      (vm calls (.ref 15) source16016 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 144 native16016 (.ldr 15)
+    source16016 (.ref 15) rfl rfl
+#print axioms checked16016
+
+def native16320 : List (Row Load) := [.pair .lt (.ldr 0) (.wide 0 []), .pair .ge (.ldr 0) (.ldr 2), .pair .ge (.ldr 0) (.wide 32 []), .pair .bit_and (.ldr 0) (.wide 31 []), .pair .ushr (.ldr 1) (.ldr 6), .pair .bit_and (.ldr 7) (.wide 1 []), .sel (.ldr 5) (.wide 0 []) (.ldr 8), .sel (.ldr 4) (.wide 0 []) (.ldr 9), .sel (.ldr 3) (.wide 0 []) (.ldr 10)]
+def source16320 : List (Row Arg) := [.pair .lt (.ref 0) (.imm 0), .pair .ge (.ref 0) (.ref 2), .pair .ge (.ref 0) (.imm 32), .pair .bit_and (.ref 0) (.imm 31), .pair .ushr (.ref 1) (.ref 6), .pair .bit_and (.ref 7) (.imm 1), .sel (.ref 5) (.imm 0) (.ref 8), .sel (.ref 4) (.imm 0) (.ref 9), .sel (.ref 3) (.imm 0) (.ref 10)]
+def machineProc16320 : Proc Load := ⟨3, native16320, (.ldr 11), 112⟩
+def vmProc16320 : Proc Arg := ⟨3, source16320, (.ref 11), 112⟩
+theorem checked16320 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 112 native16320 (.ldr 11) =
+      (vm calls (.ref 11) source16320 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 112 native16320 (.ldr 11)
+    source16320 (.ref 11) rfl rfl
+#print axioms checked16320
+
+def native16536 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 57 []), .pair .bit_and (.ldr 3) (.wide 1 []), .pair .eq (.ldr 4) (.wide 0 []), .pair .eq (.ldr 2) (.wide 0 []), .sel (.ldr 6) (.wide 1 []) (.wide 0 []), .pair .eq (.ldr 2) (.wide 1 []), .pair .eq (.ldr 1) (.wide 1 []), .pair .eq (.ldr 1) (.wide 2 []), .sel (.ldr 9) (.wide 1 []) (.ldr 10), .pair .ushr (.ldr 0) (.wide 24 []), .pair .bit_and (.ldr 12) (.wide 65535 []), .pair .eq (.ldr 13) (.ldr 1), .sel (.ldr 14) (.wide 1 []) (.wide 0 []), .sel (.ldr 11) (.ldr 15) (.wide 0 []), .sel (.ldr 8) (.ldr 16) (.wide 0 []), .sel (.ldr 5) (.ldr 7) (.ldr 17)]
+def source16536 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 57), .pair .bit_and (.ref 3) (.imm 1), .pair .eq (.ref 4) (.imm 0), .pair .eq (.ref 2) (.imm 0), .sel (.ref 6) (.imm 1) (.imm 0), .pair .eq (.ref 2) (.imm 1), .pair .eq (.ref 1) (.imm 1), .pair .eq (.ref 1) (.imm 2), .sel (.ref 9) (.imm 1) (.ref 10), .pair .ushr (.ref 0) (.imm 24), .pair .bit_and (.ref 12) (.imm 65535), .pair .eq (.ref 13) (.ref 1), .sel (.ref 14) (.imm 1) (.imm 0), .sel (.ref 11) (.ref 15) (.imm 0), .sel (.ref 8) (.ref 16) (.imm 0), .sel (.ref 5) (.ref 7) (.ref 17)]
+def machineProc16536 : Proc Load := ⟨3, native16536, (.ldr 18), 160⟩
+def vmProc16536 : Proc Arg := ⟨3, source16536, (.ref 18), 160⟩
+theorem checked16536 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 160 native16536 (.ldr 18) =
+      (vm calls (.ref 18) source16536 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 160 native16536 (.ldr 18)
+    source16536 (.ref 18) rfl rfl
+#print axioms checked16536
+
+def native16900 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 32 []), .pair .bit_and (.ldr 3) (.wide 65535 [⟨1, 65535⟩]), .pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 5) (.wide 65535 [⟨1, 65535⟩]), .pair .ushr (.ldr 1) (.wide 32 []), .pair .bit_and (.ldr 7) (.wide 65535 [⟨1, 65535⟩]), .pair .ushr (.ldr 1) (.wide 0 []), .pair .bit_and (.ldr 9) (.wide 65535 [⟨1, 65535⟩]), .call 29156 [(.ldr 4)], .pair .wadd (.ldr 10) (.ldr 11), .call 10772 [(.ldr 4), (.ldr 6), (.ldr 8)], .pair .bit_and (.ldr 2) (.wide 65535 [⟨1, 65535⟩]), .pair .wadd (.ldr 13) (.ldr 14), .pair .wadd (.ldr 12) (.ldr 15), .pair .bit_and (.ldr 16) (.wide 65535 [⟨1, 65535⟩])]
+def source16900 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 32), .pair .bit_and (.ref 3) (.imm 4294967295), .pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 5) (.imm 4294967295), .pair .ushr (.ref 1) (.imm 32), .pair .bit_and (.ref 7) (.imm 4294967295), .pair .ushr (.ref 1) (.imm 0), .pair .bit_and (.ref 9) (.imm 4294967295), .call 29156 [(.ref 4)], .pair .wadd (.ref 10) (.ref 11), .call 10772 [(.ref 4), (.ref 6), (.ref 8)], .pair .bit_and (.ref 2) (.imm 4294967295), .pair .wadd (.ref 13) (.ref 14), .pair .wadd (.ref 12) (.ref 15), .pair .bit_and (.ref 16) (.imm 4294967295)]
+def machineProc16900 : Proc Load := ⟨3, native16900, (.ldr 17), 160⟩
+def vmProc16900 : Proc Arg := ⟨3, source16900, (.ref 17), 160⟩
+theorem checked16900 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 160 native16900 (.ldr 17) =
+      (vm calls (.ref 17) source16900 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 160 native16900 (.ldr 17)
+    source16900 (.ref 17) rfl rfl
+#print axioms checked16900
+
+def native17208 : List (Row Load) := [.pair .lt (.ldr 0) (.wide 8 []), .pair .lt (.ldr 0) (.wide 16 []), .sel (.ldr 2) (.wide 12832 [⟨1, 12336⟩, ⟨2, 20256⟩, ⟨3, 3403⟩]) (.wide 10 []), .sel (.ldr 1) (.wide 21576 [⟨1, 20564⟩, ⟨2, 12591⟩, ⟨3, 12590⟩]) (.ldr 3), .pair .bit_and (.ldr 0) (.wide 7 []), .pair .shl (.ldr 5) (.wide 3 []), .pair .ushr (.ldr 4) (.ldr 6), .pair .bit_and (.ldr 7) (.wide 255 [])]
+def source17208 : List (Row Arg) := [.pair .lt (.ref 0) (.imm 8), .pair .lt (.ref 0) (.imm 16), .sel (.ref 2) (.imm 957946345412375072) (.imm 10), .sel (.ref 1) (.imm 3543824036068086856) (.ref 3), .pair .bit_and (.ref 0) (.imm 7), .pair .shl (.ref 5) (.imm 3), .pair .ushr (.ref 4) (.ref 6), .pair .bit_and (.ref 7) (.imm 255)]
+def machineProc17208 : Proc Load := ⟨1, native17208, (.ldr 8), 80⟩
+def vmProc17208 : Proc Arg := ⟨1, source17208, (.ref 8), 80⟩
+theorem checked17208 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 80 native17208 (.ldr 8) =
+      (vm calls (.ref 8) source17208 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 80 native17208 (.ldr 8)
+    source17208 (.ref 8) rfl rfl
+#print axioms checked17208
+
+def native17412 : List (Row Load) := [.pair .wsub (.ldr 0) (.ldr 1), .pair .bit_and (.ldr 2) (.wide 65535 [⟨1, 65535⟩]), .pair .eq (.ldr 3) (.wide 0 []), .pair .lt (.ldr 3) (.wide 65535 []), .sel (.ldr 5) (.wide 1 []) (.wide 2 []), .sel (.ldr 4) (.wide 0 []) (.ldr 6)]
+def source17412 : List (Row Arg) := [.pair .wsub (.ref 0) (.ref 1), .pair .bit_and (.ref 2) (.imm 4294967295), .pair .eq (.ref 3) (.imm 0), .pair .lt (.ref 3) (.imm 65535), .sel (.ref 5) (.imm 1) (.imm 2), .sel (.ref 4) (.imm 0) (.ref 6)]
+def machineProc17412 : Proc Load := ⟨2, native17412, (.ldr 7), 80⟩
+def vmProc17412 : Proc Arg := ⟨2, source17412, (.ref 7), 80⟩
+theorem checked17412 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 80 native17412 (.ldr 7) =
+      (vm calls (.ref 7) source17412 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 80 native17412 (.ldr 7)
+    source17412 (.ref 7) rfl rfl
+#print axioms checked17412
+
+def native17568 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65535 []), .pair .bit_and (.ldr 1) (.wide 255 []), .pair .bit_and (.ldr 4) (.wide 65535 [⟨1, 65280⟩, ⟨2, 65535⟩, ⟨3, 65535⟩]), .pair .bit_and (.ldr 5) (.wide 255 []), .pair .shl (.ldr 7) (.wide 16 []), .pair .bit_or (.ldr 6) (.ldr 8), .pair .bit_and (.ldr 2) (.wide 65535 []), .pair .bit_and (.ldr 9) (.wide 65535 [⟨1, 255⟩, ⟨2, 65280⟩, ⟨3, 65535⟩]), .pair .bit_and (.ldr 10) (.wide 65535 []), .pair .shl (.ldr 12) (.wide 24 []), .pair .bit_or (.ldr 11) (.ldr 13), .pair .bit_and (.ldr 3) (.wide 65535 []), .pair .bit_and (.ldr 14) (.wide 65535 [⟨1, 65535⟩, ⟨2, 255⟩, ⟨3, 65280⟩]), .pair .bit_and (.ldr 15) (.wide 65535 []), .pair .shl (.ldr 17) (.wide 40 []), .pair .bit_or (.ldr 16) (.ldr 18), .pair .bit_and (.ldr 19) (.wide 65535 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 65279⟩]), .pair .bit_and (.wide 1 []) (.wide 1 []), .pair .shl (.ldr 21) (.wide 56 []), .pair .bit_or (.ldr 20) (.ldr 22)]
+def source17568 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 65535), .pair .bit_and (.ref 1) (.imm 255), .pair .bit_and (.ref 4) (.imm 18446744073692839935), .pair .bit_and (.ref 5) (.imm 255), .pair .shl (.ref 7) (.imm 16), .pair .bit_or (.ref 6) (.ref 8), .pair .bit_and (.ref 2) (.imm 65535), .pair .bit_and (.ref 9) (.imm 18446742974214701055), .pair .bit_and (.ref 10) (.imm 65535), .pair .shl (.ref 12) (.imm 24), .pair .bit_or (.ref 11) (.ref 13), .pair .bit_and (.ref 3) (.imm 65535), .pair .bit_and (.ref 14) (.imm 18374687579183251455), .pair .bit_and (.ref 15) (.imm 65535), .pair .shl (.ref 17) (.imm 40), .pair .bit_or (.ref 16) (.ref 18), .pair .bit_and (.ref 19) (.imm 18374686479671623679), .pair .bit_and (.imm 1) (.imm 1), .pair .shl (.ref 21) (.imm 56), .pair .bit_or (.ref 20) (.ref 22)]
+def machineProc17568 : Proc Load := ⟨4, native17568, (.ldr 23), 208⟩
+def vmProc17568 : Proc Arg := ⟨4, source17568, (.ref 23), 208⟩
+theorem checked17568 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 208 native17568 (.ldr 23) =
+      (vm calls (.ref 23) source17568 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 208 native17568 (.ldr 23)
+    source17568 (.ref 23) rfl rfl
+#print axioms checked17568
+
+def native17976 : List (Row Load) := [.pair .bit_xor (.ldr 0) (.ldr 1)]
+def source17976 : List (Row Arg) := [.pair .bit_xor (.ref 0) (.ref 1)]
+def machineProc17976 : Proc Load := ⟨2, native17976, (.ldr 2), 32⟩
+def vmProc17976 : Proc Arg := ⟨2, source17976, (.ref 2), 32⟩
+theorem checked17976 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 32 native17976 (.ldr 2) =
+      (vm calls (.ref 2) source17976 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 32 native17976 (.ldr 2)
+    source17976 (.ref 2) rfl rfl
+#print axioms checked17976
+
+def native18024 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 0 []), .pair .shl (.ldr 1) (.wide 1 []), .pair .gt (.ldr 0) (.ldr 3), .sel (.ldr 4) (.wide 1 []) (.wide 0 []), .sel (.ldr 2) (.wide 0 []) (.ldr 5)]
+def source18024 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 0), .pair .shl (.ref 1) (.imm 1), .pair .gt (.ref 0) (.ref 3), .sel (.ref 4) (.imm 1) (.imm 0), .sel (.ref 2) (.imm 0) (.ref 5)]
+def machineProc18024 : Proc Load := ⟨2, native18024, (.ldr 6), 64⟩
+def vmProc18024 : Proc Arg := ⟨2, source18024, (.ref 6), 64⟩
+theorem checked18024 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 64 native18024 (.ldr 6) =
+      (vm calls (.ref 6) source18024 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 64 native18024 (.ldr 6)
+    source18024 (.ref 6) rfl rfl
+#print axioms checked18024
+
+def native18160 : List (Row Load) := [.pair .ushr (.ldr 1) (.wide 48 []), .pair .bit_and (.ldr 4) (.wide 65535 []), .pair .ushr (.ldr 1) (.wide 0 []), .pair .bit_and (.ldr 6) (.wide 1 []), .pair .eq (.ldr 7) (.wide 1 []), .pair .ushr (.ldr 1) (.wide 16 []), .pair .bit_and (.ldr 9) (.wide 1 []), .pair .eq (.ldr 10) (.wide 1 []), .pair .ushr (.ldr 1) (.wide 33 []), .pair .bit_and (.ldr 12) (.wide 1 []), .pair .eq (.ldr 13) (.wide 1 []), .sel (.ldr 11) (.ldr 14) (.wide 0 []), .sel (.ldr 8) (.ldr 15) (.wide 0 []), .pair .eq (.ldr 3) (.wide 0 []), .pair .ge (.ldr 3) (.wide 128 []), .sel (.ldr 17) (.wide 1 []) (.ldr 18), .pair .bit_and (.ldr 0) (.wide 65535 [⟨1, 65535⟩]), .pair .gt (.ldr 20) (.wide 0 []), .pair .ushr (.ldr 0) (.wide 32 []), .pair .ge (.ldr 22) (.ldr 2), .sel (.ldr 19) (.ldr 23) (.wide 0 []), .sel (.ldr 21) (.ldr 24) (.wide 0 []), .pair .wsub (.wide 0 []) (.ldr 5), .pair .bit_and (.ldr 5) (.ldr 26), .sel (.ldr 25) (.ldr 27) (.wide 0 []), .sel (.ldr 16) (.ldr 28) (.wide 0 [])]
+def source18160 : List (Row Arg) := [.pair .ushr (.ref 1) (.imm 48), .pair .bit_and (.ref 4) (.imm 65535), .pair .ushr (.ref 1) (.imm 0), .pair .bit_and (.ref 6) (.imm 1), .pair .eq (.ref 7) (.imm 1), .pair .ushr (.ref 1) (.imm 16), .pair .bit_and (.ref 9) (.imm 1), .pair .eq (.ref 10) (.imm 1), .pair .ushr (.ref 1) (.imm 33), .pair .bit_and (.ref 12) (.imm 1), .pair .eq (.ref 13) (.imm 1), .sel (.ref 11) (.ref 14) (.imm 0), .sel (.ref 8) (.ref 15) (.imm 0), .pair .eq (.ref 3) (.imm 0), .pair .ge (.ref 3) (.imm 128), .sel (.ref 17) (.imm 1) (.ref 18), .pair .bit_and (.ref 0) (.imm 4294967295), .pair .gt (.ref 20) (.imm 0), .pair .ushr (.ref 0) (.imm 32), .pair .ge (.ref 22) (.ref 2), .sel (.ref 19) (.ref 23) (.imm 0), .sel (.ref 21) (.ref 24) (.imm 0), .pair .wsub (.imm 0) (.ref 5), .pair .bit_and (.ref 5) (.ref 26), .sel (.ref 25) (.ref 27) (.imm 0), .sel (.ref 16) (.ref 28) (.imm 0)]
+def machineProc18160 : Proc Load := ⟨4, native18160, (.ldr 29), 256⟩
+def vmProc18160 : Proc Arg := ⟨4, source18160, (.ref 29), 256⟩
+theorem checked18160 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 256 native18160 (.ldr 29) =
+      (vm calls (.ref 29) source18160 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 256 native18160 (.ldr 29)
+    source18160 (.ref 29) rfl rfl
+#print axioms checked18160
+
+def native18704 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 4) (.wide 65535 []), .pair .ushr (.ldr 0) (.wide 16 []), .pair .bit_and (.ldr 6) (.wide 255 []), .pair .ushr (.ldr 0) (.wide 24 []), .pair .bit_and (.ldr 8) (.wide 65535 []), .pair .bit_and (.ldr 3) (.wide 65535 []), .pair .eq (.ldr 9) (.wide 65535 []), .pair .bit_and (.ldr 2) (.wide 65535 []), .pair .eq (.ldr 9) (.ldr 12), .sel (.ldr 11) (.wide 1 []) (.ldr 13), .pair .bit_and (.ldr 5) (.ldr 10), .pair .eq (.ldr 15) (.ldr 10), .pair .bit_and (.ldr 1) (.wide 255 []), .pair .eq (.ldr 7) (.ldr 17), .sel (.ldr 16) (.wide 1 []) (.wide 0 []), .sel (.ldr 14) (.ldr 19) (.wide 0 []), .sel (.ldr 18) (.ldr 20) (.wide 0 [])]
+def source18704 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 4) (.imm 65535), .pair .ushr (.ref 0) (.imm 16), .pair .bit_and (.ref 6) (.imm 255), .pair .ushr (.ref 0) (.imm 24), .pair .bit_and (.ref 8) (.imm 65535), .pair .bit_and (.ref 3) (.imm 65535), .pair .eq (.ref 9) (.imm 65535), .pair .bit_and (.ref 2) (.imm 65535), .pair .eq (.ref 9) (.ref 12), .sel (.ref 11) (.imm 1) (.ref 13), .pair .bit_and (.ref 5) (.ref 10), .pair .eq (.ref 15) (.ref 10), .pair .bit_and (.ref 1) (.imm 255), .pair .eq (.ref 7) (.ref 17), .sel (.ref 16) (.imm 1) (.imm 0), .sel (.ref 14) (.ref 19) (.imm 0), .sel (.ref 18) (.ref 20) (.imm 0)]
+def machineProc18704 : Proc Load := ⟨4, native18704, (.ldr 21), 192⟩
+def vmProc18704 : Proc Arg := ⟨4, source18704, (.ref 21), 192⟩
+theorem checked18704 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 192 native18704 (.ldr 21) =
+      (vm calls (.ref 21) source18704 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 192 native18704 (.ldr 21)
+    source18704 (.ref 21) rfl rfl
+#print axioms checked18704
+
+def native19080 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 4) (.wide 65535 []), .pair .ushr (.ldr 0) (.wide 16 []), .pair .bit_and (.ldr 6) (.wide 1 []), .pair .ushr (.ldr 0) (.wide 17 []), .pair .bit_and (.ldr 8) (.wide 1 []), .pair .ushr (.ldr 0) (.wide 18 []), .pair .bit_and (.ldr 10) (.wide 255 []), .pair .ushr (.ldr 0) (.wide 26 []), .pair .bit_and (.ldr 12) (.wide 1 []), .pair .ge (.ldr 5) (.wide 1 []), .pair .le (.ldr 5) (.wide 64 []), .pair .eq (.ldr 7) (.wide 1 []), .sel (.ldr 15) (.ldr 16) (.wide 0 []), .sel (.ldr 14) (.ldr 17) (.wide 0 []), .pair .ge (.ldr 1) (.wide 0 []), .pair .le (.ldr 1) (.wide 16384 []), .sel (.ldr 19) (.ldr 20) (.wide 0 []), .call 10956 [(.ldr 2), (.ldr 9), (.ldr 3)], .pair .eq (.ldr 22) (.wide 1 []), .pair .eq (.ldr 13) (.wide 1 []), .pair .eq (.ldr 9) (.wide 1 []), .pair .lt (.ldr 11) (.wide 64 []), .sel (.ldr 25) (.wide 1 []) (.ldr 26), .sel (.ldr 24) (.ldr 27) (.wide 0 []), .pair .eq (.ldr 9) (.wide 1 []), .sel (.ldr 29) (.wide 200 []) (.wide 201 []), .sel (.ldr 28) (.ldr 30) (.wide 507 []), .sel (.ldr 23) (.ldr 31) (.wide 409 []), .sel (.ldr 21) (.ldr 32) (.wide 413 []), .sel (.ldr 18) (.ldr 33) (.wide 400 [])]
+def source19080 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 4) (.imm 65535), .pair .ushr (.ref 0) (.imm 16), .pair .bit_and (.ref 6) (.imm 1), .pair .ushr (.ref 0) (.imm 17), .pair .bit_and (.ref 8) (.imm 1), .pair .ushr (.ref 0) (.imm 18), .pair .bit_and (.ref 10) (.imm 255), .pair .ushr (.ref 0) (.imm 26), .pair .bit_and (.ref 12) (.imm 1), .pair .ge (.ref 5) (.imm 1), .pair .le (.ref 5) (.imm 64), .pair .eq (.ref 7) (.imm 1), .sel (.ref 15) (.ref 16) (.imm 0), .sel (.ref 14) (.ref 17) (.imm 0), .pair .ge (.ref 1) (.imm 0), .pair .le (.ref 1) (.imm 16384), .sel (.ref 19) (.ref 20) (.imm 0), .call 10956 [(.ref 2), (.ref 9), (.ref 3)], .pair .eq (.ref 22) (.imm 1), .pair .eq (.ref 13) (.imm 1), .pair .eq (.ref 9) (.imm 1), .pair .lt (.ref 11) (.imm 64), .sel (.ref 25) (.imm 1) (.ref 26), .sel (.ref 24) (.ref 27) (.imm 0), .pair .eq (.ref 9) (.imm 1), .sel (.ref 29) (.imm 200) (.imm 201), .sel (.ref 28) (.ref 30) (.imm 507), .sel (.ref 23) (.ref 31) (.imm 409), .sel (.ref 21) (.ref 32) (.imm 413), .sel (.ref 18) (.ref 33) (.imm 400)]
+def machineProc19080 : Proc Load := ⟨4, native19080, (.ldr 34), 288⟩
+def vmProc19080 : Proc Arg := ⟨4, source19080, (.ref 34), 288⟩
+theorem checked19080 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 288 native19080 (.ldr 34) =
+      (vm calls (.ref 34) source19080 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 288 native19080 (.ldr 34)
+    source19080 (.ref 34) rfl rfl
+#print axioms checked19080
+
+def native19744 : List (Row Load) := [.call 33208 [(.ldr 0)], .call 33208 [(.ldr 1)], .pair .ge (.ldr 2) (.ldr 3), .sel (.ldr 4) (.ldr 0) (.ldr 1), .pair .eq (.ldr 5) (.wide 7 []), .sel (.ldr 6) (.wide 2 []) (.ldr 5)]
+def source19744 : List (Row Arg) := [.call 33208 [(.ref 0)], .call 33208 [(.ref 1)], .pair .ge (.ref 2) (.ref 3), .sel (.ref 4) (.ref 0) (.ref 1), .pair .eq (.ref 5) (.imm 7), .sel (.ref 6) (.imm 2) (.ref 5)]
+def machineProc19744 : Proc Load := ⟨2, native19744, (.ldr 7), 80⟩
+def vmProc19744 : Proc Arg := ⟨2, source19744, (.ref 7), 80⟩
+theorem checked19744 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 80 native19744 (.ldr 7) =
+      (vm calls (.ref 7) source19744 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 80 native19744 (.ldr 7)
+    source19744 (.ref 7) rfl rfl
+#print axioms checked19744
+
+def native19896 : List (Row Load) := [.pair .bit_xor (.ldr 1) (.ldr 2), .pair .wmul (.ldr 3) (.wide 435 [⟨2, 256⟩]), .pair .bit_xor (.ldr 4) (.wide 8997 [⟨1, 33826⟩, ⟨2, 40164⟩, ⟨3, 52210⟩]), .pair .ge (.ldr 1) (.wide 0 []), .pair .le (.ldr 1) (.ldr 2), .sel (.ldr 6) (.ldr 7) (.wide 0 []), .pair .eq (.ldr 0) (.wide 1 []), .pair .wadd (.ldr 1) (.ldr 2), .pair .eq (.ldr 0) (.wide 2 []), .pair .wadd (.ldr 2) (.wide 1 []), .pair .eq (.ldr 0) (.wide 3 []), .pair .bit_and (.ldr 5) (.wide 65535 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 32767⟩]), .pair .eq (.ldr 0) (.wide 4 []), .pair .wmul (.ldr 1) (.ldr 2), .pair .eq (.ldr 0) (.wide 5 []), .pair .lt (.ldr 1) (.wide 0 []), .pair .gt (.ldr 1) (.ldr 2), .sel (.ldr 19) (.ldr 2) (.ldr 1), .sel (.ldr 18) (.wide 0 []) (.ldr 20), .pair .eq (.ldr 0) (.wide 6 []), .pair .gt (.ldr 1) (.ldr 2), .sel (.ldr 23) (.ldr 1) (.ldr 2), .pair .eq (.ldr 0) (.wide 7 []), .pair .wsub (.ldr 2) (.ldr 1), .sel (.ldr 8) (.ldr 26) (.ldr 2), .sel (.ldr 25) (.ldr 27) (.ldr 2), .sel (.ldr 22) (.ldr 24) (.ldr 28), .sel (.ldr 17) (.ldr 21) (.ldr 29), .sel (.ldr 15) (.ldr 16) (.ldr 30), .sel (.ldr 13) (.ldr 14) (.ldr 31), .sel (.ldr 11) (.ldr 12) (.ldr 32), .sel (.ldr 9) (.ldr 10) (.ldr 33)]
+def source19896 : List (Row Arg) := [.pair .bit_xor (.ref 1) (.ref 2), .pair .wmul (.ref 3) (.imm 1099511628211), .pair .bit_xor (.ref 4) (.imm 14695981039346656037), .pair .ge (.ref 1) (.imm 0), .pair .le (.ref 1) (.ref 2), .sel (.ref 6) (.ref 7) (.imm 0), .pair .eq (.ref 0) (.imm 1), .pair .wadd (.ref 1) (.ref 2), .pair .eq (.ref 0) (.imm 2), .pair .wadd (.ref 2) (.imm 1), .pair .eq (.ref 0) (.imm 3), .pair .bit_and (.ref 5) (.imm 9223372036854775807), .pair .eq (.ref 0) (.imm 4), .pair .wmul (.ref 1) (.ref 2), .pair .eq (.ref 0) (.imm 5), .pair .lt (.ref 1) (.imm 0), .pair .gt (.ref 1) (.ref 2), .sel (.ref 19) (.ref 2) (.ref 1), .sel (.ref 18) (.imm 0) (.ref 20), .pair .eq (.ref 0) (.imm 6), .pair .gt (.ref 1) (.ref 2), .sel (.ref 23) (.ref 1) (.ref 2), .pair .eq (.ref 0) (.imm 7), .pair .wsub (.ref 2) (.ref 1), .sel (.ref 8) (.ref 26) (.ref 2), .sel (.ref 25) (.ref 27) (.ref 2), .sel (.ref 22) (.ref 24) (.ref 28), .sel (.ref 17) (.ref 21) (.ref 29), .sel (.ref 15) (.ref 16) (.ref 30), .sel (.ref 13) (.ref 14) (.ref 31), .sel (.ref 11) (.ref 12) (.ref 32), .sel (.ref 9) (.ref 10) (.ref 33)]
+def machineProc19896 : Proc Load := ⟨3, native19896, (.ldr 34), 288⟩
+def vmProc19896 : Proc Arg := ⟨3, source19896, (.ref 34), 288⟩
+theorem checked19896 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 288 native19896 (.ldr 34) =
+      (vm calls (.ref 34) source19896 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 288 native19896 (.ldr 34)
+    source19896 (.ref 34) rfl rfl
+#print axioms checked19896
+
+def native20616 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 4) (.wide 255 []), .pair .ushr (.ldr 0) (.wide 8 []), .pair .bit_and (.ldr 6) (.wide 255 []), .pair .ushr (.ldr 0) (.wide 32 []), .pair .bit_and (.ldr 8) (.wide 65535 []), .pair .ushr (.ldr 1) (.wide 32 []), .pair .ushr (.ldr 2) (.wide 32 []), .pair .bit_and (.ldr 3) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_and (.ldr 7) (.wide 22 []), .pair .eq (.ldr 13) (.wide 16 []), .pair .bit_and (.ldr 7) (.wide 1 []), .pair .bit_or (.ldr 9) (.ldr 15), .pair .eq (.ldr 16) (.wide 0 []), .pair .wadd (.ldr 2) (.wide 65535 []), .call 42148 [(.ldr 1), (.ldr 18)], .sel (.ldr 17) (.ldr 19) (.wide 0 []), .sel (.ldr 14) (.ldr 20) (.wide 0 []), .pair .eq (.ldr 21) (.wide 1 []), .call 17412 [(.ldr 1), (.ldr 2)], .sel (.ldr 22) (.wide 1 []) (.ldr 23), .pair .ushr (.ldr 0) (.wide 16 []), .pair .bit_and (.ldr 25) (.wide 65535 []), .call 29276 [(.ldr 10), (.ldr 12), (.ldr 11), (.ldr 26)], .pair .bit_and (.ldr 7) (.wide 1 []), .pair .shl (.ldr 28) (.wide 8 []), .pair .bit_or (.ldr 5) (.ldr 29), .pair .shl (.ldr 9) (.wide 16 []), .pair .bit_or (.ldr 30) (.ldr 31), .pair .ushr (.ldr 3) (.wide 32 []), .pair .bit_and (.ldr 33) (.wide 1 []), .call 42148 [(.ldr 10), (.ldr 11)], .pair .shl (.ldr 35) (.wide 1 []), .pair .bit_or (.ldr 34) (.ldr 36), .pair .ushr (.ldr 7) (.wide 2 []), .pair .bit_and (.ldr 38) (.wide 1 []), .pair .eq (.ldr 39) (.wide 1 []), .pair .bit_and (.ldr 7) (.wide 23 []), .pair .eq (.ldr 41) (.wide 2 []), .sel (.ldr 42) (.wide 513 [⟨1, 1⟩]) (.wide 256 []), .sel (.ldr 40) (.wide 0 []) (.ldr 43), .pair .eq (.ldr 13) (.wide 16 []), .call 38052 [(.ldr 32), (.ldr 24), (.ldr 27), (.ldr 37)], .pair .wadd (.ldr 1) (.wide 1 []), .call 42148 [(.ldr 47), (.ldr 2)], .call 6176 [(.ldr 5), (.ldr 7), (.ldr 24), (.ldr 48)], .sel (.ldr 45) (.ldr 46) (.ldr 49), .pair .eq (.ldr 5) (.wide 0 []), .call 272 [(.ldr 32), (.ldr 13), (.ldr 24), (.ldr 27)], .pair .shl (.ldr 52) (.wide 16 []), .pair .bit_or (.ldr 50) (.ldr 53), .sel (.ldr 51) (.ldr 44) (.ldr 54)]
+def source20616 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 4) (.imm 255), .pair .ushr (.ref 0) (.imm 8), .pair .bit_and (.ref 6) (.imm 255), .pair .ushr (.ref 0) (.imm 32), .pair .bit_and (.ref 8) (.imm 65535), .pair .ushr (.ref 1) (.imm 32), .pair .ushr (.ref 2) (.imm 32), .pair .bit_and (.ref 3) (.imm 4294967295), .pair .bit_and (.ref 7) (.imm 22), .pair .eq (.ref 13) (.imm 16), .pair .bit_and (.ref 7) (.imm 1), .pair .bit_or (.ref 9) (.ref 15), .pair .eq (.ref 16) (.imm 0), .pair .wadd (.ref 2) (.imm 65535), .call 42148 [(.ref 1), (.ref 18)], .sel (.ref 17) (.ref 19) (.imm 0), .sel (.ref 14) (.ref 20) (.imm 0), .pair .eq (.ref 21) (.imm 1), .call 17412 [(.ref 1), (.ref 2)], .sel (.ref 22) (.imm 1) (.ref 23), .pair .ushr (.ref 0) (.imm 16), .pair .bit_and (.ref 25) (.imm 65535), .call 29276 [(.ref 10), (.ref 12), (.ref 11), (.ref 26)], .pair .bit_and (.ref 7) (.imm 1), .pair .shl (.ref 28) (.imm 8), .pair .bit_or (.ref 5) (.ref 29), .pair .shl (.ref 9) (.imm 16), .pair .bit_or (.ref 30) (.ref 31), .pair .ushr (.ref 3) (.imm 32), .pair .bit_and (.ref 33) (.imm 1), .call 42148 [(.ref 10), (.ref 11)], .pair .shl (.ref 35) (.imm 1), .pair .bit_or (.ref 34) (.ref 36), .pair .ushr (.ref 7) (.imm 2), .pair .bit_and (.ref 38) (.imm 1), .pair .eq (.ref 39) (.imm 1), .pair .bit_and (.ref 7) (.imm 23), .pair .eq (.ref 41) (.imm 2), .sel (.ref 42) (.imm 66049) (.imm 256), .sel (.ref 40) (.imm 0) (.ref 43), .pair .eq (.ref 13) (.imm 16), .call 38052 [(.ref 32), (.ref 24), (.ref 27), (.ref 37)], .pair .wadd (.ref 1) (.imm 1), .call 42148 [(.ref 47), (.ref 2)], .call 6176 [(.ref 5), (.ref 7), (.ref 24), (.ref 48)], .sel (.ref 45) (.ref 46) (.ref 49), .pair .eq (.ref 5) (.imm 0), .call 272 [(.ref 32), (.ref 13), (.ref 24), (.ref 27)], .pair .shl (.ref 52) (.imm 16), .pair .bit_or (.ref 50) (.ref 53), .sel (.ref 51) (.ref 44) (.ref 54)]
+def machineProc20616 : Proc Load := ⟨4, native20616, (.ldr 55), 464⟩
+def vmProc20616 : Proc Arg := ⟨4, source20616, (.ref 55), 464⟩
+theorem checked20616 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 464 native20616 (.ldr 55) =
+      (vm calls (.ref 55) source20616 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 464 native20616 (.ldr 55)
+    source20616 (.ref 55) rfl rfl
+#print axioms checked20616
+
+def native21644 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 3) (.wide 65535 []), .pair .ushr (.ldr 0) (.wide 24 []), .pair .bit_and (.ldr 5) (.wide 65535 []), .pair .bit_and (.ldr 1) (.wide 65535 []), .pair .bit_and (.ldr 4) (.ldr 7), .pair .eq (.ldr 6) (.wide 65535 []), .pair .bit_and (.ldr 2) (.wide 65535 []), .sel (.ldr 9) (.ldr 10) (.ldr 6), .pair .bit_and (.ldr 0) (.wide 0 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 65535⟩]), .pair .bit_and (.ldr 8) (.wide 65535 []), .pair .shl (.ldr 13) (.wide 0 []), .pair .bit_or (.ldr 12) (.ldr 14), .pair .bit_and (.ldr 15) (.wide 65535 [⟨1, 255⟩, ⟨2, 65280⟩, ⟨3, 65535⟩]), .pair .bit_and (.ldr 11) (.wide 65535 []), .pair .shl (.ldr 17) (.wide 24 []), .pair .bit_or (.ldr 16) (.ldr 18)]
+def source21644 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 3) (.imm 65535), .pair .ushr (.ref 0) (.imm 24), .pair .bit_and (.ref 5) (.imm 65535), .pair .bit_and (.ref 1) (.imm 65535), .pair .bit_and (.ref 4) (.ref 7), .pair .eq (.ref 6) (.imm 65535), .pair .bit_and (.ref 2) (.imm 65535), .sel (.ref 9) (.ref 10) (.ref 6), .pair .bit_and (.ref 0) (.imm 18446744073709486080), .pair .bit_and (.ref 8) (.imm 65535), .pair .shl (.ref 13) (.imm 0), .pair .bit_or (.ref 12) (.ref 14), .pair .bit_and (.ref 15) (.imm 18446742974214701055), .pair .bit_and (.ref 11) (.imm 65535), .pair .shl (.ref 17) (.imm 24), .pair .bit_or (.ref 16) (.ref 18)]
+def machineProc21644 : Proc Load := ⟨3, native21644, (.ldr 19), 176⟩
+def vmProc21644 : Proc Arg := ⟨3, source21644, (.ref 19), 176⟩
+theorem checked21644 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 176 native21644 (.ldr 19) =
+      (vm calls (.ref 19) source21644 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 176 native21644 (.ldr 19)
+    source21644 (.ref 19) rfl rfl
+#print axioms checked21644
+
+def native21988 : List (Row Load) := [.call 56144 [(.wide 200 []), (.wide 1 []), (.wide 0 []), (.ldr 2)], .call 56144 [(.wide 200 []), (.wide 1 []), (.wide 1 []), (.ldr 2)], .pair .eq (.ldr 0) (.wide 1 []), .call 61236 [(.wide 200 []), (.wide 4 []), (.ldr 1), (.ldr 3)], .pair .eq (.ldr 0) (.wide 2 []), .call 61236 [(.wide 200 []), (.wide 5 []), (.ldr 1), (.ldr 3)], .pair .eq (.ldr 0) (.wide 3 []), .call 61236 [(.wide 200 []), (.wide 6 []), (.ldr 1), (.ldr 4)], .call 61236 [(.wide 200 []), (.wide 7 []), (.ldr 1), (.ldr 3)], .sel (.ldr 9) (.ldr 10) (.ldr 11), .sel (.ldr 7) (.ldr 8) (.ldr 12), .sel (.ldr 5) (.ldr 6) (.ldr 13)]
+def source21988 : List (Row Arg) := [.call 56144 [(.imm 200), (.imm 1), (.imm 0), (.ref 2)], .call 56144 [(.imm 200), (.imm 1), (.imm 1), (.ref 2)], .pair .eq (.ref 0) (.imm 1), .call 61236 [(.imm 200), (.imm 4), (.ref 1), (.ref 3)], .pair .eq (.ref 0) (.imm 2), .call 61236 [(.imm 200), (.imm 5), (.ref 1), (.ref 3)], .pair .eq (.ref 0) (.imm 3), .call 61236 [(.imm 200), (.imm 6), (.ref 1), (.ref 4)], .call 61236 [(.imm 200), (.imm 7), (.ref 1), (.ref 3)], .sel (.ref 9) (.ref 10) (.ref 11), .sel (.ref 7) (.ref 8) (.ref 12), .sel (.ref 5) (.ref 6) (.ref 13)]
+def machineProc21988 : Proc Load := ⟨3, native21988, (.ldr 14), 128⟩
+def vmProc21988 : Proc Arg := ⟨3, source21988, (.ref 14), 128⟩
+theorem checked21988 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 128 native21988 (.ldr 14) =
+      (vm calls (.ref 14) source21988 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 128 native21988 (.ldr 14)
+    source21988 (.ref 14) rfl rfl
+#print axioms checked21988
+
+def native22324 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 1 []), .pair .eq (.ldr 0) (.wide 2 []), .pair .eq (.ldr 0) (.wide 3 []), .pair .eq (.ldr 0) (.wide 4 []), .pair .eq (.ldr 0) (.wide 5 []), .pair .eq (.ldr 0) (.wide 6 []), .sel (.ldr 6) (.wide 11 []) (.wide 0 []), .sel (.ldr 5) (.wide 33 []) (.ldr 7), .sel (.ldr 4) (.wide 23 []) (.ldr 8), .sel (.ldr 3) (.wide 16 []) (.ldr 9), .sel (.ldr 2) (.wide 15 []) (.ldr 10), .sel (.ldr 1) (.wide 5 []) (.ldr 11)]
+def source22324 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 1), .pair .eq (.ref 0) (.imm 2), .pair .eq (.ref 0) (.imm 3), .pair .eq (.ref 0) (.imm 4), .pair .eq (.ref 0) (.imm 5), .pair .eq (.ref 0) (.imm 6), .sel (.ref 6) (.imm 11) (.imm 0), .sel (.ref 5) (.imm 33) (.ref 7), .sel (.ref 4) (.imm 23) (.ref 8), .sel (.ref 3) (.imm 16) (.ref 9), .sel (.ref 2) (.imm 15) (.ref 10), .sel (.ref 1) (.imm 5) (.ref 11)]
+def machineProc22324 : Proc Load := ⟨1, native22324, (.ldr 12), 112⟩
+def vmProc22324 : Proc Arg := ⟨1, source22324, (.ref 12), 112⟩
+theorem checked22324 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 112 native22324 (.ldr 12) =
+      (vm calls (.ref 12) source22324 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 112 native22324 (.ldr 12)
+    source22324 (.ref 12) rfl rfl
+#print axioms checked22324
+
+def native22616 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65535 []), .pair .ushr (.ldr 0) (.wide 16 []), .pair .wadd (.ldr 1) (.ldr 2), .pair .bit_and (.ldr 3) (.wide 65535 []), .pair .ushr (.ldr 3) (.wide 16 []), .pair .wadd (.ldr 4) (.ldr 5), .pair .bit_xor (.ldr 6) (.wide 65535 []), .pair .bit_and (.ldr 7) (.wide 65535 [])]
+def source22616 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 65535), .pair .ushr (.ref 0) (.imm 16), .pair .wadd (.ref 1) (.ref 2), .pair .bit_and (.ref 3) (.imm 65535), .pair .ushr (.ref 3) (.imm 16), .pair .wadd (.ref 4) (.ref 5), .pair .bit_xor (.ref 6) (.imm 65535), .pair .bit_and (.ref 7) (.imm 65535)]
+def machineProc22616 : Proc Load := ⟨1, native22616, (.ldr 8), 80⟩
+def vmProc22616 : Proc Arg := ⟨1, source22616, (.ref 8), 80⟩
+theorem checked22616 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 80 native22616 (.ldr 8) =
+      (vm calls (.ref 8) source22616 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 80 native22616 (.ldr 8)
+    source22616 (.ref 8) rfl rfl
+#print axioms checked22616
+
+def native22772 : List (Row Load) := [.pair .ge (.ldr 0) (.wide 0 []), .pair .lt (.ldr 0) (.wide 65535 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 32767⟩]), .pair .wadd (.ldr 0) (.wide 1 []), .sel (.ldr 2) (.ldr 3) (.wide 0 []), .sel (.ldr 1) (.ldr 4) (.wide 0 [])]
+def source22772 : List (Row Arg) := [.pair .ge (.ref 0) (.imm 0), .pair .lt (.ref 0) (.imm 9223372036854775807), .pair .wadd (.ref 0) (.imm 1), .sel (.ref 2) (.ref 3) (.imm 0), .sel (.ref 1) (.ref 4) (.imm 0)]
+def machineProc22772 : Proc Load := ⟨1, native22772, (.ldr 5), 64⟩
+def vmProc22772 : Proc Arg := ⟨1, source22772, (.ref 5), 64⟩
+theorem checked22772 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 64 native22772 (.ldr 5) =
+      (vm calls (.ref 5) source22772 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 64 native22772 (.ldr 5)
+    source22772 (.ref 5) rfl rfl
+#print axioms checked22772
+
+def native22916 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 2048 []), .pair .le (.ldr 1) (.wide 1472 []), .sel (.ldr 3) (.wide 1 []) (.wide 0 []), .sel (.ldr 2) (.ldr 4) (.wide 0 [])]
+def source22916 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 2048), .pair .le (.ref 1) (.imm 1472), .sel (.ref 3) (.imm 1) (.imm 0), .sel (.ref 2) (.ref 4) (.imm 0)]
+def machineProc22916 : Proc Load := ⟨2, native22916, (.ldr 5), 64⟩
+def vmProc22916 : Proc Arg := ⟨2, source22916, (.ref 5), 64⟩
+theorem checked22916 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 64 native22916 (.ldr 5) =
+      (vm calls (.ref 5) source22916 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 64 native22916 (.ldr 5)
+    source22916 (.ref 5) rfl rfl
+#print axioms checked22916
+
+def native23036 : List (Row Load) := [.pair .lt (.ldr 0) (.wide 0 []), .pair .wsub (.ldr 2) (.ldr 1), .pair .le (.ldr 0) (.ldr 4), .sel (.ldr 5) (.wide 1 []) (.wide 0 []), .sel (.ldr 3) (.wide 0 []) (.ldr 6)]
+def source23036 : List (Row Arg) := [.pair .lt (.ref 0) (.imm 0), .pair .wsub (.ref 2) (.ref 1), .pair .le (.ref 0) (.ref 4), .sel (.ref 5) (.imm 1) (.imm 0), .sel (.ref 3) (.imm 0) (.ref 6)]
+def machineProc23036 : Proc Load := ⟨3, native23036, (.ldr 7), 80⟩
+def vmProc23036 : Proc Arg := ⟨3, source23036, (.ref 7), 80⟩
+theorem checked23036 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 80 native23036 (.ldr 7) =
+      (vm calls (.ref 7) source23036 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 80 native23036 (.ldr 7)
+    source23036 (.ref 7) rfl rfl
+#print axioms checked23036
+
+def native23176 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65532 [⟨1, 4095⟩, ⟨2, 65532⟩, ⟨3, 4095⟩])]
+def source23176 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 1152921487695413244)]
+def machineProc23176 : Proc Load := ⟨1, native23176, (.ldr 1), 32⟩
+def vmProc23176 : Proc Arg := ⟨1, source23176, (.ref 1), 32⟩
+theorem checked23176 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 32 native23176 (.ldr 1) =
+      (vm calls (.ref 1) source23176 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 32 native23176 (.ldr 1)
+    source23176 (.ref 1) rfl rfl
+#print axioms checked23176
+
+def native23232 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 16 []), .pair .bit_and (.ldr 4) (.wide 65535 []), .pair .eq (.ldr 5) (.ldr 1), .pair .ushr (.ldr 0) (.wide 32 []), .pair .bit_and (.ldr 7) (.wide 65535 []), .pair .eq (.ldr 8) (.ldr 2), .pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 10) (.wide 65535 []), .pair .lt (.ldr 11) (.ldr 3), .sel (.ldr 12) (.wide 1 []) (.wide 0 []), .sel (.ldr 9) (.ldr 13) (.wide 0 []), .sel (.ldr 6) (.ldr 14) (.wide 0 [])]
+def source23232 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 16), .pair .bit_and (.ref 4) (.imm 65535), .pair .eq (.ref 5) (.ref 1), .pair .ushr (.ref 0) (.imm 32), .pair .bit_and (.ref 7) (.imm 65535), .pair .eq (.ref 8) (.ref 2), .pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 10) (.imm 65535), .pair .lt (.ref 11) (.ref 3), .sel (.ref 12) (.imm 1) (.imm 0), .sel (.ref 9) (.ref 13) (.imm 0), .sel (.ref 6) (.ref 14) (.imm 0)]
+def machineProc23232 : Proc Load := ⟨4, native23232, (.ldr 15), 144⟩
+def vmProc23232 : Proc Arg := ⟨4, source23232, (.ref 15), 144⟩
+theorem checked23232 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 144 native23232 (.ldr 15) =
+      (vm calls (.ref 15) source23232 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 144 native23232 (.ldr 15)
+    source23232 (.ref 15) rfl rfl
+#print axioms checked23232
+
+def native23500 : List (Row Load) := [.call 55920 [(.ldr 0)], .pair .eq (.ldr 3) (.wide 2 []), .sel (.ldr 4) (.wide 0 []) (.wide 1 []), .pair .ushr (.ldr 1) (.wide 5 []), .pair .bit_and (.ldr 6) (.wide 1 []), .pair .eq (.ldr 3) (.wide 1 []), .pair .eq (.ldr 3) (.wide 2 []), .sel (.ldr 9) (.wide 1 []) (.wide 0 []), .sel (.ldr 8) (.wide 1 []) (.ldr 10), .pair .eq (.ldr 3) (.wide 1 []), .pair .eq (.ldr 3) (.wide 3 []), .sel (.ldr 13) (.wide 1 []) (.wide 0 []), .sel (.ldr 12) (.wide 1 []) (.ldr 14), .call 56144 [(.wide 200 []), (.wide 1 []), (.wide 1 []), (.ldr 7)], .call 56144 [(.wide 405 []), (.wide 1 []), (.wide 1 []), (.ldr 7)], .pair .gt (.ldr 2) (.wide 0 []), .call 21988 [(.ldr 2), (.ldr 5), (.ldr 7)], .call 14984 [(.ldr 1), (.ldr 5)], .sel (.ldr 18) (.ldr 19) (.ldr 20), .pair .eq (.ldr 3) (.wide 6 []), .call 56144 [(.wide 204 []), (.wide 1 []), (.wide 1 []), (.ldr 7)], .call 61236 [(.wide 204 []), (.wide 19 []), (.wide 0 []), (.ldr 23)], .pair .eq (.ldr 2) (.wide 5 []), .pair .eq (.ldr 15) (.wide 1 []), .call 61236 [(.wide 200 []), (.wide 8 []), (.ldr 5), (.ldr 16)], .call 61236 [(.wide 405 []), (.wide 30 []), (.wide 0 []), (.ldr 17)], .sel (.ldr 26) (.ldr 27) (.ldr 28), .pair .eq (.ldr 11) (.wide 1 []), .call 61236 [(.wide 405 []), (.wide 30 []), (.wide 0 []), (.ldr 17)], .sel (.ldr 30) (.ldr 21) (.ldr 31), .sel (.ldr 25) (.ldr 29) (.ldr 32), .sel (.ldr 22) (.ldr 24) (.ldr 33)]
+def source23500 : List (Row Arg) := [.call 55920 [(.ref 0)], .pair .eq (.ref 3) (.imm 2), .sel (.ref 4) (.imm 0) (.imm 1), .pair .ushr (.ref 1) (.imm 5), .pair .bit_and (.ref 6) (.imm 1), .pair .eq (.ref 3) (.imm 1), .pair .eq (.ref 3) (.imm 2), .sel (.ref 9) (.imm 1) (.imm 0), .sel (.ref 8) (.imm 1) (.ref 10), .pair .eq (.ref 3) (.imm 1), .pair .eq (.ref 3) (.imm 3), .sel (.ref 13) (.imm 1) (.imm 0), .sel (.ref 12) (.imm 1) (.ref 14), .call 56144 [(.imm 200), (.imm 1), (.imm 1), (.ref 7)], .call 56144 [(.imm 405), (.imm 1), (.imm 1), (.ref 7)], .pair .gt (.ref 2) (.imm 0), .call 21988 [(.ref 2), (.ref 5), (.ref 7)], .call 14984 [(.ref 1), (.ref 5)], .sel (.ref 18) (.ref 19) (.ref 20), .pair .eq (.ref 3) (.imm 6), .call 56144 [(.imm 204), (.imm 1), (.imm 1), (.ref 7)], .call 61236 [(.imm 204), (.imm 19), (.imm 0), (.ref 23)], .pair .eq (.ref 2) (.imm 5), .pair .eq (.ref 15) (.imm 1), .call 61236 [(.imm 200), (.imm 8), (.ref 5), (.ref 16)], .call 61236 [(.imm 405), (.imm 30), (.imm 0), (.ref 17)], .sel (.ref 26) (.ref 27) (.ref 28), .pair .eq (.ref 11) (.imm 1), .call 61236 [(.imm 405), (.imm 30), (.imm 0), (.ref 17)], .sel (.ref 30) (.ref 21) (.ref 31), .sel (.ref 25) (.ref 29) (.ref 32), .sel (.ref 22) (.ref 24) (.ref 33)]
+def machineProc23500 : Proc Load := ⟨3, native23500, (.ldr 34), 288⟩
+def vmProc23500 : Proc Arg := ⟨3, source23500, (.ref 34), 288⟩
+theorem checked23500 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 288 native23500 (.ldr 34) =
+      (vm calls (.ref 34) source23500 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 288 native23500 (.ldr 34)
+    source23500 (.ref 34) rfl rfl
+#print axioms checked23500
+
+def native24264 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 4) (.wide 255 []), .pair .gt (.ldr 3) (.wide 0 []), .pair .shl (.ldr 3) (.wide 3 []), .pair .ge (.ldr 2) (.ldr 7), .sel (.ldr 6) (.ldr 8) (.wide 0 []), .sel (.ldr 9) (.wide 3 []) (.wide 4 []), .pair .ushr (.ldr 3) (.wide 3 []), .pair .lt (.ldr 2) (.ldr 11), .pair .shl (.ldr 3) (.wide 1 []), .pair .lt (.ldr 2) (.ldr 13), .pair .gt (.ldr 3) (.wide 0 []), .sel (.ldr 14) (.wide 3 []) (.wide 1 []), .sel (.ldr 12) (.wide 4 []) (.ldr 16), .sel (.ldr 15) (.ldr 17) (.wide 1 []), .pair .eq (.ldr 5) (.wide 0 []), .pair .eq (.ldr 5) (.wide 1 []), .pair .eq (.ldr 5) (.wide 3 []), .pair .eq (.ldr 1) (.wide 0 []), .sel (.ldr 22) (.wide 2 []) (.ldr 10), .sel (.ldr 21) (.ldr 23) (.ldr 10), .sel (.ldr 20) (.ldr 18) (.ldr 24), .sel (.ldr 19) (.wide 0 []) (.ldr 25), .pair .ushr (.ldr 0) (.wide 9 []), .pair .bit_and (.ldr 27) (.wide 1 []), .pair .eq (.ldr 28) (.wide 0 []), .pair .eq (.ldr 5) (.wide 0 []), .pair .ushr (.ldr 0) (.wide 8 []), .pair .bit_and (.ldr 31) (.wide 1 []), .pair .eq (.ldr 32) (.wide 1 []), .sel (.ldr 33) (.ldr 26) (.wide 4 []), .sel (.ldr 30) (.wide 4 []) (.ldr 34), .sel (.ldr 29) (.ldr 26) (.ldr 35)]
+def source24264 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 4) (.imm 255), .pair .gt (.ref 3) (.imm 0), .pair .shl (.ref 3) (.imm 3), .pair .ge (.ref 2) (.ref 7), .sel (.ref 6) (.ref 8) (.imm 0), .sel (.ref 9) (.imm 3) (.imm 4), .pair .ushr (.ref 3) (.imm 3), .pair .lt (.ref 2) (.ref 11), .pair .shl (.ref 3) (.imm 1), .pair .lt (.ref 2) (.ref 13), .pair .gt (.ref 3) (.imm 0), .sel (.ref 14) (.imm 3) (.imm 1), .sel (.ref 12) (.imm 4) (.ref 16), .sel (.ref 15) (.ref 17) (.imm 1), .pair .eq (.ref 5) (.imm 0), .pair .eq (.ref 5) (.imm 1), .pair .eq (.ref 5) (.imm 3), .pair .eq (.ref 1) (.imm 0), .sel (.ref 22) (.imm 2) (.ref 10), .sel (.ref 21) (.ref 23) (.ref 10), .sel (.ref 20) (.ref 18) (.ref 24), .sel (.ref 19) (.imm 0) (.ref 25), .pair .ushr (.ref 0) (.imm 9), .pair .bit_and (.ref 27) (.imm 1), .pair .eq (.ref 28) (.imm 0), .pair .eq (.ref 5) (.imm 0), .pair .ushr (.ref 0) (.imm 8), .pair .bit_and (.ref 31) (.imm 1), .pair .eq (.ref 32) (.imm 1), .sel (.ref 33) (.ref 26) (.imm 4), .sel (.ref 30) (.imm 4) (.ref 34), .sel (.ref 29) (.ref 26) (.ref 35)]
+def machineProc24264 : Proc Load := ⟨4, native24264, (.ldr 36), 304⟩
+def vmProc24264 : Proc Arg := ⟨4, source24264, (.ref 36), 304⟩
+theorem checked24264 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 304 native24264 (.ldr 36) =
+      (vm calls (.ref 36) source24264 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 304 native24264 (.ldr 36)
+    source24264 (.ref 36) rfl rfl
+#print axioms checked24264
+
+def native24976 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65535 [⟨1, 255⟩]), .pair .gt (.ldr 4) (.wide 0 []), .pair .wsub (.ldr 4) (.wide 1 []), .pair .ge (.ldr 2) (.wide 0 []), .pair .ge (.ldr 3) (.ldr 2), .pair .lt (.ldr 2) (.ldr 4), .sel (.ldr 8) (.ldr 9) (.wide 0 []), .sel (.ldr 7) (.ldr 10) (.wide 0 []), .sel (.ldr 5) (.ldr 11) (.wide 0 []), .pair .lt (.ldr 3) (.ldr 6), .sel (.ldr 13) (.ldr 3) (.ldr 6), .pair .wsub (.ldr 14) (.ldr 2), .pair .wadd (.ldr 15) (.wide 1 []), .pair .ge (.ldr 2) (.wide 0 []), .pair .lt (.ldr 2) (.ldr 4), .sel (.ldr 17) (.ldr 18) (.wide 0 []), .sel (.ldr 5) (.ldr 19) (.wide 0 []), .pair .wsub (.ldr 4) (.ldr 2), .pair .gt (.ldr 2) (.wide 0 []), .sel (.ldr 5) (.ldr 22) (.wide 0 []), .pair .lt (.ldr 2) (.ldr 4), .sel (.ldr 24) (.ldr 2) (.ldr 4), .pair .wsub (.ldr 4) (.ldr 25), .pair .eq (.ldr 1) (.wide 0 []), .pair .bit_and (.wide 200 []) (.wide 65535 [⟨2, 65280⟩, ⟨3, 65535⟩]), .pair .bit_and (.wide 0 []) (.wide 65535 [⟨1, 255⟩]), .pair .shl (.ldr 29) (.wide 16 []), .pair .bit_or (.ldr 28) (.ldr 30), .pair .bit_and (.ldr 31) (.wide 65535 [⟨1, 65535⟩, ⟨2, 255⟩]), .pair .bit_and (.ldr 4) (.wide 65535 [⟨1, 255⟩]), .pair .shl (.ldr 33) (.wide 40 []), .pair .bit_or (.ldr 32) (.ldr 34), .pair .eq (.ldr 1) (.wide 1 []), .pair .bit_and (.ldr 2) (.wide 65535 [⟨1, 255⟩]), .pair .bit_and (.wide 206 []) (.wide 65535 [⟨2, 65280⟩, ⟨3, 65535⟩]), .pair .bit_and (.ldr 37) (.wide 65535 [⟨1, 255⟩]), .pair .shl (.ldr 39) (.wide 16 []), .pair .bit_or (.ldr 38) (.ldr 40), .pair .bit_and (.ldr 16) (.wide 65535 [⟨1, 255⟩]), .pair .bit_and (.ldr 41) (.wide 65535 [⟨1, 65535⟩, ⟨2, 255⟩]), .pair .bit_and (.ldr 42) (.wide 65535 [⟨1, 255⟩]), .pair .shl (.ldr 44) (.wide 40 []), .pair .bit_or (.ldr 43) (.ldr 45), .sel (.ldr 12) (.ldr 46) (.wide 416 []), .pair .eq (.ldr 1) (.wide 2 []), .pair .bit_and (.ldr 2) (.wide 65535 [⟨1, 255⟩]), .pair .bit_and (.wide 206 []) (.wide 65535 [⟨2, 65280⟩, ⟨3, 65535⟩]), .pair .bit_and (.ldr 49) (.wide 65535 [⟨1, 255⟩]), .pair .shl (.ldr 51) (.wide 16 []), .pair .bit_or (.ldr 50) (.ldr 52), .pair .bit_and (.ldr 21) (.wide 65535 [⟨1, 255⟩]), .pair .bit_and (.ldr 53) (.wide 65535 [⟨1, 65535⟩, ⟨2, 255⟩]), .pair .bit_and (.ldr 54) (.wide 65535 [⟨1, 255⟩]), .pair .shl (.ldr 56) (.wide 40 []), .pair .bit_or (.ldr 55) (.ldr 57), .sel (.ldr 20) (.ldr 58) (.wide 416 []), .pair .eq (.ldr 1) (.wide 3 []), .pair .bit_and (.ldr 26) (.wide 65535 [⟨1, 255⟩]), .pair .bit_and (.wide 206 []) (.wide 65535 [⟨2, 65280⟩, ⟨3, 65535⟩]), .pair .bit_and (.ldr 61) (.wide 65535 [⟨1, 255⟩]), .pair .shl (.ldr 63) (.wide 16 []), .pair .bit_or (.ldr 62) (.ldr 64), .pair .bit_and (.ldr 25) (.wide 65535 [⟨1, 255⟩]), .pair .bit_and (.ldr 65) (.wide 65535 [⟨1, 65535⟩, ⟨2, 255⟩]), .pair .bit_and (.ldr 66) (.wide 65535 [⟨1, 255⟩]), .pair .shl (.ldr 68) (.wide 40 []), .pair .bit_or (.ldr 67) (.ldr 69), .sel (.ldr 23) (.ldr 70) (.wide 416 []), .sel (.ldr 60) (.ldr 71) (.wide 416 []), .sel (.ldr 48) (.ldr 59) (.ldr 72), .sel (.ldr 36) (.ldr 47) (.ldr 73), .sel (.ldr 27) (.ldr 35) (.ldr 74)]
+def source24976 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 16777215), .pair .gt (.ref 4) (.imm 0), .pair .wsub (.ref 4) (.imm 1), .pair .ge (.ref 2) (.imm 0), .pair .ge (.ref 3) (.ref 2), .pair .lt (.ref 2) (.ref 4), .sel (.ref 8) (.ref 9) (.imm 0), .sel (.ref 7) (.ref 10) (.imm 0), .sel (.ref 5) (.ref 11) (.imm 0), .pair .lt (.ref 3) (.ref 6), .sel (.ref 13) (.ref 3) (.ref 6), .pair .wsub (.ref 14) (.ref 2), .pair .wadd (.ref 15) (.imm 1), .pair .ge (.ref 2) (.imm 0), .pair .lt (.ref 2) (.ref 4), .sel (.ref 17) (.ref 18) (.imm 0), .sel (.ref 5) (.ref 19) (.imm 0), .pair .wsub (.ref 4) (.ref 2), .pair .gt (.ref 2) (.imm 0), .sel (.ref 5) (.ref 22) (.imm 0), .pair .lt (.ref 2) (.ref 4), .sel (.ref 24) (.ref 2) (.ref 4), .pair .wsub (.ref 4) (.ref 25), .pair .eq (.ref 1) (.imm 0), .pair .bit_and (.imm 200) (.imm 18446742974197989375), .pair .bit_and (.imm 0) (.imm 16777215), .pair .shl (.ref 29) (.imm 16), .pair .bit_or (.ref 28) (.ref 30), .pair .bit_and (.ref 31) (.imm 1099511627775), .pair .bit_and (.ref 4) (.imm 16777215), .pair .shl (.ref 33) (.imm 40), .pair .bit_or (.ref 32) (.ref 34), .pair .eq (.ref 1) (.imm 1), .pair .bit_and (.ref 2) (.imm 16777215), .pair .bit_and (.imm 206) (.imm 18446742974197989375), .pair .bit_and (.ref 37) (.imm 16777215), .pair .shl (.ref 39) (.imm 16), .pair .bit_or (.ref 38) (.ref 40), .pair .bit_and (.ref 16) (.imm 16777215), .pair .bit_and (.ref 41) (.imm 1099511627775), .pair .bit_and (.ref 42) (.imm 16777215), .pair .shl (.ref 44) (.imm 40), .pair .bit_or (.ref 43) (.ref 45), .sel (.ref 12) (.ref 46) (.imm 416), .pair .eq (.ref 1) (.imm 2), .pair .bit_and (.ref 2) (.imm 16777215), .pair .bit_and (.imm 206) (.imm 18446742974197989375), .pair .bit_and (.ref 49) (.imm 16777215), .pair .shl (.ref 51) (.imm 16), .pair .bit_or (.ref 50) (.ref 52), .pair .bit_and (.ref 21) (.imm 16777215), .pair .bit_and (.ref 53) (.imm 1099511627775), .pair .bit_and (.ref 54) (.imm 16777215), .pair .shl (.ref 56) (.imm 40), .pair .bit_or (.ref 55) (.ref 57), .sel (.ref 20) (.ref 58) (.imm 416), .pair .eq (.ref 1) (.imm 3), .pair .bit_and (.ref 26) (.imm 16777215), .pair .bit_and (.imm 206) (.imm 18446742974197989375), .pair .bit_and (.ref 61) (.imm 16777215), .pair .shl (.ref 63) (.imm 16), .pair .bit_or (.ref 62) (.ref 64), .pair .bit_and (.ref 25) (.imm 16777215), .pair .bit_and (.ref 65) (.imm 1099511627775), .pair .bit_and (.ref 66) (.imm 16777215), .pair .shl (.ref 68) (.imm 40), .pair .bit_or (.ref 67) (.ref 69), .sel (.ref 23) (.ref 70) (.imm 416), .sel (.ref 60) (.ref 71) (.imm 416), .sel (.ref 48) (.ref 59) (.ref 72), .sel (.ref 36) (.ref 47) (.ref 73), .sel (.ref 27) (.ref 35) (.ref 74)]
+def machineProc24976 : Proc Load := ⟨4, native24976, (.ldr 75), 624⟩
+def vmProc24976 : Proc Arg := ⟨4, source24976, (.ref 75), 624⟩
+theorem checked24976 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 624 native24976 (.ldr 75) =
+      (vm calls (.ref 75) source24976 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 624 native24976 (.ldr 75)
+    source24976 (.ref 75) rfl rfl
+#print axioms checked24976
+
+def native26464 : List (Row Load) := [.call 60976 [(.ldr 0), (.wide 2 [])], .call 60976 [(.ldr 0), (.wide 13 [])], .pair .bit_xor (.ldr 1) (.ldr 2), .call 60976 [(.ldr 0), (.wide 22 [])], .pair .bit_xor (.ldr 3) (.ldr 4)]
+def source26464 : List (Row Arg) := [.call 60976 [(.ref 0), (.imm 2)], .call 60976 [(.ref 0), (.imm 13)], .pair .bit_xor (.ref 1) (.ref 2), .call 60976 [(.ref 0), (.imm 22)], .pair .bit_xor (.ref 3) (.ref 4)]
+def machineProc26464 : Proc Load := ⟨1, native26464, (.ldr 5), 64⟩
+def vmProc26464 : Proc Arg := ⟨1, source26464, (.ref 5), 64⟩
+theorem checked26464 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 64 native26464 (.ldr 5) =
+      (vm calls (.ref 5) source26464 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 64 native26464 (.ldr 5)
+    source26464 (.ref 5) rfl rfl
+#print axioms checked26464
+
+def native26584 : List (Row Load) := [.pair .ushr (.ldr 1) (.wide 17 []), .pair .bit_and (.ldr 2) (.wide 1 []), .pair .ushr (.ldr 1) (.wide 14 []), .pair .bit_and (.ldr 4) (.wide 1 []), .pair .eq (.ldr 0) (.wide 5 []), .pair .eq (.ldr 0) (.wide 6 []), .sel (.ldr 6) (.wide 1 []) (.ldr 7), .pair .eq (.ldr 0) (.wide 11 []), .pair .eq (.ldr 0) (.wide 12 []), .sel (.ldr 9) (.wide 1 []) (.ldr 10), .pair .ushr (.ldr 1) (.wide 63 []), .pair .bit_and (.ldr 12) (.wide 1 []), .pair .eq (.ldr 13) (.wide 1 []), .pair .eq (.ldr 3) (.wide 1 []), .pair .eq (.ldr 5) (.wide 1 []), .sel (.ldr 16) (.wide 2 []) (.wide 1 []), .pair .eq (.ldr 5) (.wide 1 []), .sel (.ldr 18) (.wide 3 []) (.wide 0 []), .sel (.ldr 15) (.ldr 17) (.ldr 19), .sel (.ldr 11) (.wide 4 []) (.wide 0 []), .sel (.ldr 8) (.ldr 20) (.ldr 21), .sel (.ldr 14) (.ldr 22) (.wide 0 [])]
+def source26584 : List (Row Arg) := [.pair .ushr (.ref 1) (.imm 17), .pair .bit_and (.ref 2) (.imm 1), .pair .ushr (.ref 1) (.imm 14), .pair .bit_and (.ref 4) (.imm 1), .pair .eq (.ref 0) (.imm 5), .pair .eq (.ref 0) (.imm 6), .sel (.ref 6) (.imm 1) (.ref 7), .pair .eq (.ref 0) (.imm 11), .pair .eq (.ref 0) (.imm 12), .sel (.ref 9) (.imm 1) (.ref 10), .pair .ushr (.ref 1) (.imm 63), .pair .bit_and (.ref 12) (.imm 1), .pair .eq (.ref 13) (.imm 1), .pair .eq (.ref 3) (.imm 1), .pair .eq (.ref 5) (.imm 1), .sel (.ref 16) (.imm 2) (.imm 1), .pair .eq (.ref 5) (.imm 1), .sel (.ref 18) (.imm 3) (.imm 0), .sel (.ref 15) (.ref 17) (.ref 19), .sel (.ref 11) (.imm 4) (.imm 0), .sel (.ref 8) (.ref 20) (.ref 21), .sel (.ref 14) (.ref 22) (.imm 0)]
+def machineProc26584 : Proc Load := ⟨2, native26584, (.ldr 23), 208⟩
+def vmProc26584 : Proc Arg := ⟨2, source26584, (.ref 23), 208⟩
+theorem checked26584 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 208 native26584 (.ldr 23) =
+      (vm calls (.ref 23) source26584 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 208 native26584 (.ldr 23)
+    source26584 (.ref 23) rfl rfl
+#print axioms checked26584
+
+def native27064 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 1 []), .pair .eq (.ldr 0) (.wide 2 []), .sel (.ldr 1) (.wide 1 []) (.ldr 2), .pair .eq (.ldr 0) (.wide 6 []), .pair .eq (.ldr 0) (.wide 7 []), .sel (.ldr 4) (.wide 1 []) (.ldr 5), .sel (.ldr 6) (.wide 1 []) (.wide 0 []), .sel (.ldr 3) (.wide 1 []) (.ldr 7)]
+def source27064 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 1), .pair .eq (.ref 0) (.imm 2), .sel (.ref 1) (.imm 1) (.ref 2), .pair .eq (.ref 0) (.imm 6), .pair .eq (.ref 0) (.imm 7), .sel (.ref 4) (.imm 1) (.ref 5), .sel (.ref 6) (.imm 1) (.imm 0), .sel (.ref 3) (.imm 1) (.ref 7)]
+def machineProc27064 : Proc Load := ⟨1, native27064, (.ldr 8), 80⟩
+def vmProc27064 : Proc Arg := ⟨1, source27064, (.ref 8), 80⟩
+theorem checked27064 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 80 native27064 (.ldr 8) =
+      (vm calls (.ref 8) source27064 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 80 native27064 (.ldr 8)
+    source27064 (.ref 8) rfl rfl
+#print axioms checked27064
+
+def native27268 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65535 [⟨1, 65535⟩]), .call 60976 [(.ldr 1), (.wide 17 [])], .call 60976 [(.ldr 1), (.wide 19 [])], .pair .bit_xor (.ldr 2) (.ldr 3), .pair .ushr (.ldr 1) (.wide 10 []), .pair .bit_xor (.ldr 4) (.ldr 5)]
+def source27268 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 4294967295), .call 60976 [(.ref 1), (.imm 17)], .call 60976 [(.ref 1), (.imm 19)], .pair .bit_xor (.ref 2) (.ref 3), .pair .ushr (.ref 1) (.imm 10), .pair .bit_xor (.ref 4) (.ref 5)]
+def machineProc27268 : Proc Load := ⟨1, native27268, (.ldr 6), 64⟩
+def vmProc27268 : Proc Arg := ⟨1, source27268, (.ref 6), 64⟩
+theorem checked27268 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 64 native27268 (.ldr 6) =
+      (vm calls (.ref 6) source27268 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 64 native27268 (.ldr 6)
+    source27268 (.ref 6) rfl rfl
+#print axioms checked27268
+
+def native27404 : List (Row Load) := [.pair .ge (.ldr 0) (.ldr 1), .pair .le (.ldr 0) (.ldr 2), .sel (.ldr 4) (.wide 1 []) (.wide 0 []), .sel (.ldr 3) (.ldr 5) (.wide 0 [])]
+def source27404 : List (Row Arg) := [.pair .ge (.ref 0) (.ref 1), .pair .le (.ref 0) (.ref 2), .sel (.ref 4) (.imm 1) (.imm 0), .sel (.ref 3) (.ref 5) (.imm 0)]
+def machineProc27404 : Proc Load := ⟨3, native27404, (.ldr 6), 64⟩
+def vmProc27404 : Proc Arg := ⟨3, source27404, (.ref 6), 64⟩
+theorem checked27404 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 64 native27404 (.ldr 6) =
+      (vm calls (.ref 6) source27404 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 64 native27404 (.ldr 6)
+    source27404 (.ref 6) rfl rfl
+#print axioms checked27404
+
+def native27528 : List (Row Load) := [.pair .bit_and (.ldr 2) (.wide 3 []), .pair .ushr (.ldr 0) (.wide 24 []), .pair .bit_and (.ldr 4) (.wide 255 []), .pair .bit_and (.ldr 5) (.wide 2 []), .pair .eq (.ldr 6) (.wide 2 []), .pair .ushr (.ldr 2) (.wide 2 []), .pair .bit_and (.ldr 8) (.wide 1 []), .pair .eq (.ldr 9) (.wide 1 []), .pair .bit_and (.ldr 5) (.wide 6 []), .pair .eq (.ldr 11) (.wide 2 []), .sel (.ldr 10) (.wide 1 []) (.ldr 12), .pair .ushr (.ldr 1) (.wide 24 []), .pair .bit_and (.ldr 14) (.wide 255 []), .pair .ushr (.ldr 0) (.wide 16 []), .pair .bit_and (.ldr 16) (.wide 255 []), .pair .bit_and (.ldr 15) (.ldr 17), .pair .bit_and (.ldr 5) (.wide 64 []), .pair .eq (.ldr 19) (.wide 64 []), .pair .ne (.ldr 18) (.wide 0 []), .pair .eq (.ldr 18) (.ldr 17), .sel (.ldr 20) (.ldr 21) (.ldr 22), .pair .bit_and (.ldr 0) (.wide 65535 []), .pair .bit_and (.ldr 1) (.ldr 24), .pair .bit_and (.ldr 0) (.wide 65535 []), .pair .eq (.ldr 25) (.ldr 26), .pair .bit_and (.ldr 5) (.wide 32 []), .pair .eq (.ldr 28) (.wide 32 []), .pair .ushr (.ldr 2) (.wide 8 []), .pair .bit_and (.ldr 30) (.wide 255 []), .pair .bit_xor (.ldr 15) (.wide 255 []), .pair .bit_and (.ldr 31) (.ldr 32), .pair .eq (.ldr 33) (.wide 0 []), .sel (.ldr 29) (.ldr 34) (.wide 1 []), .pair .ushr (.ldr 1) (.wide 57 []), .pair .bit_and (.ldr 36) (.wide 1 []), .pair .eq (.ldr 37) (.wide 0 []), .pair .bit_and (.ldr 5) (.wide 128 []), .pair .eq (.ldr 39) (.wide 128 []), .sel (.ldr 38) (.wide 1 []) (.ldr 40), .pair .ushr (.ldr 1) (.wide 16 []), .pair .bit_and (.ldr 42) (.wide 255 []), .pair .eq (.ldr 43) (.wide 9 []), .pair .ushr (.ldr 1) (.wide 32 []), .pair .bit_and (.ldr 45) (.wide 255 []), .pair .eq (.ldr 46) (.wide 0 []), .pair .ushr (.ldr 1) (.wide 56 []), .pair .bit_and (.ldr 48) (.wide 1 []), .pair .eq (.ldr 49) (.wide 1 []), .sel (.ldr 47) (.ldr 50) (.wide 0 []), .sel (.ldr 44) (.ldr 51) (.wide 0 []), .pair .eq (.ldr 3) (.wide 0 []), .pair .eq (.ldr 3) (.wide 3 []), .pair .bit_and (.ldr 5) (.wide 8 []), .pair .eq (.ldr 55) (.wide 8 []), .sel (.ldr 56) (.wide 200 []) (.wide 401 [⟨1, 3⟩]), .pair .eq (.ldr 0) (.wide 0 []), .pair .eq (.ldr 3) (.wide 1 []), .pair .bit_and (.ldr 5) (.wide 1 []), .pair .eq (.ldr 60) (.wide 1 []), .sel (.ldr 35) (.wide 200 []) (.wide 403 [⟨1, 8⟩]), .sel (.ldr 41) (.ldr 62) (.wide 403 [⟨1, 10⟩]), .sel (.ldr 27) (.ldr 63) (.wide 403 [⟨1, 7⟩]), .sel (.ldr 23) (.ldr 64) (.wide 404 [⟨1, 6⟩]), .sel (.ldr 61) (.wide 403 [⟨1, 5⟩]) (.ldr 65), .sel (.ldr 52) (.ldr 66) (.wide 403 [⟨1, 4⟩]), .sel (.ldr 59) (.wide 200 []) (.ldr 67), .sel (.ldr 58) (.wide 404 [⟨1, 9⟩]) (.ldr 68), .sel (.ldr 54) (.ldr 57) (.ldr 69), .sel (.ldr 53) (.wide 401 [⟨1, 2⟩]) (.ldr 70), .sel (.ldr 7) (.wide 200 []) (.ldr 71), .sel (.ldr 13) (.ldr 72) (.wide 403 [⟨1, 1⟩])]
+def source27528 : List (Row Arg) := [.pair .bit_and (.ref 2) (.imm 3), .pair .ushr (.ref 0) (.imm 24), .pair .bit_and (.ref 4) (.imm 255), .pair .bit_and (.ref 5) (.imm 2), .pair .eq (.ref 6) (.imm 2), .pair .ushr (.ref 2) (.imm 2), .pair .bit_and (.ref 8) (.imm 1), .pair .eq (.ref 9) (.imm 1), .pair .bit_and (.ref 5) (.imm 6), .pair .eq (.ref 11) (.imm 2), .sel (.ref 10) (.imm 1) (.ref 12), .pair .ushr (.ref 1) (.imm 24), .pair .bit_and (.ref 14) (.imm 255), .pair .ushr (.ref 0) (.imm 16), .pair .bit_and (.ref 16) (.imm 255), .pair .bit_and (.ref 15) (.ref 17), .pair .bit_and (.ref 5) (.imm 64), .pair .eq (.ref 19) (.imm 64), .pair .ne (.ref 18) (.imm 0), .pair .eq (.ref 18) (.ref 17), .sel (.ref 20) (.ref 21) (.ref 22), .pair .bit_and (.ref 0) (.imm 65535), .pair .bit_and (.ref 1) (.ref 24), .pair .bit_and (.ref 0) (.imm 65535), .pair .eq (.ref 25) (.ref 26), .pair .bit_and (.ref 5) (.imm 32), .pair .eq (.ref 28) (.imm 32), .pair .ushr (.ref 2) (.imm 8), .pair .bit_and (.ref 30) (.imm 255), .pair .bit_xor (.ref 15) (.imm 255), .pair .bit_and (.ref 31) (.ref 32), .pair .eq (.ref 33) (.imm 0), .sel (.ref 29) (.ref 34) (.imm 1), .pair .ushr (.ref 1) (.imm 57), .pair .bit_and (.ref 36) (.imm 1), .pair .eq (.ref 37) (.imm 0), .pair .bit_and (.ref 5) (.imm 128), .pair .eq (.ref 39) (.imm 128), .sel (.ref 38) (.imm 1) (.ref 40), .pair .ushr (.ref 1) (.imm 16), .pair .bit_and (.ref 42) (.imm 255), .pair .eq (.ref 43) (.imm 9), .pair .ushr (.ref 1) (.imm 32), .pair .bit_and (.ref 45) (.imm 255), .pair .eq (.ref 46) (.imm 0), .pair .ushr (.ref 1) (.imm 56), .pair .bit_and (.ref 48) (.imm 1), .pair .eq (.ref 49) (.imm 1), .sel (.ref 47) (.ref 50) (.imm 0), .sel (.ref 44) (.ref 51) (.imm 0), .pair .eq (.ref 3) (.imm 0), .pair .eq (.ref 3) (.imm 3), .pair .bit_and (.ref 5) (.imm 8), .pair .eq (.ref 55) (.imm 8), .sel (.ref 56) (.imm 200) (.imm 197009), .pair .eq (.ref 0) (.imm 0), .pair .eq (.ref 3) (.imm 1), .pair .bit_and (.ref 5) (.imm 1), .pair .eq (.ref 60) (.imm 1), .sel (.ref 35) (.imm 200) (.imm 524691), .sel (.ref 41) (.ref 62) (.imm 655763), .sel (.ref 27) (.ref 63) (.imm 459155), .sel (.ref 23) (.ref 64) (.imm 393620), .sel (.ref 61) (.imm 328083) (.ref 65), .sel (.ref 52) (.ref 66) (.imm 262547), .sel (.ref 59) (.imm 200) (.ref 67), .sel (.ref 58) (.imm 590228) (.ref 68), .sel (.ref 54) (.ref 57) (.ref 69), .sel (.ref 53) (.imm 131473) (.ref 70), .sel (.ref 7) (.imm 200) (.ref 71), .sel (.ref 13) (.ref 72) (.imm 65939)]
+def machineProc27528 : Proc Load := ⟨3, native27528, (.ldr 73), 608⟩
+def vmProc27528 : Proc Arg := ⟨3, source27528, (.ref 73), 608⟩
+theorem checked27528 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 608 native27528 (.ldr 73) =
+      (vm calls (.ref 73) source27528 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 608 native27528 (.ldr 73)
+    source27528 (.ref 73) rfl rfl
+#print axioms checked27528
+
+def native28972 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 4095 []), .pair .bit_and (.ldr 1) (.wide 4095 []), .pair .eq (.ldr 2) (.ldr 3), .pair .ushr (.ldr 0) (.wide 16 []), .pair .bit_and (.ldr 5) (.wide 255 []), .pair .eq (.ldr 6) (.wide 0 []), .sel (.ldr 7) (.wide 1 []) (.wide 2 []), .sel (.ldr 4) (.ldr 8) (.wide 0 [])]
+def source28972 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 4095), .pair .bit_and (.ref 1) (.imm 4095), .pair .eq (.ref 2) (.ref 3), .pair .ushr (.ref 0) (.imm 16), .pair .bit_and (.ref 5) (.imm 255), .pair .eq (.ref 6) (.imm 0), .sel (.ref 7) (.imm 1) (.imm 2), .sel (.ref 4) (.ref 8) (.imm 0)]
+def machineProc28972 : Proc Load := ⟨2, native28972, (.ldr 9), 96⟩
+def vmProc28972 : Proc Arg := ⟨2, source28972, (.ref 9), 96⟩
+theorem checked28972 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 96 native28972 (.ldr 9) =
+      (vm calls (.ref 9) source28972 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 96 native28972 (.ldr 9)
+    source28972 (.ref 9) rfl rfl
+#print axioms checked28972
+
+def native29156 : List (Row Load) := [.call 60976 [(.ldr 0), (.wide 6 [])], .call 60976 [(.ldr 0), (.wide 11 [])], .pair .bit_xor (.ldr 1) (.ldr 2), .call 60976 [(.ldr 0), (.wide 25 [])], .pair .bit_xor (.ldr 3) (.ldr 4)]
+def source29156 : List (Row Arg) := [.call 60976 [(.ref 0), (.imm 6)], .call 60976 [(.ref 0), (.imm 11)], .pair .bit_xor (.ref 1) (.ref 2), .call 60976 [(.ref 0), (.imm 25)], .pair .bit_xor (.ref 3) (.ref 4)]
+def machineProc29156 : Proc Load := ⟨1, native29156, (.ldr 5), 64⟩
+def vmProc29156 : Proc Arg := ⟨1, source29156, (.ref 5), 64⟩
+theorem checked29156 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 64 native29156 (.ldr 5) =
+      (vm calls (.ref 5) source29156 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 64 native29156 (.ldr 5)
+    source29156 (.ref 5) rfl rfl
+#print axioms checked29156
+
+def native29276 : List (Row Load) := [.pair .wsub (.ldr 0) (.ldr 1), .pair .bit_and (.ldr 4) (.wide 65535 [⟨1, 65535⟩]), .pair .wsub (.ldr 2) (.ldr 1), .pair .bit_and (.ldr 6) (.wide 65535 [⟨1, 65535⟩]), .pair .wsub (.ldr 1) (.ldr 0), .pair .bit_and (.ldr 8) (.wide 65535 [⟨1, 65535⟩]), .pair .eq (.ldr 5) (.wide 0 []), .pair .le (.ldr 5) (.ldr 7), .pair .le (.ldr 9) (.ldr 3), .sel (.ldr 12) (.wide 1 []) (.wide 0 []), .sel (.ldr 11) (.wide 3 []) (.ldr 13), .sel (.ldr 10) (.wide 2 []) (.ldr 14)]
+def source29276 : List (Row Arg) := [.pair .wsub (.ref 0) (.ref 1), .pair .bit_and (.ref 4) (.imm 4294967295), .pair .wsub (.ref 2) (.ref 1), .pair .bit_and (.ref 6) (.imm 4294967295), .pair .wsub (.ref 1) (.ref 0), .pair .bit_and (.ref 8) (.imm 4294967295), .pair .eq (.ref 5) (.imm 0), .pair .le (.ref 5) (.ref 7), .pair .le (.ref 9) (.ref 3), .sel (.ref 12) (.imm 1) (.imm 0), .sel (.ref 11) (.imm 3) (.ref 13), .sel (.ref 10) (.imm 2) (.ref 14)]
+def machineProc29276 : Proc Load := ⟨4, native29276, (.ldr 15), 144⟩
+def vmProc29276 : Proc Arg := ⟨4, source29276, (.ref 15), 144⟩
+theorem checked29276 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 144 native29276 (.ldr 15) =
+      (vm calls (.ref 15) source29276 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 144 native29276 (.ldr 15)
+    source29276 (.ref 15) rfl rfl
+#print axioms checked29276
+
+def native29556 : List (Row Load) := [.pair .wadd (.ldr 0) (.wide 1 []), .pair .eq (.ldr 2) (.wide 1 []), .pair .ge (.ldr 3) (.ldr 1), .sel (.ldr 5) (.wide 1 []) (.wide 0 []), .sel (.ldr 4) (.ldr 6) (.wide 0 [])]
+def source29556 : List (Row Arg) := [.pair .wadd (.ref 0) (.imm 1), .pair .eq (.ref 2) (.imm 1), .pair .ge (.ref 3) (.ref 1), .sel (.ref 5) (.imm 1) (.imm 0), .sel (.ref 4) (.ref 6) (.imm 0)]
+def machineProc29556 : Proc Load := ⟨3, native29556, (.ldr 7), 80⟩
+def vmProc29556 : Proc Arg := ⟨3, source29556, (.ref 7), 80⟩
+theorem checked29556 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 80 native29556 (.ldr 7) =
+      (vm calls (.ref 7) source29556 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 80 native29556 (.ldr 7)
+    source29556 (.ref 7) rfl rfl
+#print axioms checked29556
+
+def native29696 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 63 []), .pair .ushr (.wide 0 [⟨2, 24576⟩, ⟨3, 1023⟩]) (.ldr 1), .pair .bit_and (.ldr 2) (.wide 1 []), .pair .bit_and (.ldr 0) (.wide 63 []), .pair .ushr (.wide 65534 [⟨1, 2047⟩, ⟨2, 65534⟩, ⟨3, 2047⟩]) (.ldr 4), .pair .bit_and (.ldr 5) (.wide 1 []), .pair .lt (.ldr 0) (.wide 0 []), .pair .lt (.ldr 0) (.wide 64 []), .pair .lt (.ldr 0) (.wide 128 []), .sel (.ldr 9) (.ldr 6) (.wide 0 []), .sel (.ldr 8) (.ldr 3) (.ldr 10), .sel (.ldr 7) (.wide 0 []) (.ldr 11)]
+def source29696 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 63), .pair .ushr (.imm 288054454291267584) (.ref 1), .pair .bit_and (.ref 2) (.imm 1), .pair .bit_and (.ref 0) (.imm 63), .pair .ushr (.imm 576460743847706622) (.ref 4), .pair .bit_and (.ref 5) (.imm 1), .pair .lt (.ref 0) (.imm 0), .pair .lt (.ref 0) (.imm 64), .pair .lt (.ref 0) (.imm 128), .sel (.ref 9) (.ref 6) (.imm 0), .sel (.ref 8) (.ref 3) (.ref 10), .sel (.ref 7) (.imm 0) (.ref 11)]
+def machineProc29696 : Proc Load := ⟨1, native29696, (.ldr 12), 112⟩
+def vmProc29696 : Proc Arg := ⟨1, source29696, (.ref 12), 112⟩
+theorem checked29696 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 112 native29696 (.ldr 12) =
+      (vm calls (.ref 12) source29696 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 112 native29696 (.ldr 12)
+    source29696 (.ref 12) rfl rfl
+#print axioms checked29696
+
+def native29972 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 2 []), .pair .bit_and (.ldr 3) (.wide 1 []), .pair .eq (.ldr 4) (.wide 0 []), .pair .eq (.ldr 1) (.wide 1 []), .sel (.ldr 5) (.wide 1 []) (.ldr 6), .pair .ushr (.ldr 0) (.wide 3 []), .pair .bit_and (.ldr 8) (.wide 1 []), .pair .eq (.ldr 9) (.wide 0 []), .pair .eq (.ldr 2) (.wide 1 []), .sel (.ldr 10) (.wide 1 []) (.ldr 11), .sel (.ldr 12) (.wide 1 []) (.wide 0 []), .sel (.ldr 7) (.ldr 13) (.wide 0 [])]
+def source29972 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 2), .pair .bit_and (.ref 3) (.imm 1), .pair .eq (.ref 4) (.imm 0), .pair .eq (.ref 1) (.imm 1), .sel (.ref 5) (.imm 1) (.ref 6), .pair .ushr (.ref 0) (.imm 3), .pair .bit_and (.ref 8) (.imm 1), .pair .eq (.ref 9) (.imm 0), .pair .eq (.ref 2) (.imm 1), .sel (.ref 10) (.imm 1) (.ref 11), .sel (.ref 12) (.imm 1) (.imm 0), .sel (.ref 7) (.ref 13) (.imm 0)]
+def machineProc29972 : Proc Load := ⟨3, native29972, (.ldr 14), 128⟩
+def vmProc29972 : Proc Arg := ⟨3, source29972, (.ref 14), 128⟩
+theorem checked29972 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 128 native29972 (.ldr 14) =
+      (vm calls (.ref 14) source29972 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 128 native29972 (.ldr 14)
+    source29972 (.ref 14) rfl rfl
+#print axioms checked29972
+
+def native30248 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_and (.ldr 1) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_and (.ldr 2) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_and (.ldr 3) (.ldr 4), .pair .bit_and (.ldr 3) (.ldr 5), .pair .bit_xor (.ldr 6) (.ldr 7), .pair .bit_and (.ldr 4) (.ldr 5), .pair .bit_xor (.ldr 8) (.ldr 9), .pair .bit_and (.ldr 10) (.wide 65535 [⟨1, 65535⟩])]
+def source30248 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 4294967295), .pair .bit_and (.ref 1) (.imm 4294967295), .pair .bit_and (.ref 2) (.imm 4294967295), .pair .bit_and (.ref 3) (.ref 4), .pair .bit_and (.ref 3) (.ref 5), .pair .bit_xor (.ref 6) (.ref 7), .pair .bit_and (.ref 4) (.ref 5), .pair .bit_xor (.ref 8) (.ref 9), .pair .bit_and (.ref 10) (.imm 4294967295)]
+def machineProc30248 : Proc Load := ⟨3, native30248, (.ldr 11), 112⟩
+def vmProc30248 : Proc Arg := ⟨3, source30248, (.ref 11), 112⟩
+theorem checked30248 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 112 native30248 (.ldr 11) =
+      (vm calls (.ref 11) source30248 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 112 native30248 (.ldr 11)
+    source30248 (.ref 11) rfl rfl
+#print axioms checked30248
+
+def native30444 : List (Row Load) := [.pair .wadd (.ldr 0) (.ldr 1), .pair .ushr (.ldr 3) (.wide 16 []), .pair .bit_and (.ldr 5) (.wide 65535 []), .pair .ushr (.ldr 3) (.wide 0 []), .pair .bit_and (.ldr 7) (.wide 65535 []), .pair .ge (.ldr 1) (.wide 0 []), .pair .le (.ldr 4) (.ldr 2), .sel (.ldr 9) (.ldr 10) (.wide 0 []), .pair .le (.ldr 6) (.ldr 8), .sel (.ldr 12) (.wide 1 []) (.wide 0 []), .sel (.ldr 11) (.ldr 13) (.wide 0 [])]
+def source30444 : List (Row Arg) := [.pair .wadd (.ref 0) (.ref 1), .pair .ushr (.ref 3) (.imm 16), .pair .bit_and (.ref 5) (.imm 65535), .pair .ushr (.ref 3) (.imm 0), .pair .bit_and (.ref 7) (.imm 65535), .pair .ge (.ref 1) (.imm 0), .pair .le (.ref 4) (.ref 2), .sel (.ref 9) (.ref 10) (.imm 0), .pair .le (.ref 6) (.ref 8), .sel (.ref 12) (.imm 1) (.imm 0), .sel (.ref 11) (.ref 13) (.imm 0)]
+def machineProc30444 : Proc Load := ⟨4, native30444, (.ldr 14), 128⟩
+def vmProc30444 : Proc Arg := ⟨4, source30444, (.ref 14), 128⟩
+theorem checked30444 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 128 native30444 (.ldr 14) =
+      (vm calls (.ref 14) source30444 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 128 native30444 (.ldr 14)
+    source30444 (.ref 14) rfl rfl
+#print axioms checked30444
+
+def native30696 : List (Row Load) := [.pair .bit_xor (.ldr 0) (.ldr 1), .pair .wmul (.ldr 2) (.wide 435 [⟨2, 256⟩])]
+def source30696 : List (Row Arg) := [.pair .bit_xor (.ref 0) (.ref 1), .pair .wmul (.ref 2) (.imm 1099511628211)]
+def machineProc30696 : Proc Load := ⟨2, native30696, (.ldr 3), 48⟩
+def vmProc30696 : Proc Arg := ⟨2, source30696, (.ref 3), 48⟩
+theorem checked30696 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 48 native30696 (.ldr 3) =
+      (vm calls (.ref 3) source30696 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 48 native30696 (.ldr 3)
+    source30696 (.ref 3) rfl rfl
+#print axioms checked30696
+
+def native30764 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 32767 []), .pair .bit_and (.ldr 1) (.wide 65535 []), .pair .bit_and (.ldr 2) (.wide 255 []), .pair .bit_and (.ldr 3) (.wide 511 []), .pair .bit_and (.ldr 7) (.wide 1 []), .pair .ushr (.ldr 7) (.wide 1 []), .pair .bit_and (.ldr 4) (.wide 32767 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 65535⟩]), .pair .bit_and (.ldr 8) (.wide 1 []), .pair .shl (.ldr 11) (.wide 15 []), .pair .bit_or (.ldr 10) (.ldr 12), .pair .bit_and (.ldr 13) (.wide 65535 [⟨2, 65535⟩, ⟨3, 65535⟩]), .pair .bit_and (.ldr 5) (.wide 65535 []), .pair .shl (.ldr 15) (.wide 16 []), .pair .bit_or (.ldr 14) (.ldr 16), .pair .bit_and (.ldr 17) (.wide 65535 [⟨1, 65535⟩, ⟨2, 65280⟩, ⟨3, 65535⟩]), .pair .bit_and (.ldr 6) (.wide 255 []), .pair .shl (.ldr 19) (.wide 32 []), .pair .bit_or (.ldr 18) (.ldr 20), .pair .bit_and (.ldr 21) (.wide 65535 [⟨1, 65535⟩, ⟨2, 255⟩, ⟨3, 65535⟩]), .pair .bit_and (.ldr 9) (.wide 255 []), .pair .shl (.ldr 23) (.wide 40 []), .pair .bit_or (.ldr 22) (.ldr 24), .call 63788 [(.ldr 25)], .pair .bit_and (.ldr 25) (.wide 65535 [⟨1, 65535⟩, ⟨2, 65535⟩]), .pair .bit_and (.ldr 26) (.wide 65535 []), .pair .shl (.ldr 28) (.wide 48 []), .pair .bit_or (.ldr 27) (.ldr 29)]
+def source30764 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 32767), .pair .bit_and (.ref 1) (.imm 65535), .pair .bit_and (.ref 2) (.imm 255), .pair .bit_and (.ref 3) (.imm 511), .pair .bit_and (.ref 7) (.imm 1), .pair .ushr (.ref 7) (.imm 1), .pair .bit_and (.ref 4) (.imm 18446744073709518847), .pair .bit_and (.ref 8) (.imm 1), .pair .shl (.ref 11) (.imm 15), .pair .bit_or (.ref 10) (.ref 12), .pair .bit_and (.ref 13) (.imm 18446744069414649855), .pair .bit_and (.ref 5) (.imm 65535), .pair .shl (.ref 15) (.imm 16), .pair .bit_or (.ref 14) (.ref 16), .pair .bit_and (.ref 17) (.imm 18446742978492891135), .pair .bit_and (.ref 6) (.imm 255), .pair .shl (.ref 19) (.imm 32), .pair .bit_or (.ref 18) (.ref 20), .pair .bit_and (.ref 21) (.imm 18446463698244468735), .pair .bit_and (.ref 9) (.imm 255), .pair .shl (.ref 23) (.imm 40), .pair .bit_or (.ref 22) (.ref 24), .call 63788 [(.ref 25)], .pair .bit_and (.ref 25) (.imm 281474976710655), .pair .bit_and (.ref 26) (.imm 65535), .pair .shl (.ref 28) (.imm 48), .pair .bit_or (.ref 27) (.ref 29)]
+def machineProc30764 : Proc Load := ⟨4, native30764, (.ldr 30), 256⟩
+def vmProc30764 : Proc Arg := ⟨4, source30764, (.ref 30), 256⟩
+theorem checked30764 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 256 native30764 (.ldr 30) =
+      (vm calls (.ref 30) source30764 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 256 native30764 (.ldr 30)
+    source30764 (.ref 30) rfl rfl
+#print axioms checked30764
+
+def native31288 : List (Row Load) := [.pair .ge (.ldr 1) (.wide 0 []), .pair .le (.ldr 1) (.wide 15 []), .sel (.ldr 4) (.ldr 5) (.wide 0 []), .pair .ushr (.ldr 0) (.ldr 1), .pair .bit_and (.ldr 7) (.wide 1 []), .pair .eq (.ldr 8) (.wide 1 []), .sel (.ldr 6) (.ldr 9) (.wide 0 []), .pair .eq (.ldr 2) (.wide 1 []), .pair .lt (.ldr 3) (.wide 64 []), .sel (.ldr 12) (.wide 200 []) (.wide 429 []), .sel (.ldr 11) (.ldr 13) (.wide 403 []), .sel (.ldr 10) (.ldr 14) (.wide 404 [])]
+def source31288 : List (Row Arg) := [.pair .ge (.ref 1) (.imm 0), .pair .le (.ref 1) (.imm 15), .sel (.ref 4) (.ref 5) (.imm 0), .pair .ushr (.ref 0) (.ref 1), .pair .bit_and (.ref 7) (.imm 1), .pair .eq (.ref 8) (.imm 1), .sel (.ref 6) (.ref 9) (.imm 0), .pair .eq (.ref 2) (.imm 1), .pair .lt (.ref 3) (.imm 64), .sel (.ref 12) (.imm 200) (.imm 429), .sel (.ref 11) (.ref 13) (.imm 403), .sel (.ref 10) (.ref 14) (.imm 404)]
+def machineProc31288 : Proc Load := ⟨4, native31288, (.ldr 15), 144⟩
+def vmProc31288 : Proc Arg := ⟨4, source31288, (.ref 15), 144⟩
+theorem checked31288 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 144 native31288 (.ldr 15) =
+      (vm calls (.ref 15) source31288 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 144 native31288 (.ldr 15)
+    source31288 (.ref 15) rfl rfl
+#print axioms checked31288
+
+def native31580 : List (Row Load) := [.pair .ushr (.ldr 2) (.wide 0 []), .pair .bit_and (.ldr 4) (.wide 65535 []), .pair .eq (.ldr 0) (.wide 1 []), .pair .ge (.ldr 1) (.wide 1 []), .pair .le (.ldr 1) (.wide 7 []), .pair .ushr (.ldr 2) (.wide 16 []), .pair .bit_and (.ldr 9) (.wide 3 []), .pair .eq (.ldr 10) (.wide 3 []), .pair .ge (.ldr 5) (.wide 6 []), .pair .le (.ldr 5) (.wide 63 []), .pair .ushr (.ldr 3) (.wide 0 []), .pair .bit_and (.ldr 14) (.wide 65535 [⟨1, 65535⟩]), .pair .le (.ldr 15) (.wide 63 []), .pair .ushr (.ldr 3) (.wide 32 []), .pair .bit_and (.ldr 17) (.wide 65535 [⟨1, 65535⟩]), .pair .le (.ldr 18) (.wide 255 []), .sel (.ldr 19) (.wide 1 []) (.wide 0 []), .sel (.ldr 16) (.ldr 20) (.wide 0 []), .sel (.ldr 13) (.ldr 21) (.wide 0 []), .sel (.ldr 12) (.ldr 22) (.wide 0 []), .sel (.ldr 11) (.ldr 23) (.wide 0 []), .sel (.ldr 8) (.ldr 24) (.wide 0 []), .sel (.ldr 7) (.ldr 25) (.wide 0 []), .sel (.ldr 6) (.ldr 26) (.wide 0 [])]
+def source31580 : List (Row Arg) := [.pair .ushr (.ref 2) (.imm 0), .pair .bit_and (.ref 4) (.imm 65535), .pair .eq (.ref 0) (.imm 1), .pair .ge (.ref 1) (.imm 1), .pair .le (.ref 1) (.imm 7), .pair .ushr (.ref 2) (.imm 16), .pair .bit_and (.ref 9) (.imm 3), .pair .eq (.ref 10) (.imm 3), .pair .ge (.ref 5) (.imm 6), .pair .le (.ref 5) (.imm 63), .pair .ushr (.ref 3) (.imm 0), .pair .bit_and (.ref 14) (.imm 4294967295), .pair .le (.ref 15) (.imm 63), .pair .ushr (.ref 3) (.imm 32), .pair .bit_and (.ref 17) (.imm 4294967295), .pair .le (.ref 18) (.imm 255), .sel (.ref 19) (.imm 1) (.imm 0), .sel (.ref 16) (.ref 20) (.imm 0), .sel (.ref 13) (.ref 21) (.imm 0), .sel (.ref 12) (.ref 22) (.imm 0), .sel (.ref 11) (.ref 23) (.imm 0), .sel (.ref 8) (.ref 24) (.imm 0), .sel (.ref 7) (.ref 25) (.imm 0), .sel (.ref 6) (.ref 26) (.imm 0)]
+def machineProc31580 : Proc Load := ⟨4, native31580, (.ldr 27), 240⟩
+def vmProc31580 : Proc Arg := ⟨4, source31580, (.ref 27), 240⟩
+theorem checked31580 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 240 native31580 (.ldr 27) =
+      (vm calls (.ref 27) source31580 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 240 native31580 (.ldr 27)
+    source31580 (.ref 27) rfl rfl
+#print axioms checked31580
+
+def native32108 : List (Row Load) := [.pair .eq (.ldr 1) (.wide 1 []), .pair .eq (.ldr 3) (.wide 1 []), .pair .gt (.ldr 2) (.ldr 0), .sel (.ldr 6) (.wide 2 []) (.wide 1 []), .sel (.ldr 5) (.ldr 7) (.wide 1 []), .pair .eq (.ldr 3) (.wide 1 []), .sel (.ldr 9) (.wide 2 []) (.wide 0 []), .sel (.ldr 4) (.ldr 8) (.ldr 10)]
+def source32108 : List (Row Arg) := [.pair .eq (.ref 1) (.imm 1), .pair .eq (.ref 3) (.imm 1), .pair .gt (.ref 2) (.ref 0), .sel (.ref 6) (.imm 2) (.imm 1), .sel (.ref 5) (.ref 7) (.imm 1), .pair .eq (.ref 3) (.imm 1), .sel (.ref 9) (.imm 2) (.imm 0), .sel (.ref 4) (.ref 8) (.ref 10)]
+def machineProc32108 : Proc Load := ⟨4, native32108, (.ldr 11), 112⟩
+def vmProc32108 : Proc Arg := ⟨4, source32108, (.ref 11), 112⟩
+theorem checked32108 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 112 native32108 (.ldr 11) =
+      (vm calls (.ref 11) source32108 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 112 native32108 (.ldr 11)
+    source32108 (.ref 11) rfl rfl
+#print axioms checked32108
+
+def native32324 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 15 []), .pair .shl (.wide 4 []) (.ldr 3), .pair .wmul (.wide 3 []) (.ldr 4), .pair .wadd (.ldr 5) (.wide 4 []), .pair .wadd (.wide 4096 []) (.ldr 6), .pair .le (.ldr 7) (.ldr 1), .pair .le (.ldr 7) (.ldr 2), .sel (.ldr 9) (.wide 1 []) (.wide 0 []), .sel (.ldr 8) (.ldr 10) (.wide 0 [])]
+def source32324 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 15), .pair .shl (.imm 4) (.ref 3), .pair .wmul (.imm 3) (.ref 4), .pair .wadd (.ref 5) (.imm 4), .pair .wadd (.imm 4096) (.ref 6), .pair .le (.ref 7) (.ref 1), .pair .le (.ref 7) (.ref 2), .sel (.ref 9) (.imm 1) (.imm 0), .sel (.ref 8) (.ref 10) (.imm 0)]
+def machineProc32324 : Proc Load := ⟨3, native32324, (.ldr 11), 112⟩
+def vmProc32324 : Proc Arg := ⟨3, source32324, (.ref 11), 112⟩
+theorem checked32324 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 112 native32324 (.ldr 11) =
+      (vm calls (.ref 11) source32324 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 112 native32324 (.ldr 11)
+    source32324 (.ref 11) rfl rfl
+#print axioms checked32324
+
+def native32528 : List (Row Load) := [.pair .wadd (.ldr 0) (.ldr 1), .pair .shr (.ldr 2) (.wide 16 [])]
+def source32528 : List (Row Arg) := [.pair .wadd (.ref 0) (.ref 1), .pair .shr (.ref 2) (.imm 16)]
+def machineProc32528 : Proc Load := ⟨2, native32528, (.ldr 3), 48⟩
+def vmProc32528 : Proc Arg := ⟨2, source32528, (.ref 3), 48⟩
+theorem checked32528 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 48 native32528 (.ldr 3) =
+      (vm calls (.ref 3) source32528 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 48 native32528 (.ldr 3)
+    source32528 (.ref 3) rfl rfl
+#print axioms checked32528
+
+def native32592 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65528 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 65535⟩])]
+def source32592 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 18446744073709551608)]
+def machineProc32592 : Proc Load := ⟨1, native32592, (.ldr 1), 32⟩
+def vmProc32592 : Proc Arg := ⟨1, source32592, (.ref 1), 32⟩
+theorem checked32592 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 32 native32592 (.ldr 1) =
+      (vm calls (.ref 1) source32592 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 32 native32592 (.ldr 1)
+    source32592 (.ref 1) rfl rfl
+#print axioms checked32592
+
+def native32648 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65535 []), .pair .bit_and (.ldr 1) (.wide 65535 []), .pair .eq (.ldr 4) (.ldr 5), .pair .ushr (.ldr 2) (.wide 15 []), .pair .bit_and (.ldr 7) (.wide 1 []), .pair .ushr (.ldr 2) (.wide 9 []), .pair .bit_and (.ldr 9) (.wide 1 []), .pair .bit_and (.ldr 2) (.wide 15 []), .pair .eq (.ldr 8) (.wide 1 []), .pair .eq (.ldr 10) (.wide 0 []), .pair .eq (.ldr 11) (.wide 0 []), .pair .gt (.ldr 3) (.wide 0 []), .sel (.ldr 15) (.wide 1 []) (.wide 0 []), .pair .eq (.ldr 11) (.wide 3 []), .sel (.ldr 17) (.wide 3 []) (.wide 0 []), .sel (.ldr 14) (.ldr 16) (.ldr 18), .sel (.ldr 13) (.ldr 19) (.wide 0 []), .sel (.ldr 12) (.ldr 20) (.wide 0 []), .sel (.ldr 6) (.ldr 21) (.wide 0 [])]
+def source32648 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 65535), .pair .bit_and (.ref 1) (.imm 65535), .pair .eq (.ref 4) (.ref 5), .pair .ushr (.ref 2) (.imm 15), .pair .bit_and (.ref 7) (.imm 1), .pair .ushr (.ref 2) (.imm 9), .pair .bit_and (.ref 9) (.imm 1), .pair .bit_and (.ref 2) (.imm 15), .pair .eq (.ref 8) (.imm 1), .pair .eq (.ref 10) (.imm 0), .pair .eq (.ref 11) (.imm 0), .pair .gt (.ref 3) (.imm 0), .sel (.ref 15) (.imm 1) (.imm 0), .pair .eq (.ref 11) (.imm 3), .sel (.ref 17) (.imm 3) (.imm 0), .sel (.ref 14) (.ref 16) (.ref 18), .sel (.ref 13) (.ref 19) (.imm 0), .sel (.ref 12) (.ref 20) (.imm 0), .sel (.ref 6) (.ref 21) (.imm 0)]
+def machineProc32648 : Proc Load := ⟨4, native32648, (.ldr 22), 192⟩
+def vmProc32648 : Proc Arg := ⟨4, source32648, (.ref 22), 192⟩
+theorem checked32648 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 192 native32648 (.ldr 22) =
+      (vm calls (.ref 22) source32648 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 192 native32648 (.ldr 22)
+    source32648 (.ref 22) rfl rfl
+#print axioms checked32648
+
+def native33064 : List (Row Load) := [.pair .ge (.ldr 0) (.wide 1 []), .pair .lt (.ldr 0) (.wide 65535 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 32767⟩]), .pair .wadd (.ldr 0) (.wide 1 []), .sel (.ldr 2) (.ldr 3) (.wide 0 []), .sel (.ldr 1) (.ldr 4) (.wide 0 [])]
+def source33064 : List (Row Arg) := [.pair .ge (.ref 0) (.imm 1), .pair .lt (.ref 0) (.imm 9223372036854775807), .pair .wadd (.ref 0) (.imm 1), .sel (.ref 2) (.ref 3) (.imm 0), .sel (.ref 1) (.ref 4) (.imm 0)]
+def machineProc33064 : Proc Load := ⟨1, native33064, (.ldr 5), 64⟩
+def vmProc33064 : Proc Arg := ⟨1, source33064, (.ref 5), 64⟩
+theorem checked33064 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 64 native33064 (.ldr 5) =
+      (vm calls (.ref 5) source33064 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 64 native33064 (.ldr 5)
+    source33064 (.ref 5) rfl rfl
+#print axioms checked33064
+
+def native33208 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 4 []), .pair .eq (.ldr 0) (.wide 3 []), .pair .eq (.ldr 0) (.wide 1 []), .pair .eq (.ldr 0) (.wide 6 []), .pair .eq (.ldr 0) (.wide 2 []), .sel (.ldr 5) (.wide 2 []) (.wide 1 []), .sel (.ldr 4) (.wide 3 []) (.ldr 6), .sel (.ldr 3) (.wide 4 []) (.ldr 7), .sel (.ldr 2) (.wide 5 []) (.ldr 8), .sel (.ldr 1) (.wide 6 []) (.ldr 9)]
+def source33208 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 4), .pair .eq (.ref 0) (.imm 3), .pair .eq (.ref 0) (.imm 1), .pair .eq (.ref 0) (.imm 6), .pair .eq (.ref 0) (.imm 2), .sel (.ref 5) (.imm 2) (.imm 1), .sel (.ref 4) (.imm 3) (.ref 6), .sel (.ref 3) (.imm 4) (.ref 7), .sel (.ref 2) (.imm 5) (.ref 8), .sel (.ref 1) (.imm 6) (.ref 9)]
+def machineProc33208 : Proc Load := ⟨1, native33208, (.ldr 10), 96⟩
+def vmProc33208 : Proc Arg := ⟨1, source33208, (.ref 10), 96⟩
+theorem checked33208 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 96 native33208 (.ldr 10) =
+      (vm calls (.ref 10) source33208 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 96 native33208 (.ldr 10)
+    source33208 (.ref 10) rfl rfl
+#print axioms checked33208
+
+def native33456 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 16 []), .pair .bit_and (.ldr 1) (.wide 15 []), .pair .ushr (.ldr 0) (.wide 20 []), .pair .bit_and (.ldr 3) (.wide 1 []), .pair .ushr (.ldr 0) (.wide 21 []), .pair .bit_and (.ldr 5) (.wide 1 []), .pair .eq (.ldr 6) (.wide 1 []), .pair .eq (.ldr 4) (.wide 1 []), .pair .gt (.ldr 2) (.wide 0 []), .sel (.ldr 9) (.wide 1 []) (.wide 0 []), .sel (.ldr 8) (.wide 1 []) (.ldr 10), .sel (.ldr 7) (.ldr 11) (.wide 0 [])]
+def source33456 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 16), .pair .bit_and (.ref 1) (.imm 15), .pair .ushr (.ref 0) (.imm 20), .pair .bit_and (.ref 3) (.imm 1), .pair .ushr (.ref 0) (.imm 21), .pair .bit_and (.ref 5) (.imm 1), .pair .eq (.ref 6) (.imm 1), .pair .eq (.ref 4) (.imm 1), .pair .gt (.ref 2) (.imm 0), .sel (.ref 9) (.imm 1) (.imm 0), .sel (.ref 8) (.imm 1) (.ref 10), .sel (.ref 7) (.ref 11) (.imm 0)]
+def machineProc33456 : Proc Load := ⟨1, native33456, (.ldr 12), 112⟩
+def vmProc33456 : Proc Arg := ⟨1, source33456, (.ref 12), 112⟩
+theorem checked33456 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 112 native33456 (.ldr 12) =
+      (vm calls (.ref 12) source33456 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 112 native33456 (.ldr 12)
+    source33456 (.ref 12) rfl rfl
+#print axioms checked33456
+
+def native33712 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 0 []), .pair .eq (.ldr 1) (.wide 0 []), .pair .eq (.ldr 2) (.wide 0 []), .pair .eq (.ldr 3) (.wide 1 []), .sel (.ldr 7) (.wide 422 []) (.wide 200 []), .sel (.ldr 6) (.wide 422 []) (.ldr 8), .sel (.ldr 5) (.wide 401 []) (.ldr 9), .sel (.ldr 4) (.wide 400 []) (.ldr 10)]
+def source33712 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 0), .pair .eq (.ref 1) (.imm 0), .pair .eq (.ref 2) (.imm 0), .pair .eq (.ref 3) (.imm 1), .sel (.ref 7) (.imm 422) (.imm 200), .sel (.ref 6) (.imm 422) (.ref 8), .sel (.ref 5) (.imm 401) (.ref 9), .sel (.ref 4) (.imm 400) (.ref 10)]
+def machineProc33712 : Proc Load := ⟨4, native33712, (.ldr 11), 112⟩
+def vmProc33712 : Proc Arg := ⟨4, source33712, (.ref 11), 112⟩
+theorem checked33712 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 112 native33712 (.ldr 11) =
+      (vm calls (.ref 11) source33712 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 112 native33712 (.ldr 11)
+    source33712 (.ref 11) rfl rfl
+#print axioms checked33712
+
+def native33928 : List (Row Load) := [.pair .lt (.ldr 1) (.wide 0 []), .pair .gt (.ldr 1) (.wide 16960 [⟨1, 15⟩]), .sel (.ldr 5) (.wide 16960 [⟨1, 15⟩]) (.ldr 1), .sel (.ldr 4) (.wide 0 []) (.ldr 6), .pair .bit_and (.ldr 2) (.wide 31 []), .pair .ushr (.ldr 7) (.ldr 8), .pair .wadd (.ldr 0) (.ldr 9), .pair .lt (.ldr 3) (.ldr 10), .sel (.ldr 11) (.ldr 3) (.ldr 10)]
+def source33928 : List (Row Arg) := [.pair .lt (.ref 1) (.imm 0), .pair .gt (.ref 1) (.imm 1000000), .sel (.ref 5) (.imm 1000000) (.ref 1), .sel (.ref 4) (.imm 0) (.ref 6), .pair .bit_and (.ref 2) (.imm 31), .pair .ushr (.ref 7) (.ref 8), .pair .wadd (.ref 0) (.ref 9), .pair .lt (.ref 3) (.ref 10), .sel (.ref 11) (.ref 3) (.ref 10)]
+def machineProc33928 : Proc Load := ⟨4, native33928, (.ldr 12), 112⟩
+def vmProc33928 : Proc Arg := ⟨4, source33928, (.ref 12), 112⟩
+theorem checked33928 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 112 native33928 (.ldr 12) =
+      (vm calls (.ref 12) source33928 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 112 native33928 (.ldr 12)
+    source33928 (.ref 12) rfl rfl
+#print axioms checked33928
+
+def native34156 : List (Row Load) := [.pair .eq (.ldr 2) (.wide 1 []), .pair .eq (.ldr 2) (.wide 2 []), .sel (.ldr 4) (.wide 1 []) (.ldr 5), .pair .eq (.ldr 2) (.wide 1 []), .pair .eq (.ldr 2) (.wide 3 []), .sel (.ldr 7) (.wide 1 []) (.ldr 8), .pair .eq (.ldr 0) (.wide 2054 []), .sel (.ldr 6) (.wide 1 []) (.wide 0 []), .pair .eq (.ldr 0) (.wide 2048 []), .sel (.ldr 6) (.wide 2 []) (.wide 0 []), .pair .eq (.ldr 0) (.wide 34525 []), .sel (.ldr 9) (.wide 3 []) (.wide 0 []), .sel (.ldr 14) (.ldr 15) (.wide 0 []), .sel (.ldr 12) (.ldr 13) (.ldr 16), .sel (.ldr 10) (.ldr 11) (.ldr 17), .pair .lt (.ldr 1) (.wide 14 []), .pair .gt (.ldr 1) (.wide 9014 []), .pair .eq (.ldr 3) (.wide 1 []), .sel (.ldr 21) (.ldr 18) (.wide 0 []), .sel (.ldr 20) (.wide 0 []) (.ldr 22), .sel (.ldr 19) (.wide 0 []) (.ldr 23)]
+def source34156 : List (Row Arg) := [.pair .eq (.ref 2) (.imm 1), .pair .eq (.ref 2) (.imm 2), .sel (.ref 4) (.imm 1) (.ref 5), .pair .eq (.ref 2) (.imm 1), .pair .eq (.ref 2) (.imm 3), .sel (.ref 7) (.imm 1) (.ref 8), .pair .eq (.ref 0) (.imm 2054), .sel (.ref 6) (.imm 1) (.imm 0), .pair .eq (.ref 0) (.imm 2048), .sel (.ref 6) (.imm 2) (.imm 0), .pair .eq (.ref 0) (.imm 34525), .sel (.ref 9) (.imm 3) (.imm 0), .sel (.ref 14) (.ref 15) (.imm 0), .sel (.ref 12) (.ref 13) (.ref 16), .sel (.ref 10) (.ref 11) (.ref 17), .pair .lt (.ref 1) (.imm 14), .pair .gt (.ref 1) (.imm 9014), .pair .eq (.ref 3) (.imm 1), .sel (.ref 21) (.ref 18) (.imm 0), .sel (.ref 20) (.imm 0) (.ref 22), .sel (.ref 19) (.imm 0) (.ref 23)]
+def machineProc34156 : Proc Load := ⟨4, native34156, (.ldr 24), 208⟩
+def vmProc34156 : Proc Arg := ⟨4, source34156, (.ref 24), 208⟩
+theorem checked34156 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 208 native34156 (.ldr 24) =
+      (vm calls (.ref 24) source34156 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 208 native34156 (.ldr 24)
+    source34156 (.ref 24) rfl rfl
+#print axioms checked34156
+
+def native34660 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 0 []), .pair .eq (.ldr 0) (.wide 1 []), .sel (.ldr 2) (.wide 1 []) (.wide 303 []), .sel (.ldr 1) (.wide 0 []) (.ldr 3)]
+def source34660 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 0), .pair .eq (.ref 0) (.imm 1), .sel (.ref 2) (.imm 1) (.imm 303), .sel (.ref 1) (.imm 0) (.ref 3)]
+def machineProc34660 : Proc Load := ⟨1, native34660, (.ldr 4), 48⟩
+def vmProc34660 : Proc Arg := ⟨1, source34660, (.ref 4), 48⟩
+theorem checked34660 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 48 native34660 (.ldr 4) =
+      (vm calls (.ref 4) source34660 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 48 native34660 (.ldr 4)
+    source34660 (.ref 4) rfl rfl
+#print axioms checked34660
+
+def native34776 : List (Row Load) := [.pair .bit_or (.ldr 2) (.ldr 3), .pair .bit_or (.ldr 1) (.ldr 4), .pair .bit_and (.ldr 0) (.wide 4109 [⟨1, 8⟩]), .pair .eq (.ldr 6) (.wide 4109 [⟨1, 8⟩]), .pair .eq (.ldr 5) (.wide 0 []), .sel (.ldr 8) (.wide 1 []) (.wide 0 []), .sel (.ldr 7) (.ldr 9) (.wide 0 [])]
+def source34776 : List (Row Arg) := [.pair .bit_or (.ref 2) (.ref 3), .pair .bit_or (.ref 1) (.ref 4), .pair .bit_and (.ref 0) (.imm 528397), .pair .eq (.ref 6) (.imm 528397), .pair .eq (.ref 5) (.imm 0), .sel (.ref 8) (.imm 1) (.imm 0), .sel (.ref 7) (.ref 9) (.imm 0)]
+def machineProc34776 : Proc Load := ⟨4, native34776, (.ldr 10), 96⟩
+def vmProc34776 : Proc Arg := ⟨4, source34776, (.ref 10), 96⟩
+theorem checked34776 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 96 native34776 (.ldr 10) =
+      (vm calls (.ref 10) source34776 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 96 native34776 (.ldr 10)
+    source34776 (.ref 10) rfl rfl
+#print axioms checked34776
+
+def native34960 : List (Row Load) := [.pair .ge (.ldr 2) (.wide 1 []), .pair .le (.ldr 2) (.wide 512 []), .sel (.ldr 3) (.ldr 4) (.wide 0 []), .pair .ge (.ldr 2) (.wide 1 []), .pair .le (.ldr 2) (.wide 1024 []), .sel (.ldr 6) (.ldr 7) (.wide 0 []), .pair .eq (.ldr 0) (.wide 4 []), .pair .eq (.ldr 0) (.wide 1 []), .pair .eq (.ldr 1) (.wide 0 []), .pair .eq (.ldr 0) (.wide 2 []), .sel (.ldr 5) (.wide 200 []) (.wide 400 []), .pair .eq (.ldr 0) (.wide 5 []), .sel (.ldr 8) (.wide 200 []) (.wide 400 []), .pair .eq (.ldr 0) (.wide 3 []), .sel (.ldr 16) (.wide 200 []) (.wide 400 []), .sel (.ldr 14) (.ldr 15) (.ldr 17), .sel (.ldr 12) (.ldr 13) (.ldr 18), .sel (.ldr 11) (.wide 401 []) (.ldr 19), .sel (.ldr 10) (.wide 200 []) (.ldr 20), .sel (.ldr 9) (.wide 403 []) (.ldr 21)]
+def source34960 : List (Row Arg) := [.pair .ge (.ref 2) (.imm 1), .pair .le (.ref 2) (.imm 512), .sel (.ref 3) (.ref 4) (.imm 0), .pair .ge (.ref 2) (.imm 1), .pair .le (.ref 2) (.imm 1024), .sel (.ref 6) (.ref 7) (.imm 0), .pair .eq (.ref 0) (.imm 4), .pair .eq (.ref 0) (.imm 1), .pair .eq (.ref 1) (.imm 0), .pair .eq (.ref 0) (.imm 2), .sel (.ref 5) (.imm 200) (.imm 400), .pair .eq (.ref 0) (.imm 5), .sel (.ref 8) (.imm 200) (.imm 400), .pair .eq (.ref 0) (.imm 3), .sel (.ref 16) (.imm 200) (.imm 400), .sel (.ref 14) (.ref 15) (.ref 17), .sel (.ref 12) (.ref 13) (.ref 18), .sel (.ref 11) (.imm 401) (.ref 19), .sel (.ref 10) (.imm 200) (.ref 20), .sel (.ref 9) (.imm 403) (.ref 21)]
+def machineProc34960 : Proc Load := ⟨3, native34960, (.ldr 22), 192⟩
+def vmProc34960 : Proc Arg := ⟨3, source34960, (.ref 22), 192⟩
+theorem checked34960 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 192 native34960 (.ldr 22) =
+      (vm calls (.ref 22) source34960 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 192 native34960 (.ldr 22)
+    source34960 (.ref 22) rfl rfl
+#print axioms checked34960
+
+def native35436 : List (Row Load) := [.pair .gt (.ldr 0) (.ldr 1), .sel (.ldr 2) (.ldr 0) (.ldr 1), .pair .ge (.ldr 3) (.wide 0 []), .pair .lt (.ldr 3) (.wide 65535 [⟨1, 65535⟩]), .pair .wadd (.ldr 3) (.wide 1 []), .sel (.ldr 5) (.ldr 6) (.wide 0 []), .sel (.ldr 4) (.ldr 7) (.wide 0 [])]
+def source35436 : List (Row Arg) := [.pair .gt (.ref 0) (.ref 1), .sel (.ref 2) (.ref 0) (.ref 1), .pair .ge (.ref 3) (.imm 0), .pair .lt (.ref 3) (.imm 4294967295), .pair .wadd (.ref 3) (.imm 1), .sel (.ref 5) (.ref 6) (.imm 0), .sel (.ref 4) (.ref 7) (.imm 0)]
+def machineProc35436 : Proc Load := ⟨2, native35436, (.ldr 8), 80⟩
+def vmProc35436 : Proc Arg := ⟨2, source35436, (.ref 8), 80⟩
+theorem checked35436 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 80 native35436 (.ldr 8) =
+      (vm calls (.ref 8) source35436 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 80 native35436 (.ldr 8)
+    source35436 (.ref 8) rfl rfl
+#print axioms checked35436
+
+def native35620 : List (Row Load) := [.pair .lt (.ldr 1) (.wide 0 []), .pair .bit_and (.ldr 0) (.wide 255 []), .pair .gt (.ldr 1) (.wide 7 []), .pair .bit_and (.ldr 0) (.wide 255 []), .pair .bit_and (.ldr 0) (.wide 255 []), .pair .shl (.wide 1 []) (.ldr 1), .pair .bit_xor (.wide 255 []) (.ldr 7), .pair .bit_and (.ldr 6) (.ldr 8), .sel (.ldr 4) (.ldr 5) (.ldr 9), .sel (.ldr 2) (.ldr 3) (.ldr 10)]
+def source35620 : List (Row Arg) := [.pair .lt (.ref 1) (.imm 0), .pair .bit_and (.ref 0) (.imm 255), .pair .gt (.ref 1) (.imm 7), .pair .bit_and (.ref 0) (.imm 255), .pair .bit_and (.ref 0) (.imm 255), .pair .shl (.imm 1) (.ref 1), .pair .bit_xor (.imm 255) (.ref 7), .pair .bit_and (.ref 6) (.ref 8), .sel (.ref 4) (.ref 5) (.ref 9), .sel (.ref 2) (.ref 3) (.ref 10)]
+def machineProc35620 : Proc Load := ⟨2, native35620, (.ldr 11), 112⟩
+def vmProc35620 : Proc Arg := ⟨2, source35620, (.ref 11), 112⟩
+theorem checked35620 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 112 native35620 (.ldr 11) =
+      (vm calls (.ref 11) source35620 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 112 native35620 (.ldr 11)
+    source35620 (.ref 11) rfl rfl
+#print axioms checked35620
+
+def native35836 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 32768 []), .pair .le (.ldr 1) (.wide 1232 []), .sel (.ldr 3) (.wide 1 []) (.wide 0 []), .pair .eq (.ldr 0) (.wide 34560 []), .pair .ge (.ldr 1) (.wide 16 []), .sel (.ldr 6) (.wide 2 []) (.wide 0 []), .sel (.ldr 5) (.ldr 7) (.wide 0 []), .sel (.ldr 2) (.ldr 4) (.ldr 8)]
+def source35836 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 32768), .pair .le (.ref 1) (.imm 1232), .sel (.ref 3) (.imm 1) (.imm 0), .pair .eq (.ref 0) (.imm 34560), .pair .ge (.ref 1) (.imm 16), .sel (.ref 6) (.imm 2) (.imm 0), .sel (.ref 5) (.ref 7) (.imm 0), .sel (.ref 2) (.ref 4) (.ref 8)]
+def machineProc35836 : Proc Load := ⟨2, native35836, (.ldr 9), 96⟩
+def vmProc35836 : Proc Arg := ⟨2, source35836, (.ref 9), 96⟩
+theorem checked35836 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 96 native35836 (.ldr 9) =
+      (vm calls (.ref 9) source35836 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 96 native35836 (.ldr 9)
+    source35836 (.ref 9) rfl rfl
+#print axioms checked35836
+
+def native36044 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 1) (.wide 15 []), .pair .eq (.ldr 2) (.wide 15 []), .pair .eq (.ldr 2) (.wide 7 []), .pair .ushr (.ldr 0) (.wide 32 []), .pair .bit_and (.ldr 5) (.wide 65535 []), .pair .ushr (.ldr 0) (.wide 16 []), .pair .bit_and (.ldr 7) (.wide 65535 []), .pair .eq (.ldr 6) (.ldr 8), .sel (.ldr 9) (.wide 1 []) (.wide 0 []), .sel (.ldr 4) (.ldr 10) (.wide 0 []), .sel (.ldr 3) (.wide 2 []) (.ldr 11)]
+def source36044 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 1) (.imm 15), .pair .eq (.ref 2) (.imm 15), .pair .eq (.ref 2) (.imm 7), .pair .ushr (.ref 0) (.imm 32), .pair .bit_and (.ref 5) (.imm 65535), .pair .ushr (.ref 0) (.imm 16), .pair .bit_and (.ref 7) (.imm 65535), .pair .eq (.ref 6) (.ref 8), .sel (.ref 9) (.imm 1) (.imm 0), .sel (.ref 4) (.ref 10) (.imm 0), .sel (.ref 3) (.imm 2) (.ref 11)]
+def machineProc36044 : Proc Load := ⟨1, native36044, (.ldr 12), 112⟩
+def vmProc36044 : Proc Arg := ⟨1, source36044, (.ref 12), 112⟩
+theorem checked36044 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 112 native36044 (.ldr 12) =
+      (vm calls (.ref 12) source36044 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 112 native36044 (.ldr 12)
+    source36044 (.ref 12) rfl rfl
+#print axioms checked36044
+
+def native36300 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 3 []), .pair .eq (.ldr 1) (.wide 3 []), .pair .ushr (.ldr 0) (.wide 2 []), .pair .bit_and (.ldr 3) (.wide 7 []), .pair .ushr (.ldr 0) (.wide 7 []), .pair .bit_and (.ldr 5) (.wide 1 []), .pair .eq (.ldr 6) (.wide 0 []), .pair .ushr (.ldr 0) (.wide 53 []), .pair .bit_and (.ldr 8) (.wide 1 []), .pair .ushr (.ldr 0) (.wide 54 []), .pair .bit_and (.ldr 10) (.wide 1 []), .pair .bit_and (.ldr 9) (.ldr 11), .pair .eq (.ldr 12) (.wide 1 []), .sel (.ldr 13) (.wide 1 []) (.wide 0 []), .sel (.ldr 7) (.ldr 14) (.wide 1 []), .pair .eq (.ldr 11) (.wide 0 []), .pair .eq (.ldr 9) (.wide 1 []), .sel (.ldr 17) (.wide 1 []) (.wide 0 []), .sel (.ldr 16) (.ldr 18) (.wide 1 []), .pair .eq (.ldr 4) (.wide 1 []), .pair .eq (.ldr 4) (.wide 0 []), .pair .eq (.ldr 4) (.wide 2 []), .sel (.ldr 22) (.ldr 12) (.wide 0 []), .sel (.ldr 21) (.ldr 12) (.ldr 23), .sel (.ldr 20) (.wide 1 []) (.ldr 24), .pair .eq (.ldr 15) (.wide 1 []), .pair .eq (.ldr 19) (.wide 1 []), .sel (.ldr 27) (.ldr 25) (.wide 0 []), .sel (.ldr 26) (.ldr 28) (.wide 0 []), .pair .eq (.ldr 0) (.wide 0 []), .sel (.ldr 30) (.wide 1 []) (.wide 0 []), .sel (.ldr 2) (.ldr 29) (.ldr 31)]
+def source36300 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 3), .pair .eq (.ref 1) (.imm 3), .pair .ushr (.ref 0) (.imm 2), .pair .bit_and (.ref 3) (.imm 7), .pair .ushr (.ref 0) (.imm 7), .pair .bit_and (.ref 5) (.imm 1), .pair .eq (.ref 6) (.imm 0), .pair .ushr (.ref 0) (.imm 53), .pair .bit_and (.ref 8) (.imm 1), .pair .ushr (.ref 0) (.imm 54), .pair .bit_and (.ref 10) (.imm 1), .pair .bit_and (.ref 9) (.ref 11), .pair .eq (.ref 12) (.imm 1), .sel (.ref 13) (.imm 1) (.imm 0), .sel (.ref 7) (.ref 14) (.imm 1), .pair .eq (.ref 11) (.imm 0), .pair .eq (.ref 9) (.imm 1), .sel (.ref 17) (.imm 1) (.imm 0), .sel (.ref 16) (.ref 18) (.imm 1), .pair .eq (.ref 4) (.imm 1), .pair .eq (.ref 4) (.imm 0), .pair .eq (.ref 4) (.imm 2), .sel (.ref 22) (.ref 12) (.imm 0), .sel (.ref 21) (.ref 12) (.ref 23), .sel (.ref 20) (.imm 1) (.ref 24), .pair .eq (.ref 15) (.imm 1), .pair .eq (.ref 19) (.imm 1), .sel (.ref 27) (.ref 25) (.imm 0), .sel (.ref 26) (.ref 28) (.imm 0), .pair .eq (.ref 0) (.imm 0), .sel (.ref 30) (.imm 1) (.imm 0), .sel (.ref 2) (.ref 29) (.ref 31)]
+def machineProc36300 : Proc Load := ⟨1, native36300, (.ldr 32), 272⟩
+def vmProc36300 : Proc Arg := ⟨1, source36300, (.ref 32), 272⟩
+theorem checked36300 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 272 native36300 (.ldr 32) =
+      (vm calls (.ref 32) source36300 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 272 native36300 (.ldr 32)
+    source36300 (.ref 32) rfl rfl
+#print axioms checked36300
+
+def native36972 : List (Row Load) := [.pair .lt (.ldr 0) (.wide 8 []), .sel (.ldr 1) (.wide 28515 [⟨1, 29806⟩, ⟨2, 28261⟩, ⟨3, 11636⟩]) (.wide 25964 [⟨1, 26478⟩, ⟨2, 26740⟩]), .pair .bit_and (.ldr 0) (.wide 7 []), .pair .shl (.ldr 3) (.wide 3 []), .pair .ushr (.ldr 2) (.ldr 4), .pair .bit_and (.ldr 5) (.wide 255 [])]
+def source36972 : List (Row Arg) := [.pair .lt (.ref 0) (.imm 8), .sel (.ref 1) (.imm 3275364211029340003) (.imm 114849160783212), .pair .bit_and (.ref 0) (.imm 7), .pair .shl (.ref 3) (.imm 3), .pair .ushr (.ref 2) (.ref 4), .pair .bit_and (.ref 5) (.imm 255)]
+def machineProc36972 : Proc Load := ⟨1, native36972, (.ldr 6), 64⟩
+def vmProc36972 : Proc Arg := ⟨1, source36972, (.ref 6), 64⟩
+theorem checked36972 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 64 native36972 (.ldr 6) =
+      (vm calls (.ref 6) source36972 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 64 native36972 (.ldr 6)
+    source36972 (.ref 6) rfl rfl
+#print axioms checked36972
+
+def native37128 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 28 []), .pair .bit_and (.ldr 1) (.wide 1 [])]
+def source37128 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 28), .pair .bit_and (.ref 1) (.imm 1)]
+def machineProc37128 : Proc Load := ⟨1, native37128, (.ldr 2), 32⟩
+def vmProc37128 : Proc Arg := ⟨1, source37128, (.ref 2), 32⟩
+theorem checked37128 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 32 native37128 (.ldr 2) =
+      (vm calls (.ref 2) source37128 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 32 native37128 (.ldr 2)
+    source37128 (.ref 2) rfl rfl
+#print axioms checked37128
+
+def native37188 : List (Row Load) := [.pair .ushr (.ldr 2) (.wide 0 []), .pair .bit_and (.ldr 4) (.wide 1 []), .pair .ushr (.ldr 2) (.wide 1 []), .pair .bit_and (.ldr 6) (.wide 1 []), .pair .ushr (.ldr 2) (.wide 2 []), .pair .bit_and (.ldr 8) (.wide 1 []), .pair .eq (.ldr 1) (.wide 80 []), .pair .eq (.ldr 1) (.wide 443 []), .sel (.ldr 10) (.wide 1 []) (.ldr 11), .pair .eq (.ldr 9) (.wide 1 []), .pair .gt (.ldr 3) (.wide 0 []), .sel (.ldr 13) (.ldr 14) (.wide 1 []), .sel (.ldr 15) (.wide 1 []) (.wide 2 []), .pair .eq (.ldr 0) (.wide 0 []), .pair .eq (.ldr 5) (.wide 1 []), .pair .eq (.ldr 7) (.wide 1 []), .sel (.ldr 19) (.wide 1 []) (.ldr 16), .sel (.ldr 12) (.ldr 20) (.wide 0 []), .sel (.ldr 18) (.wide 0 []) (.ldr 21), .sel (.ldr 17) (.wide 1 []) (.ldr 22)]
+def source37188 : List (Row Arg) := [.pair .ushr (.ref 2) (.imm 0), .pair .bit_and (.ref 4) (.imm 1), .pair .ushr (.ref 2) (.imm 1), .pair .bit_and (.ref 6) (.imm 1), .pair .ushr (.ref 2) (.imm 2), .pair .bit_and (.ref 8) (.imm 1), .pair .eq (.ref 1) (.imm 80), .pair .eq (.ref 1) (.imm 443), .sel (.ref 10) (.imm 1) (.ref 11), .pair .eq (.ref 9) (.imm 1), .pair .gt (.ref 3) (.imm 0), .sel (.ref 13) (.ref 14) (.imm 1), .sel (.ref 15) (.imm 1) (.imm 2), .pair .eq (.ref 0) (.imm 0), .pair .eq (.ref 5) (.imm 1), .pair .eq (.ref 7) (.imm 1), .sel (.ref 19) (.imm 1) (.ref 16), .sel (.ref 12) (.ref 20) (.imm 0), .sel (.ref 18) (.imm 0) (.ref 21), .sel (.ref 17) (.imm 1) (.ref 22)]
+def machineProc37188 : Proc Load := ⟨4, native37188, (.ldr 23), 208⟩
+def vmProc37188 : Proc Arg := ⟨4, source37188, (.ref 23), 208⟩
+theorem checked37188 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 208 native37188 (.ldr 23) =
+      (vm calls (.ref 23) source37188 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 208 native37188 (.ldr 23)
+    source37188 (.ref 23) rfl rfl
+#print axioms checked37188
+
+def native37632 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65535 [⟨1, 65535⟩]), .pair .ushr (.ldr 3) (.wide 24 []), .pair .ushr (.ldr 3) (.wide 16 []), .pair .eq (.ldr 5) (.wide 43518 []), .pair .eq (.ldr 3) (.wide 43518 [⟨1, 43518⟩]), .pair .eq (.ldr 2) (.wide 6 []), .sel (.ldr 7) (.ldr 8) (.wide 0 []), .pair .eq (.ldr 4) (.wide 0 []), .pair .eq (.ldr 4) (.wide 127 []), .pair .ge (.ldr 4) (.wide 224 []), .pair .bit_and (.ldr 1) (.wide 65535 [⟨1, 65535⟩]), .pair .eq (.ldr 3) (.ldr 13), .sel (.ldr 9) (.wide 1 []) (.wide 0 []), .sel (.ldr 6) (.ldr 15) (.wide 1 []), .sel (.ldr 14) (.wide 0 []) (.ldr 16), .sel (.ldr 12) (.wide 0 []) (.ldr 17), .sel (.ldr 11) (.wide 0 []) (.ldr 18), .sel (.ldr 10) (.wide 0 []) (.ldr 19)]
+def source37632 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 4294967295), .pair .ushr (.ref 3) (.imm 24), .pair .ushr (.ref 3) (.imm 16), .pair .eq (.ref 5) (.imm 43518), .pair .eq (.ref 3) (.imm 2852039166), .pair .eq (.ref 2) (.imm 6), .sel (.ref 7) (.ref 8) (.imm 0), .pair .eq (.ref 4) (.imm 0), .pair .eq (.ref 4) (.imm 127), .pair .ge (.ref 4) (.imm 224), .pair .bit_and (.ref 1) (.imm 4294967295), .pair .eq (.ref 3) (.ref 13), .sel (.ref 9) (.imm 1) (.imm 0), .sel (.ref 6) (.ref 15) (.imm 1), .sel (.ref 14) (.imm 0) (.ref 16), .sel (.ref 12) (.imm 0) (.ref 17), .sel (.ref 11) (.imm 0) (.ref 18), .sel (.ref 10) (.imm 0) (.ref 19)]
+def machineProc37632 : Proc Load := ⟨3, native37632, (.ldr 20), 176⟩
+def vmProc37632 : Proc Arg := ⟨3, source37632, (.ref 20), 176⟩
+theorem checked37632 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 176 native37632 (.ldr 20) =
+      (vm calls (.ref 20) source37632 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 176 native37632 (.ldr 20)
+    source37632 (.ref 20) rfl rfl
+#print axioms checked37632
+
+def native38052 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 4) (.wide 255 []), .pair .ushr (.ldr 0) (.wide 8 []), .pair .bit_and (.ldr 6) (.wide 1 []), .pair .ushr (.ldr 0) (.wide 16 []), .pair .bit_and (.ldr 8) (.wide 65535 []), .pair .gt (.ldr 9) (.wide 0 []), .pair .eq (.ldr 7) (.wide 1 []), .sel (.ldr 10) (.wide 1 []) (.ldr 11), .pair .eq (.ldr 5) (.wide 1 []), .sel (.ldr 13) (.wide 2 []) (.ldr 5), .pair .bit_or (.ldr 5) (.wide 768 []), .pair .bit_or (.ldr 5) (.wide 1792 []), .sel (.ldr 12) (.ldr 15) (.ldr 16), .sel (.ldr 13) (.wide 1793 []) (.ldr 17), .pair .bit_or (.ldr 14) (.wide 768 []), .sel (.ldr 12) (.ldr 19) (.ldr 14), .pair .eq (.ldr 1) (.wide 0 []), .call 54276 [(.ldr 14), (.ldr 7), (.ldr 9), (.ldr 3)], .sel (.ldr 21) (.ldr 22) (.ldr 20), .pair .eq (.ldr 1) (.wide 2 []), .pair .eq (.ldr 2) (.wide 3 []), .sel (.ldr 25) (.ldr 23) (.wide 1 []), .pair .eq (.ldr 2) (.wide 0 []), .pair .bit_or (.ldr 5) (.wide 1792 []), .sel (.ldr 27) (.ldr 28) (.ldr 23), .sel (.ldr 13) (.ldr 26) (.ldr 29), .sel (.ldr 24) (.ldr 18) (.ldr 30)]
+def source38052 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 4) (.imm 255), .pair .ushr (.ref 0) (.imm 8), .pair .bit_and (.ref 6) (.imm 1), .pair .ushr (.ref 0) (.imm 16), .pair .bit_and (.ref 8) (.imm 65535), .pair .gt (.ref 9) (.imm 0), .pair .eq (.ref 7) (.imm 1), .sel (.ref 10) (.imm 1) (.ref 11), .pair .eq (.ref 5) (.imm 1), .sel (.ref 13) (.imm 2) (.ref 5), .pair .bit_or (.ref 5) (.imm 768), .pair .bit_or (.ref 5) (.imm 1792), .sel (.ref 12) (.ref 15) (.ref 16), .sel (.ref 13) (.imm 1793) (.ref 17), .pair .bit_or (.ref 14) (.imm 768), .sel (.ref 12) (.ref 19) (.ref 14), .pair .eq (.ref 1) (.imm 0), .call 54276 [(.ref 14), (.ref 7), (.ref 9), (.ref 3)], .sel (.ref 21) (.ref 22) (.ref 20), .pair .eq (.ref 1) (.imm 2), .pair .eq (.ref 2) (.imm 3), .sel (.ref 25) (.ref 23) (.imm 1), .pair .eq (.ref 2) (.imm 0), .pair .bit_or (.ref 5) (.imm 1792), .sel (.ref 27) (.ref 28) (.ref 23), .sel (.ref 13) (.ref 26) (.ref 29), .sel (.ref 24) (.ref 18) (.ref 30)]
+def machineProc38052 : Proc Load := ⟨4, native38052, (.ldr 31), 272⟩
+def vmProc38052 : Proc Arg := ⟨4, source38052, (.ref 31), 272⟩
+theorem checked38052 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 272 native38052 (.ldr 31) =
+      (vm calls (.ref 31) source38052 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 272 native38052 (.ldr 31)
+    source38052 (.ref 31) rfl rfl
+#print axioms checked38052
+
+def native38660 : List (Row Load) := [.pair .bit_and (.ldr 2) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_xor (.ldr 3) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_and (.ldr 0) (.ldr 4), .pair .bit_and (.ldr 0) (.ldr 2), .pair .bit_and (.ldr 1) (.ldr 2), .pair .eq (.ldr 6) (.ldr 7), .pair .eq (.ldr 5) (.wide 0 []), .pair .eq (.ldr 5) (.ldr 4), .sel (.ldr 10) (.wide 0 []) (.wide 1 []), .sel (.ldr 9) (.wide 0 []) (.ldr 11), .sel (.ldr 8) (.ldr 12) (.wide 0 [])]
+def source38660 : List (Row Arg) := [.pair .bit_and (.ref 2) (.imm 4294967295), .pair .bit_xor (.ref 3) (.imm 4294967295), .pair .bit_and (.ref 0) (.ref 4), .pair .bit_and (.ref 0) (.ref 2), .pair .bit_and (.ref 1) (.ref 2), .pair .eq (.ref 6) (.ref 7), .pair .eq (.ref 5) (.imm 0), .pair .eq (.ref 5) (.ref 4), .sel (.ref 10) (.imm 0) (.imm 1), .sel (.ref 9) (.imm 0) (.ref 11), .sel (.ref 8) (.ref 12) (.imm 0)]
+def machineProc38660 : Proc Load := ⟨3, native38660, (.ldr 13), 128⟩
+def vmProc38660 : Proc Arg := ⟨3, source38660, (.ref 13), 128⟩
+theorem checked38660 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 128 native38660 (.ldr 13) =
+      (vm calls (.ref 13) source38660 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 128 native38660 (.ldr 13)
+    source38660 (.ref 13) rfl rfl
+#print axioms checked38660
+
+def native38916 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65535 [⟨1, 65535⟩]), .call 42264 [(.ldr 1)], .pair .wadd (.ldr 4) (.ldr 5), .pair .bit_and (.ldr 2) (.wide 65535 [⟨1, 65535⟩]), .call 27268 [(.ldr 3)], .pair .wadd (.ldr 7) (.ldr 8), .pair .wadd (.ldr 6) (.ldr 9), .pair .bit_and (.ldr 10) (.wide 65535 [⟨1, 65535⟩])]
+def source38916 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 4294967295), .call 42264 [(.ref 1)], .pair .wadd (.ref 4) (.ref 5), .pair .bit_and (.ref 2) (.imm 4294967295), .call 27268 [(.ref 3)], .pair .wadd (.ref 7) (.ref 8), .pair .wadd (.ref 6) (.ref 9), .pair .bit_and (.ref 10) (.imm 4294967295)]
+def machineProc38916 : Proc Load := ⟨4, native38916, (.ldr 11), 112⟩
+def vmProc38916 : Proc Arg := ⟨4, source38916, (.ref 11), 112⟩
 theorem checked38916 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 96 native38916 (.ldr 10) =
-      (vm calls (.ref 10) source38916 args.length (fun i => args[i]?)).map
+    execute calls args sp lr 112 native38916 (.ldr 11) =
+      (vm calls (.ref 11) source38916 args.length (fun i => args[i]?)).map
         (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 96 native38916 (.ldr 10)
-    source38916 (.ref 10) rfl rfl
+  function_correct calls args sp lr 112 native38916 (.ldr 11)
+    source38916 (.ref 11) rfl rfl
 #print axioms checked38916
 
-def native39104 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65535 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 65023⟩]), .pair .bit_and (.wide 1 []) (.wide 1 []), .pair .shl (.ldr 2) (.wide 57 []), .pair .bit_or (.ldr 1) (.ldr 3)]
-def source39104 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 18302628885633695743), .pair .bit_and (.imm 1) (.imm 1), .pair .shl (.ref 2) (.imm 57), .pair .bit_or (.ref 1) (.ref 3)]
-def machineProc39104 : Proc Load := ⟨1, native39104, (.ldr 4), 48⟩
-def vmProc39104 : Proc Arg := ⟨1, source39104, (.ref 4), 48⟩
-theorem checked39104 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 48 native39104 (.ldr 4) =
-      (vm calls (.ref 4) source39104 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 48 native39104 (.ldr 4)
-    source39104 (.ref 4) rfl rfl
-#print axioms checked39104
-
-def native39208 : List (Row Load) := [.call 27224 [(.ldr 0), (.wide 65 []), (.wide 90 [])], .pair .eq (.ldr 1) (.wide 1 []), .pair .bit_or (.ldr 0) (.wide 32 []), .sel (.ldr 2) (.ldr 3) (.ldr 0)]
-def source39208 : List (Row Arg) := [.call 27224 [(.ref 0), (.imm 65), (.imm 90)], .pair .eq (.ref 1) (.imm 1), .pair .bit_or (.ref 0) (.imm 32), .sel (.ref 2) (.ref 3) (.ref 0)]
-def machineProc39208 : Proc Load := ⟨1, native39208, (.ldr 4), 48⟩
-def vmProc39208 : Proc Arg := ⟨1, source39208, (.ref 4), 48⟩
-theorem checked39208 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 48 native39208 (.ldr 4) =
-      (vm calls (.ref 4) source39208 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 48 native39208 (.ldr 4)
-    source39208 (.ref 4) rfl rfl
-#print axioms checked39208
-
-def native39320 : List (Row Load) := [.call 55740 [(.ldr 0)], .pair .bit_and (.ldr 3) (.wide 1 []), .pair .eq (.ldr 1) (.wide 39 []), .pair .eq (.ldr 1) (.wide 57 []), .sel (.ldr 7) (.wide 7 []) (.ldr 1), .sel (.ldr 6) (.wide 8 []) (.ldr 8), .call 55964 [(.wide 200 []), (.wide 1 []), (.wide 1 []), (.ldr 5)], .call 55964 [(.wide 204 []), (.wide 1 []), (.wide 1 []), (.ldr 5)], .call 55964 [(.wide 400 []), (.wide 1 []), (.wide 1 []), (.ldr 5)], .call 55964 [(.wide 401 []), (.wide 1 []), (.wide 1 []), (.ldr 5)], .call 55964 [(.wide 405 []), (.wide 1 []), (.wide 1 []), (.ldr 5)], .pair .eq (.ldr 4) (.wide 6 []), .call 61056 [(.wide 204 []), (.wide 19 []), (.wide 0 []), (.ldr 11)], .pair .ne (.ldr 4) (.wide 3 []), .call 61056 [(.wide 405 []), (.wide 20 []), (.wide 1 []), (.ldr 14)], .pair .lt (.ldr 9) (.wide 1 []), .call 61056 [(.wide 400 []), (.wide 24 []), (.wide 1 []), (.ldr 12)], .pair .gt (.ldr 9) (.wide 31 []), .call 61056 [(.wide 400 []), (.wide 24 []), (.wide 1 []), (.ldr 12)], .pair .eq (.ldr 9) (.wide 2 []), .call 61056 [(.wide 202 []), (.wide 21 []), (.wide 0 []), (.ldr 11)], .pair .le (.ldr 9) (.wide 5 []), .call 61056 [(.wide 200 []), (.wide 21 []), (.wide 1 []), (.ldr 10)], .pair .ge (.ldr 9) (.wide 27 []), .call 61056 [(.wide 200 []), (.wide 21 []), (.wide 1 []), (.ldr 10)], .pair .eq (.ldr 2) (.wide 1 []), .call 61056 [(.wide 200 []), (.wide 22 []), (.wide 1 []), (.ldr 10)], .call 61056 [(.wide 401 []), (.wide 23 []), (.wide 1 []), (.ldr 13)], .sel (.ldr 29) (.ldr 30) (.ldr 31), .sel (.ldr 27) (.ldr 28) (.ldr 32), .sel (.ldr 25) (.ldr 26) (.ldr 33), .sel (.ldr 23) (.ldr 24) (.ldr 34), .sel (.ldr 21) (.ldr 22) (.ldr 35), .sel (.ldr 19) (.ldr 20) (.ldr 36), .sel (.ldr 17) (.ldr 18) (.ldr 37), .sel (.ldr 15) (.ldr 16) (.ldr 38)]
-def source39320 : List (Row Arg) := [.call 55740 [(.ref 0)], .pair .bit_and (.ref 3) (.imm 1), .pair .eq (.ref 1) (.imm 39), .pair .eq (.ref 1) (.imm 57), .sel (.ref 7) (.imm 7) (.ref 1), .sel (.ref 6) (.imm 8) (.ref 8), .call 55964 [(.imm 200), (.imm 1), (.imm 1), (.ref 5)], .call 55964 [(.imm 204), (.imm 1), (.imm 1), (.ref 5)], .call 55964 [(.imm 400), (.imm 1), (.imm 1), (.ref 5)], .call 55964 [(.imm 401), (.imm 1), (.imm 1), (.ref 5)], .call 55964 [(.imm 405), (.imm 1), (.imm 1), (.ref 5)], .pair .eq (.ref 4) (.imm 6), .call 61056 [(.imm 204), (.imm 19), (.imm 0), (.ref 11)], .pair .ne (.ref 4) (.imm 3), .call 61056 [(.imm 405), (.imm 20), (.imm 1), (.ref 14)], .pair .lt (.ref 9) (.imm 1), .call 61056 [(.imm 400), (.imm 24), (.imm 1), (.ref 12)], .pair .gt (.ref 9) (.imm 31), .call 61056 [(.imm 400), (.imm 24), (.imm 1), (.ref 12)], .pair .eq (.ref 9) (.imm 2), .call 61056 [(.imm 202), (.imm 21), (.imm 0), (.ref 11)], .pair .le (.ref 9) (.imm 5), .call 61056 [(.imm 200), (.imm 21), (.imm 1), (.ref 10)], .pair .ge (.ref 9) (.imm 27), .call 61056 [(.imm 200), (.imm 21), (.imm 1), (.ref 10)], .pair .eq (.ref 2) (.imm 1), .call 61056 [(.imm 200), (.imm 22), (.imm 1), (.ref 10)], .call 61056 [(.imm 401), (.imm 23), (.imm 1), (.ref 13)], .sel (.ref 29) (.ref 30) (.ref 31), .sel (.ref 27) (.ref 28) (.ref 32), .sel (.ref 25) (.ref 26) (.ref 33), .sel (.ref 23) (.ref 24) (.ref 34), .sel (.ref 21) (.ref 22) (.ref 35), .sel (.ref 19) (.ref 20) (.ref 36), .sel (.ref 17) (.ref 18) (.ref 37), .sel (.ref 15) (.ref 16) (.ref 38)]
-def machineProc39320 : Proc Load := ⟨4, native39320, (.ldr 39), 336⟩
-def vmProc39320 : Proc Arg := ⟨4, source39320, (.ref 39), 336⟩
-theorem checked39320 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 336 native39320 (.ldr 39) =
-      (vm calls (.ref 39) source39320 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 336 native39320 (.ldr 39)
-    source39320 (.ref 39) rfl rfl
-#print axioms checked39320
-
-def native40224 : List (Row Load) := [.pair .ge (.ldr 0) (.wide 1 []), .pair .le (.ldr 0) (.wide 8 []), .sel (.ldr 4) (.ldr 5) (.wide 0 []), .pair .wsub (.ldr 0) (.wide 1 []), .pair .ushr (.ldr 2) (.ldr 7), .pair .bit_and (.ldr 8) (.wide 1 []), .pair .eq (.ldr 9) (.wide 1 []), .sel (.ldr 6) (.ldr 10) (.wide 0 []), .pair .eq (.ldr 0) (.wide 1 []), .pair .eq (.ldr 1) (.wide 1 []), .sel (.ldr 12) (.ldr 13) (.wide 0 []), .pair .eq (.ldr 1) (.wide 3 []), .pair .eq (.ldr 0) (.wide 3 []), .pair .eq (.ldr 1) (.wide 1 []), .pair .eq (.ldr 3) (.wide 1 []), .sel (.ldr 18) (.wide 200 []) (.wide 401 []), .sel (.ldr 17) (.ldr 19) (.wide 405 []), .pair .eq (.ldr 3) (.wide 1 []), .sel (.ldr 21) (.wide 200 []) (.wide 401 []), .sel (.ldr 14) (.wide 200 []) (.ldr 22), .sel (.ldr 16) (.ldr 20) (.ldr 23), .sel (.ldr 11) (.ldr 24) (.wide 404 []), .sel (.ldr 15) (.wide 403 []) (.ldr 25)]
-def source40224 : List (Row Arg) := [.pair .ge (.ref 0) (.imm 1), .pair .le (.ref 0) (.imm 8), .sel (.ref 4) (.ref 5) (.imm 0), .pair .wsub (.ref 0) (.imm 1), .pair .ushr (.ref 2) (.ref 7), .pair .bit_and (.ref 8) (.imm 1), .pair .eq (.ref 9) (.imm 1), .sel (.ref 6) (.ref 10) (.imm 0), .pair .eq (.ref 0) (.imm 1), .pair .eq (.ref 1) (.imm 1), .sel (.ref 12) (.ref 13) (.imm 0), .pair .eq (.ref 1) (.imm 3), .pair .eq (.ref 0) (.imm 3), .pair .eq (.ref 1) (.imm 1), .pair .eq (.ref 3) (.imm 1), .sel (.ref 18) (.imm 200) (.imm 401), .sel (.ref 17) (.ref 19) (.imm 405), .pair .eq (.ref 3) (.imm 1), .sel (.ref 21) (.imm 200) (.imm 401), .sel (.ref 14) (.imm 200) (.ref 22), .sel (.ref 16) (.ref 20) (.ref 23), .sel (.ref 11) (.ref 24) (.imm 404), .sel (.ref 15) (.imm 403) (.ref 25)]
-def machineProc40224 : Proc Load := ⟨4, native40224, (.ldr 26), 224⟩
-def vmProc40224 : Proc Arg := ⟨4, source40224, (.ref 26), 224⟩
-theorem checked40224 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 224 native40224 (.ldr 26) =
-      (vm calls (.ref 26) source40224 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 224 native40224 (.ldr 26)
-    source40224 (.ref 26) rfl rfl
-#print axioms checked40224
-
-def native40752 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 16 []), .pair .bit_and (.ldr 3) (.wide 65535 []), .pair .ushr (.ldr 0) (.wide 24 []), .pair .bit_and (.ldr 5) (.wide 255 []), .pair .eq (.ldr 4) (.wide 43518 []), .pair .eq (.ldr 6) (.wide 127 []), .pair .eq (.ldr 6) (.wide 0 []), .sel (.ldr 8) (.wide 1 []) (.ldr 9), .sel (.ldr 10) (.wide 0 []) (.ldr 2), .sel (.ldr 7) (.wide 0 []) (.ldr 11), .pair .eq (.ldr 1) (.wide 0 []), .sel (.ldr 13) (.wide 1 []) (.ldr 12)]
-def source40752 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 16), .pair .bit_and (.ref 3) (.imm 65535), .pair .ushr (.ref 0) (.imm 24), .pair .bit_and (.ref 5) (.imm 255), .pair .eq (.ref 4) (.imm 43518), .pair .eq (.ref 6) (.imm 127), .pair .eq (.ref 6) (.imm 0), .sel (.ref 8) (.imm 1) (.ref 9), .sel (.ref 10) (.imm 0) (.ref 2), .sel (.ref 7) (.imm 0) (.ref 11), .pair .eq (.ref 1) (.imm 0), .sel (.ref 13) (.imm 1) (.ref 12)]
-def machineProc40752 : Proc Load := ⟨3, native40752, (.ldr 14), 128⟩
-def vmProc40752 : Proc Arg := ⟨3, source40752, (.ref 14), 128⟩
-theorem checked40752 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 128 native40752 (.ldr 14) =
-      (vm calls (.ref 14) source40752 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 128 native40752 (.ldr 14)
-    source40752 (.ref 14) rfl rfl
-#print axioms checked40752
-
-def native41028 : List (Row Load) := [.pair .ge (.ldr 1) (.wide 0 []), .pair .le (.ldr 1) (.wide 7 []), .sel (.ldr 3) (.ldr 4) (.wide 0 []), .pair .ushr (.ldr 0) (.ldr 1), .pair .bit_and (.ldr 6) (.wide 1 []), .pair .eq (.ldr 7) (.wide 1 []), .sel (.ldr 5) (.ldr 8) (.wide 0 []), .pair .eq (.ldr 2) (.wide 1 []), .sel (.ldr 10) (.wide 1 []) (.wide 0 []), .sel (.ldr 9) (.ldr 11) (.wide 0 [])]
-def source41028 : List (Row Arg) := [.pair .ge (.ref 1) (.imm 0), .pair .le (.ref 1) (.imm 7), .sel (.ref 3) (.ref 4) (.imm 0), .pair .ushr (.ref 0) (.ref 1), .pair .bit_and (.ref 6) (.imm 1), .pair .eq (.ref 7) (.imm 1), .sel (.ref 5) (.ref 8) (.imm 0), .pair .eq (.ref 2) (.imm 1), .sel (.ref 10) (.imm 1) (.imm 0), .sel (.ref 9) (.ref 11) (.imm 0)]
-def machineProc41028 : Proc Load := ⟨3, native41028, (.ldr 12), 112⟩
-def vmProc41028 : Proc Arg := ⟨3, source41028, (.ref 12), 112⟩
-theorem checked41028 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 112 native41028 (.ldr 12) =
-      (vm calls (.ref 12) source41028 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 112 native41028 (.ldr 12)
-    source41028 (.ref 12) rfl rfl
-#print axioms checked41028
-
-def native41272 : List (Row Load) := [.pair .lt (.ldr 1) (.wide 0 []), .pair .bit_and (.ldr 0) (.wide 255 []), .pair .gt (.ldr 1) (.wide 7 []), .pair .bit_and (.ldr 0) (.wide 255 []), .pair .bit_and (.ldr 0) (.wide 255 []), .pair .shl (.wide 1 []) (.ldr 1), .pair .bit_or (.ldr 6) (.ldr 7), .sel (.ldr 4) (.ldr 5) (.ldr 8), .sel (.ldr 2) (.ldr 3) (.ldr 9)]
-def source41272 : List (Row Arg) := [.pair .lt (.ref 1) (.imm 0), .pair .bit_and (.ref 0) (.imm 255), .pair .gt (.ref 1) (.imm 7), .pair .bit_and (.ref 0) (.imm 255), .pair .bit_and (.ref 0) (.imm 255), .pair .shl (.imm 1) (.ref 1), .pair .bit_or (.ref 6) (.ref 7), .sel (.ref 4) (.ref 5) (.ref 8), .sel (.ref 2) (.ref 3) (.ref 9)]
-def machineProc41272 : Proc Load := ⟨2, native41272, (.ldr 10), 96⟩
-def vmProc41272 : Proc Arg := ⟨2, source41272, (.ref 10), 96⟩
-theorem checked41272 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 96 native41272 (.ldr 10) =
-      (vm calls (.ref 10) source41272 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 96 native41272 (.ldr 10)
-    source41272 (.ref 10) rfl rfl
-#print axioms checked41272
-
-def native41472 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 0 []), .pair .eq (.ldr 0) (.wide 90 []), .sel (.ldr 2) (.wide 2 []) (.wide 3 []), .sel (.ldr 1) (.wide 1 []) (.ldr 3)]
-def source41472 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 0), .pair .eq (.ref 0) (.imm 90), .sel (.ref 2) (.imm 2) (.imm 3), .sel (.ref 1) (.imm 1) (.ref 3)]
-def machineProc41472 : Proc Load := ⟨1, native41472, (.ldr 4), 48⟩
-def vmProc41472 : Proc Arg := ⟨1, source41472, (.ref 4), 48⟩
-theorem checked41472 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 48 native41472 (.ldr 4) =
-      (vm calls (.ref 4) source41472 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 48 native41472 (.ldr 4)
-    source41472 (.ref 4) rfl rfl
-#print axioms checked41472
-
-def native41588 : List (Row Load) := [.pair .eq (.ldr 1) (.wide 4 []), .sel (.ldr 4) (.wide 3 []) (.wide 7 []), .pair .le (.ldr 2) (.wide 0 []), .pair .le (.ldr 1) (.wide 0 []), .pair .gt (.ldr 1) (.ldr 2), .pair .lt (.ldr 0) (.ldr 3), .pair .wsub (.ldr 2) (.ldr 1), .pair .gt (.ldr 0) (.ldr 10), .pair .bit_and (.ldr 0) (.ldr 5), .pair .eq (.ldr 12) (.wide 0 []), .sel (.ldr 13) (.wide 1 []) (.wide 0 []), .sel (.ldr 11) (.wide 0 []) (.ldr 14), .sel (.ldr 9) (.wide 0 []) (.ldr 15), .sel (.ldr 8) (.wide 0 []) (.ldr 16), .sel (.ldr 7) (.wide 0 []) (.ldr 17), .sel (.ldr 6) (.wide 0 []) (.ldr 18)]
-def source41588 : List (Row Arg) := [.pair .eq (.ref 1) (.imm 4), .sel (.ref 4) (.imm 3) (.imm 7), .pair .le (.ref 2) (.imm 0), .pair .le (.ref 1) (.imm 0), .pair .gt (.ref 1) (.ref 2), .pair .lt (.ref 0) (.ref 3), .pair .wsub (.ref 2) (.ref 1), .pair .gt (.ref 0) (.ref 10), .pair .bit_and (.ref 0) (.ref 5), .pair .eq (.ref 12) (.imm 0), .sel (.ref 13) (.imm 1) (.imm 0), .sel (.ref 11) (.imm 0) (.ref 14), .sel (.ref 9) (.imm 0) (.ref 15), .sel (.ref 8) (.imm 0) (.ref 16), .sel (.ref 7) (.imm 0) (.ref 17), .sel (.ref 6) (.imm 0) (.ref 18)]
-def machineProc41588 : Proc Load := ⟨4, native41588, (.ldr 19), 176⟩
-def vmProc41588 : Proc Arg := ⟨4, source41588, (.ref 19), 176⟩
-theorem checked41588 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 176 native41588 (.ldr 19) =
-      (vm calls (.ref 19) source41588 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 176 native41588 (.ldr 19)
-    source41588 (.ref 19) rfl rfl
-#print axioms checked41588
-
-def native41968 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_and (.ldr 1) (.wide 65535 [⟨1, 65535⟩]), .pair .eq (.ldr 2) (.ldr 3), .sel (.ldr 4) (.wide 1 []) (.wide 0 [])]
-def source41968 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 4294967295), .pair .bit_and (.ref 1) (.imm 4294967295), .pair .eq (.ref 2) (.ref 3), .sel (.ref 4) (.imm 1) (.imm 0)]
-def machineProc41968 : Proc Load := ⟨2, native41968, (.ldr 5), 64⟩
-def vmProc41968 : Proc Arg := ⟨2, source41968, (.ref 5), 64⟩
-theorem checked41968 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 64 native41968 (.ldr 5) =
-      (vm calls (.ref 5) source41968 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 64 native41968 (.ldr 5)
-    source41968 (.ref 5) rfl rfl
-#print axioms checked41968
-
-def native42084 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65535 [⟨1, 65535⟩]), .call 60796 [(.ldr 1), (.wide 7 [])], .call 60796 [(.ldr 1), (.wide 18 [])], .pair .bit_xor (.ldr 2) (.ldr 3), .pair .ushr (.ldr 1) (.wide 3 []), .pair .bit_xor (.ldr 4) (.ldr 5)]
-def source42084 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 4294967295), .call 60796 [(.ref 1), (.imm 7)], .call 60796 [(.ref 1), (.imm 18)], .pair .bit_xor (.ref 2) (.ref 3), .pair .ushr (.ref 1) (.imm 3), .pair .bit_xor (.ref 4) (.ref 5)]
-def machineProc42084 : Proc Load := ⟨1, native42084, (.ldr 6), 64⟩
-def vmProc42084 : Proc Arg := ⟨1, source42084, (.ref 6), 64⟩
-theorem checked42084 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 64 native42084 (.ldr 6) =
-      (vm calls (.ref 6) source42084 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 64 native42084 (.ldr 6)
-    source42084 (.ref 6) rfl rfl
-#print axioms checked42084
-
-def native42220 : List (Row Load) := [.pair .wadd (.ldr 0) (.ldr 1), .pair .gt (.ldr 3) (.ldr 2), .pair .lt (.ldr 3) (.wide 0 []), .sel (.ldr 5) (.wide 0 []) (.ldr 3), .sel (.ldr 4) (.ldr 2) (.ldr 6)]
-def source42220 : List (Row Arg) := [.pair .wadd (.ref 0) (.ref 1), .pair .gt (.ref 3) (.ref 2), .pair .lt (.ref 3) (.imm 0), .sel (.ref 5) (.imm 0) (.ref 3), .sel (.ref 4) (.ref 2) (.ref 6)]
-def machineProc42220 : Proc Load := ⟨3, native42220, (.ldr 7), 80⟩
-def vmProc42220 : Proc Arg := ⟨3, source42220, (.ref 7), 80⟩
-theorem checked42220 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 80 native42220 (.ldr 7) =
-      (vm calls (.ref 7) source42220 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 80 native42220 (.ldr 7)
-    source42220 (.ref 7) rfl rfl
-#print axioms checked42220
-
-def native42360 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 1 []), .sel (.ldr 1) (.wide 2 []) (.wide 1 [])]
-def source42360 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 1), .sel (.ref 1) (.imm 2) (.imm 1)]
-def machineProc42360 : Proc Load := ⟨1, native42360, (.ldr 2), 32⟩
-def vmProc42360 : Proc Arg := ⟨1, source42360, (.ref 2), 32⟩
-theorem checked42360 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 32 native42360 (.ldr 2) =
-      (vm calls (.ref 2) source42360 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 32 native42360 (.ldr 2)
-    source42360 (.ref 2) rfl rfl
-#print axioms checked42360
-
-def native42432 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 0 []), .pair .eq (.ldr 1) (.wide 0 []), .pair .lt (.ldr 1) (.ldr 0), .sel (.ldr 4) (.ldr 1) (.ldr 0), .sel (.ldr 3) (.ldr 0) (.ldr 5), .sel (.ldr 2) (.ldr 1) (.ldr 6)]
-def source42432 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 0), .pair .eq (.ref 1) (.imm 0), .pair .lt (.ref 1) (.ref 0), .sel (.ref 4) (.ref 1) (.ref 0), .sel (.ref 3) (.ref 0) (.ref 5), .sel (.ref 2) (.ref 1) (.ref 6)]
-def machineProc42432 : Proc Load := ⟨2, native42432, (.ldr 7), 80⟩
-def vmProc42432 : Proc Arg := ⟨2, source42432, (.ref 7), 80⟩
-theorem checked42432 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 80 native42432 (.ldr 7) =
-      (vm calls (.ref 7) source42432 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 80 native42432 (.ldr 7)
-    source42432 (.ref 7) rfl rfl
-#print axioms checked42432
-
-def native42596 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 12 []), .pair .bit_and (.ldr 2) (.wide 1 []), .pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 4) (.wide 15 []), .pair .ushr (.ldr 0) (.wide 48 []), .pair .bit_and (.ldr 6) (.wide 15 []), .pair .eq (.ldr 1) (.wide 32 []), .pair .eq (.ldr 1) (.wide 9 []), .sel (.ldr 9) (.wide 1 []) (.wide 0 []), .sel (.ldr 8) (.wide 1 []) (.ldr 10), .call 27224 [(.ldr 1), (.wide 48 []), (.wide 57 [])], .pair .ushr (.ldr 0) (.wide 16 []), .pair .bit_and (.ldr 13) (.wide 65535 []), .pair .wmul (.ldr 14) (.wide 10 []), .pair .wsub (.ldr 1) (.wide 48 []), .pair .wadd (.ldr 15) (.ldr 16), .pair .eq (.ldr 12) (.wide 1 []), .pair .lt (.ldr 7) (.wide 4 []), .pair .bit_or (.wide 4 []) (.wide 4096 []), .pair .shl (.ldr 17) (.wide 16 []), .pair .bit_or (.ldr 20) (.ldr 21), .pair .wadd (.ldr 7) (.wide 1 []), .pair .shl (.ldr 23) (.wide 48 []), .pair .bit_or (.ldr 22) (.ldr 24), .sel (.ldr 19) (.ldr 25) (.wide 15 []), .sel (.ldr 18) (.ldr 26) (.wide 15 []), .pair .eq (.ldr 11) (.wide 1 []), .pair .eq (.ldr 1) (.wide 127 []), .pair .ge (.ldr 1) (.wide 32 []), .sel (.ldr 30) (.wide 1 []) (.wide 0 []), .sel (.ldr 29) (.wide 0 []) (.ldr 31), .sel (.ldr 28) (.wide 1 []) (.ldr 32), .pair .bit_and (.ldr 0) (.wide 49152 [⟨1, 65535⟩, ⟨2, 65535⟩]), .pair .eq (.ldr 3) (.wide 1 []), .pair .gt (.ldr 7) (.wide 0 []), .pair .bit_or (.wide 5 []) (.wide 16384 []), .pair .ushr (.ldr 0) (.wide 16 []), .pair .bit_and (.ldr 38) (.wide 65535 []), .pair .shl (.ldr 39) (.wide 16 []), .pair .bit_or (.ldr 37) (.ldr 40), .sel (.ldr 36) (.ldr 41) (.wide 15 []), .pair .bit_or (.wide 5 []) (.ldr 34), .sel (.ldr 35) (.ldr 42) (.ldr 43), .pair .eq (.ldr 1) (.wide 13 []), .pair .eq (.ldr 3) (.wide 1 []), .pair .eq (.ldr 11) (.wide 1 []), .pair .eq (.ldr 5) (.wide 3 []), .sel (.ldr 48) (.ldr 0) (.wide 15 []), .sel (.ldr 47) (.ldr 49) (.ldr 27), .pair .eq (.ldr 33) (.wide 1 []), .pair .bit_or (.wide 4 []) (.ldr 34), .sel (.ldr 51) (.ldr 52) (.wide 15 []), .sel (.ldr 46) (.ldr 50) (.ldr 53), .sel (.ldr 45) (.ldr 44) (.ldr 54)]
-def source42596 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 12), .pair .bit_and (.ref 2) (.imm 1), .pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 4) (.imm 15), .pair .ushr (.ref 0) (.imm 48), .pair .bit_and (.ref 6) (.imm 15), .pair .eq (.ref 1) (.imm 32), .pair .eq (.ref 1) (.imm 9), .sel (.ref 9) (.imm 1) (.imm 0), .sel (.ref 8) (.imm 1) (.ref 10), .call 27224 [(.ref 1), (.imm 48), (.imm 57)], .pair .ushr (.ref 0) (.imm 16), .pair .bit_and (.ref 13) (.imm 65535), .pair .wmul (.ref 14) (.imm 10), .pair .wsub (.ref 1) (.imm 48), .pair .wadd (.ref 15) (.ref 16), .pair .eq (.ref 12) (.imm 1), .pair .lt (.ref 7) (.imm 4), .pair .bit_or (.imm 4) (.imm 4096), .pair .shl (.ref 17) (.imm 16), .pair .bit_or (.ref 20) (.ref 21), .pair .wadd (.ref 7) (.imm 1), .pair .shl (.ref 23) (.imm 48), .pair .bit_or (.ref 22) (.ref 24), .sel (.ref 19) (.ref 25) (.imm 15), .sel (.ref 18) (.ref 26) (.imm 15), .pair .eq (.ref 11) (.imm 1), .pair .eq (.ref 1) (.imm 127), .pair .ge (.ref 1) (.imm 32), .sel (.ref 30) (.imm 1) (.imm 0), .sel (.ref 29) (.imm 0) (.ref 31), .sel (.ref 28) (.imm 1) (.ref 32), .pair .bit_and (.ref 0) (.imm 281474976694272), .pair .eq (.ref 3) (.imm 1), .pair .gt (.ref 7) (.imm 0), .pair .bit_or (.imm 5) (.imm 16384), .pair .ushr (.ref 0) (.imm 16), .pair .bit_and (.ref 38) (.imm 65535), .pair .shl (.ref 39) (.imm 16), .pair .bit_or (.ref 37) (.ref 40), .sel (.ref 36) (.ref 41) (.imm 15), .pair .bit_or (.imm 5) (.ref 34), .sel (.ref 35) (.ref 42) (.ref 43), .pair .eq (.ref 1) (.imm 13), .pair .eq (.ref 3) (.imm 1), .pair .eq (.ref 11) (.imm 1), .pair .eq (.ref 5) (.imm 3), .sel (.ref 48) (.ref 0) (.imm 15), .sel (.ref 47) (.ref 49) (.ref 27), .pair .eq (.ref 33) (.imm 1), .pair .bit_or (.imm 4) (.ref 34), .sel (.ref 51) (.ref 52) (.imm 15), .sel (.ref 46) (.ref 50) (.ref 53), .sel (.ref 45) (.ref 44) (.ref 54)]
-def machineProc42596 : Proc Load := ⟨2, native42596, (.ldr 55), 464⟩
-def vmProc42596 : Proc Arg := ⟨2, source42596, (.ref 55), 464⟩
-theorem checked42596 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 464 native42596 (.ldr 55) =
-      (vm calls (.ref 55) source42596 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 464 native42596 (.ldr 55)
-    source42596 (.ref 55) rfl rfl
-#print axioms checked42596
-
-def native43676 : List (Row Load) := [.pair .eq (.ldr 1) (.wide 1 []), .pair .ge (.ldr 0) (.wide 0 [⟨1, 2⟩]), .pair .le (.ldr 0) (.wide 65528 [⟨1, 5⟩]), .pair .bit_and (.ldr 0) (.wide 7 []), .pair .eq (.ldr 5) (.wide 0 []), .sel (.ldr 6) (.wide 1 []) (.wide 0 []), .sel (.ldr 4) (.ldr 7) (.wide 0 []), .sel (.ldr 3) (.ldr 8) (.wide 0 []), .sel (.ldr 2) (.ldr 9) (.wide 0 [])]
-def source43676 : List (Row Arg) := [.pair .eq (.ref 1) (.imm 1), .pair .ge (.ref 0) (.imm 131072), .pair .le (.ref 0) (.imm 393208), .pair .bit_and (.ref 0) (.imm 7), .pair .eq (.ref 5) (.imm 0), .sel (.ref 6) (.imm 1) (.imm 0), .sel (.ref 4) (.ref 7) (.imm 0), .sel (.ref 3) (.ref 8) (.imm 0), .sel (.ref 2) (.ref 9) (.imm 0)]
-def machineProc43676 : Proc Load := ⟨2, native43676, (.ldr 10), 96⟩
-def vmProc43676 : Proc Arg := ⟨2, source43676, (.ref 10), 96⟩
-theorem checked43676 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 96 native43676 (.ldr 10) =
-      (vm calls (.ref 10) source43676 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 96 native43676 (.ldr 10)
-    source43676 (.ref 10) rfl rfl
-#print axioms checked43676
-
-def native43908 : List (Row Load) := [.pair .ge (.ldr 3) (.wide 0 []), .pair .le (.ldr 3) (.wide 0 [⟨1, 94⟩]), .pair .bit_and (.ldr 3) (.wide 7 []), .pair .eq (.ldr 6) (.wide 0 []), .sel (.ldr 5) (.ldr 7) (.wide 0 []), .sel (.ldr 4) (.ldr 8) (.wide 0 []), .pair .ge (.ldr 0) (.wide 0 []), .pair .le (.ldr 0) (.ldr 3), .pair .bit_and (.ldr 0) (.wide 7 []), .pair .eq (.ldr 12) (.wide 0 []), .sel (.ldr 11) (.ldr 13) (.wide 0 []), .sel (.ldr 10) (.ldr 14) (.wide 0 []), .pair .ge (.ldr 1) (.wide 0 []), .pair .le (.ldr 1) (.ldr 2), .sel (.ldr 16) (.ldr 17) (.wide 0 []), .pair .wsub (.ldr 3) (.ldr 0), .pair .le (.ldr 1) (.ldr 19), .sel (.ldr 20) (.wide 1 []) (.wide 0 []), .sel (.ldr 18) (.ldr 21) (.wide 0 []), .sel (.ldr 15) (.ldr 22) (.wide 0 []), .sel (.ldr 9) (.ldr 23) (.wide 0 [])]
-def source43908 : List (Row Arg) := [.pair .ge (.ref 3) (.imm 0), .pair .le (.ref 3) (.imm 6160384), .pair .bit_and (.ref 3) (.imm 7), .pair .eq (.ref 6) (.imm 0), .sel (.ref 5) (.ref 7) (.imm 0), .sel (.ref 4) (.ref 8) (.imm 0), .pair .ge (.ref 0) (.imm 0), .pair .le (.ref 0) (.ref 3), .pair .bit_and (.ref 0) (.imm 7), .pair .eq (.ref 12) (.imm 0), .sel (.ref 11) (.ref 13) (.imm 0), .sel (.ref 10) (.ref 14) (.imm 0), .pair .ge (.ref 1) (.imm 0), .pair .le (.ref 1) (.ref 2), .sel (.ref 16) (.ref 17) (.imm 0), .pair .wsub (.ref 3) (.ref 0), .pair .le (.ref 1) (.ref 19), .sel (.ref 20) (.imm 1) (.imm 0), .sel (.ref 18) (.ref 21) (.imm 0), .sel (.ref 15) (.ref 22) (.imm 0), .sel (.ref 9) (.ref 23) (.imm 0)]
-def machineProc43908 : Proc Load := ⟨4, native43908, (.ldr 24), 208⟩
-def vmProc43908 : Proc Arg := ⟨4, source43908, (.ref 24), 208⟩
-theorem checked43908 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 208 native43908 (.ldr 24) =
-      (vm calls (.ref 24) source43908 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 208 native43908 (.ldr 24)
-    source43908 (.ref 24) rfl rfl
-#print axioms checked43908
-
-def native44396 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 68 []), .pair .eq (.ldr 1) (.wide 0 []), .pair .bit_and (.ldr 0) (.wide 136 []), .pair .eq (.ldr 3) (.wide 0 []), .sel (.ldr 4) (.wide 0 []) (.wide 1 []), .sel (.ldr 2) (.ldr 5) (.wide 0 [])]
-def source44396 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 68), .pair .eq (.ref 1) (.imm 0), .pair .bit_and (.ref 0) (.imm 136), .pair .eq (.ref 3) (.imm 0), .sel (.ref 4) (.imm 0) (.imm 1), .sel (.ref 2) (.ref 5) (.imm 0)]
-def machineProc44396 : Proc Load := ⟨1, native44396, (.ldr 6), 64⟩
-def vmProc44396 : Proc Arg := ⟨1, source44396, (.ref 6), 64⟩
-theorem checked44396 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 64 native44396 (.ldr 6) =
-      (vm calls (.ref 6) source44396 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 64 native44396 (.ldr 6)
-    source44396 (.ref 6) rfl rfl
-#print axioms checked44396
-
-def native44544 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 3) (.wide 255 []), .pair .lt (.ldr 4) (.wide 5 []), .sel (.ldr 5) (.ldr 4) (.wide 5 []), .pair .le (.ldr 2) (.wide 0 []), .pair .ushr (.ldr 2) (.wide 2 []), .pair .shl (.ldr 8) (.ldr 6), .pair .lt (.ldr 1) (.ldr 9), .pair .ushr (.ldr 0) (.wide 8 []), .pair .bit_and (.ldr 11) (.wide 255 []), .pair .ge (.ldr 4) (.ldr 12), .sel (.ldr 13) (.wide 2 []) (.wide 1 []), .sel (.ldr 10) (.wide 0 []) (.ldr 14), .sel (.ldr 7) (.wide 0 []) (.ldr 15)]
-def source44544 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 3) (.imm 255), .pair .lt (.ref 4) (.imm 5), .sel (.ref 5) (.ref 4) (.imm 5), .pair .le (.ref 2) (.imm 0), .pair .ushr (.ref 2) (.imm 2), .pair .shl (.ref 8) (.ref 6), .pair .lt (.ref 1) (.ref 9), .pair .ushr (.ref 0) (.imm 8), .pair .bit_and (.ref 11) (.imm 255), .pair .ge (.ref 4) (.ref 12), .sel (.ref 13) (.imm 2) (.imm 1), .sel (.ref 10) (.imm 0) (.ref 14), .sel (.ref 7) (.imm 0) (.ref 15)]
-def machineProc44544 : Proc Load := ⟨3, native44544, (.ldr 16), 144⟩
-def vmProc44544 : Proc Arg := ⟨3, source44544, (.ref 16), 144⟩
-theorem checked44544 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 144 native44544 (.ldr 16) =
-      (vm calls (.ref 16) source44544 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 144 native44544 (.ldr 16)
-    source44544 (.ref 16) rfl rfl
-#print axioms checked44544
-
-def native44852 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 2) (.wide 255 []), .pair .eq (.ldr 3) (.wide 255 []), .pair .ushr (.ldr 0) (.wide 8 []), .pair .bit_and (.ldr 5) (.wide 65535 []), .pair .ge (.ldr 6) (.wide 24 []), .pair .ushr (.ldr 1) (.wide 0 []), .pair .bit_and (.ldr 8) (.wide 3 []), .pair .eq (.ldr 9) (.wide 3 []), .sel (.ldr 7) (.ldr 10) (.wide 0 []), .sel (.ldr 4) (.ldr 11) (.wide 0 []), .pair .ushr (.ldr 1) (.wide 3 []), .pair .bit_and (.ldr 13) (.wide 3 []), .pair .eq (.ldr 14) (.wide 2 []), .pair .ushr (.ldr 1) (.wide 5 []), .pair .bit_and (.ldr 16) (.wide 1 []), .pair .eq (.ldr 17) (.wide 0 []), .sel (.ldr 15) (.ldr 18) (.wide 0 []), .pair .ushr (.ldr 1) (.wide 6 []), .pair .bit_and (.ldr 20) (.wide 1 []), .pair .eq (.ldr 21) (.wide 1 []), .pair .ushr (.ldr 1) (.wide 2 []), .pair .bit_and (.ldr 23) (.wide 1 []), .pair .eq (.ldr 24) (.wide 1 []), .sel (.ldr 19) (.wide 2 []) (.wide 0 []), .pair .eq (.ldr 14) (.wide 0 []), .sel (.ldr 27) (.wide 0 []) (.wide 1 []), .sel (.ldr 25) (.ldr 26) (.ldr 28), .sel (.ldr 22) (.wide 0 []) (.ldr 29), .sel (.ldr 12) (.ldr 30) (.wide 0 [])]
-def source44852 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 2) (.imm 255), .pair .eq (.ref 3) (.imm 255), .pair .ushr (.ref 0) (.imm 8), .pair .bit_and (.ref 5) (.imm 65535), .pair .ge (.ref 6) (.imm 24), .pair .ushr (.ref 1) (.imm 0), .pair .bit_and (.ref 8) (.imm 3), .pair .eq (.ref 9) (.imm 3), .sel (.ref 7) (.ref 10) (.imm 0), .sel (.ref 4) (.ref 11) (.imm 0), .pair .ushr (.ref 1) (.imm 3), .pair .bit_and (.ref 13) (.imm 3), .pair .eq (.ref 14) (.imm 2), .pair .ushr (.ref 1) (.imm 5), .pair .bit_and (.ref 16) (.imm 1), .pair .eq (.ref 17) (.imm 0), .sel (.ref 15) (.ref 18) (.imm 0), .pair .ushr (.ref 1) (.imm 6), .pair .bit_and (.ref 20) (.imm 1), .pair .eq (.ref 21) (.imm 1), .pair .ushr (.ref 1) (.imm 2), .pair .bit_and (.ref 23) (.imm 1), .pair .eq (.ref 24) (.imm 1), .sel (.ref 19) (.imm 2) (.imm 0), .pair .eq (.ref 14) (.imm 0), .sel (.ref 27) (.imm 0) (.imm 1), .sel (.ref 25) (.ref 26) (.ref 28), .sel (.ref 22) (.imm 0) (.ref 29), .sel (.ref 12) (.ref 30) (.imm 0)]
-def machineProc44852 : Proc Load := ⟨2, native44852, (.ldr 31), 272⟩
-def vmProc44852 : Proc Arg := ⟨2, source44852, (.ref 31), 272⟩
-theorem checked44852 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 272 native44852 (.ldr 31) =
-      (vm calls (.ref 31) source44852 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 272 native44852 (.ldr 31)
-    source44852 (.ref 31) rfl rfl
-#print axioms checked44852
-
-def native45460 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65535 [⟨1, 65535⟩]), .pair .ushr (.ldr 1) (.wide 24 []), .pair .eq (.ldr 2) (.wide 0 []), .pair .eq (.ldr 2) (.wide 127 []), .pair .ge (.ldr 2) (.wide 224 []), .pair .ushr (.ldr 1) (.wide 16 []), .pair .eq (.ldr 6) (.wide 43518 []), .sel (.ldr 7) (.wide 0 []) (.wide 1 []), .sel (.ldr 5) (.wide 0 []) (.ldr 8), .sel (.ldr 4) (.wide 0 []) (.ldr 9), .sel (.ldr 3) (.wide 0 []) (.ldr 10)]
-def source45460 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 4294967295), .pair .ushr (.ref 1) (.imm 24), .pair .eq (.ref 2) (.imm 0), .pair .eq (.ref 2) (.imm 127), .pair .ge (.ref 2) (.imm 224), .pair .ushr (.ref 1) (.imm 16), .pair .eq (.ref 6) (.imm 43518), .sel (.ref 7) (.imm 0) (.imm 1), .sel (.ref 5) (.imm 0) (.ref 8), .sel (.ref 4) (.imm 0) (.ref 9), .sel (.ref 3) (.imm 0) (.ref 10)]
-def machineProc45460 : Proc Load := ⟨1, native45460, (.ldr 11), 112⟩
-def vmProc45460 : Proc Arg := ⟨1, source45460, (.ref 11), 112⟩
-theorem checked45460 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 112 native45460 (.ldr 11) =
-      (vm calls (.ref 11) source45460 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 112 native45460 (.ldr 11)
-    source45460 (.ref 11) rfl rfl
-#print axioms checked45460
-
-def native45716 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 15 []), .pair .bit_and (.ldr 2) (.wide 1 []), .pair .ushr (.ldr 0) (.wide 48 []), .pair .bit_and (.ldr 4) (.wide 65535 []), .call 63608 [(.ldr 0)], .pair .eq (.ldr 1) (.wide 1 []), .pair .eq (.ldr 3) (.wide 1 []), .pair .eq (.ldr 5) (.ldr 6), .sel (.ldr 9) (.wide 1 []) (.wide 0 []), .sel (.ldr 8) (.ldr 10) (.wide 0 []), .sel (.ldr 7) (.ldr 11) (.wide 0 [])]
-def source45716 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 15), .pair .bit_and (.ref 2) (.imm 1), .pair .ushr (.ref 0) (.imm 48), .pair .bit_and (.ref 4) (.imm 65535), .call 63608 [(.ref 0)], .pair .eq (.ref 1) (.imm 1), .pair .eq (.ref 3) (.imm 1), .pair .eq (.ref 5) (.ref 6), .sel (.ref 9) (.imm 1) (.imm 0), .sel (.ref 8) (.ref 10) (.imm 0), .sel (.ref 7) (.ref 11) (.imm 0)]
-def machineProc45716 : Proc Load := ⟨2, native45716, (.ldr 12), 112⟩
-def vmProc45716 : Proc Arg := ⟨2, source45716, (.ref 12), 112⟩
-theorem checked45716 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 112 native45716 (.ldr 12) =
-      (vm calls (.ref 12) source45716 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 112 native45716 (.ldr 12)
-    source45716 (.ref 12) rfl rfl
-#print axioms checked45716
-
-def native45960 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 16 []), .pair .bit_and (.ldr 4) (.wide 255 []), .pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 6) (.wide 65535 []), .pair .ushr (.ldr 1) (.wide 0 []), .pair .bit_and (.ldr 8) (.wide 255 []), .pair .ushr (.ldr 1) (.wide 8 []), .pair .bit_and (.ldr 10) (.wide 7 []), .pair .eq (.ldr 11) (.wide 5 []), .call 6988 [(.ldr 2), (.ldr 3)], .pair .ushr (.ldr 2) (.wide 32 []), .call 37452 [(.ldr 14), (.ldr 3), (.ldr 9)], .pair .bit_and (.ldr 3) (.wide 65535 [⟨1, 65535⟩]), .pair .eq (.ldr 16) (.wide 0 []), .pair .bit_and (.ldr 2) (.wide 65535 [⟨1, 65535⟩]), .pair .eq (.ldr 18) (.ldr 16), .pair .ushr (.ldr 1) (.wide 11 []), .pair .bit_and (.ldr 20) (.wide 1 []), .pair .eq (.ldr 21) (.wide 0 []), .sel (.ldr 22) (.wide 1 []) (.wide 0 []), .sel (.ldr 19) (.ldr 23) (.wide 0 []), .sel (.ldr 17) (.wide 0 []) (.ldr 24), .pair .eq (.ldr 9) (.wide 17 []), .pair .eq (.ldr 13) (.wide 1 []), .sel (.ldr 27) (.wide 17 []) (.wide 0 []), .pair .eq (.ldr 25) (.wide 1 []), .pair .eq (.ldr 9) (.wide 1 []), .pair .eq (.ldr 9) (.wide 6 []), .sel (.ldr 31) (.wide 6 []) (.wide 0 []), .sel (.ldr 30) (.wide 1 []) (.ldr 32), .sel (.ldr 29) (.ldr 33) (.wide 0 []), .sel (.ldr 26) (.ldr 28) (.ldr 34), .pair .eq (.ldr 5) (.wide 69 []), .pair .ge (.ldr 7) (.wide 20 []), .pair .eq (.ldr 15) (.wide 1 []), .sel (.ldr 38) (.ldr 35) (.wide 0 []), .sel (.ldr 12) (.ldr 39) (.wide 0 []), .sel (.ldr 37) (.ldr 40) (.wide 0 []), .sel (.ldr 36) (.ldr 41) (.wide 0 [])]
-def source45960 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 16), .pair .bit_and (.ref 4) (.imm 255), .pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 6) (.imm 65535), .pair .ushr (.ref 1) (.imm 0), .pair .bit_and (.ref 8) (.imm 255), .pair .ushr (.ref 1) (.imm 8), .pair .bit_and (.ref 10) (.imm 7), .pair .eq (.ref 11) (.imm 5), .call 6988 [(.ref 2), (.ref 3)], .pair .ushr (.ref 2) (.imm 32), .call 37452 [(.ref 14), (.ref 3), (.ref 9)], .pair .bit_and (.ref 3) (.imm 4294967295), .pair .eq (.ref 16) (.imm 0), .pair .bit_and (.ref 2) (.imm 4294967295), .pair .eq (.ref 18) (.ref 16), .pair .ushr (.ref 1) (.imm 11), .pair .bit_and (.ref 20) (.imm 1), .pair .eq (.ref 21) (.imm 0), .sel (.ref 22) (.imm 1) (.imm 0), .sel (.ref 19) (.ref 23) (.imm 0), .sel (.ref 17) (.imm 0) (.ref 24), .pair .eq (.ref 9) (.imm 17), .pair .eq (.ref 13) (.imm 1), .sel (.ref 27) (.imm 17) (.imm 0), .pair .eq (.ref 25) (.imm 1), .pair .eq (.ref 9) (.imm 1), .pair .eq (.ref 9) (.imm 6), .sel (.ref 31) (.imm 6) (.imm 0), .sel (.ref 30) (.imm 1) (.ref 32), .sel (.ref 29) (.ref 33) (.imm 0), .sel (.ref 26) (.ref 28) (.ref 34), .pair .eq (.ref 5) (.imm 69), .pair .ge (.ref 7) (.imm 20), .pair .eq (.ref 15) (.imm 1), .sel (.ref 38) (.ref 35) (.imm 0), .sel (.ref 12) (.ref 39) (.imm 0), .sel (.ref 37) (.ref 40) (.imm 0), .sel (.ref 36) (.ref 41) (.imm 0)]
-def machineProc45960 : Proc Load := ⟨4, native45960, (.ldr 42), 352⟩
-def vmProc45960 : Proc Arg := ⟨4, source45960, (.ref 42), 352⟩
-theorem checked45960 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 352 native45960 (.ldr 42) =
-      (vm calls (.ref 42) source45960 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 352 native45960 (.ldr 42)
-    source45960 (.ref 42) rfl rfl
-#print axioms checked45960
-
-def native46788 : List (Row Load) := [.pair .shl (.wide 1 []) (.wide 53 []), .pair .shl (.wide 1 []) (.wide 54 []), .pair .bit_or (.ldr 1) (.ldr 2), .pair .bit_or (.wide 1799 []) (.wide 128 []), .pair .bit_or (.ldr 4) (.ldr 2), .pair .bit_or (.wide 1799 []) (.wide 128 []), .pair .bit_or (.ldr 6) (.ldr 3), .pair .bit_or (.wide 1799 []) (.ldr 3), .pair .bit_or (.wide 1027 []) (.ldr 3), .pair .bit_or (.wide 1799 []) (.wide 192 []), .pair .bit_or (.ldr 10) (.ldr 1), .pair .bit_or (.wide 1799 []) (.wide 64 []), .pair .bit_or (.ldr 12) (.ldr 3), .pair .bit_or (.wide 1803 []) (.ldr 3), .pair .eq (.ldr 0) (.wide 1 []), .pair .eq (.ldr 0) (.wide 2 []), .pair .eq (.ldr 0) (.wide 3 []), .pair .eq (.ldr 0) (.wide 4 []), .pair .eq (.ldr 0) (.wide 5 []), .pair .eq (.ldr 0) (.wide 6 []), .pair .eq (.ldr 0) (.wide 7 []), .sel (.ldr 21) (.ldr 14) (.wide 0 []), .sel (.ldr 20) (.ldr 13) (.ldr 22), .sel (.ldr 19) (.ldr 11) (.ldr 23), .sel (.ldr 18) (.ldr 9) (.ldr 24), .sel (.ldr 17) (.ldr 8) (.ldr 25), .sel (.ldr 16) (.ldr 7) (.ldr 26), .sel (.ldr 15) (.ldr 5) (.ldr 27)]
-def source46788 : List (Row Arg) := [.pair .shl (.imm 1) (.imm 53), .pair .shl (.imm 1) (.imm 54), .pair .bit_or (.ref 1) (.ref 2), .pair .bit_or (.imm 1799) (.imm 128), .pair .bit_or (.ref 4) (.ref 2), .pair .bit_or (.imm 1799) (.imm 128), .pair .bit_or (.ref 6) (.ref 3), .pair .bit_or (.imm 1799) (.ref 3), .pair .bit_or (.imm 1027) (.ref 3), .pair .bit_or (.imm 1799) (.imm 192), .pair .bit_or (.ref 10) (.ref 1), .pair .bit_or (.imm 1799) (.imm 64), .pair .bit_or (.ref 12) (.ref 3), .pair .bit_or (.imm 1803) (.ref 3), .pair .eq (.ref 0) (.imm 1), .pair .eq (.ref 0) (.imm 2), .pair .eq (.ref 0) (.imm 3), .pair .eq (.ref 0) (.imm 4), .pair .eq (.ref 0) (.imm 5), .pair .eq (.ref 0) (.imm 6), .pair .eq (.ref 0) (.imm 7), .sel (.ref 21) (.ref 14) (.imm 0), .sel (.ref 20) (.ref 13) (.ref 22), .sel (.ref 19) (.ref 11) (.ref 23), .sel (.ref 18) (.ref 9) (.ref 24), .sel (.ref 17) (.ref 8) (.ref 25), .sel (.ref 16) (.ref 7) (.ref 26), .sel (.ref 15) (.ref 5) (.ref 27)]
-def machineProc46788 : Proc Load := ⟨1, native46788, (.ldr 28), 240⟩
-def vmProc46788 : Proc Arg := ⟨1, source46788, (.ref 28), 240⟩
-theorem checked46788 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 240 native46788 (.ldr 28) =
-      (vm calls (.ref 28) source46788 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 240 native46788 (.ldr 28)
-    source46788 (.ref 28) rfl rfl
-#print axioms checked46788
-
-def native47348 : List (Row Load) := [.pair .bit_and (.wide 0 []) (.wide 255 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 65535⟩]), .pair .bit_and (.wide 1 []) (.wide 255 []), .pair .shl (.ldr 1) (.wide 8 []), .pair .bit_or (.ldr 0) (.ldr 2), .pair .bit_and (.ldr 3) (.wide 65535 [⟨1, 61695⟩, ⟨2, 65535⟩, ⟨3, 65535⟩]), .pair .bit_and (.wide 1 []) (.wide 15 []), .pair .shl (.ldr 5) (.wide 24 []), .pair .bit_or (.ldr 4) (.ldr 6), .pair .bit_and (.ldr 7) (.wide 65535 [⟨1, 4095⟩, ⟨2, 65535⟩, ⟨3, 65535⟩]), .pair .bit_and (.wide 1 []) (.wide 15 []), .pair .shl (.ldr 9) (.wide 28 []), .pair .bit_or (.ldr 8) (.ldr 10), .pair .bit_and (.ldr 11) (.wide 65535 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 65280⟩]), .pair .bit_and (.wide 4 []) (.wide 255 []), .pair .shl (.ldr 13) (.wide 48 []), .pair .bit_or (.ldr 12) (.ldr 14), .pair .bit_and (.ldr 15) (.wide 65535 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 65023⟩]), .pair .bit_and (.wide 1 []) (.wide 1 []), .pair .shl (.ldr 17) (.wide 57 []), .pair .bit_or (.ldr 16) (.ldr 18), .pair .bit_and (.ldr 19) (.wide 65535 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 61439⟩]), .pair .bit_and (.wide 1 []) (.wide 1 []), .pair .shl (.ldr 21) (.wide 60 []), .pair .bit_or (.ldr 20) (.ldr 22), .pair .bit_and (.ldr 23) (.wide 65535 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 57343⟩]), .pair .bit_and (.wide 1 []) (.wide 1 []), .pair .shl (.ldr 25) (.wide 61 []), .pair .bit_or (.ldr 24) (.ldr 26)]
-def source47348 : List (Row Arg) := [.pair .bit_and (.imm 0) (.imm 18446744073709486335), .pair .bit_and (.imm 1) (.imm 255), .pair .shl (.ref 1) (.imm 8), .pair .bit_or (.ref 0) (.ref 2), .pair .bit_and (.ref 3) (.imm 18446744073457893375), .pair .bit_and (.imm 1) (.imm 15), .pair .shl (.ref 5) (.imm 24), .pair .bit_or (.ref 4) (.ref 6), .pair .bit_and (.ref 7) (.imm 18446744069683019775), .pair .bit_and (.imm 1) (.imm 15), .pair .shl (.ref 9) (.imm 28), .pair .bit_or (.ref 8) (.ref 10), .pair .bit_and (.ref 11) (.imm 18374967954648334335), .pair .bit_and (.imm 4) (.imm 255), .pair .shl (.ref 13) (.imm 48), .pair .bit_or (.ref 12) (.ref 14), .pair .bit_and (.ref 15) (.imm 18302628885633695743), .pair .bit_and (.imm 1) (.imm 1), .pair .shl (.ref 17) (.imm 57), .pair .bit_or (.ref 16) (.ref 18), .pair .bit_and (.ref 19) (.imm 17293822569102704639), .pair .bit_and (.imm 1) (.imm 1), .pair .shl (.ref 21) (.imm 60), .pair .bit_or (.ref 20) (.ref 22), .pair .bit_and (.ref 23) (.imm 16140901064495857663), .pair .bit_and (.imm 1) (.imm 1), .pair .shl (.ref 25) (.imm 61), .pair .bit_or (.ref 24) (.ref 26)]
-def machineProc47348 : Proc Load := ⟨0, native47348, (.ldr 27), 240⟩
-def vmProc47348 : Proc Arg := ⟨0, source47348, (.ref 27), 240⟩
-theorem checked47348 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 240 native47348 (.ldr 27) =
-      (vm calls (.ref 27) source47348 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 240 native47348 (.ldr 27)
-    source47348 (.ref 27) rfl rfl
-#print axioms checked47348
-
-def native47904 : List (Row Load) := [.pair .wsub (.ldr 1) (.wide 48 []), .pair .ge (.ldr 2) (.wide 0 []), .pair .le (.ldr 2) (.wide 9 []), .sel (.ldr 3) (.ldr 4) (.wide 0 []), .pair .ge (.ldr 0) (.wide 0 []), .pair .lt (.ldr 0) (.wide 59392 [⟨1, 18550⟩, ⟨2, 23⟩]), .sel (.ldr 6) (.ldr 7) (.wide 0 []), .pair .wmul (.ldr 0) (.wide 10 []), .pair .wadd (.ldr 9) (.ldr 2), .sel (.ldr 8) (.ldr 10) (.wide 65535 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 65535⟩]), .sel (.ldr 5) (.ldr 11) (.wide 65535 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 65535⟩])]
-def source47904 : List (Row Arg) := [.pair .wsub (.ref 1) (.imm 48), .pair .ge (.ref 2) (.imm 0), .pair .le (.ref 2) (.imm 9), .sel (.ref 3) (.ref 4) (.imm 0), .pair .ge (.ref 0) (.imm 0), .pair .lt (.ref 0) (.imm 100000000000), .sel (.ref 6) (.ref 7) (.imm 0), .pair .wmul (.ref 0) (.imm 10), .pair .wadd (.ref 9) (.ref 2), .sel (.ref 8) (.ref 10) (.imm 18446744073709551615), .sel (.ref 5) (.ref 11) (.imm 18446744073709551615)]
-def machineProc47904 : Proc Load := ⟨2, native47904, (.ldr 12), 112⟩
-def vmProc47904 : Proc Arg := ⟨2, source47904, (.ref 12), 112⟩
-theorem checked47904 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 112 native47904 (.ldr 12) =
-      (vm calls (.ref 12) source47904 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 112 native47904 (.ldr 12)
-    source47904 (.ref 12) rfl rfl
-#print axioms checked47904
-
-def native48192 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 1 []), .sel (.ldr 1) (.wide 1 []) (.wide 0 [])]
-def source48192 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 1), .sel (.ref 1) (.imm 1) (.imm 0)]
-def machineProc48192 : Proc Load := ⟨1, native48192, (.ldr 2), 32⟩
-def vmProc48192 : Proc Arg := ⟨1, source48192, (.ref 2), 32⟩
-theorem checked48192 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 32 native48192 (.ldr 2) =
-      (vm calls (.ref 2) source48192 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 32 native48192 (.ldr 2)
-    source48192 (.ref 2) rfl rfl
-#print axioms checked48192
-
-def native48264 : List (Row Load) := [.pair .eq (.ldr 1) (.wide 1 []), .pair .eq (.ldr 3) (.wide 1 []), .sel (.ldr 4) (.ldr 5) (.wide 0 []), .pair .eq (.ldr 1) (.wide 0 []), .pair .eq (.ldr 3) (.wide 2 []), .sel (.ldr 7) (.ldr 8) (.wide 0 []), .pair .eq (.ldr 0) (.wide 64 []), .pair .eq (.ldr 0) (.wide 21 []), .pair .eq (.ldr 2) (.wide 0 []), .sel (.ldr 12) (.wide 1 []) (.wide 2 []), .pair .eq (.ldr 0) (.wide 50 []), .sel (.ldr 14) (.wide 3 []) (.wide 2 []), .sel (.ldr 11) (.ldr 13) (.ldr 15), .sel (.ldr 9) (.wide 4 []) (.wide 7 []), .sel (.ldr 6) (.ldr 16) (.ldr 17), .sel (.ldr 10) (.wide 7 []) (.ldr 18)]
-def source48264 : List (Row Arg) := [.pair .eq (.ref 1) (.imm 1), .pair .eq (.ref 3) (.imm 1), .sel (.ref 4) (.ref 5) (.imm 0), .pair .eq (.ref 1) (.imm 0), .pair .eq (.ref 3) (.imm 2), .sel (.ref 7) (.ref 8) (.imm 0), .pair .eq (.ref 0) (.imm 64), .pair .eq (.ref 0) (.imm 21), .pair .eq (.ref 2) (.imm 0), .sel (.ref 12) (.imm 1) (.imm 2), .pair .eq (.ref 0) (.imm 50), .sel (.ref 14) (.imm 3) (.imm 2), .sel (.ref 11) (.ref 13) (.ref 15), .sel (.ref 9) (.imm 4) (.imm 7), .sel (.ref 6) (.ref 16) (.ref 17), .sel (.ref 10) (.imm 7) (.ref 18)]
-def machineProc48264 : Proc Load := ⟨4, native48264, (.ldr 19), 176⟩
-def vmProc48264 : Proc Arg := ⟨4, source48264, (.ref 19), 176⟩
-theorem checked48264 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 176 native48264 (.ldr 19) =
-      (vm calls (.ref 19) source48264 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 176 native48264 (.ldr 19)
-    source48264 (.ref 19) rfl rfl
-#print axioms checked48264
-
-def native48656 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 32 []), .pair .bit_and (.ldr 4) (.wide 65535 [⟨1, 65535⟩]), .pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 6) (.wide 65535 [⟨1, 65535⟩]), .pair .eq (.ldr 7) (.wide 0 [⟨1, 1⟩]), .pair .ge (.ldr 5) (.wide 92 []), .pair .le (.ldr 5) (.wide 512 []), .pair .eq (.ldr 1) (.wide 1 []), .pair .eq (.ldr 2) (.wide 2 []), .pair .eq (.ldr 3) (.wide 128 [⟨2, 128⟩]), .sel (.ldr 13) (.wide 1 []) (.wide 0 []), .sel (.ldr 12) (.ldr 14) (.wide 0 []), .sel (.ldr 11) (.ldr 15) (.wide 0 []), .sel (.ldr 10) (.ldr 16) (.wide 0 []), .sel (.ldr 9) (.ldr 17) (.wide 0 []), .sel (.ldr 8) (.ldr 18) (.wide 0 [])]
-def source48656 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 32), .pair .bit_and (.ref 4) (.imm 4294967295), .pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 6) (.imm 4294967295), .pair .eq (.ref 7) (.imm 65536), .pair .ge (.ref 5) (.imm 92), .pair .le (.ref 5) (.imm 512), .pair .eq (.ref 1) (.imm 1), .pair .eq (.ref 2) (.imm 2), .pair .eq (.ref 3) (.imm 549755814016), .sel (.ref 13) (.imm 1) (.imm 0), .sel (.ref 12) (.ref 14) (.imm 0), .sel (.ref 11) (.ref 15) (.imm 0), .sel (.ref 10) (.ref 16) (.imm 0), .sel (.ref 9) (.ref 17) (.imm 0), .sel (.ref 8) (.ref 18) (.imm 0)]
-def machineProc48656 : Proc Load := ⟨4, native48656, (.ldr 19), 176⟩
-def vmProc48656 : Proc Arg := ⟨4, source48656, (.ref 19), 176⟩
-theorem checked48656 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 176 native48656 (.ldr 19) =
-      (vm calls (.ref 19) source48656 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 176 native48656 (.ldr 19)
-    source48656 (.ref 19) rfl rfl
-#print axioms checked48656
-
-def native49040 : List (Row Load) := [.pair .eq (.ldr 0) (.ldr 1), .pair .eq (.ldr 0) (.wide 65535 [⟨1, 65535⟩, ⟨2, 65535⟩]), .pair .ushr (.ldr 0) (.wide 32 []), .pair .bit_and (.ldr 4) (.wide 65535 []), .pair .eq (.ldr 5) (.wide 13107 []), .sel (.ldr 6) (.wide 3 []) (.wide 0 []), .sel (.ldr 3) (.wide 2 []) (.ldr 7), .sel (.ldr 2) (.wide 1 []) (.ldr 8)]
-def source49040 : List (Row Arg) := [.pair .eq (.ref 0) (.ref 1), .pair .eq (.ref 0) (.imm 281474976710655), .pair .ushr (.ref 0) (.imm 32), .pair .bit_and (.ref 4) (.imm 65535), .pair .eq (.ref 5) (.imm 13107), .sel (.ref 6) (.imm 3) (.imm 0), .sel (.ref 3) (.imm 2) (.ref 7), .sel (.ref 2) (.imm 1) (.ref 8)]
-def machineProc49040 : Proc Load := ⟨2, native49040, (.ldr 9), 96⟩
-def vmProc49040 : Proc Arg := ⟨2, source49040, (.ref 9), 96⟩
-theorem checked49040 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 96 native49040 (.ldr 9) =
-      (vm calls (.ref 9) source49040 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 96 native49040 (.ldr 9)
-    source49040 (.ref 9) rfl rfl
-#print axioms checked49040
-
-def native49244 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 4) (.wide 1 []), .pair .eq (.ldr 5) (.wide 1 []), .pair .ushr (.ldr 0) (.wide 2 []), .pair .bit_and (.ldr 7) (.wide 1 []), .pair .eq (.ldr 8) (.wide 1 []), .pair .ushr (.ldr 0) (.wide 3 []), .pair .bit_and (.ldr 10) (.wide 1 []), .pair .eq (.ldr 11) (.wide 1 []), .sel (.ldr 9) (.ldr 12) (.wide 0 []), .sel (.ldr 6) (.ldr 13) (.wide 0 []), .pair .bit_and (.ldr 1) (.wide 255 []), .pair .eq (.ldr 15) (.wide 1 []), .pair .ushr (.ldr 0) (.wide 4 []), .pair .bit_and (.ldr 17) (.wide 1 []), .pair .eq (.ldr 18) (.wide 1 []), .sel (.ldr 16) (.ldr 19) (.wide 0 []), .pair .ushr (.ldr 1) (.wide 8 []), .pair .bit_and (.ldr 21) (.wide 255 []), .pair .le (.ldr 22) (.wide 1 []), .pair .ushr (.ldr 1) (.wide 16 []), .pair .bit_and (.ldr 24) (.wide 255 []), .pair .le (.ldr 25) (.wide 1 []), .sel (.ldr 23) (.ldr 26) (.wide 0 []), .pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 28) (.wide 1 []), .pair .eq (.ldr 29) (.wide 0 []), .pair .ushr (.ldr 0) (.wide 1 []), .pair .bit_and (.ldr 31) (.wide 1 []), .pair .eq (.ldr 32) (.wide 0 []), .pair .ushr (.ldr 0) (.wide 5 []), .pair .bit_and (.ldr 34) (.wide 1 []), .pair .eq (.ldr 35) (.wide 1 []), .pair .lt (.ldr 2) (.wide 0 []), .pair .gt (.ldr 2) (.ldr 3), .sel (.ldr 38) (.wide 413 []) (.wide 200 []), .sel (.ldr 37) (.wide 400 []) (.ldr 39), .sel (.ldr 36) (.wide 400 []) (.ldr 40), .sel (.ldr 27) (.ldr 41) (.wide 400 []), .sel (.ldr 20) (.ldr 42) (.wide 400 []), .sel (.ldr 14) (.ldr 43) (.wide 400 []), .sel (.ldr 33) (.wide 505 []) (.ldr 44), .sel (.ldr 30) (.wide 400 []) (.ldr 45)]
-def source49244 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 4) (.imm 1), .pair .eq (.ref 5) (.imm 1), .pair .ushr (.ref 0) (.imm 2), .pair .bit_and (.ref 7) (.imm 1), .pair .eq (.ref 8) (.imm 1), .pair .ushr (.ref 0) (.imm 3), .pair .bit_and (.ref 10) (.imm 1), .pair .eq (.ref 11) (.imm 1), .sel (.ref 9) (.ref 12) (.imm 0), .sel (.ref 6) (.ref 13) (.imm 0), .pair .bit_and (.ref 1) (.imm 255), .pair .eq (.ref 15) (.imm 1), .pair .ushr (.ref 0) (.imm 4), .pair .bit_and (.ref 17) (.imm 1), .pair .eq (.ref 18) (.imm 1), .sel (.ref 16) (.ref 19) (.imm 0), .pair .ushr (.ref 1) (.imm 8), .pair .bit_and (.ref 21) (.imm 255), .pair .le (.ref 22) (.imm 1), .pair .ushr (.ref 1) (.imm 16), .pair .bit_and (.ref 24) (.imm 255), .pair .le (.ref 25) (.imm 1), .sel (.ref 23) (.ref 26) (.imm 0), .pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 28) (.imm 1), .pair .eq (.ref 29) (.imm 0), .pair .ushr (.ref 0) (.imm 1), .pair .bit_and (.ref 31) (.imm 1), .pair .eq (.ref 32) (.imm 0), .pair .ushr (.ref 0) (.imm 5), .pair .bit_and (.ref 34) (.imm 1), .pair .eq (.ref 35) (.imm 1), .pair .lt (.ref 2) (.imm 0), .pair .gt (.ref 2) (.ref 3), .sel (.ref 38) (.imm 413) (.imm 200), .sel (.ref 37) (.imm 400) (.ref 39), .sel (.ref 36) (.imm 400) (.ref 40), .sel (.ref 27) (.ref 41) (.imm 400), .sel (.ref 20) (.ref 42) (.imm 400), .sel (.ref 14) (.ref 43) (.imm 400), .sel (.ref 33) (.imm 505) (.ref 44), .sel (.ref 30) (.imm 400) (.ref 45)]
-def machineProc49244 : Proc Load := ⟨4, native49244, (.ldr 46), 384⟩
-def vmProc49244 : Proc Arg := ⟨4, source49244, (.ref 46), 384⟩
-theorem checked49244 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 384 native49244 (.ldr 46) =
-      (vm calls (.ref 46) source49244 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 384 native49244 (.ldr 46)
-    source49244 (.ref 46) rfl rfl
-#print axioms checked49244
-
-def native50116 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 1 []), .pair .eq (.ldr 0) (.wide 2 []), .pair .eq (.ldr 0) (.wide 3 []), .pair .eq (.ldr 0) (.wide 4 []), .sel (.ldr 4) (.wide 3 [⟨1, 50176⟩]) (.wide 0 []), .sel (.ldr 3) (.wide 9 [⟨1, 33792⟩]) (.ldr 5), .sel (.ldr 2) (.wide 8 [⟨1, 33792⟩]) (.ldr 6), .sel (.ldr 1) (.wide 0 [⟨1, 33792⟩]) (.ldr 7)]
-def source50116 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 1), .pair .eq (.ref 0) (.imm 2), .pair .eq (.ref 0) (.imm 3), .pair .eq (.ref 0) (.imm 4), .sel (.ref 4) (.imm 3288334339) (.imm 0), .sel (.ref 3) (.imm 2214592521) (.ref 5), .sel (.ref 2) (.imm 2214592520) (.ref 6), .sel (.ref 1) (.imm 2214592512) (.ref 7)]
-def machineProc50116 : Proc Load := ⟨1, native50116, (.ldr 8), 80⟩
-def vmProc50116 : Proc Arg := ⟨1, source50116, (.ref 8), 80⟩
-theorem checked50116 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 80 native50116 (.ldr 8) =
-      (vm calls (.ref 8) source50116 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 80 native50116 (.ldr 8)
-    source50116 (.ref 8) rfl rfl
-#print axioms checked50116
-
-def native50336 : List (Row Load) := [.pair .bit_or (.ldr 0) (.ldr 1), .pair .bit_or (.ldr 2) (.ldr 3), .pair .bit_or (.ldr 4) (.ldr 5), .pair .eq (.ldr 6) (.wide 0 []), .sel (.ldr 7) (.wide 1 []) (.wide 0 [])]
-def source50336 : List (Row Arg) := [.pair .bit_or (.ref 0) (.ref 1), .pair .bit_or (.ref 2) (.ref 3), .pair .bit_or (.ref 4) (.ref 5), .pair .eq (.ref 6) (.imm 0), .sel (.ref 7) (.imm 1) (.imm 0)]
-def machineProc50336 : Proc Load := ⟨4, native50336, (.ldr 8), 80⟩
-def vmProc50336 : Proc Arg := ⟨4, source50336, (.ref 8), 80⟩
-theorem checked50336 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 80 native50336 (.ldr 8) =
-      (vm calls (.ref 8) source50336 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 80 native50336 (.ldr 8)
-    source50336 (.ref 8) rfl rfl
-#print axioms checked50336
-
-def native50468 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 4) (.wide 65535 []), .pair .ushr (.ldr 0) (.wide 16 []), .pair .bit_and (.ldr 6) (.wide 1 []), .pair .ushr (.ldr 0) (.wide 17 []), .pair .bit_and (.ldr 8) (.wide 1 []), .pair .ushr (.ldr 0) (.wide 18 []), .pair .bit_and (.ldr 10) (.wide 255 []), .pair .ge (.ldr 5) (.wide 2 []), .pair .le (.ldr 5) (.wide 124 []), .pair .eq (.ldr 7) (.wide 1 []), .sel (.ldr 13) (.ldr 14) (.wide 0 []), .sel (.ldr 12) (.ldr 15) (.wide 0 []), .pair .ge (.ldr 1) (.wide 0 []), .pair .le (.ldr 1) (.wide 0 [⟨1, 64⟩]), .sel (.ldr 17) (.ldr 18) (.wide 0 []), .pair .le (.ldr 2) (.ldr 3), .pair .eq (.ldr 9) (.wide 1 []), .pair .lt (.ldr 11) (.wide 255 []), .sel (.ldr 21) (.wide 1 []) (.ldr 22), .sel (.ldr 20) (.ldr 23) (.wide 0 []), .pair .eq (.ldr 9) (.wide 1 []), .sel (.ldr 25) (.wide 200 []) (.wide 201 []), .sel (.ldr 24) (.ldr 26) (.wide 507 []), .sel (.ldr 19) (.ldr 27) (.wide 413 []), .sel (.ldr 16) (.ldr 28) (.wide 400 [])]
-def source50468 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 4) (.imm 65535), .pair .ushr (.ref 0) (.imm 16), .pair .bit_and (.ref 6) (.imm 1), .pair .ushr (.ref 0) (.imm 17), .pair .bit_and (.ref 8) (.imm 1), .pair .ushr (.ref 0) (.imm 18), .pair .bit_and (.ref 10) (.imm 255), .pair .ge (.ref 5) (.imm 2), .pair .le (.ref 5) (.imm 124), .pair .eq (.ref 7) (.imm 1), .sel (.ref 13) (.ref 14) (.imm 0), .sel (.ref 12) (.ref 15) (.imm 0), .pair .ge (.ref 1) (.imm 0), .pair .le (.ref 1) (.imm 4194304), .sel (.ref 17) (.ref 18) (.imm 0), .pair .le (.ref 2) (.ref 3), .pair .eq (.ref 9) (.imm 1), .pair .lt (.ref 11) (.imm 255), .sel (.ref 21) (.imm 1) (.ref 22), .sel (.ref 20) (.ref 23) (.imm 0), .pair .eq (.ref 9) (.imm 1), .sel (.ref 25) (.imm 200) (.imm 201), .sel (.ref 24) (.ref 26) (.imm 507), .sel (.ref 19) (.ref 27) (.imm 413), .sel (.ref 16) (.ref 28) (.imm 400)]
-def machineProc50468 : Proc Load := ⟨4, native50468, (.ldr 29), 256⟩
-def vmProc50468 : Proc Arg := ⟨4, source50468, (.ref 29), 256⟩
-theorem checked50468 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 256 native50468 (.ldr 29) =
-      (vm calls (.ref 29) source50468 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 256 native50468 (.ldr 29)
-    source50468 (.ref 29) rfl rfl
-#print axioms checked50468
-
-def native51036 : List (Row Load) := [.pair .bit_and (.ldr 1) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_xor (.ldr 3) (.wide 65535 [⟨1, 65535⟩]), .pair .wadd (.ldr 4) (.wide 1 []), .pair .bit_and (.ldr 4) (.ldr 5), .pair .eq (.ldr 6) (.wide 0 []), .pair .ge (.ldr 4) (.wide 3 []), .pair .le (.ldr 4) (.wide 65535 [⟨1, 255⟩]), .sel (.ldr 8) (.ldr 9) (.wide 0 []), .call 45460 [(.ldr 0)], .call 45460 [(.ldr 2)], .pair .bit_and (.ldr 11) (.ldr 12), .call 38480 [(.ldr 0), (.ldr 0), (.ldr 3)], .call 38480 [(.ldr 2), (.ldr 0), (.ldr 3)], .pair .bit_and (.ldr 14) (.ldr 15), .pair .bit_and (.ldr 13) (.ldr 16), .pair .eq (.ldr 17) (.wide 1 []), .pair .eq (.ldr 0) (.ldr 2), .sel (.ldr 19) (.wide 0 []) (.wide 1 []), .sel (.ldr 18) (.ldr 20) (.wide 0 []), .sel (.ldr 10) (.ldr 21) (.wide 0 []), .sel (.ldr 7) (.ldr 22) (.wide 0 [])]
-def source51036 : List (Row Arg) := [.pair .bit_and (.ref 1) (.imm 4294967295), .pair .bit_xor (.ref 3) (.imm 4294967295), .pair .wadd (.ref 4) (.imm 1), .pair .bit_and (.ref 4) (.ref 5), .pair .eq (.ref 6) (.imm 0), .pair .ge (.ref 4) (.imm 3), .pair .le (.ref 4) (.imm 16777215), .sel (.ref 8) (.ref 9) (.imm 0), .call 45460 [(.ref 0)], .call 45460 [(.ref 2)], .pair .bit_and (.ref 11) (.ref 12), .call 38480 [(.ref 0), (.ref 0), (.ref 3)], .call 38480 [(.ref 2), (.ref 0), (.ref 3)], .pair .bit_and (.ref 14) (.ref 15), .pair .bit_and (.ref 13) (.ref 16), .pair .eq (.ref 17) (.imm 1), .pair .eq (.ref 0) (.ref 2), .sel (.ref 19) (.imm 0) (.imm 1), .sel (.ref 18) (.ref 20) (.imm 0), .sel (.ref 10) (.ref 21) (.imm 0), .sel (.ref 7) (.ref 22) (.imm 0)]
-def machineProc51036 : Proc Load := ⟨3, native51036, (.ldr 23), 208⟩
-def vmProc51036 : Proc Arg := ⟨3, source51036, (.ref 23), 208⟩
-theorem checked51036 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 208 native51036 (.ldr 23) =
-      (vm calls (.ref 23) source51036 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 208 native51036 (.ldr 23)
-    source51036 (.ref 23) rfl rfl
-#print axioms checked51036
-
-def native51496 : List (Row Load) := [.pair .eq (.ldr 2) (.wide 43 []), .pair .eq (.ldr 2) (.wide 45 []), .pair .eq (.ldr 2) (.wide 47 []), .pair .eq (.ldr 2) (.wide 61 []), .pair .eq (.ldr 2) (.wide 95 []), .sel (.ldr 7) (.wide 1 []) (.wide 0 []), .sel (.ldr 6) (.wide 1 []) (.ldr 8), .sel (.ldr 5) (.wide 1 []) (.ldr 9), .sel (.ldr 4) (.wide 1 []) (.ldr 10), .sel (.ldr 3) (.wide 1 []) (.ldr 11), .call 55856 [(.ldr 2)], .pair .bit_or (.ldr 13) (.ldr 12), .call 27224 [(.ldr 2), (.wide 48 []), (.wide 57 [])], .call 27224 [(.ldr 2), (.wide 97 []), (.wide 102 [])], .pair .bit_or (.ldr 15) (.ldr 16), .pair .eq (.ldr 1) (.wide 0 []), .pair .eq (.ldr 2) (.wide 105 []), .sel (.ldr 19) (.wide 1 []) (.wide 0 []), .pair .eq (.ldr 1) (.wide 1 []), .pair .eq (.ldr 2) (.wide 45 []), .sel (.ldr 22) (.wide 1 []) (.wide 0 []), .sel (.ldr 21) (.ldr 23) (.ldr 17), .sel (.ldr 18) (.ldr 20) (.ldr 24), .pair .eq (.ldr 0) (.wide 1 []), .sel (.ldr 26) (.ldr 14) (.ldr 25)]
-def source51496 : List (Row Arg) := [.pair .eq (.ref 2) (.imm 43), .pair .eq (.ref 2) (.imm 45), .pair .eq (.ref 2) (.imm 47), .pair .eq (.ref 2) (.imm 61), .pair .eq (.ref 2) (.imm 95), .sel (.ref 7) (.imm 1) (.imm 0), .sel (.ref 6) (.imm 1) (.ref 8), .sel (.ref 5) (.imm 1) (.ref 9), .sel (.ref 4) (.imm 1) (.ref 10), .sel (.ref 3) (.imm 1) (.ref 11), .call 55856 [(.ref 2)], .pair .bit_or (.ref 13) (.ref 12), .call 27224 [(.ref 2), (.imm 48), (.imm 57)], .call 27224 [(.ref 2), (.imm 97), (.imm 102)], .pair .bit_or (.ref 15) (.ref 16), .pair .eq (.ref 1) (.imm 0), .pair .eq (.ref 2) (.imm 105), .sel (.ref 19) (.imm 1) (.imm 0), .pair .eq (.ref 1) (.imm 1), .pair .eq (.ref 2) (.imm 45), .sel (.ref 22) (.imm 1) (.imm 0), .sel (.ref 21) (.ref 23) (.ref 17), .sel (.ref 18) (.ref 20) (.ref 24), .pair .eq (.ref 0) (.imm 1), .sel (.ref 26) (.ref 14) (.ref 25)]
-def machineProc51496 : Proc Load := ⟨3, native51496, (.ldr 27), 240⟩
-def vmProc51496 : Proc Arg := ⟨3, source51496, (.ref 27), 240⟩
-theorem checked51496 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 240 native51496 (.ldr 27) =
-      (vm calls (.ref 27) source51496 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 240 native51496 (.ldr 27)
-    source51496 (.ref 27) rfl rfl
-#print axioms checked51496
-
-def native52068 : List (Row Load) := [.pair .bit_and (.ldr 1) (.wide 1 []), .pair .eq (.ldr 3) (.wide 1 []), .pair .bit_and (.ldr 2) (.wide 1 []), .pair .eq (.ldr 5) (.wide 0 []), .pair .eq (.ldr 0) (.wide 1 []), .pair .eq (.ldr 0) (.wide 2 []), .sel (.ldr 6) (.wide 2 []) (.wide 0 []), .sel (.ldr 8) (.ldr 9) (.wide 0 []), .sel (.ldr 7) (.wide 1 []) (.ldr 10), .sel (.ldr 4) (.ldr 11) (.wide 0 [])]
-def source52068 : List (Row Arg) := [.pair .bit_and (.ref 1) (.imm 1), .pair .eq (.ref 3) (.imm 1), .pair .bit_and (.ref 2) (.imm 1), .pair .eq (.ref 5) (.imm 0), .pair .eq (.ref 0) (.imm 1), .pair .eq (.ref 0) (.imm 2), .sel (.ref 6) (.imm 2) (.imm 0), .sel (.ref 8) (.ref 9) (.imm 0), .sel (.ref 7) (.imm 1) (.ref 10), .sel (.ref 4) (.ref 11) (.imm 0)]
-def machineProc52068 : Proc Load := ⟨3, native52068, (.ldr 12), 112⟩
-def vmProc52068 : Proc Arg := ⟨3, source52068, (.ref 12), 112⟩
-theorem checked52068 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 112 native52068 (.ldr 12) =
-      (vm calls (.ref 12) source52068 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 112 native52068 (.ldr 12)
-    source52068 (.ref 12) rfl rfl
-#print axioms checked52068
-
-def native52312 : List (Row Load) := [.pair .wadd (.ldr 0) (.ldr 1), .pair .bit_and (.ldr 2) (.wide 65535 [])]
-def source52312 : List (Row Arg) := [.pair .wadd (.ref 0) (.ref 1), .pair .bit_and (.ref 2) (.imm 65535)]
-def machineProc52312 : Proc Load := ⟨2, native52312, (.ldr 3), 48⟩
-def vmProc52312 : Proc Arg := ⟨2, source52312, (.ref 3), 48⟩
-theorem checked52312 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 48 native52312 (.ldr 3) =
-      (vm calls (.ref 3) source52312 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 48 native52312 (.ldr 3)
-    source52312 (.ref 3) rfl rfl
-#print axioms checked52312
-
-def native52376 : List (Row Load) := [.pair .eq (.ldr 2) (.wide 1 []), .pair .eq (.ldr 0) (.wide 2 []), .pair .eq (.ldr 0) (.wide 1 []), .pair .eq (.ldr 1) (.wide 0 []), .sel (.ldr 6) (.wide 1 []) (.wide 0 []), .sel (.ldr 5) (.ldr 7) (.wide 0 []), .sel (.ldr 4) (.wide 1 []) (.ldr 8), .sel (.ldr 3) (.wide 0 []) (.ldr 9)]
-def source52376 : List (Row Arg) := [.pair .eq (.ref 2) (.imm 1), .pair .eq (.ref 0) (.imm 2), .pair .eq (.ref 0) (.imm 1), .pair .eq (.ref 1) (.imm 0), .sel (.ref 6) (.imm 1) (.imm 0), .sel (.ref 5) (.ref 7) (.imm 0), .sel (.ref 4) (.imm 1) (.ref 8), .sel (.ref 3) (.imm 0) (.ref 9)]
-def machineProc52376 : Proc Load := ⟨3, native52376, (.ldr 10), 96⟩
-def vmProc52376 : Proc Arg := ⟨3, source52376, (.ref 10), 96⟩
-theorem checked52376 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 96 native52376 (.ldr 10) =
-      (vm calls (.ref 10) source52376 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 96 native52376 (.ldr 10)
-    source52376 (.ref 10) rfl rfl
-#print axioms checked52376
-
-def native52588 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 63 []), .pair .ushr (.wide 0 [⟨2, 27898⟩, ⟨3, 1023⟩]) (.ldr 1), .pair .bit_and (.ldr 2) (.wide 1 []), .pair .bit_and (.ldr 0) (.wide 63 []), .pair .ushr (.wide 65534 [⟨1, 51199⟩, ⟨2, 65535⟩, ⟨3, 22527⟩]) (.ldr 4), .pair .bit_and (.ldr 5) (.wide 1 []), .pair .lt (.ldr 0) (.wide 0 []), .pair .lt (.ldr 0) (.wide 64 []), .pair .lt (.ldr 0) (.wide 128 []), .sel (.ldr 9) (.ldr 6) (.wide 0 []), .sel (.ldr 8) (.ldr 3) (.ldr 10), .sel (.ldr 7) (.wide 0 []) (.ldr 11)]
-def source52588 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 63), .pair .ushr (.imm 288068722172624896) (.ref 1), .pair .bit_and (.ref 2) (.imm 1), .pair .bit_and (.ref 0) (.imm 63), .pair .ushr (.imm 6341068274398134270) (.ref 4), .pair .bit_and (.ref 5) (.imm 1), .pair .lt (.ref 0) (.imm 0), .pair .lt (.ref 0) (.imm 64), .pair .lt (.ref 0) (.imm 128), .sel (.ref 9) (.ref 6) (.imm 0), .sel (.ref 8) (.ref 3) (.ref 10), .sel (.ref 7) (.imm 0) (.ref 11)]
-def machineProc52588 : Proc Load := ⟨1, native52588, (.ldr 12), 112⟩
-def vmProc52588 : Proc Arg := ⟨1, source52588, (.ref 12), 112⟩
-theorem checked52588 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 112 native52588 (.ldr 12) =
-      (vm calls (.ref 12) source52588 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 112 native52588 (.ldr 12)
-    source52588 (.ref 12) rfl rfl
-#print axioms checked52588
-
-def native52864 : List (Row Load) := [.call 45716 [(.ldr 0), (.ldr 1)], .call 45716 [(.ldr 2), (.ldr 3)], .pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 6) (.wide 32767 []), .pair .ushr (.ldr 2) (.wide 0 []), .pair .bit_and (.ldr 8) (.wide 32767 []), .pair .wsub (.ldr 9) (.ldr 7), .pair .bit_and (.ldr 10) (.wide 32767 []), .pair .gt (.ldr 11) (.wide 0 []), .pair .lt (.ldr 11) (.wide 16384 []), .sel (.ldr 12) (.ldr 13) (.wide 0 []), .pair .eq (.ldr 4) (.wide 1 []), .pair .eq (.ldr 5) (.wide 1 []), .sel (.ldr 14) (.wide 2 []) (.wide 1 []), .sel (.ldr 16) (.ldr 17) (.wide 1 []), .pair .eq (.ldr 5) (.wide 1 []), .sel (.ldr 19) (.wide 2 []) (.wide 0 []), .sel (.ldr 15) (.ldr 18) (.ldr 20)]
-def source52864 : List (Row Arg) := [.call 45716 [(.ref 0), (.ref 1)], .call 45716 [(.ref 2), (.ref 3)], .pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 6) (.imm 32767), .pair .ushr (.ref 2) (.imm 0), .pair .bit_and (.ref 8) (.imm 32767), .pair .wsub (.ref 9) (.ref 7), .pair .bit_and (.ref 10) (.imm 32767), .pair .gt (.ref 11) (.imm 0), .pair .lt (.ref 11) (.imm 16384), .sel (.ref 12) (.ref 13) (.imm 0), .pair .eq (.ref 4) (.imm 1), .pair .eq (.ref 5) (.imm 1), .sel (.ref 14) (.imm 2) (.imm 1), .sel (.ref 16) (.ref 17) (.imm 1), .pair .eq (.ref 5) (.imm 1), .sel (.ref 19) (.imm 2) (.imm 0), .sel (.ref 15) (.ref 18) (.ref 20)]
-def machineProc52864 : Proc Load := ⟨4, native52864, (.ldr 21), 192⟩
-def vmProc52864 : Proc Arg := ⟨4, source52864, (.ref 21), 192⟩
-theorem checked52864 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 192 native52864 (.ldr 21) =
-      (vm calls (.ref 21) source52864 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 192 native52864 (.ldr 21)
-    source52864 (.ref 21) rfl rfl
-#print axioms checked52864
-
-def native53260 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_and (.ldr 1) (.wide 31 []), .pair .shl (.ldr 2) (.ldr 3), .pair .wsub (.wide 32 []) (.ldr 3), .pair .bit_and (.ldr 5) (.wide 31 []), .pair .ushr (.ldr 2) (.ldr 6), .pair .bit_or (.ldr 4) (.ldr 7), .pair .bit_and (.ldr 8) (.wide 65535 [⟨1, 65535⟩])]
-def source53260 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 4294967295), .pair .bit_and (.ref 1) (.imm 31), .pair .shl (.ref 2) (.ref 3), .pair .wsub (.imm 32) (.ref 3), .pair .bit_and (.ref 5) (.imm 31), .pair .ushr (.ref 2) (.ref 6), .pair .bit_or (.ref 4) (.ref 7), .pair .bit_and (.ref 8) (.imm 4294967295)]
-def machineProc53260 : Proc Load := ⟨2, native53260, (.ldr 9), 96⟩
-def vmProc53260 : Proc Arg := ⟨2, source53260, (.ref 9), 96⟩
-theorem checked53260 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 96 native53260 (.ldr 9) =
-      (vm calls (.ref 9) source53260 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 96 native53260 (.ldr 9)
-    source53260 (.ref 9) rfl rfl
-#print axioms checked53260
-
-def native53428 : List (Row Load) := [.pair .ge (.ldr 1) (.wide 0 []), .pair .le (.ldr 1) (.wide 7 []), .sel (.ldr 3) (.ldr 4) (.wide 0 []), .pair .ushr (.ldr 0) (.ldr 1), .pair .bit_and (.ldr 6) (.wide 1 []), .pair .eq (.ldr 7) (.wide 1 []), .sel (.ldr 5) (.ldr 8) (.wide 0 []), .pair .eq (.ldr 2) (.wide 1 []), .sel (.ldr 10) (.wide 200 []) (.wide 500 []), .sel (.ldr 9) (.ldr 11) (.wide 404 [])]
-def source53428 : List (Row Arg) := [.pair .ge (.ref 1) (.imm 0), .pair .le (.ref 1) (.imm 7), .sel (.ref 3) (.ref 4) (.imm 0), .pair .ushr (.ref 0) (.ref 1), .pair .bit_and (.ref 6) (.imm 1), .pair .eq (.ref 7) (.imm 1), .sel (.ref 5) (.ref 8) (.imm 0), .pair .eq (.ref 2) (.imm 1), .sel (.ref 10) (.imm 200) (.imm 500), .sel (.ref 9) (.ref 11) (.imm 404)]
-def machineProc53428 : Proc Load := ⟨3, native53428, (.ldr 12), 112⟩
-def vmProc53428 : Proc Arg := ⟨3, source53428, (.ref 12), 112⟩
-theorem checked53428 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 112 native53428 (.ldr 12) =
-      (vm calls (.ref 12) source53428 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 112 native53428 (.ldr 12)
-    source53428 (.ref 12) rfl rfl
-#print axioms checked53428
-
-def native53672 : List (Row Load) := [.call 30516 [(.ldr 0), (.ldr 1)], .call 30516 [(.ldr 3), (.ldr 2)]]
-def source53672 : List (Row Arg) := [.call 30516 [(.ref 0), (.ref 1)], .call 30516 [(.ref 3), (.ref 2)]]
-def machineProc53672 : Proc Load := ⟨3, native53672, (.ldr 4), 48⟩
-def vmProc53672 : Proc Arg := ⟨3, source53672, (.ref 4), 48⟩
-theorem checked53672 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 48 native53672 (.ldr 4) =
-      (vm calls (.ref 4) source53672 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 48 native53672 (.ldr 4)
-    source53672 (.ref 4) rfl rfl
-#print axioms checked53672
-
-def native53748 : List (Row Load) := [.pair .bit_and (.ldr 2) (.wide 7 []), .call 56892 [(.ldr 0)], .call 27348 [(.ldr 4), (.ldr 1), (.ldr 3)], .pair .eq (.ldr 5) (.wide 200 []), .call 56892 [(.wide 33 [])], .call 27348 [(.ldr 7), (.ldr 1), (.ldr 3)], .pair .eq (.ldr 8) (.wide 200 []), .call 56892 [(.wide 35 [])], .call 27348 [(.ldr 10), (.ldr 1), (.ldr 3)], .pair .eq (.ldr 11) (.wide 200 []), .pair .eq (.ldr 0) (.wide 22 []), .sel (.ldr 12) (.wide 1 []) (.wide 0 []), .sel (.ldr 9) (.wide 1 []) (.ldr 14), .sel (.ldr 13) (.ldr 15) (.wide 0 []), .sel (.ldr 6) (.wide 1 []) (.ldr 16)]
-def source53748 : List (Row Arg) := [.pair .bit_and (.ref 2) (.imm 7), .call 56892 [(.ref 0)], .call 27348 [(.ref 4), (.ref 1), (.ref 3)], .pair .eq (.ref 5) (.imm 200), .call 56892 [(.imm 33)], .call 27348 [(.ref 7), (.ref 1), (.ref 3)], .pair .eq (.ref 8) (.imm 200), .call 56892 [(.imm 35)], .call 27348 [(.ref 10), (.ref 1), (.ref 3)], .pair .eq (.ref 11) (.imm 200), .pair .eq (.ref 0) (.imm 22), .sel (.ref 12) (.imm 1) (.imm 0), .sel (.ref 9) (.imm 1) (.ref 14), .sel (.ref 13) (.ref 15) (.imm 0), .sel (.ref 6) (.imm 1) (.ref 16)]
-def machineProc53748 : Proc Load := ⟨3, native53748, (.ldr 17), 160⟩
-def vmProc53748 : Proc Arg := ⟨3, source53748, (.ref 17), 160⟩
-theorem checked53748 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 160 native53748 (.ldr 17) =
-      (vm calls (.ref 17) source53748 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 160 native53748 (.ldr 17)
-    source53748 (.ref 17) rfl rfl
-#print axioms checked53748
-
-def native54096 : List (Row Load) := [.pair .ushr (.ldr 3) (.wide 0 []), .pair .bit_and (.ldr 4) (.wide 1 []), .pair .eq (.ldr 5) (.wide 1 []), .pair .ushr (.ldr 3) (.wide 1 []), .pair .bit_and (.ldr 7) (.wide 1 []), .pair .eq (.ldr 8) (.wide 1 []), .pair .eq (.ldr 1) (.wide 1 []), .sel (.ldr 9) (.wide 0 []) (.wide 3 []), .pair .bit_or (.ldr 11) (.wide 2048 []), .sel (.ldr 9) (.wide 0 []) (.wide 3 []), .sel (.ldr 10) (.ldr 12) (.ldr 13), .pair .bit_or (.ldr 0) (.wide 2048 []), .sel (.ldr 10) (.ldr 15) (.ldr 0), .sel (.ldr 10) (.wide 1283 []) (.wide 2 []), .pair .gt (.ldr 2) (.wide 0 []), .pair .bit_or (.ldr 0) (.wide 768 []), .pair .eq (.ldr 0) (.wide 3 []), .sel (.ldr 20) (.wide 256 []) (.wide 1026 []), .sel (.ldr 6) (.ldr 19) (.ldr 21), .pair .eq (.ldr 0) (.wide 3 []), .sel (.ldr 23) (.ldr 14) (.ldr 17), .sel (.ldr 6) (.ldr 16) (.ldr 24), .sel (.ldr 18) (.ldr 22) (.ldr 25)]
-def source54096 : List (Row Arg) := [.pair .ushr (.ref 3) (.imm 0), .pair .bit_and (.ref 4) (.imm 1), .pair .eq (.ref 5) (.imm 1), .pair .ushr (.ref 3) (.imm 1), .pair .bit_and (.ref 7) (.imm 1), .pair .eq (.ref 8) (.imm 1), .pair .eq (.ref 1) (.imm 1), .sel (.ref 9) (.imm 0) (.imm 3), .pair .bit_or (.ref 11) (.imm 2048), .sel (.ref 9) (.imm 0) (.imm 3), .sel (.ref 10) (.ref 12) (.ref 13), .pair .bit_or (.ref 0) (.imm 2048), .sel (.ref 10) (.ref 15) (.ref 0), .sel (.ref 10) (.imm 1283) (.imm 2), .pair .gt (.ref 2) (.imm 0), .pair .bit_or (.ref 0) (.imm 768), .pair .eq (.ref 0) (.imm 3), .sel (.ref 20) (.imm 256) (.imm 1026), .sel (.ref 6) (.ref 19) (.ref 21), .pair .eq (.ref 0) (.imm 3), .sel (.ref 23) (.ref 14) (.ref 17), .sel (.ref 6) (.ref 16) (.ref 24), .sel (.ref 18) (.ref 22) (.ref 25)]
-def machineProc54096 : Proc Load := ⟨4, native54096, (.ldr 26), 224⟩
-def vmProc54096 : Proc Arg := ⟨4, source54096, (.ref 26), 224⟩
-theorem checked54096 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 224 native54096 (.ldr 26) =
-      (vm calls (.ref 26) source54096 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 224 native54096 (.ldr 26)
-    source54096 (.ref 26) rfl rfl
-#print axioms checked54096
-
-def native54608 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 1 []), .pair .ushr (.ldr 0) (.wide 1 []), .pair .bit_and (.ldr 5) (.wide 1 []), .pair .bit_or (.ldr 1) (.ldr 2), .pair .eq (.ldr 4) (.wide 1 []), .pair .eq (.ldr 6) (.wide 1 []), .pair .eq (.ldr 7) (.wide 0 []), .pair .gt (.ldr 3) (.wide 0 []), .sel (.ldr 11) (.wide 1 []) (.wide 0 []), .sel (.ldr 10) (.ldr 12) (.wide 0 []), .sel (.ldr 9) (.ldr 13) (.wide 0 []), .sel (.ldr 8) (.ldr 14) (.wide 0 [])]
-def source54608 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 1), .pair .ushr (.ref 0) (.imm 1), .pair .bit_and (.ref 5) (.imm 1), .pair .bit_or (.ref 1) (.ref 2), .pair .eq (.ref 4) (.imm 1), .pair .eq (.ref 6) (.imm 1), .pair .eq (.ref 7) (.imm 0), .pair .gt (.ref 3) (.imm 0), .sel (.ref 11) (.imm 1) (.imm 0), .sel (.ref 10) (.ref 12) (.imm 0), .sel (.ref 9) (.ref 13) (.imm 0), .sel (.ref 8) (.ref 14) (.imm 0)]
-def machineProc54608 : Proc Load := ⟨4, native54608, (.ldr 15), 144⟩
-def vmProc54608 : Proc Arg := ⟨4, source54608, (.ref 15), 144⟩
-theorem checked54608 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 144 native54608 (.ldr 15) =
-      (vm calls (.ref 15) source54608 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 144 native54608 (.ldr 15)
-    source54608 (.ref 15) rfl rfl
-#print axioms checked54608
-
-def native54888 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 9 []), .pair .lt (.ldr 0) (.wide 32 []), .pair .eq (.ldr 0) (.wide 127 []), .pair .lt (.ldr 0) (.wide 256 []), .sel (.ldr 4) (.wide 1 []) (.wide 0 []), .sel (.ldr 3) (.wide 0 []) (.ldr 5), .sel (.ldr 2) (.wide 0 []) (.ldr 6), .sel (.ldr 1) (.wide 1 []) (.ldr 7)]
-def source54888 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 9), .pair .lt (.ref 0) (.imm 32), .pair .eq (.ref 0) (.imm 127), .pair .lt (.ref 0) (.imm 256), .sel (.ref 4) (.imm 1) (.imm 0), .sel (.ref 3) (.imm 0) (.ref 5), .sel (.ref 2) (.imm 0) (.ref 6), .sel (.ref 1) (.imm 1) (.ref 7)]
-def machineProc54888 : Proc Load := ⟨1, native54888, (.ldr 8), 80⟩
-def vmProc54888 : Proc Arg := ⟨1, source54888, (.ref 8), 80⟩
-theorem checked54888 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 80 native54888 (.ldr 8) =
-      (vm calls (.ref 8) source54888 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 80 native54888 (.ldr 8)
-    source54888 (.ref 8) rfl rfl
-#print axioms checked54888
-
-def native55092 : List (Row Load) := [.pair .lt (.ldr 0) (.wide 0 []), .pair .ge (.ldr 0) (.wide 0 [⟨2, 1⟩]), .sel (.ldr 2) (.wide 1 []) (.wide 0 []), .sel (.ldr 1) (.wide 2 []) (.ldr 3)]
-def source55092 : List (Row Arg) := [.pair .lt (.ref 0) (.imm 0), .pair .ge (.ref 0) (.imm 4294967296), .sel (.ref 2) (.imm 1) (.imm 0), .sel (.ref 1) (.imm 2) (.ref 3)]
-def machineProc55092 : Proc Load := ⟨1, native55092, (.ldr 4), 48⟩
-def vmProc55092 : Proc Arg := ⟨1, source55092, (.ref 4), 48⟩
-theorem checked55092 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 48 native55092 (.ldr 4) =
-      (vm calls (.ref 4) source55092 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 48 native55092 (.ldr 4)
-    source55092 (.ref 4) rfl rfl
-#print axioms checked55092
-
-def native55212 : List (Row Load) := [.pair .wadd (.ldr 0) (.wide 1 []), .pair .le (.ldr 3) (.ldr 1), .pair .eq (.ldr 2) (.wide 1 []), .sel (.ldr 5) (.wide 2 []) (.wide 3 []), .sel (.ldr 4) (.wide 1 []) (.ldr 6)]
-def source55212 : List (Row Arg) := [.pair .wadd (.ref 0) (.imm 1), .pair .le (.ref 3) (.ref 1), .pair .eq (.ref 2) (.imm 1), .sel (.ref 5) (.imm 2) (.imm 3), .sel (.ref 4) (.imm 1) (.ref 6)]
-def machineProc55212 : Proc Load := ⟨3, native55212, (.ldr 7), 80⟩
-def vmProc55212 : Proc Arg := ⟨3, source55212, (.ref 7), 80⟩
-theorem checked55212 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 80 native55212 (.ldr 7) =
-      (vm calls (.ref 7) source55212 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 80 native55212 (.ldr 7)
-    source55212 (.ref 7) rfl rfl
-#print axioms checked55212
-
-def native55352 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 56 []), .pair .bit_and (.ldr 4) (.wide 1 []), .pair .ushr (.ldr 0) (.wide 40 []), .pair .bit_and (.ldr 6) (.wide 65535 []), .pair .bit_xor (.ldr 1) (.ldr 2), .pair .eq (.ldr 5) (.wide 1 []), .pair .bit_and (.ldr 3) (.wide 65535 []), .pair .eq (.ldr 7) (.ldr 10), .pair .eq (.ldr 8) (.wide 0 []), .sel (.ldr 12) (.wide 1 []) (.wide 0 []), .sel (.ldr 11) (.ldr 13) (.wide 0 []), .sel (.ldr 9) (.ldr 14) (.wide 0 [])]
-def source55352 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 56), .pair .bit_and (.ref 4) (.imm 1), .pair .ushr (.ref 0) (.imm 40), .pair .bit_and (.ref 6) (.imm 65535), .pair .bit_xor (.ref 1) (.ref 2), .pair .eq (.ref 5) (.imm 1), .pair .bit_and (.ref 3) (.imm 65535), .pair .eq (.ref 7) (.ref 10), .pair .eq (.ref 8) (.imm 0), .sel (.ref 12) (.imm 1) (.imm 0), .sel (.ref 11) (.ref 13) (.imm 0), .sel (.ref 9) (.ref 14) (.imm 0)]
-def machineProc55352 : Proc Load := ⟨4, native55352, (.ldr 15), 144⟩
-def vmProc55352 : Proc Arg := ⟨4, source55352, (.ref 15), 144⟩
-theorem checked55352 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 144 native55352 (.ldr 15) =
-      (vm calls (.ref 15) source55352 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 144 native55352 (.ldr 15)
-    source55352 (.ref 15) rfl rfl
-#print axioms checked55352
-
-def native55620 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 1 []), .pair .eq (.ldr 1) (.wide 1 []), .sel (.ldr 3) (.wide 1 []) (.wide 0 []), .sel (.ldr 2) (.ldr 4) (.wide 0 [])]
-def source55620 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 1), .pair .eq (.ref 1) (.imm 1), .sel (.ref 3) (.imm 1) (.imm 0), .sel (.ref 2) (.ref 4) (.imm 0)]
-def machineProc55620 : Proc Load := ⟨2, native55620, (.ldr 5), 64⟩
-def vmProc55620 : Proc Arg := ⟨2, source55620, (.ref 5), 64⟩
-theorem checked55620 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 64 native55620 (.ldr 5) =
-      (vm calls (.ref 5) source55620 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 64 native55620 (.ldr 5)
-    source55620 (.ref 5) rfl rfl
-#print axioms checked55620
-
-def native55740 : List (Row Load) := [.pair .lt (.ldr 0) (.wide 1 []), .pair .gt (.ldr 0) (.wide 6 []), .sel (.ldr 2) (.wide 0 []) (.ldr 0), .sel (.ldr 1) (.wide 0 []) (.ldr 3)]
-def source55740 : List (Row Arg) := [.pair .lt (.ref 0) (.imm 1), .pair .gt (.ref 0) (.imm 6), .sel (.ref 2) (.imm 0) (.ref 0), .sel (.ref 1) (.imm 0) (.ref 3)]
-def machineProc55740 : Proc Load := ⟨1, native55740, (.ldr 4), 48⟩
-def vmProc55740 : Proc Arg := ⟨1, source55740, (.ref 4), 48⟩
-theorem checked55740 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 48 native55740 (.ldr 4) =
-      (vm calls (.ref 4) source55740 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 48 native55740 (.ldr 4)
-    source55740 (.ref 4) rfl rfl
-#print axioms checked55740
-
-def native55856 : List (Row Load) := [.call 39208 [(.ldr 0)], .call 27224 [(.ldr 1), (.wide 97 []), (.wide 122 [])], .call 27224 [(.ldr 1), (.wide 48 []), (.wide 57 [])], .pair .bit_or (.ldr 2) (.ldr 3)]
-def source55856 : List (Row Arg) := [.call 39208 [(.ref 0)], .call 27224 [(.ref 1), (.imm 97), (.imm 122)], .call 27224 [(.ref 1), (.imm 48), (.imm 57)], .pair .bit_or (.ref 2) (.ref 3)]
-def machineProc55856 : Proc Load := ⟨1, native55856, (.ldr 4), 48⟩
-def vmProc55856 : Proc Arg := ⟨1, source55856, (.ref 4), 48⟩
-theorem checked55856 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 48 native55856 (.ldr 4) =
-      (vm calls (.ref 4) source55856 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 48 native55856 (.ldr 4)
-    source55856 (.ref 4) rfl rfl
-#print axioms checked55856
-
-def native55964 : List (Row Load) := [.pair .eq (.ldr 1) (.wide 1 []), .sel (.ldr 4) (.wide 16 []) (.wide 0 []), .pair .eq (.ldr 2) (.wide 1 []), .sel (.ldr 6) (.wide 32 []) (.wide 0 []), .pair .eq (.ldr 3) (.wide 1 []), .sel (.ldr 8) (.wide 128 []) (.wide 0 []), .pair .bit_or (.wide 15 []) (.ldr 5), .pair .bit_or (.ldr 7) (.ldr 9), .pair .bit_or (.ldr 10) (.ldr 11), .pair .eq (.ldr 0) (.wide 200 []), .pair .bit_or (.ldr 12) (.wide 64 []), .pair .eq (.ldr 0) (.wide 201 []), .pair .bit_or (.ldr 12) (.wide 96 []), .pair .eq (.ldr 0) (.wide 204 []), .pair .bit_or (.ldr 12) (.wide 96 []), .pair .eq (.ldr 0) (.wide 301 []), .pair .eq (.ldr 0) (.wide 304 []), .pair .bit_or (.ldr 12) (.wide 96 []), .sel (.ldr 20) (.ldr 12) (.ldr 21), .sel (.ldr 19) (.ldr 12) (.ldr 22), .sel (.ldr 17) (.ldr 18) (.ldr 23), .sel (.ldr 15) (.ldr 16) (.ldr 24), .sel (.ldr 13) (.ldr 14) (.ldr 25)]
-def source55964 : List (Row Arg) := [.pair .eq (.ref 1) (.imm 1), .sel (.ref 4) (.imm 16) (.imm 0), .pair .eq (.ref 2) (.imm 1), .sel (.ref 6) (.imm 32) (.imm 0), .pair .eq (.ref 3) (.imm 1), .sel (.ref 8) (.imm 128) (.imm 0), .pair .bit_or (.imm 15) (.ref 5), .pair .bit_or (.ref 7) (.ref 9), .pair .bit_or (.ref 10) (.ref 11), .pair .eq (.ref 0) (.imm 200), .pair .bit_or (.ref 12) (.imm 64), .pair .eq (.ref 0) (.imm 201), .pair .bit_or (.ref 12) (.imm 96), .pair .eq (.ref 0) (.imm 204), .pair .bit_or (.ref 12) (.imm 96), .pair .eq (.ref 0) (.imm 301), .pair .eq (.ref 0) (.imm 304), .pair .bit_or (.ref 12) (.imm 96), .sel (.ref 20) (.ref 12) (.ref 21), .sel (.ref 19) (.ref 12) (.ref 22), .sel (.ref 17) (.ref 18) (.ref 23), .sel (.ref 15) (.ref 16) (.ref 24), .sel (.ref 13) (.ref 14) (.ref 25)]
-def machineProc55964 : Proc Load := ⟨4, native55964, (.ldr 26), 224⟩
-def vmProc55964 : Proc Arg := ⟨4, source55964, (.ref 26), 224⟩
-theorem checked55964 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 224 native55964 (.ldr 26) =
-      (vm calls (.ref 26) source55964 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 224 native55964 (.ldr 26)
-    source55964 (.ref 26) rfl rfl
-#print axioms checked55964
-
-def native56468 : List (Row Load) := [.pair .eq (.ldr 3) (.wide 1 []), .sel (.ldr 4) (.wide 2 []) (.wide 0 []), .pair .le (.ldr 0) (.wide 31 []), .pair .eq (.ldr 0) (.wide 39 []), .pair .eq (.ldr 0) (.wide 57 []), .sel (.ldr 8) (.wide 57 []) (.wide 0 []), .sel (.ldr 7) (.wide 39 []) (.ldr 9), .sel (.ldr 6) (.ldr 0) (.ldr 10), .call 56892 [(.ldr 11)], .call 17388 [(.ldr 2), (.wide 9 []), (.ldr 1), (.wide 0 [])], .pair .bit_or (.ldr 5) (.wide 4 []), .call 27348 [(.ldr 12), (.ldr 13), (.ldr 14)], .pair .bit_and (.ldr 15) (.wide 65535 [])]
-def source56468 : List (Row Arg) := [.pair .eq (.ref 3) (.imm 1), .sel (.ref 4) (.imm 2) (.imm 0), .pair .le (.ref 0) (.imm 31), .pair .eq (.ref 0) (.imm 39), .pair .eq (.ref 0) (.imm 57), .sel (.ref 8) (.imm 57) (.imm 0), .sel (.ref 7) (.imm 39) (.ref 9), .sel (.ref 6) (.ref 0) (.ref 10), .call 56892 [(.ref 11)], .call 17388 [(.ref 2), (.imm 9), (.ref 1), (.imm 0)], .pair .bit_or (.ref 5) (.imm 4), .call 27348 [(.ref 12), (.ref 13), (.ref 14)], .pair .bit_and (.ref 15) (.imm 65535)]
-def machineProc56468 : Proc Load := ⟨4, native56468, (.ldr 16), 144⟩
-def vmProc56468 : Proc Arg := ⟨4, source56468, (.ref 16), 144⟩
-theorem checked56468 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 144 native56468 (.ldr 16) =
-      (vm calls (.ref 16) source56468 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 144 native56468 (.ldr 16)
-    source56468 (.ref 16) rfl rfl
-#print axioms checked56468
-
-def native56784 : List (Row Load) := [.pair .wadd (.ldr 0) (.wide 1 []), .pair .bit_and (.ldr 1) (.wide 65535 [⟨1, 65535⟩]), .pair .eq (.ldr 2) (.wide 0 []), .sel (.ldr 3) (.wide 1 []) (.ldr 2)]
-def source56784 : List (Row Arg) := [.pair .wadd (.ref 0) (.imm 1), .pair .bit_and (.ref 1) (.imm 4294967295), .pair .eq (.ref 2) (.imm 0), .sel (.ref 3) (.imm 1) (.ref 2)]
-def machineProc56784 : Proc Load := ⟨1, native56784, (.ldr 4), 48⟩
-def vmProc56784 : Proc Arg := ⟨1, source56784, (.ref 4), 48⟩
-theorem checked56784 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 48 native56784 (.ldr 4) =
-      (vm calls (.ref 4) source56784 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 48 native56784 (.ldr 4)
-    source56784 (.ref 4) rfl rfl
-#print axioms checked56784
-
-def native56892 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 1 []), .call 8092 [(.wide 0 []), (.wide 0 []), (.wide 2 [])], .pair .eq (.ldr 0) (.wide 2 []), .call 8092 [(.wide 0 []), (.wide 0 []), (.wide 2 [])], .pair .eq (.ldr 0) (.wide 3 []), .call 8092 [(.wide 0 []), (.wide 0 []), (.wide 2 [])], .pair .eq (.ldr 0) (.wide 4 []), .call 8092 [(.wide 0 []), (.wide 0 []), (.wide 2 [])], .pair .eq (.ldr 0) (.wide 5 []), .call 8092 [(.wide 0 []), (.wide 0 []), (.wide 6 [])], .pair .eq (.ldr 0) (.wide 6 []), .call 8092 [(.wide 1 []), (.wide 1 []), (.wide 128 [])], .pair .eq (.ldr 0) (.wide 7 []), .call 8092 [(.wide 1 []), (.wide 1 []), (.wide 128 [])], .pair .eq (.ldr 0) (.wide 8 []), .call 8092 [(.wide 1 []), (.wide 2 []), (.wide 144 [])], .pair .eq (.ldr 0) (.wide 9 []), .call 8092 [(.wide 1 []), (.wide 2 []), (.wide 144 [])], .pair .eq (.ldr 0) (.wide 10 []), .call 8092 [(.wide 128 []), (.wide 64 []), (.wide 16 [])], .pair .eq (.ldr 0) (.wide 11 []), .call 8092 [(.wide 187 []), (.wide 8 []), (.wide 240 [])], .pair .eq (.ldr 0) (.wide 12 []), .call 8092 [(.wide 1 []), (.wide 2 []), (.wide 144 [])], .pair .eq (.ldr 0) (.wide 13 []), .call 8092 [(.wide 4 []), (.wide 8 []), (.wide 48 [])], .pair .eq (.ldr 0) (.wide 14 []), .call 8092 [(.wide 39 []), (.wide 72 []), (.wide 48 [])], .pair .eq (.ldr 0) (.wide 15 []), .call 8092 [(.wide 2 []), (.wide 1 []), (.wide 128 [])], .pair .eq (.ldr 0) (.wide 16 []), .call 8092 [(.wide 2 []), (.wide 2 []), (.wide 144 [])], .pair .eq (.ldr 0) (.wide 17 []), .call 8092 [(.wide 32 []), (.wide 4 []), (.wide 16 [])], .pair .eq (.ldr 0) (.wide 18 []), .call 8092 [(.wide 16 []), (.wide 64 []), (.wide 16 [])], .pair .eq (.ldr 0) (.wide 19 []), .call 8092 [(.wide 128 []), (.wide 1 []), (.wide 0 [])], .pair .eq (.ldr 0) (.wide 20 []), .call 8092 [(.wide 128 []), (.wide 128 []), (.wide 16 [])], .pair .eq (.ldr 0) (.wide 21 []), .call 8092 [(.wide 255 []), (.wide 1 []), (.wide 192 [])], .pair .eq (.ldr 0) (.wide 22 []), .call 8092 [(.wide 8 []), (.wide 1 []), (.wide 0 [])], .pair .eq (.ldr 0) (.wide 23 []), .call 8092 [(.wide 32 []), (.wide 4 []), (.wide 16 [])], .pair .eq (.ldr 0) (.wide 24 []), .call 8092 [(.wide 64 []), (.wide 2 []), (.wide 16 [])], .pair .eq (.ldr 0) (.wide 25 []), .call 8092 [(.wide 2 []), (.wide 1 []), (.wide 128 [])], .pair .eq (.ldr 0) (.wide 26 []), .call 8092 [(.wide 8 []), (.wide 66 []), (.wide 16 [])], .pair .eq (.ldr 0) (.wide 27 []), .call 8092 [(.wide 0 []), (.wide 0 []), (.wide 2 [])], .pair .eq (.ldr 0) (.wide 28 []), .call 8092 [(.wide 0 []), (.wide 0 []), (.wide 2 [])], .pair .eq (.ldr 0) (.wide 29 []), .call 8092 [(.wide 0 []), (.wide 0 []), (.wide 2 [])], .pair .eq (.ldr 0) (.wide 30 []), .call 8092 [(.wide 0 []), (.wide 0 []), (.wide 2 [])], .pair .eq (.ldr 0) (.wide 31 []), .call 8092 [(.wide 0 []), (.wide 0 []), (.wide 2 [])], .pair .eq (.ldr 0) (.wide 32 []), .call 8092 [(.wide 0 []), (.wide 8 []), (.wide 176 [])], .pair .eq (.ldr 0) (.wide 33 []), .call 8092 [(.wide 8 []), (.wide 256 []), (.wide 16 [])], .pair .eq (.ldr 0) (.wide 34 []), .call 8092 [(.wide 8 []), (.wide 256 []), (.wide 16 [])], .pair .eq (.ldr 0) (.wide 35 []), .call 8092 [(.wide 8 []), (.wide 64 []), (.wide 16 [])], .pair .eq (.ldr 0) (.wide 36 []), .call 8092 [(.wide 0 []), (.wide 0 []), (.wide 17 [])], .pair .eq (.ldr 0) (.wide 37 []), .call 8092 [(.wide 0 []), (.wide 0 []), (.wide 25 [])], .pair .eq (.ldr 0) (.wide 38 []), .call 8092 [(.wide 16 []), (.wide 64 []), (.wide 16 [])], .pair .eq (.ldr 0) (.wide 39 []), .call 8092 [(.wide 1 []), (.wide 3 []), (.wide 144 [])], .pair .eq (.ldr 0) (.wide 40 []), .call 8092 [(.wide 1 []), (.wide 1 []), (.wide 128 [])], .pair .eq (.ldr 0) (.wide 41 []), .call 8092 [(.wide 2 []), (.wide 1 []), (.wide 128 [])], .pair .eq (.ldr 0) (.wide 42 []), .call 8092 [(.wide 4 []), (.wide 1 []), (.wide 0 [])], .pair .eq (.ldr 0) (.wide 43 []), .call 8092 [(.wide 8 []), (.wide 1 []), (.wide 0 [])], .pair .eq (.ldr 0) (.wide 44 []), .call 8092 [(.wide 16 []), (.wide 1 []), (.wide 0 [])], .pair .eq (.ldr 0) (.wide 45 []), .call 8092 [(.wide 32 []), (.wide 1 []), (.wide 0 [])], .pair .eq (.ldr 0) (.wide 46 []), .call 8092 [(.wide 64 []), (.wide 1 []), (.wide 0 [])], .pair .eq (.ldr 0) (.wide 47 []), .call 8092 [(.wide 128 []), (.wide 1 []), (.wide 0 [])], .pair .eq (.ldr 0) (.wide 48 []), .call 8092 [(.wide 5 []), (.wide 1 []), (.wide 0 [])], .pair .eq (.ldr 0) (.wide 49 []), .call 8092 [(.wide 6 []), (.wide 1 []), (.wide 0 [])], .pair .eq (.ldr 0) (.wide 50 []), .call 8092 [(.wide 0 []), (.wide 2 []), (.wide 144 [])], .pair .eq (.ldr 0) (.wide 51 []), .call 8092 [(.wide 32 []), (.wide 4 []), (.wide 16 [])], .pair .eq (.ldr 0) (.wide 52 []), .call 8092 [(.wide 0 []), (.wide 0 []), (.wide 6 [])], .pair .eq (.ldr 0) (.wide 53 []), .call 8092 [(.wide 32 []), (.wide 64 []), (.wide 16 [])], .pair .eq (.ldr 0) (.wide 54 []), .call 8092 [(.wide 64 []), (.wide 4 []), (.wide 16 [])], .pair .eq (.ldr 0) (.wide 55 []), .call 8092 [(.wide 1 []), (.wide 72 []), (.wide 16 [])], .pair .eq (.ldr 0) (.wide 56 []), .call 8092 [(.wide 255 []), (.wide 0 []), (.wide 80 [])], .pair .eq (.ldr 0) (.wide 57 []), .call 8092 [(.wide 1 []), (.wide 1 []), (.wide 128 [])], .sel (.ldr 113) (.ldr 114) (.wide 0 []), .sel (.ldr 111) (.ldr 112) (.ldr 115), .sel (.ldr 109) (.ldr 110) (.ldr 116), .sel (.ldr 107) (.ldr 108) (.ldr 117), .sel (.ldr 105) (.ldr 106) (.ldr 118), .sel (.ldr 103) (.ldr 104) (.ldr 119), .sel (.ldr 101) (.ldr 102) (.ldr 120), .sel (.ldr 99) (.ldr 100) (.ldr 121), .sel (.ldr 97) (.ldr 98) (.ldr 122), .sel (.ldr 95) (.ldr 96) (.ldr 123), .sel (.ldr 93) (.ldr 94) (.ldr 124), .sel (.ldr 91) (.ldr 92) (.ldr 125), .sel (.ldr 89) (.ldr 90) (.ldr 126), .sel (.ldr 87) (.ldr 88) (.ldr 127), .sel (.ldr 85) (.ldr 86) (.ldr 128), .sel (.ldr 83) (.ldr 84) (.ldr 129), .sel (.ldr 81) (.ldr 82) (.ldr 130), .sel (.ldr 79) (.ldr 80) (.ldr 131), .sel (.ldr 77) (.ldr 78) (.ldr 132), .sel (.ldr 75) (.ldr 76) (.ldr 133), .sel (.ldr 73) (.ldr 74) (.ldr 134), .sel (.ldr 71) (.ldr 72) (.ldr 135), .sel (.ldr 69) (.ldr 70) (.ldr 136), .sel (.ldr 67) (.ldr 68) (.ldr 137), .sel (.ldr 65) (.ldr 66) (.ldr 138), .sel (.ldr 63) (.ldr 64) (.ldr 139), .sel (.ldr 61) (.ldr 62) (.ldr 140), .sel (.ldr 59) (.ldr 60) (.ldr 141), .sel (.ldr 57) (.ldr 58) (.ldr 142), .sel (.ldr 55) (.ldr 56) (.ldr 143), .sel (.ldr 53) (.ldr 54) (.ldr 144), .sel (.ldr 51) (.ldr 52) (.ldr 145), .sel (.ldr 49) (.ldr 50) (.ldr 146), .sel (.ldr 47) (.ldr 48) (.ldr 147), .sel (.ldr 45) (.ldr 46) (.ldr 148), .sel (.ldr 43) (.ldr 44) (.ldr 149), .sel (.ldr 41) (.ldr 42) (.ldr 150), .sel (.ldr 39) (.ldr 40) (.ldr 151), .sel (.ldr 37) (.ldr 38) (.ldr 152), .sel (.ldr 35) (.ldr 36) (.ldr 153), .sel (.ldr 33) (.ldr 34) (.ldr 154), .sel (.ldr 31) (.ldr 32) (.ldr 155), .sel (.ldr 29) (.ldr 30) (.ldr 156), .sel (.ldr 27) (.ldr 28) (.ldr 157), .sel (.ldr 25) (.ldr 26) (.ldr 158), .sel (.ldr 23) (.ldr 24) (.ldr 159), .sel (.ldr 21) (.ldr 22) (.ldr 160), .sel (.ldr 19) (.ldr 20) (.ldr 161), .sel (.ldr 17) (.ldr 18) (.ldr 162), .sel (.ldr 15) (.ldr 16) (.ldr 163), .sel (.ldr 13) (.ldr 14) (.ldr 164), .sel (.ldr 11) (.ldr 12) (.ldr 165), .sel (.ldr 9) (.ldr 10) (.ldr 166), .sel (.ldr 7) (.ldr 8) (.ldr 167), .sel (.ldr 5) (.ldr 6) (.ldr 168), .sel (.ldr 3) (.ldr 4) (.ldr 169), .sel (.ldr 1) (.ldr 2) (.ldr 170)]
-def source56892 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 1), .call 8092 [(.imm 0), (.imm 0), (.imm 2)], .pair .eq (.ref 0) (.imm 2), .call 8092 [(.imm 0), (.imm 0), (.imm 2)], .pair .eq (.ref 0) (.imm 3), .call 8092 [(.imm 0), (.imm 0), (.imm 2)], .pair .eq (.ref 0) (.imm 4), .call 8092 [(.imm 0), (.imm 0), (.imm 2)], .pair .eq (.ref 0) (.imm 5), .call 8092 [(.imm 0), (.imm 0), (.imm 6)], .pair .eq (.ref 0) (.imm 6), .call 8092 [(.imm 1), (.imm 1), (.imm 128)], .pair .eq (.ref 0) (.imm 7), .call 8092 [(.imm 1), (.imm 1), (.imm 128)], .pair .eq (.ref 0) (.imm 8), .call 8092 [(.imm 1), (.imm 2), (.imm 144)], .pair .eq (.ref 0) (.imm 9), .call 8092 [(.imm 1), (.imm 2), (.imm 144)], .pair .eq (.ref 0) (.imm 10), .call 8092 [(.imm 128), (.imm 64), (.imm 16)], .pair .eq (.ref 0) (.imm 11), .call 8092 [(.imm 187), (.imm 8), (.imm 240)], .pair .eq (.ref 0) (.imm 12), .call 8092 [(.imm 1), (.imm 2), (.imm 144)], .pair .eq (.ref 0) (.imm 13), .call 8092 [(.imm 4), (.imm 8), (.imm 48)], .pair .eq (.ref 0) (.imm 14), .call 8092 [(.imm 39), (.imm 72), (.imm 48)], .pair .eq (.ref 0) (.imm 15), .call 8092 [(.imm 2), (.imm 1), (.imm 128)], .pair .eq (.ref 0) (.imm 16), .call 8092 [(.imm 2), (.imm 2), (.imm 144)], .pair .eq (.ref 0) (.imm 17), .call 8092 [(.imm 32), (.imm 4), (.imm 16)], .pair .eq (.ref 0) (.imm 18), .call 8092 [(.imm 16), (.imm 64), (.imm 16)], .pair .eq (.ref 0) (.imm 19), .call 8092 [(.imm 128), (.imm 1), (.imm 0)], .pair .eq (.ref 0) (.imm 20), .call 8092 [(.imm 128), (.imm 128), (.imm 16)], .pair .eq (.ref 0) (.imm 21), .call 8092 [(.imm 255), (.imm 1), (.imm 192)], .pair .eq (.ref 0) (.imm 22), .call 8092 [(.imm 8), (.imm 1), (.imm 0)], .pair .eq (.ref 0) (.imm 23), .call 8092 [(.imm 32), (.imm 4), (.imm 16)], .pair .eq (.ref 0) (.imm 24), .call 8092 [(.imm 64), (.imm 2), (.imm 16)], .pair .eq (.ref 0) (.imm 25), .call 8092 [(.imm 2), (.imm 1), (.imm 128)], .pair .eq (.ref 0) (.imm 26), .call 8092 [(.imm 8), (.imm 66), (.imm 16)], .pair .eq (.ref 0) (.imm 27), .call 8092 [(.imm 0), (.imm 0), (.imm 2)], .pair .eq (.ref 0) (.imm 28), .call 8092 [(.imm 0), (.imm 0), (.imm 2)], .pair .eq (.ref 0) (.imm 29), .call 8092 [(.imm 0), (.imm 0), (.imm 2)], .pair .eq (.ref 0) (.imm 30), .call 8092 [(.imm 0), (.imm 0), (.imm 2)], .pair .eq (.ref 0) (.imm 31), .call 8092 [(.imm 0), (.imm 0), (.imm 2)], .pair .eq (.ref 0) (.imm 32), .call 8092 [(.imm 0), (.imm 8), (.imm 176)], .pair .eq (.ref 0) (.imm 33), .call 8092 [(.imm 8), (.imm 256), (.imm 16)], .pair .eq (.ref 0) (.imm 34), .call 8092 [(.imm 8), (.imm 256), (.imm 16)], .pair .eq (.ref 0) (.imm 35), .call 8092 [(.imm 8), (.imm 64), (.imm 16)], .pair .eq (.ref 0) (.imm 36), .call 8092 [(.imm 0), (.imm 0), (.imm 17)], .pair .eq (.ref 0) (.imm 37), .call 8092 [(.imm 0), (.imm 0), (.imm 25)], .pair .eq (.ref 0) (.imm 38), .call 8092 [(.imm 16), (.imm 64), (.imm 16)], .pair .eq (.ref 0) (.imm 39), .call 8092 [(.imm 1), (.imm 3), (.imm 144)], .pair .eq (.ref 0) (.imm 40), .call 8092 [(.imm 1), (.imm 1), (.imm 128)], .pair .eq (.ref 0) (.imm 41), .call 8092 [(.imm 2), (.imm 1), (.imm 128)], .pair .eq (.ref 0) (.imm 42), .call 8092 [(.imm 4), (.imm 1), (.imm 0)], .pair .eq (.ref 0) (.imm 43), .call 8092 [(.imm 8), (.imm 1), (.imm 0)], .pair .eq (.ref 0) (.imm 44), .call 8092 [(.imm 16), (.imm 1), (.imm 0)], .pair .eq (.ref 0) (.imm 45), .call 8092 [(.imm 32), (.imm 1), (.imm 0)], .pair .eq (.ref 0) (.imm 46), .call 8092 [(.imm 64), (.imm 1), (.imm 0)], .pair .eq (.ref 0) (.imm 47), .call 8092 [(.imm 128), (.imm 1), (.imm 0)], .pair .eq (.ref 0) (.imm 48), .call 8092 [(.imm 5), (.imm 1), (.imm 0)], .pair .eq (.ref 0) (.imm 49), .call 8092 [(.imm 6), (.imm 1), (.imm 0)], .pair .eq (.ref 0) (.imm 50), .call 8092 [(.imm 0), (.imm 2), (.imm 144)], .pair .eq (.ref 0) (.imm 51), .call 8092 [(.imm 32), (.imm 4), (.imm 16)], .pair .eq (.ref 0) (.imm 52), .call 8092 [(.imm 0), (.imm 0), (.imm 6)], .pair .eq (.ref 0) (.imm 53), .call 8092 [(.imm 32), (.imm 64), (.imm 16)], .pair .eq (.ref 0) (.imm 54), .call 8092 [(.imm 64), (.imm 4), (.imm 16)], .pair .eq (.ref 0) (.imm 55), .call 8092 [(.imm 1), (.imm 72), (.imm 16)], .pair .eq (.ref 0) (.imm 56), .call 8092 [(.imm 255), (.imm 0), (.imm 80)], .pair .eq (.ref 0) (.imm 57), .call 8092 [(.imm 1), (.imm 1), (.imm 128)], .sel (.ref 113) (.ref 114) (.imm 0), .sel (.ref 111) (.ref 112) (.ref 115), .sel (.ref 109) (.ref 110) (.ref 116), .sel (.ref 107) (.ref 108) (.ref 117), .sel (.ref 105) (.ref 106) (.ref 118), .sel (.ref 103) (.ref 104) (.ref 119), .sel (.ref 101) (.ref 102) (.ref 120), .sel (.ref 99) (.ref 100) (.ref 121), .sel (.ref 97) (.ref 98) (.ref 122), .sel (.ref 95) (.ref 96) (.ref 123), .sel (.ref 93) (.ref 94) (.ref 124), .sel (.ref 91) (.ref 92) (.ref 125), .sel (.ref 89) (.ref 90) (.ref 126), .sel (.ref 87) (.ref 88) (.ref 127), .sel (.ref 85) (.ref 86) (.ref 128), .sel (.ref 83) (.ref 84) (.ref 129), .sel (.ref 81) (.ref 82) (.ref 130), .sel (.ref 79) (.ref 80) (.ref 131), .sel (.ref 77) (.ref 78) (.ref 132), .sel (.ref 75) (.ref 76) (.ref 133), .sel (.ref 73) (.ref 74) (.ref 134), .sel (.ref 71) (.ref 72) (.ref 135), .sel (.ref 69) (.ref 70) (.ref 136), .sel (.ref 67) (.ref 68) (.ref 137), .sel (.ref 65) (.ref 66) (.ref 138), .sel (.ref 63) (.ref 64) (.ref 139), .sel (.ref 61) (.ref 62) (.ref 140), .sel (.ref 59) (.ref 60) (.ref 141), .sel (.ref 57) (.ref 58) (.ref 142), .sel (.ref 55) (.ref 56) (.ref 143), .sel (.ref 53) (.ref 54) (.ref 144), .sel (.ref 51) (.ref 52) (.ref 145), .sel (.ref 49) (.ref 50) (.ref 146), .sel (.ref 47) (.ref 48) (.ref 147), .sel (.ref 45) (.ref 46) (.ref 148), .sel (.ref 43) (.ref 44) (.ref 149), .sel (.ref 41) (.ref 42) (.ref 150), .sel (.ref 39) (.ref 40) (.ref 151), .sel (.ref 37) (.ref 38) (.ref 152), .sel (.ref 35) (.ref 36) (.ref 153), .sel (.ref 33) (.ref 34) (.ref 154), .sel (.ref 31) (.ref 32) (.ref 155), .sel (.ref 29) (.ref 30) (.ref 156), .sel (.ref 27) (.ref 28) (.ref 157), .sel (.ref 25) (.ref 26) (.ref 158), .sel (.ref 23) (.ref 24) (.ref 159), .sel (.ref 21) (.ref 22) (.ref 160), .sel (.ref 19) (.ref 20) (.ref 161), .sel (.ref 17) (.ref 18) (.ref 162), .sel (.ref 15) (.ref 16) (.ref 163), .sel (.ref 13) (.ref 14) (.ref 164), .sel (.ref 11) (.ref 12) (.ref 165), .sel (.ref 9) (.ref 10) (.ref 166), .sel (.ref 7) (.ref 8) (.ref 167), .sel (.ref 5) (.ref 6) (.ref 168), .sel (.ref 3) (.ref 4) (.ref 169), .sel (.ref 1) (.ref 2) (.ref 170)]
-def machineProc56892 : Proc Load := ⟨1, native56892, (.ldr 171), 1392⟩
-def vmProc56892 : Proc Arg := ⟨1, source56892, (.ref 171), 1392⟩
-theorem checked56892 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 1392 native56892 (.ldr 171) =
-      (vm calls (.ref 171) source56892 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 1392 native56892 (.ldr 171)
-    source56892 (.ref 171) rfl rfl
-#print axioms checked56892
-
-def native60796 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_and (.ldr 1) (.wide 31 []), .pair .ushr (.ldr 2) (.ldr 3), .pair .wsub (.wide 32 []) (.ldr 3), .pair .bit_and (.ldr 5) (.wide 31 []), .pair .shl (.ldr 2) (.ldr 6), .pair .bit_or (.ldr 4) (.ldr 7), .pair .bit_and (.ldr 8) (.wide 65535 [⟨1, 65535⟩])]
-def source60796 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 4294967295), .pair .bit_and (.ref 1) (.imm 31), .pair .ushr (.ref 2) (.ref 3), .pair .wsub (.imm 32) (.ref 3), .pair .bit_and (.ref 5) (.imm 31), .pair .shl (.ref 2) (.ref 6), .pair .bit_or (.ref 4) (.ref 7), .pair .bit_and (.ref 8) (.imm 4294967295)]
-def machineProc60796 : Proc Load := ⟨2, native60796, (.ldr 9), 96⟩
-def vmProc60796 : Proc Arg := ⟨2, source60796, (.ref 9), 96⟩
-theorem checked60796 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 96 native60796 (.ldr 9) =
-      (vm calls (.ref 9) source60796 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 96 native60796 (.ldr 9)
-    source60796 (.ref 9) rfl rfl
-#print axioms checked60796
-
-def native60964 : List (Row Load) := [.pair .wadd (.ldr 0) (.wide 4096 []), .pair .gt (.ldr 2) (.ldr 1), .sel (.ldr 3) (.ldr 2) (.ldr 1)]
-def source60964 : List (Row Arg) := [.pair .wadd (.ref 0) (.imm 4096), .pair .gt (.ref 2) (.ref 1), .sel (.ref 3) (.ref 2) (.ref 1)]
-def machineProc60964 : Proc Load := ⟨2, native60964, (.ldr 4), 48⟩
-def vmProc60964 : Proc Arg := ⟨2, source60964, (.ref 4), 48⟩
-theorem checked60964 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 48 native60964 (.ldr 4) =
-      (vm calls (.ref 4) source60964 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 48 native60964 (.ldr 4)
-    source60964 (.ref 4) rfl rfl
-#print axioms checked60964
-
-def native61056 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65535 []), .pair .bit_and (.ldr 1) (.wide 255 []), .pair .bit_and (.ldr 4) (.wide 65535 [⟨1, 65280⟩, ⟨2, 65535⟩, ⟨3, 65535⟩]), .pair .bit_and (.ldr 5) (.wide 255 []), .pair .shl (.ldr 7) (.wide 16 []), .pair .bit_or (.ldr 6) (.ldr 8), .pair .bit_and (.ldr 2) (.wide 1 []), .pair .bit_and (.ldr 9) (.wide 65535 [⟨1, 65279⟩, ⟨2, 65535⟩, ⟨3, 65535⟩]), .pair .bit_and (.ldr 10) (.wide 1 []), .pair .shl (.ldr 12) (.wide 24 []), .pair .bit_or (.ldr 11) (.ldr 13), .pair .bit_and (.ldr 3) (.wide 255 []), .pair .bit_and (.ldr 14) (.wide 65535 [⟨1, 511⟩, ⟨2, 65534⟩, ⟨3, 65535⟩]), .pair .bit_and (.ldr 15) (.wide 255 []), .pair .shl (.ldr 17) (.wide 25 []), .pair .bit_or (.ldr 16) (.ldr 18)]
-def source61056 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 65535), .pair .bit_and (.ref 1) (.imm 255), .pair .bit_and (.ref 4) (.imm 18446744073692839935), .pair .bit_and (.ref 5) (.imm 255), .pair .shl (.ref 7) (.imm 16), .pair .bit_or (.ref 6) (.ref 8), .pair .bit_and (.ref 2) (.imm 1), .pair .bit_and (.ref 9) (.imm 18446744073692774399), .pair .bit_and (.ref 10) (.imm 1), .pair .shl (.ref 12) (.imm 24), .pair .bit_or (.ref 11) (.ref 13), .pair .bit_and (.ref 3) (.imm 255), .pair .bit_and (.ref 14) (.imm 18446744065153171455), .pair .bit_and (.ref 15) (.imm 255), .pair .shl (.ref 17) (.imm 25), .pair .bit_or (.ref 16) (.ref 18)]
-def machineProc61056 : Proc Load := ⟨4, native61056, (.ldr 19), 176⟩
-def vmProc61056 : Proc Arg := ⟨4, source61056, (.ref 19), 176⟩
-theorem checked61056 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 176 native61056 (.ldr 19) =
-      (vm calls (.ref 19) source61056 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 176 native61056 (.ldr 19)
-    source61056 (.ref 19) rfl rfl
-#print axioms checked61056
-
-def native61388 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 1 []), .pair .ge (.ldr 1) (.wide 0 []), .pair .le (.ldr 1) (.wide 15 []), .pair .ge (.ldr 2) (.wide 2 []), .pair .le (.ldr 2) (.wide 124 []), .pair .eq (.ldr 3) (.wide 1 []), .sel (.ldr 9) (.wide 1 []) (.wide 0 []), .sel (.ldr 8) (.ldr 10) (.wide 0 []), .sel (.ldr 7) (.ldr 11) (.wide 0 []), .sel (.ldr 6) (.ldr 12) (.wide 0 []), .sel (.ldr 5) (.ldr 13) (.wide 0 []), .sel (.ldr 4) (.ldr 14) (.wide 0 [])]
-def source61388 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 1), .pair .ge (.ref 1) (.imm 0), .pair .le (.ref 1) (.imm 15), .pair .ge (.ref 2) (.imm 2), .pair .le (.ref 2) (.imm 124), .pair .eq (.ref 3) (.imm 1), .sel (.ref 9) (.imm 1) (.imm 0), .sel (.ref 8) (.ref 10) (.imm 0), .sel (.ref 7) (.ref 11) (.imm 0), .sel (.ref 6) (.ref 12) (.imm 0), .sel (.ref 5) (.ref 13) (.imm 0), .sel (.ref 4) (.ref 14) (.imm 0)]
-def machineProc61388 : Proc Load := ⟨4, native61388, (.ldr 15), 144⟩
-def vmProc61388 : Proc Arg := ⟨4, source61388, (.ref 15), 144⟩
-theorem checked61388 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 144 native61388 (.ldr 15) =
-      (vm calls (.ref 15) source61388 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 144 native61388 (.ldr 15)
-    source61388 (.ref 15) rfl rfl
-#print axioms checked61388
-
-def native61692 : List (Row Load) := [.pair .eq (.ldr 2) (.wide 1 []), .pair .le (.ldr 0) (.wide 64 []), .pair .le (.ldr 1) (.wide 0 [⟨1, 48⟩]), .sel (.ldr 5) (.wide 1 []) (.wide 0 []), .sel (.ldr 4) (.ldr 6) (.wide 0 []), .sel (.ldr 3) (.wide 1 []) (.ldr 7)]
-def source61692 : List (Row Arg) := [.pair .eq (.ref 2) (.imm 1), .pair .le (.ref 0) (.imm 64), .pair .le (.ref 1) (.imm 3145728), .sel (.ref 5) (.imm 1) (.imm 0), .sel (.ref 4) (.ref 6) (.imm 0), .sel (.ref 3) (.imm 1) (.ref 7)]
-def machineProc61692 : Proc Load := ⟨3, native61692, (.ldr 8), 80⟩
-def vmProc61692 : Proc Arg := ⟨3, source61692, (.ref 8), 80⟩
-theorem checked61692 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 80 native61692 (.ldr 8) =
-      (vm calls (.ref 8) source61692 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 80 native61692 (.ldr 8)
-    source61692 (.ref 8) rfl rfl
-#print axioms checked61692
-
-def native61864 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_xor (.ldr 2) (.wide 65535 [⟨1, 65535⟩]), .pair .wadd (.ldr 3) (.wide 1 []), .pair .bit_and (.ldr 3) (.ldr 4), .pair .eq (.ldr 5) (.wide 0 []), .pair .ushr (.ldr 2) (.wide 24 []), .pair .bit_and (.ldr 7) (.wide 255 []), .pair .eq (.ldr 8) (.wide 255 []), .pair .eq (.ldr 2) (.wide 0 []), .sel (.ldr 6) (.ldr 9) (.wide 0 []), .sel (.ldr 10) (.wide 1 []) (.ldr 11), .pair .lt (.ldr 1) (.wide 16 []), .pair .gt (.ldr 1) (.wide 65535 []), .sel (.ldr 14) (.wide 0 []) (.wide 1 []), .sel (.ldr 13) (.wide 0 []) (.ldr 15), .sel (.ldr 16) (.wide 1 []) (.wide 0 []), .sel (.ldr 12) (.ldr 17) (.wide 0 [])]
-def source61864 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 4294967295), .pair .bit_xor (.ref 2) (.imm 4294967295), .pair .wadd (.ref 3) (.imm 1), .pair .bit_and (.ref 3) (.ref 4), .pair .eq (.ref 5) (.imm 0), .pair .ushr (.ref 2) (.imm 24), .pair .bit_and (.ref 7) (.imm 255), .pair .eq (.ref 8) (.imm 255), .pair .eq (.ref 2) (.imm 0), .sel (.ref 6) (.ref 9) (.imm 0), .sel (.ref 10) (.imm 1) (.ref 11), .pair .lt (.ref 1) (.imm 16), .pair .gt (.ref 1) (.imm 65535), .sel (.ref 14) (.imm 0) (.imm 1), .sel (.ref 13) (.imm 0) (.ref 15), .sel (.ref 16) (.imm 1) (.imm 0), .sel (.ref 12) (.ref 17) (.imm 0)]
-def machineProc61864 : Proc Load := ⟨2, native61864, (.ldr 18), 160⟩
-def vmProc61864 : Proc Arg := ⟨2, source61864, (.ref 18), 160⟩
-theorem checked61864 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 160 native61864 (.ldr 18) =
-      (vm calls (.ref 18) source61864 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 160 native61864 (.ldr 18)
-    source61864 (.ref 18) rfl rfl
-#print axioms checked61864
-
-def native62244 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 0 []), .pair .ushr (.ldr 2) (.wide 1 []), .pair .ge (.ldr 1) (.ldr 4), .sel (.ldr 5) (.wide 1 []) (.wide 0 []), .sel (.ldr 3) (.wide 1 []) (.ldr 6)]
-def source62244 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 0), .pair .ushr (.ref 2) (.imm 1), .pair .ge (.ref 1) (.ref 4), .sel (.ref 5) (.imm 1) (.imm 0), .sel (.ref 3) (.imm 1) (.ref 6)]
-def machineProc62244 : Proc Load := ⟨3, native62244, (.ldr 7), 80⟩
-def vmProc62244 : Proc Arg := ⟨3, source62244, (.ref 7), 80⟩
-theorem checked62244 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 80 native62244 (.ldr 7) =
-      (vm calls (.ref 7) source62244 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 80 native62244 (.ldr 7)
-    source62244 (.ref 7) rfl rfl
-#print axioms checked62244
-
-def native62384 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65535 []), .pair .ushr (.ldr 0) (.wide 16 []), .pair .bit_and (.ldr 4) (.wide 7 []), .pair .eq (.ldr 5) (.wide 6 []), .pair .bit_and (.ldr 1) (.wide 65535 [⟨1, 65535⟩]), .pair .ushr (.ldr 1) (.wide 32 []), .pair .bit_and (.ldr 2) (.wide 65535 [⟨1, 65535⟩]), .pair .ushr (.ldr 2) (.wide 32 []), .pair .gt (.ldr 9) (.wide 0 []), .pair .eq (.ldr 7) (.ldr 9), .pair .ne (.ldr 8) (.ldr 9), .sel (.ldr 12) (.ldr 13) (.wide 0 []), .sel (.ldr 11) (.ldr 14) (.wide 0 []), .pair .gt (.ldr 10) (.wide 0 []), .pair .eq (.ldr 8) (.ldr 10), .sel (.ldr 16) (.ldr 17) (.wide 0 []), .pair .eq (.ldr 3) (.wide 1 []), .pair .eq (.ldr 3) (.wide 2 []), .sel (.ldr 6) (.wide 2 []) (.wide 0 []), .sel (.ldr 18) (.ldr 21) (.wide 0 []), .sel (.ldr 20) (.ldr 22) (.wide 0 []), .sel (.ldr 19) (.wide 1 []) (.ldr 23), .sel (.ldr 15) (.ldr 24) (.wide 0 [])]
-def source62384 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 65535), .pair .ushr (.ref 0) (.imm 16), .pair .bit_and (.ref 4) (.imm 7), .pair .eq (.ref 5) (.imm 6), .pair .bit_and (.ref 1) (.imm 4294967295), .pair .ushr (.ref 1) (.imm 32), .pair .bit_and (.ref 2) (.imm 4294967295), .pair .ushr (.ref 2) (.imm 32), .pair .gt (.ref 9) (.imm 0), .pair .eq (.ref 7) (.ref 9), .pair .ne (.ref 8) (.ref 9), .sel (.ref 12) (.ref 13) (.imm 0), .sel (.ref 11) (.ref 14) (.imm 0), .pair .gt (.ref 10) (.imm 0), .pair .eq (.ref 8) (.ref 10), .sel (.ref 16) (.ref 17) (.imm 0), .pair .eq (.ref 3) (.imm 1), .pair .eq (.ref 3) (.imm 2), .sel (.ref 6) (.imm 2) (.imm 0), .sel (.ref 18) (.ref 21) (.imm 0), .sel (.ref 20) (.ref 22) (.imm 0), .sel (.ref 19) (.imm 1) (.ref 23), .sel (.ref 15) (.ref 24) (.imm 0)]
-def machineProc62384 : Proc Load := ⟨3, native62384, (.ldr 25), 224⟩
-def vmProc62384 : Proc Arg := ⟨3, source62384, (.ref 25), 224⟩
-theorem checked62384 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 224 native62384 (.ldr 25) =
-      (vm calls (.ref 25) source62384 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 224 native62384 (.ldr 25)
-    source62384 (.ref 25) rfl rfl
-#print axioms checked62384
-
-def native62892 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 1 []), .pair .le (.ldr 1) (.wide 12284 []), .sel (.ldr 4) (.wide 1 []) (.wide 303 []), .sel (.ldr 3) (.ldr 5) (.wide 266 []), .pair .eq (.ldr 0) (.wide 20 []), .pair .eq (.ldr 1) (.wide 32 []), .sel (.ldr 8) (.wide 2 []) (.wide 306 []), .sel (.ldr 7) (.ldr 9) (.wide 266 []), .pair .eq (.ldr 0) (.wide 24 []), .pair .eq (.ldr 1) (.wide 1 []), .sel (.ldr 12) (.wide 3 []) (.wide 306 []), .sel (.ldr 11) (.ldr 13) (.wide 266 []), .pair .eq (.ldr 2) (.wide 0 []), .pair .eq (.ldr 2) (.wide 4 []), .pair .eq (.ldr 2) (.wide 1 []), .pair .eq (.ldr 2) (.wide 2 []), .sel (.ldr 18) (.ldr 14) (.wide 266 []), .sel (.ldr 17) (.ldr 10) (.ldr 19), .sel (.ldr 16) (.ldr 6) (.ldr 20), .sel (.ldr 15) (.ldr 6) (.ldr 21)]
-def source62892 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 1), .pair .le (.ref 1) (.imm 12284), .sel (.ref 4) (.imm 1) (.imm 303), .sel (.ref 3) (.ref 5) (.imm 266), .pair .eq (.ref 0) (.imm 20), .pair .eq (.ref 1) (.imm 32), .sel (.ref 8) (.imm 2) (.imm 306), .sel (.ref 7) (.ref 9) (.imm 266), .pair .eq (.ref 0) (.imm 24), .pair .eq (.ref 1) (.imm 1), .sel (.ref 12) (.imm 3) (.imm 306), .sel (.ref 11) (.ref 13) (.imm 266), .pair .eq (.ref 2) (.imm 0), .pair .eq (.ref 2) (.imm 4), .pair .eq (.ref 2) (.imm 1), .pair .eq (.ref 2) (.imm 2), .sel (.ref 18) (.ref 14) (.imm 266), .sel (.ref 17) (.ref 10) (.ref 19), .sel (.ref 16) (.ref 6) (.ref 20), .sel (.ref 15) (.ref 6) (.ref 21)]
-def machineProc62892 : Proc Load := ⟨3, native62892, (.ldr 22), 192⟩
-def vmProc62892 : Proc Arg := ⟨3, source62892, (.ref 22), 192⟩
-theorem checked62892 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 192 native62892 (.ldr 22) =
-      (vm calls (.ref 22) source62892 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 192 native62892 (.ldr 22)
-    source62892 (.ref 22) rfl rfl
-#print axioms checked62892
-
-def native63368 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 1) (.wide 65535 []), .pair .wadd (.ldr 2) (.wide 1 []), .pair .ushr (.ldr 0) (.wide 48 []), .pair .bit_and (.ldr 4) (.wide 15 []), .pair .eq (.ldr 5) (.wide 0 []), .pair .lt (.ldr 3) (.wide 2 []), .pair .lt (.ldr 3) (.wide 16 []), .sel (.ldr 8) (.ldr 3) (.wide 16 []), .sel (.ldr 7) (.wide 0 []) (.ldr 9), .sel (.ldr 6) (.ldr 10) (.wide 0 [])]
-def source63368 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 1) (.imm 65535), .pair .wadd (.ref 2) (.imm 1), .pair .ushr (.ref 0) (.imm 48), .pair .bit_and (.ref 4) (.imm 15), .pair .eq (.ref 5) (.imm 0), .pair .lt (.ref 3) (.imm 2), .pair .lt (.ref 3) (.imm 16), .sel (.ref 8) (.ref 3) (.imm 16), .sel (.ref 7) (.imm 0) (.ref 9), .sel (.ref 6) (.ref 10) (.imm 0)]
-def machineProc63368 : Proc Load := ⟨1, native63368, (.ldr 11), 112⟩
-def vmProc63368 : Proc Arg := ⟨1, source63368, (.ref 11), 112⟩
-theorem checked63368 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 112 native63368 (.ldr 11) =
-      (vm calls (.ref 11) source63368 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 112 native63368 (.ldr 11)
-    source63368 (.ref 11) rfl rfl
-#print axioms checked63368
-
-def native63608 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 1) (.wide 65535 []), .pair .ushr (.ldr 0) (.wide 16 []), .pair .bit_and (.ldr 3) (.wide 65535 []), .pair .ushr (.ldr 0) (.wide 32 []), .pair .bit_and (.ldr 5) (.wide 65535 []), .pair .wadd (.ldr 2) (.wide 40503 []), .pair .shl (.ldr 4) (.wide 1 []), .pair .shl (.ldr 6) (.wide 3 []), .pair .bit_xor (.ldr 8) (.ldr 9), .pair .bit_xor (.ldr 7) (.ldr 10), .pair .wmul (.ldr 11) (.wide 62557 [⟨1, 1126⟩]), .pair .ushr (.ldr 12) (.wide 16 []), .pair .bit_xor (.ldr 12) (.ldr 13), .pair .ushr (.ldr 14) (.wide 0 []), .pair .bit_and (.ldr 15) (.wide 65535 [])]
-def source63608 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 1) (.imm 65535), .pair .ushr (.ref 0) (.imm 16), .pair .bit_and (.ref 3) (.imm 65535), .pair .ushr (.ref 0) (.imm 32), .pair .bit_and (.ref 5) (.imm 65535), .pair .wadd (.ref 2) (.imm 40503), .pair .shl (.ref 4) (.imm 1), .pair .shl (.ref 6) (.imm 3), .pair .bit_xor (.ref 8) (.ref 9), .pair .bit_xor (.ref 7) (.ref 10), .pair .wmul (.ref 11) (.imm 73856093), .pair .ushr (.ref 12) (.imm 16), .pair .bit_xor (.ref 12) (.ref 13), .pair .ushr (.ref 14) (.imm 0), .pair .bit_and (.ref 15) (.imm 65535)]
-def machineProc63608 : Proc Load := ⟨1, native63608, (.ldr 16), 144⟩
-def vmProc63608 : Proc Arg := ⟨1, source63608, (.ref 16), 144⟩
-theorem checked63608 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 144 native63608 (.ldr 16) =
-      (vm calls (.ref 16) source63608 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 144 native63608 (.ldr 16)
-    source63608 (.ref 16) rfl rfl
-#print axioms checked63608
-
-def native63896 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 4 []), .pair .bit_and (.ldr 2) (.wide 255 []), .call 39208 [(.ldr 1)], .call 55856 [(.ldr 1)], .pair .eq (.ldr 1) (.wide 45 []), .sel (.ldr 6) (.wide 1 []) (.wide 0 []), .pair .bit_or (.ldr 5) (.ldr 7), .call 36792 [(.ldr 3)], .pair .eq (.ldr 4) (.ldr 9), .pair .lt (.ldr 3) (.wide 14 []), .pair .ushr (.ldr 0) (.wide 12 []), .pair .bit_and (.ldr 12) (.wide 1 []), .sel (.ldr 11) (.ldr 13) (.wide 0 []), .sel (.ldr 10) (.ldr 14) (.wide 0 []), .call 14540 [(.ldr 3)], .pair .eq (.ldr 4) (.ldr 16), .pair .lt (.ldr 3) (.wide 17 []), .pair .ushr (.ldr 0) (.wide 13 []), .pair .bit_and (.ldr 19) (.wide 1 []), .sel (.ldr 18) (.ldr 20) (.wide 0 []), .sel (.ldr 17) (.ldr 21) (.wide 0 []), .pair .bit_and (.ldr 0) (.wide 49152 [⟨1, 65535⟩, ⟨2, 65535⟩]), .pair .eq (.ldr 3) (.wide 14 []), .pair .ushr (.ldr 0) (.wide 12 []), .pair .bit_and (.ldr 25) (.wide 1 []), .sel (.ldr 24) (.ldr 26) (.wide 0 []), .pair .eq (.ldr 3) (.wide 17 []), .pair .ushr (.ldr 0) (.wide 13 []), .pair .bit_and (.ldr 29) (.wide 1 []), .sel (.ldr 28) (.ldr 30) (.wide 0 []), .pair .eq (.ldr 31) (.wide 1 []), .pair .ushr (.ldr 0) (.wide 14 []), .pair .bit_and (.ldr 33) (.wide 1 []), .pair .bit_and (.ldr 27) (.ldr 34), .pair .eq (.ldr 35) (.wide 1 []), .pair .bit_or (.wide 3 []) (.ldr 23), .pair .shl (.ldr 27) (.wide 12 []), .pair .bit_or (.ldr 37) (.ldr 38), .sel (.ldr 36) (.wide 15 []) (.ldr 39), .sel (.ldr 32) (.wide 15 []) (.ldr 40), .pair .eq (.ldr 1) (.wide 58 []), .pair .gt (.ldr 3) (.wide 0 []), .sel (.ldr 43) (.ldr 41) (.wide 15 []), .pair .eq (.ldr 8) (.wide 1 []), .pair .lt (.ldr 3) (.wide 60 []), .pair .bit_or (.wide 2 []) (.ldr 23), .pair .wadd (.ldr 3) (.wide 1 []), .pair .shl (.ldr 48) (.wide 4 []), .pair .bit_or (.ldr 47) (.ldr 49), .pair .shl (.ldr 15) (.wide 12 []), .pair .shl (.ldr 22) (.wide 13 []), .pair .bit_or (.ldr 51) (.ldr 52), .pair .bit_or (.ldr 50) (.ldr 53), .sel (.ldr 46) (.ldr 54) (.wide 15 []), .sel (.ldr 45) (.ldr 55) (.wide 15 []), .sel (.ldr 42) (.ldr 44) (.ldr 56)]
-def source63896 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 4), .pair .bit_and (.ref 2) (.imm 255), .call 39208 [(.ref 1)], .call 55856 [(.ref 1)], .pair .eq (.ref 1) (.imm 45), .sel (.ref 6) (.imm 1) (.imm 0), .pair .bit_or (.ref 5) (.ref 7), .call 36792 [(.ref 3)], .pair .eq (.ref 4) (.ref 9), .pair .lt (.ref 3) (.imm 14), .pair .ushr (.ref 0) (.imm 12), .pair .bit_and (.ref 12) (.imm 1), .sel (.ref 11) (.ref 13) (.imm 0), .sel (.ref 10) (.ref 14) (.imm 0), .call 14540 [(.ref 3)], .pair .eq (.ref 4) (.ref 16), .pair .lt (.ref 3) (.imm 17), .pair .ushr (.ref 0) (.imm 13), .pair .bit_and (.ref 19) (.imm 1), .sel (.ref 18) (.ref 20) (.imm 0), .sel (.ref 17) (.ref 21) (.imm 0), .pair .bit_and (.ref 0) (.imm 281474976694272), .pair .eq (.ref 3) (.imm 14), .pair .ushr (.ref 0) (.imm 12), .pair .bit_and (.ref 25) (.imm 1), .sel (.ref 24) (.ref 26) (.imm 0), .pair .eq (.ref 3) (.imm 17), .pair .ushr (.ref 0) (.imm 13), .pair .bit_and (.ref 29) (.imm 1), .sel (.ref 28) (.ref 30) (.imm 0), .pair .eq (.ref 31) (.imm 1), .pair .ushr (.ref 0) (.imm 14), .pair .bit_and (.ref 33) (.imm 1), .pair .bit_and (.ref 27) (.ref 34), .pair .eq (.ref 35) (.imm 1), .pair .bit_or (.imm 3) (.ref 23), .pair .shl (.ref 27) (.imm 12), .pair .bit_or (.ref 37) (.ref 38), .sel (.ref 36) (.imm 15) (.ref 39), .sel (.ref 32) (.imm 15) (.ref 40), .pair .eq (.ref 1) (.imm 58), .pair .gt (.ref 3) (.imm 0), .sel (.ref 43) (.ref 41) (.imm 15), .pair .eq (.ref 8) (.imm 1), .pair .lt (.ref 3) (.imm 60), .pair .bit_or (.imm 2) (.ref 23), .pair .wadd (.ref 3) (.imm 1), .pair .shl (.ref 48) (.imm 4), .pair .bit_or (.ref 47) (.ref 49), .pair .shl (.ref 15) (.imm 12), .pair .shl (.ref 22) (.imm 13), .pair .bit_or (.ref 51) (.ref 52), .pair .bit_or (.ref 50) (.ref 53), .sel (.ref 46) (.ref 54) (.imm 15), .sel (.ref 45) (.ref 55) (.imm 15), .sel (.ref 42) (.ref 44) (.ref 56)]
-def machineProc63896 : Proc Load := ⟨2, native63896, (.ldr 57), 480⟩
-def vmProc63896 : Proc Arg := ⟨2, source63896, (.ref 57), 480⟩
-theorem checked63896 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 480 native63896 (.ldr 57) =
-      (vm calls (.ref 57) source63896 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 480 native63896 (.ldr 57)
-    source63896 (.ref 57) rfl rfl
-#print axioms checked63896
-
-def native64988 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 16 []), .pair .bit_and (.ldr 2) (.wide 15 []), .pair .ushr (.ldr 0) (.wide 20 []), .pair .bit_and (.ldr 4) (.wide 1 []), .pair .gt (.ldr 3) (.wide 0 []), .pair .wsub (.ldr 3) (.wide 1 []), .sel (.ldr 6) (.ldr 7) (.wide 0 []), .pair .eq (.ldr 5) (.wide 1 []), .pair .bit_and (.ldr 0) (.wide 65535 [⟨1, 65520⟩, ⟨2, 65535⟩, ⟨3, 65535⟩]), .pair .bit_and (.ldr 8) (.wide 15 []), .pair .shl (.ldr 11) (.wide 16 []), .pair .bit_or (.ldr 10) (.ldr 12), .sel (.ldr 9) (.ldr 0) (.ldr 13), .pair .bit_and (.ldr 0) (.wide 65535 [⟨1, 65519⟩, ⟨2, 65535⟩, ⟨3, 65535⟩]), .pair .bit_and (.wide 1 []) (.wide 1 []), .pair .shl (.ldr 16) (.wide 20 []), .pair .bit_or (.ldr 15) (.ldr 17), .pair .bit_and (.ldr 18) (.wide 65535 [⟨1, 65520⟩, ⟨2, 65535⟩, ⟨3, 65535⟩]), .pair .bit_and (.wide 0 []) (.wide 15 []), .pair .shl (.ldr 20) (.wide 16 []), .pair .bit_or (.ldr 19) (.ldr 21), .pair .eq (.ldr 1) (.wide 1 []), .sel (.ldr 23) (.ldr 22) (.ldr 14)]
-def source64988 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 16), .pair .bit_and (.ref 2) (.imm 15), .pair .ushr (.ref 0) (.imm 20), .pair .bit_and (.ref 4) (.imm 1), .pair .gt (.ref 3) (.imm 0), .pair .wsub (.ref 3) (.imm 1), .sel (.ref 6) (.ref 7) (.imm 0), .pair .eq (.ref 5) (.imm 1), .pair .bit_and (.ref 0) (.imm 18446744073708568575), .pair .bit_and (.ref 8) (.imm 15), .pair .shl (.ref 11) (.imm 16), .pair .bit_or (.ref 10) (.ref 12), .sel (.ref 9) (.ref 0) (.ref 13), .pair .bit_and (.ref 0) (.imm 18446744073708503039), .pair .bit_and (.imm 1) (.imm 1), .pair .shl (.ref 16) (.imm 20), .pair .bit_or (.ref 15) (.ref 17), .pair .bit_and (.ref 18) (.imm 18446744073708568575), .pair .bit_and (.imm 0) (.imm 15), .pair .shl (.ref 20) (.imm 16), .pair .bit_or (.ref 19) (.ref 21), .pair .eq (.ref 1) (.imm 1), .sel (.ref 23) (.ref 22) (.ref 14)]
-def machineProc64988 : Proc Load := ⟨2, native64988, (.ldr 24), 208⟩
-def vmProc64988 : Proc Arg := ⟨2, source64988, (.ref 24), 208⟩
-theorem checked64988 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 208 native64988 (.ldr 24) =
-      (vm calls (.ref 24) source64988 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 208 native64988 (.ldr 24)
-    source64988 (.ref 24) rfl rfl
-#print axioms checked64988
-
-def native65460 : List (Row Load) := [.pair .bit_and (.ldr 3) (.wide 255 []), .pair .ushr (.ldr 3) (.wide 8 []), .pair .bit_and (.ldr 5) (.wide 1 []), .pair .eq (.ldr 0) (.wide 23 []), .sel (.ldr 7) (.wide 16640 []) (.wide 16384 []), .pair .eq (.ldr 4) (.wide 0 []), .pair .eq (.ldr 4) (.wide 4 []), .sel (.ldr 9) (.wide 1 []) (.ldr 10), .sel (.ldr 11) (.wide 1 []) (.wide 266 []), .pair .eq (.ldr 4) (.wide 1 []), .pair .eq (.ldr 4) (.wide 4 []), .sel (.ldr 14) (.wide 2 []) (.wide 266 []), .sel (.ldr 13) (.wide 2 []) (.ldr 15), .sel (.ldr 11) (.wide 5 []) (.wide 6 []), .pair .eq (.ldr 4) (.wide 1 []), .pair .eq (.ldr 4) (.wide 2 []), .pair .eq (.ldr 4) (.wide 4 []), .pair .eq (.ldr 6) (.wide 1 []), .sel (.ldr 21) (.wide 7 []) (.wide 266 []), .sel (.ldr 20) (.ldr 22) (.wide 266 []), .sel (.ldr 19) (.wide 4 []) (.ldr 23), .sel (.ldr 18) (.wide 3 []) (.ldr 24), .pair .eq (.ldr 0) (.wide 22 []), .pair .eq (.ldr 0) (.wide 23 []), .pair .eq (.ldr 0) (.wide 20 []), .pair .eq (.ldr 0) (.wide 21 []), .sel (.ldr 29) (.ldr 17) (.wide 266 []), .sel (.ldr 28) (.ldr 16) (.ldr 30), .sel (.ldr 27) (.ldr 25) (.ldr 31), .sel (.ldr 26) (.ldr 12) (.ldr 32), .pair .eq (.ldr 2) (.wide 0 []), .pair .gt (.ldr 2) (.ldr 8), .pair .eq (.ldr 4) (.wide 3 []), .pair .gt (.ldr 4) (.wide 4 []), .sel (.ldr 37) (.wide 336 []) (.ldr 33), .sel (.ldr 36) (.wide 336 []) (.ldr 38), .sel (.ldr 35) (.wide 278 []) (.ldr 39), .sel (.ldr 34) (.wide 266 []) (.ldr 40)]
-def source65460 : List (Row Arg) := [.pair .bit_and (.ref 3) (.imm 255), .pair .ushr (.ref 3) (.imm 8), .pair .bit_and (.ref 5) (.imm 1), .pair .eq (.ref 0) (.imm 23), .sel (.ref 7) (.imm 16640) (.imm 16384), .pair .eq (.ref 4) (.imm 0), .pair .eq (.ref 4) (.imm 4), .sel (.ref 9) (.imm 1) (.ref 10), .sel (.ref 11) (.imm 1) (.imm 266), .pair .eq (.ref 4) (.imm 1), .pair .eq (.ref 4) (.imm 4), .sel (.ref 14) (.imm 2) (.imm 266), .sel (.ref 13) (.imm 2) (.ref 15), .sel (.ref 11) (.imm 5) (.imm 6), .pair .eq (.ref 4) (.imm 1), .pair .eq (.ref 4) (.imm 2), .pair .eq (.ref 4) (.imm 4), .pair .eq (.ref 6) (.imm 1), .sel (.ref 21) (.imm 7) (.imm 266), .sel (.ref 20) (.ref 22) (.imm 266), .sel (.ref 19) (.imm 4) (.ref 23), .sel (.ref 18) (.imm 3) (.ref 24), .pair .eq (.ref 0) (.imm 22), .pair .eq (.ref 0) (.imm 23), .pair .eq (.ref 0) (.imm 20), .pair .eq (.ref 0) (.imm 21), .sel (.ref 29) (.ref 17) (.imm 266), .sel (.ref 28) (.ref 16) (.ref 30), .sel (.ref 27) (.ref 25) (.ref 31), .sel (.ref 26) (.ref 12) (.ref 32), .pair .eq (.ref 2) (.imm 0), .pair .gt (.ref 2) (.ref 8), .pair .eq (.ref 4) (.imm 3), .pair .gt (.ref 4) (.imm 4), .sel (.ref 37) (.imm 336) (.ref 33), .sel (.ref 36) (.imm 336) (.ref 38), .sel (.ref 35) (.imm 278) (.ref 39), .sel (.ref 34) (.imm 266) (.ref 40)]
-def machineProc65460 : Proc Load := ⟨4, native65460, (.ldr 41), 352⟩
-def vmProc65460 : Proc Arg := ⟨4, source65460, (.ref 41), 352⟩
-theorem checked65460 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 352 native65460 (.ldr 41) =
-      (vm calls (.ref 41) source65460 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 352 native65460 (.ldr 41)
-    source65460 (.ref 41) rfl rfl
-#print axioms checked65460
-
-def native66320 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 2) (.wide 15 []), .pair .ushr (.ldr 0) (.wide 4 []), .pair .bit_and (.ldr 4) (.wide 255 []), .pair .bit_and (.ldr 0) (.wide 49152 [⟨1, 65535⟩, ⟨2, 65535⟩]), .pair .ushr (.ldr 0) (.wide 32 []), .pair .bit_and (.ldr 7) (.wide 65535 []), .pair .wadd (.ldr 8) (.wide 1 []), .call 17028 [(.ldr 5)], .pair .eq (.ldr 1) (.ldr 10), .pair .eq (.ldr 5) (.wide 16 []), .pair .wadd (.ldr 5) (.wide 1 []), .pair .shl (.ldr 13) (.wide 4 []), .sel (.ldr 12) (.wide 1 []) (.ldr 14), .sel (.ldr 11) (.ldr 15) (.wide 15 []), .pair .eq (.ldr 1) (.wide 13 []), .pair .bit_or (.wide 6 []) (.ldr 6), .pair .bit_or (.wide 2 []) (.ldr 6), .pair .bit_or (.ldr 19) (.wide 12288 []), .call 63896 [(.ldr 20), (.ldr 1)], .sel (.ldr 17) (.ldr 18) (.ldr 21), .pair .eq (.ldr 1) (.wide 10 []), .pair .ushr (.ldr 0) (.wide 14 []), .pair .bit_and (.ldr 24) (.wide 1 []), .pair .eq (.ldr 25) (.wide 1 []), .pair .bit_or (.wide 7 []) (.ldr 6), .sel (.ldr 26) (.ldr 27) (.wide 15 []), .sel (.ldr 23) (.ldr 28) (.wide 15 []), .pair .ushr (.ldr 0) (.wide 16 []), .pair .bit_and (.ldr 30) (.wide 65535 []), .pair .le (.ldr 9) (.ldr 31), .pair .bit_and (.ldr 0) (.wide 16384 [⟨1, 65535⟩]), .pair .bit_or (.wide 7 []) (.ldr 33), .pair .shl (.ldr 9) (.wide 32 []), .pair .bit_or (.ldr 34) (.ldr 35), .sel (.ldr 32) (.ldr 36) (.wide 15 []), .pair .lt (.ldr 3) (.wide 2 []), .pair .eq (.ldr 3) (.wide 0 []), .sel (.ldr 39) (.ldr 16) (.ldr 22), .pair .lt (.ldr 3) (.wide 5 []), .pair .eq (.ldr 3) (.wide 2 []), .call 63896 [(.ldr 0), (.ldr 1)], .call 42596 [(.ldr 0), (.ldr 1)], .sel (.ldr 42) (.ldr 43) (.ldr 44), .pair .eq (.ldr 3) (.wide 5 []), .pair .eq (.ldr 1) (.wide 10 []), .pair .bit_or (.wide 1 []) (.ldr 6), .sel (.ldr 47) (.ldr 48) (.wide 15 []), .pair .eq (.ldr 3) (.wide 6 []), .pair .eq (.ldr 3) (.wide 7 []), .sel (.ldr 51) (.ldr 37) (.wide 15 []), .sel (.ldr 50) (.ldr 29) (.ldr 52), .sel (.ldr 46) (.ldr 49) (.ldr 53), .sel (.ldr 41) (.ldr 45) (.ldr 54), .sel (.ldr 38) (.ldr 40) (.ldr 55)]
-def source66320 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 2) (.imm 15), .pair .ushr (.ref 0) (.imm 4), .pair .bit_and (.ref 4) (.imm 255), .pair .bit_and (.ref 0) (.imm 281474976694272), .pair .ushr (.ref 0) (.imm 32), .pair .bit_and (.ref 7) (.imm 65535), .pair .wadd (.ref 8) (.imm 1), .call 17028 [(.ref 5)], .pair .eq (.ref 1) (.ref 10), .pair .eq (.ref 5) (.imm 16), .pair .wadd (.ref 5) (.imm 1), .pair .shl (.ref 13) (.imm 4), .sel (.ref 12) (.imm 1) (.ref 14), .sel (.ref 11) (.ref 15) (.imm 15), .pair .eq (.ref 1) (.imm 13), .pair .bit_or (.imm 6) (.ref 6), .pair .bit_or (.imm 2) (.ref 6), .pair .bit_or (.ref 19) (.imm 12288), .call 63896 [(.ref 20), (.ref 1)], .sel (.ref 17) (.ref 18) (.ref 21), .pair .eq (.ref 1) (.imm 10), .pair .ushr (.ref 0) (.imm 14), .pair .bit_and (.ref 24) (.imm 1), .pair .eq (.ref 25) (.imm 1), .pair .bit_or (.imm 7) (.ref 6), .sel (.ref 26) (.ref 27) (.imm 15), .sel (.ref 23) (.ref 28) (.imm 15), .pair .ushr (.ref 0) (.imm 16), .pair .bit_and (.ref 30) (.imm 65535), .pair .le (.ref 9) (.ref 31), .pair .bit_and (.ref 0) (.imm 4294918144), .pair .bit_or (.imm 7) (.ref 33), .pair .shl (.ref 9) (.imm 32), .pair .bit_or (.ref 34) (.ref 35), .sel (.ref 32) (.ref 36) (.imm 15), .pair .lt (.ref 3) (.imm 2), .pair .eq (.ref 3) (.imm 0), .sel (.ref 39) (.ref 16) (.ref 22), .pair .lt (.ref 3) (.imm 5), .pair .eq (.ref 3) (.imm 2), .call 63896 [(.ref 0), (.ref 1)], .call 42596 [(.ref 0), (.ref 1)], .sel (.ref 42) (.ref 43) (.ref 44), .pair .eq (.ref 3) (.imm 5), .pair .eq (.ref 1) (.imm 10), .pair .bit_or (.imm 1) (.ref 6), .sel (.ref 47) (.ref 48) (.imm 15), .pair .eq (.ref 3) (.imm 6), .pair .eq (.ref 3) (.imm 7), .sel (.ref 51) (.ref 37) (.imm 15), .sel (.ref 50) (.ref 29) (.ref 52), .sel (.ref 46) (.ref 49) (.ref 53), .sel (.ref 41) (.ref 45) (.ref 54), .sel (.ref 38) (.ref 40) (.ref 55)]
-def machineProc66320 : Proc Load := ⟨2, native66320, (.ldr 56), 464⟩
-def vmProc66320 : Proc Arg := ⟨2, source66320, (.ref 56), 464⟩
-theorem checked66320 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 464 native66320 (.ldr 56) =
-      (vm calls (.ref 56) source66320 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 464 native66320 (.ldr 56)
-    source66320 (.ref 56) rfl rfl
-#print axioms checked66320
-
-def native67424 : List (Row Load) := [.call 55964 [(.wide 200 []), (.wide 1 []), (.wide 1 []), (.ldr 3)], .call 55964 [(.wide 405 []), (.wide 1 []), (.wide 1 []), (.ldr 3)], .pair .eq (.ldr 1) (.wide 1 []), .pair .eq (.ldr 1) (.wide 2 []), .sel (.ldr 7) (.wide 1 []) (.wide 0 []), .sel (.ldr 6) (.wide 1 []) (.ldr 8), .pair .eq (.ldr 0) (.wide 4 []), .pair .eq (.ldr 0) (.wide 5 []), .sel (.ldr 11) (.wide 17 []) (.wide 18 []), .sel (.ldr 10) (.wide 16 []) (.ldr 12), .pair .eq (.ldr 0) (.wide 2 []), .pair .eq (.ldr 9) (.wide 1 []), .call 61056 [(.wide 200 []), (.wide 12 []), (.ldr 2), (.ldr 4)], .call 61056 [(.wide 405 []), (.wide 30 []), (.wide 1 []), (.ldr 5)], .sel (.ldr 15) (.ldr 16) (.ldr 17), .pair .eq (.ldr 0) (.wide 3 []), .call 71744 [(.ldr 1), (.ldr 2), (.ldr 3)], .pair .ge (.ldr 0) (.wide 4 []), .pair .le (.ldr 0) (.wide 6 []), .sel (.ldr 21) (.ldr 22) (.wide 0 []), .pair .eq (.ldr 1) (.wide 3 []), .call 61056 [(.wide 200 []), (.ldr 13), (.wide 1 []), (.ldr 4)], .call 61056 [(.wide 405 []), (.wide 30 []), (.wide 1 []), (.ldr 5)], .sel (.ldr 24) (.ldr 25) (.ldr 26), .call 1748 [(.ldr 0), (.ldr 1), (.ldr 3)], .sel (.ldr 23) (.ldr 27) (.ldr 28), .sel (.ldr 19) (.ldr 20) (.ldr 29), .sel (.ldr 14) (.ldr 18) (.ldr 30)]
-def source67424 : List (Row Arg) := [.call 55964 [(.imm 200), (.imm 1), (.imm 1), (.ref 3)], .call 55964 [(.imm 405), (.imm 1), (.imm 1), (.ref 3)], .pair .eq (.ref 1) (.imm 1), .pair .eq (.ref 1) (.imm 2), .sel (.ref 7) (.imm 1) (.imm 0), .sel (.ref 6) (.imm 1) (.ref 8), .pair .eq (.ref 0) (.imm 4), .pair .eq (.ref 0) (.imm 5), .sel (.ref 11) (.imm 17) (.imm 18), .sel (.ref 10) (.imm 16) (.ref 12), .pair .eq (.ref 0) (.imm 2), .pair .eq (.ref 9) (.imm 1), .call 61056 [(.imm 200), (.imm 12), (.ref 2), (.ref 4)], .call 61056 [(.imm 405), (.imm 30), (.imm 1), (.ref 5)], .sel (.ref 15) (.ref 16) (.ref 17), .pair .eq (.ref 0) (.imm 3), .call 71744 [(.ref 1), (.ref 2), (.ref 3)], .pair .ge (.ref 0) (.imm 4), .pair .le (.ref 0) (.imm 6), .sel (.ref 21) (.ref 22) (.imm 0), .pair .eq (.ref 1) (.imm 3), .call 61056 [(.imm 200), (.ref 13), (.imm 1), (.ref 4)], .call 61056 [(.imm 405), (.imm 30), (.imm 1), (.ref 5)], .sel (.ref 24) (.ref 25) (.ref 26), .call 1748 [(.ref 0), (.ref 1), (.ref 3)], .sel (.ref 23) (.ref 27) (.ref 28), .sel (.ref 19) (.ref 20) (.ref 29), .sel (.ref 14) (.ref 18) (.ref 30)]
-def machineProc67424 : Proc Load := ⟨4, native67424, (.ldr 31), 272⟩
-def vmProc67424 : Proc Arg := ⟨4, source67424, (.ref 31), 272⟩
-theorem checked67424 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 272 native67424 (.ldr 31) =
-      (vm calls (.ref 31) source67424 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 272 native67424 (.ldr 31)
-    source67424 (.ref 31) rfl rfl
-#print axioms checked67424
-
-def native68120 : List (Row Load) := [.pair .ge (.ldr 1) (.wide 1 []), .pair .le (.ldr 1) (.wide 6 []), .sel (.ldr 4) (.ldr 5) (.wide 0 []), .pair .ge (.ldr 3) (.wide 0 []), .pair .le (.ldr 3) (.wide 16384 []), .sel (.ldr 7) (.ldr 8) (.wide 0 []), .pair .eq (.ldr 0) (.wide 0 []), .pair .eq (.ldr 1) (.wide 1 []), .pair .eq (.ldr 2) (.wide 1 []), .sel (.ldr 12) (.wide 200 []) (.wide 401 []), .sel (.ldr 11) (.wide 200 []) (.ldr 13), .sel (.ldr 9) (.ldr 14) (.wide 413 []), .sel (.ldr 6) (.ldr 15) (.wide 400 []), .sel (.ldr 10) (.wide 400 []) (.ldr 16)]
-def source68120 : List (Row Arg) := [.pair .ge (.ref 1) (.imm 1), .pair .le (.ref 1) (.imm 6), .sel (.ref 4) (.ref 5) (.imm 0), .pair .ge (.ref 3) (.imm 0), .pair .le (.ref 3) (.imm 16384), .sel (.ref 7) (.ref 8) (.imm 0), .pair .eq (.ref 0) (.imm 0), .pair .eq (.ref 1) (.imm 1), .pair .eq (.ref 2) (.imm 1), .sel (.ref 12) (.imm 200) (.imm 401), .sel (.ref 11) (.imm 200) (.ref 13), .sel (.ref 9) (.ref 14) (.imm 413), .sel (.ref 6) (.ref 15) (.imm 400), .sel (.ref 10) (.imm 400) (.ref 16)]
-def machineProc68120 : Proc Load := ⟨4, native68120, (.ldr 17), 160⟩
-def vmProc68120 : Proc Arg := ⟨4, source68120, (.ref 17), 160⟩
-theorem checked68120 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 160 native68120 (.ldr 17) =
-      (vm calls (.ref 17) source68120 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 160 native68120 (.ldr 17)
-    source68120 (.ref 17) rfl rfl
-#print axioms checked68120
-
-def native68468 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 32 []), .pair .bit_and (.ldr 2) (.wide 65535 [⟨1, 65535⟩]), .pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 4) (.wide 65535 [⟨1, 65535⟩]), .pair .ushr (.ldr 1) (.wide 32 []), .pair .bit_and (.ldr 6) (.wide 65535 [⟨1, 65535⟩]), .pair .ushr (.ldr 1) (.wide 0 []), .pair .bit_and (.ldr 8) (.wide 65535 [⟨1, 65535⟩]), .pair .wadd (.ldr 3) (.ldr 5), .pair .bit_and (.ldr 10) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_xor (.ldr 9) (.ldr 11), .call 53260 [(.ldr 12), (.wide 16 [])], .pair .wadd (.ldr 7) (.ldr 13), .pair .bit_and (.ldr 14) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_xor (.ldr 5) (.ldr 15), .call 53260 [(.ldr 16), (.wide 12 [])], .pair .wadd (.ldr 11) (.ldr 17), .pair .bit_and (.ldr 18) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_xor (.ldr 13) (.ldr 19), .call 53260 [(.ldr 20), (.wide 8 [])], .pair .wadd (.ldr 15) (.ldr 21), .pair .bit_and (.ldr 22) (.wide 65535 [⟨1, 65535⟩]), .pair .shl (.ldr 23) (.wide 32 []), .pair .bit_or (.ldr 24) (.ldr 21)]
-def source68468 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 32), .pair .bit_and (.ref 2) (.imm 4294967295), .pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 4) (.imm 4294967295), .pair .ushr (.ref 1) (.imm 32), .pair .bit_and (.ref 6) (.imm 4294967295), .pair .ushr (.ref 1) (.imm 0), .pair .bit_and (.ref 8) (.imm 4294967295), .pair .wadd (.ref 3) (.ref 5), .pair .bit_and (.ref 10) (.imm 4294967295), .pair .bit_xor (.ref 9) (.ref 11), .call 53260 [(.ref 12), (.imm 16)], .pair .wadd (.ref 7) (.ref 13), .pair .bit_and (.ref 14) (.imm 4294967295), .pair .bit_xor (.ref 5) (.ref 15), .call 53260 [(.ref 16), (.imm 12)], .pair .wadd (.ref 11) (.ref 17), .pair .bit_and (.ref 18) (.imm 4294967295), .pair .bit_xor (.ref 13) (.ref 19), .call 53260 [(.ref 20), (.imm 8)], .pair .wadd (.ref 15) (.ref 21), .pair .bit_and (.ref 22) (.imm 4294967295), .pair .shl (.ref 23) (.imm 32), .pair .bit_or (.ref 24) (.ref 21)]
-def machineProc68468 : Proc Load := ⟨2, native68468, (.ldr 25), 224⟩
-def vmProc68468 : Proc Arg := ⟨2, source68468, (.ref 25), 224⟩
-theorem checked68468 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 224 native68468 (.ldr 25) =
-      (vm calls (.ref 25) source68468 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 224 native68468 (.ldr 25)
-    source68468 (.ref 25) rfl rfl
-#print axioms checked68468
-
-def native68928 : List (Row Load) := [.pair .ge (.ldr 0) (.wide 34 []), .pair .le (.ldr 0) (.wide 0 [⟨1, 2⟩]), .pair .ge (.ldr 1) (.wide 65535 [⟨1, 5⟩]), .pair .lt (.ldr 1) (.ldr 2), .sel (.ldr 6) (.wide 1 []) (.wide 0 []), .sel (.ldr 5) (.ldr 7) (.wide 0 []), .sel (.ldr 4) (.ldr 8) (.wide 0 []), .sel (.ldr 3) (.ldr 9) (.wide 0 [])]
-def source68928 : List (Row Arg) := [.pair .ge (.ref 0) (.imm 34), .pair .le (.ref 0) (.imm 131072), .pair .ge (.ref 1) (.imm 393215), .pair .lt (.ref 1) (.ref 2), .sel (.ref 6) (.imm 1) (.imm 0), .sel (.ref 5) (.ref 7) (.imm 0), .sel (.ref 4) (.ref 8) (.imm 0), .sel (.ref 3) (.ref 9) (.imm 0)]
-def machineProc68928 : Proc Load := ⟨3, native68928, (.ldr 10), 96⟩
-def vmProc68928 : Proc Arg := ⟨3, source68928, (.ref 10), 96⟩
-theorem checked68928 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 96 native68928 (.ldr 10) =
-      (vm calls (.ref 10) source68928 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 96 native68928 (.ldr 10)
-    source68928 (.ref 10) rfl rfl
-#print axioms checked68928
-
-def native69148 : List (Row Load) := [.pair .eq (.ldr 2) (.wide 6 []), .pair .eq (.ldr 2) (.wide 17 []), .pair .eq (.ldr 2) (.wide 58 []), .sel (.ldr 6) (.wide 58 []) (.wide 0 []), .sel (.ldr 5) (.wide 17 []) (.ldr 7), .sel (.ldr 4) (.wide 6 []) (.ldr 8), .pair .eq (.ldr 0) (.wide 6 []), .pair .le (.ldr 1) (.wide 65535 []), .pair .eq (.ldr 3) (.wide 1 []), .sel (.ldr 12) (.ldr 9) (.wide 0 []), .sel (.ldr 11) (.ldr 13) (.wide 0 []), .sel (.ldr 10) (.ldr 14) (.wide 0 [])]
-def source69148 : List (Row Arg) := [.pair .eq (.ref 2) (.imm 6), .pair .eq (.ref 2) (.imm 17), .pair .eq (.ref 2) (.imm 58), .sel (.ref 6) (.imm 58) (.imm 0), .sel (.ref 5) (.imm 17) (.ref 7), .sel (.ref 4) (.imm 6) (.ref 8), .pair .eq (.ref 0) (.imm 6), .pair .le (.ref 1) (.imm 65535), .pair .eq (.ref 3) (.imm 1), .sel (.ref 12) (.ref 9) (.imm 0), .sel (.ref 11) (.ref 13) (.imm 0), .sel (.ref 10) (.ref 14) (.imm 0)]
-def machineProc69148 : Proc Load := ⟨4, native69148, (.ldr 15), 144⟩
-def vmProc69148 : Proc Arg := ⟨4, source69148, (.ref 15), 144⟩
-theorem checked69148 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 144 native69148 (.ldr 15) =
-      (vm calls (.ref 15) source69148 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 144 native69148 (.ldr 15)
-    source69148 (.ref 15) rfl rfl
-#print axioms checked69148
-
-def native69452 : List (Row Load) := [.pair .bit_and (.ldr 1) (.wide 65535 []), .pair .ushr (.ldr 1) (.wide 16 []), .pair .bit_and (.ldr 3) (.wide 65535 []), .pair .wadd (.ldr 0) (.ldr 4), .pair .wadd (.ldr 5) (.ldr 2)]
-def source69452 : List (Row Arg) := [.pair .bit_and (.ref 1) (.imm 65535), .pair .ushr (.ref 1) (.imm 16), .pair .bit_and (.ref 3) (.imm 65535), .pair .wadd (.ref 0) (.ref 4), .pair .wadd (.ref 5) (.ref 2)]
-def machineProc69452 : Proc Load := ⟨2, native69452, (.ldr 6), 64⟩
-def vmProc69452 : Proc Arg := ⟨2, source69452, (.ref 6), 64⟩
-theorem checked69452 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 64 native69452 (.ldr 6) =
-      (vm calls (.ref 6) source69452 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 64 native69452 (.ldr 6)
-    source69452 (.ref 6) rfl rfl
-#print axioms checked69452
-
-def native69564 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65535 []), .pair .bit_and (.ldr 1) (.wide 15 []), .pair .shl (.ldr 2) (.wide 16 []), .pair .bit_or (.ldr 2) (.ldr 4), .pair .ushr (.ldr 5) (.ldr 3), .pair .wsub (.wide 0 []) (.ldr 6), .pair .bit_and (.ldr 6) (.ldr 7), .pair .shl (.ldr 8) (.ldr 3), .pair .ushr (.ldr 9) (.wide 16 []), .pair .bit_or (.ldr 9) (.ldr 10), .pair .bit_and (.ldr 11) (.wide 65535 [])]
-def source69564 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 65535), .pair .bit_and (.ref 1) (.imm 15), .pair .shl (.ref 2) (.imm 16), .pair .bit_or (.ref 2) (.ref 4), .pair .ushr (.ref 5) (.ref 3), .pair .wsub (.imm 0) (.ref 6), .pair .bit_and (.ref 6) (.ref 7), .pair .shl (.ref 8) (.ref 3), .pair .ushr (.ref 9) (.imm 16), .pair .bit_or (.ref 9) (.ref 10), .pair .bit_and (.ref 11) (.imm 65535)]
-def machineProc69564 : Proc Load := ⟨2, native69564, (.ldr 12), 112⟩
-def vmProc69564 : Proc Arg := ⟨2, source69564, (.ref 12), 112⟩
-theorem checked69564 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 112 native69564 (.ldr 12) =
-      (vm calls (.ref 12) source69564 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 112 native69564 (.ldr 12)
-    source69564 (.ref 12) rfl rfl
-#print axioms checked69564
-
-def native69772 : List (Row Load) := [.pair .ge (.ldr 0) (.wide 0 []), .pair .lt (.ldr 0) (.ldr 1), .sel (.ldr 3) (.wide 1 []) (.wide 0 []), .sel (.ldr 2) (.ldr 4) (.wide 0 [])]
-def source69772 : List (Row Arg) := [.pair .ge (.ref 0) (.imm 0), .pair .lt (.ref 0) (.ref 1), .sel (.ref 3) (.imm 1) (.imm 0), .sel (.ref 2) (.ref 4) (.imm 0)]
-def machineProc69772 : Proc Load := ⟨2, native69772, (.ldr 5), 64⟩
-def vmProc69772 : Proc Arg := ⟨2, source69772, (.ref 5), 64⟩
-theorem checked69772 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 64 native69772 (.ldr 5) =
-      (vm calls (.ref 5) source69772 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 64 native69772 (.ldr 5)
-    source69772 (.ref 5) rfl rfl
-#print axioms checked69772
-
-def native69892 : List (Row Load) := [.pair .lt (.ldr 1) (.ldr 0), .pair .eq (.ldr 1) (.ldr 0), .sel (.ldr 3) (.wide 1 []) (.wide 2 []), .sel (.ldr 2) (.wide 0 []) (.ldr 4)]
-def source69892 : List (Row Arg) := [.pair .lt (.ref 1) (.ref 0), .pair .eq (.ref 1) (.ref 0), .sel (.ref 3) (.imm 1) (.imm 2), .sel (.ref 2) (.imm 0) (.ref 4)]
-def machineProc69892 : Proc Load := ⟨2, native69892, (.ldr 5), 64⟩
-def vmProc69892 : Proc Arg := ⟨2, source69892, (.ref 5), 64⟩
-theorem checked69892 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 64 native69892 (.ldr 5) =
-      (vm calls (.ref 5) source69892 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 64 native69892 (.ldr 5)
-    source69892 (.ref 5) rfl rfl
-#print axioms checked69892
-
-def native70012 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 255 []), .pair .bit_and (.ldr 1) (.wide 255 []), .pair .bit_and (.ldr 3) (.ldr 4), .pair .bit_and (.ldr 5) (.wide 111 []), .pair .eq (.ldr 2) (.wide 1 []), .sel (.ldr 7) (.ldr 6) (.ldr 5)]
-def source70012 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 255), .pair .bit_and (.ref 1) (.imm 255), .pair .bit_and (.ref 3) (.ref 4), .pair .bit_and (.ref 5) (.imm 111), .pair .eq (.ref 2) (.imm 1), .sel (.ref 7) (.ref 6) (.ref 5)]
-def machineProc70012 : Proc Load := ⟨3, native70012, (.ldr 8), 80⟩
-def vmProc70012 : Proc Arg := ⟨3, source70012, (.ref 8), 80⟩
-theorem checked70012 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 80 native70012 (.ldr 8) =
-      (vm calls (.ref 8) source70012 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 80 native70012 (.ldr 8)
-    source70012 (.ref 8) rfl rfl
-#print axioms checked70012
-
-def native70156 : List (Row Load) := [.pair .ushr (.ldr 1) (.wide 0 []), .pair .bit_and (.ldr 3) (.wide 1 []), .pair .eq (.ldr 4) (.wide 1 []), .pair .ushr (.ldr 2) (.wide 0 []), .pair .bit_and (.ldr 6) (.wide 1 []), .pair .bit_and (.ldr 0) (.wide 65535 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 65023⟩]), .pair .bit_and (.ldr 7) (.wide 1 []), .pair .shl (.ldr 9) (.wide 57 []), .pair .bit_or (.ldr 8) (.ldr 10), .sel (.ldr 5) (.ldr 11) (.ldr 0), .pair .ushr (.ldr 1) (.wide 1 []), .pair .bit_and (.ldr 13) (.wide 1 []), .pair .eq (.ldr 14) (.wide 1 []), .pair .ushr (.ldr 2) (.wide 1 []), .pair .bit_and (.ldr 16) (.wide 3 []), .pair .bit_and (.ldr 12) (.wide 65535 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 62463⟩]), .pair .bit_and (.ldr 17) (.wide 3 []), .pair .shl (.ldr 19) (.wide 58 []), .pair .bit_or (.ldr 18) (.ldr 20), .sel (.ldr 15) (.ldr 21) (.ldr 12), .pair .ushr (.ldr 1) (.wide 2 []), .pair .bit_and (.ldr 23) (.wide 1 []), .pair .eq (.ldr 24) (.wide 1 []), .pair .bit_and (.ldr 22) (.wide 65535 [⟨1, 65295⟩, ⟨2, 65535⟩, ⟨3, 65535⟩]), .pair .bit_and (.wide 3 []) (.wide 15 []), .pair .shl (.ldr 27) (.wide 20 []), .pair .bit_or (.ldr 26) (.ldr 28), .sel (.ldr 25) (.ldr 29) (.ldr 22), .pair .ushr (.ldr 1) (.wide 3 []), .pair .bit_and (.ldr 31) (.wide 1 []), .pair .eq (.ldr 32) (.wide 1 []), .pair .ushr (.ldr 2) (.wide 3 []), .pair .bit_and (.ldr 34) (.wide 1 []), .pair .bit_and (.ldr 30) (.wide 65535 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 61439⟩]), .pair .bit_and (.ldr 35) (.wide 1 []), .pair .shl (.ldr 37) (.wide 60 []), .pair .bit_or (.ldr 36) (.ldr 38), .sel (.ldr 33) (.ldr 39) (.ldr 30), .pair .bit_and (.ldr 1) (.wide 15 []), .pair .gt (.ldr 41) (.wide 0 []), .pair .bit_and (.ldr 40) (.wide 65535 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 65279⟩]), .pair .bit_and (.wide 1 []) (.wide 1 []), .pair .shl (.ldr 44) (.wide 56 []), .pair .bit_or (.ldr 43) (.ldr 45), .sel (.ldr 42) (.ldr 46) (.ldr 40)]
-def source70156 : List (Row Arg) := [.pair .ushr (.ref 1) (.imm 0), .pair .bit_and (.ref 3) (.imm 1), .pair .eq (.ref 4) (.imm 1), .pair .ushr (.ref 2) (.imm 0), .pair .bit_and (.ref 6) (.imm 1), .pair .bit_and (.ref 0) (.imm 18302628885633695743), .pair .bit_and (.ref 7) (.imm 1), .pair .shl (.ref 9) (.imm 57), .pair .bit_or (.ref 8) (.ref 10), .sel (.ref 5) (.ref 11) (.ref 0), .pair .ushr (.ref 1) (.imm 1), .pair .bit_and (.ref 13) (.imm 1), .pair .eq (.ref 14) (.imm 1), .pair .ushr (.ref 2) (.imm 1), .pair .bit_and (.ref 16) (.imm 3), .pair .bit_and (.ref 12) (.imm 17582052945254416383), .pair .bit_and (.ref 17) (.imm 3), .pair .shl (.ref 19) (.imm 58), .pair .bit_or (.ref 18) (.ref 20), .sel (.ref 15) (.ref 21) (.ref 12), .pair .ushr (.ref 1) (.imm 2), .pair .bit_and (.ref 23) (.imm 1), .pair .eq (.ref 24) (.imm 1), .pair .bit_and (.ref 22) (.imm 18446744073693822975), .pair .bit_and (.imm 3) (.imm 15), .pair .shl (.ref 27) (.imm 20), .pair .bit_or (.ref 26) (.ref 28), .sel (.ref 25) (.ref 29) (.ref 22), .pair .ushr (.ref 1) (.imm 3), .pair .bit_and (.ref 31) (.imm 1), .pair .eq (.ref 32) (.imm 1), .pair .ushr (.ref 2) (.imm 3), .pair .bit_and (.ref 34) (.imm 1), .pair .bit_and (.ref 30) (.imm 17293822569102704639), .pair .bit_and (.ref 35) (.imm 1), .pair .shl (.ref 37) (.imm 60), .pair .bit_or (.ref 36) (.ref 38), .sel (.ref 33) (.ref 39) (.ref 30), .pair .bit_and (.ref 1) (.imm 15), .pair .gt (.ref 41) (.imm 0), .pair .bit_and (.ref 40) (.imm 18374686479671623679), .pair .bit_and (.imm 1) (.imm 1), .pair .shl (.ref 44) (.imm 56), .pair .bit_or (.ref 43) (.ref 45), .sel (.ref 42) (.ref 46) (.ref 40)]
-def machineProc70156 : Proc Load := ⟨3, native70156, (.ldr 47), 400⟩
-def vmProc70156 : Proc Arg := ⟨3, source70156, (.ref 47), 400⟩
-theorem checked70156 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 400 native70156 (.ldr 47) =
-      (vm calls (.ref 47) source70156 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 400 native70156 (.ldr 47)
-    source70156 (.ref 47) rfl rfl
-#print axioms checked70156
-
-def native71032 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 6144 []), .pair .eq (.ldr 1) (.wide 2048 []), .sel (.ldr 2) (.wide 0 []) (.wide 1 []), .pair .bit_and (.ldr 0) (.wide 768 []), .pair .eq (.ldr 4) (.wide 256 []), .sel (.ldr 5) (.wide 376 []) (.wide 1 []), .pair .bit_and (.ldr 0) (.wide 1024 []), .pair .eq (.ldr 7) (.wide 1024 []), .pair .bit_and (.ldr 0) (.wide 128 []), .pair .eq (.ldr 9) (.wide 128 []), .sel (.ldr 8) (.wide 303 []) (.wide 2 []), .sel (.ldr 10) (.ldr 6) (.ldr 11), .pair .bit_and (.ldr 0) (.wide 32 []), .pair .eq (.ldr 13) (.wide 32 []), .pair .bit_and (.ldr 0) (.wide 128 []), .pair .eq (.ldr 15) (.wide 128 []), .sel (.ldr 16) (.wide 303 []) (.wide 296 []), .sel (.ldr 14) (.ldr 12) (.ldr 17), .pair .bit_and (.ldr 0) (.wide 64 []), .pair .eq (.ldr 19) (.wide 64 []), .sel (.ldr 20) (.ldr 18) (.wide 296 []), .pair .bit_and (.ldr 0) (.wide 28 []), .pair .eq (.ldr 22) (.wide 28 []), .sel (.ldr 3) (.ldr 21) (.wide 365 []), .sel (.ldr 23) (.ldr 24) (.wide 365 []), .pair .bit_and (.ldr 0) (.wide 9216 []), .pair .eq (.ldr 26) (.wide 9216 []), .sel (.ldr 27) (.wide 303 []) (.ldr 25), .pair .bit_and (.ldr 0) (.wide 2 []), .pair .eq (.ldr 29) (.wide 2 []), .sel (.ldr 30) (.ldr 28) (.wide 296 []), .pair .bit_and (.ldr 0) (.wide 1 []), .pair .eq (.ldr 32) (.wide 1 []), .sel (.ldr 33) (.ldr 31) (.wide 326 [])]
-def source71032 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 6144), .pair .eq (.ref 1) (.imm 2048), .sel (.ref 2) (.imm 0) (.imm 1), .pair .bit_and (.ref 0) (.imm 768), .pair .eq (.ref 4) (.imm 256), .sel (.ref 5) (.imm 376) (.imm 1), .pair .bit_and (.ref 0) (.imm 1024), .pair .eq (.ref 7) (.imm 1024), .pair .bit_and (.ref 0) (.imm 128), .pair .eq (.ref 9) (.imm 128), .sel (.ref 8) (.imm 303) (.imm 2), .sel (.ref 10) (.ref 6) (.ref 11), .pair .bit_and (.ref 0) (.imm 32), .pair .eq (.ref 13) (.imm 32), .pair .bit_and (.ref 0) (.imm 128), .pair .eq (.ref 15) (.imm 128), .sel (.ref 16) (.imm 303) (.imm 296), .sel (.ref 14) (.ref 12) (.ref 17), .pair .bit_and (.ref 0) (.imm 64), .pair .eq (.ref 19) (.imm 64), .sel (.ref 20) (.ref 18) (.imm 296), .pair .bit_and (.ref 0) (.imm 28), .pair .eq (.ref 22) (.imm 28), .sel (.ref 3) (.ref 21) (.imm 365), .sel (.ref 23) (.ref 24) (.imm 365), .pair .bit_and (.ref 0) (.imm 9216), .pair .eq (.ref 26) (.imm 9216), .sel (.ref 27) (.imm 303) (.ref 25), .pair .bit_and (.ref 0) (.imm 2), .pair .eq (.ref 29) (.imm 2), .sel (.ref 30) (.ref 28) (.imm 296), .pair .bit_and (.ref 0) (.imm 1), .pair .eq (.ref 32) (.imm 1), .sel (.ref 33) (.ref 31) (.imm 326)]
-def machineProc71032 : Proc Load := ⟨1, native71032, (.ldr 34), 288⟩
-def vmProc71032 : Proc Arg := ⟨1, source71032, (.ref 34), 288⟩
-theorem checked71032 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 288 native71032 (.ldr 34) =
-      (vm calls (.ref 34) source71032 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 288 native71032 (.ldr 34)
-    source71032 (.ref 34) rfl rfl
-#print axioms checked71032
-
-def native71744 : List (Row Load) := [.call 55964 [(.wide 200 []), (.wide 1 []), (.wide 1 []), (.ldr 2)], .call 55964 [(.wide 405 []), (.wide 1 []), (.wide 1 []), (.ldr 2)], .pair .eq (.ldr 0) (.wide 1 []), .pair .eq (.ldr 0) (.wide 2 []), .sel (.ldr 6) (.wide 1 []) (.wide 0 []), .sel (.ldr 5) (.wide 1 []) (.ldr 7), .pair .eq (.ldr 0) (.wide 4 []), .call 61056 [(.wide 200 []), (.wide 13 []), (.wide 1 []), (.ldr 3)], .pair .eq (.ldr 0) (.wide 5 []), .call 61056 [(.wide 200 []), (.wide 14 []), (.wide 1 []), (.ldr 3)], .pair .eq (.ldr 8) (.wide 1 []), .call 61056 [(.wide 200 []), (.wide 15 []), (.ldr 1), (.ldr 3)], .call 61056 [(.wide 405 []), (.wide 30 []), (.wide 1 []), (.ldr 4)], .sel (.ldr 13) (.ldr 14) (.ldr 15), .sel (.ldr 11) (.ldr 12) (.ldr 16), .sel (.ldr 9) (.ldr 10) (.ldr 17)]
-def source71744 : List (Row Arg) := [.call 55964 [(.imm 200), (.imm 1), (.imm 1), (.ref 2)], .call 55964 [(.imm 405), (.imm 1), (.imm 1), (.ref 2)], .pair .eq (.ref 0) (.imm 1), .pair .eq (.ref 0) (.imm 2), .sel (.ref 6) (.imm 1) (.imm 0), .sel (.ref 5) (.imm 1) (.ref 7), .pair .eq (.ref 0) (.imm 4), .call 61056 [(.imm 200), (.imm 13), (.imm 1), (.ref 3)], .pair .eq (.ref 0) (.imm 5), .call 61056 [(.imm 200), (.imm 14), (.imm 1), (.ref 3)], .pair .eq (.ref 8) (.imm 1), .call 61056 [(.imm 200), (.imm 15), (.ref 1), (.ref 3)], .call 61056 [(.imm 405), (.imm 30), (.imm 1), (.ref 4)], .sel (.ref 13) (.ref 14) (.ref 15), .sel (.ref 11) (.ref 12) (.ref 16), .sel (.ref 9) (.ref 10) (.ref 17)]
-def machineProc71744 : Proc Load := ⟨3, native71744, (.ldr 18), 160⟩
-def vmProc71744 : Proc Arg := ⟨3, source71744, (.ref 18), 160⟩
-theorem checked71744 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 160 native71744 (.ldr 18) =
-      (vm calls (.ref 18) source71744 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 160 native71744 (.ldr 18)
-    source71744 (.ref 18) rfl rfl
-#print axioms checked71744
-
-def native72168 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 4) (.wide 255 []), .pair .ushr (.ldr 0) (.wide 8 []), .pair .bit_and (.ldr 6) (.wide 255 []), .pair .ushr (.ldr 1) (.wide 32 []), .pair .ushr (.ldr 2) (.wide 32 []), .pair .bit_and (.ldr 1) (.wide 65535 [⟨1, 65535⟩]), .pair .eq (.ldr 8) (.ldr 10), .pair .bit_and (.ldr 2) (.wide 65535 [⟨1, 65535⟩]), .pair .eq (.ldr 9) (.ldr 12), .pair .ushr (.ldr 3) (.wide 32 []), .pair .bit_and (.ldr 3) (.wide 65535 [⟨1, 65535⟩]), .pair .eq (.ldr 14) (.ldr 15), .sel (.ldr 13) (.ldr 16) (.wide 0 []), .sel (.ldr 11) (.ldr 17) (.wide 0 []), .pair .ushr (.ldr 0) (.wide 16 []), .pair .bit_and (.ldr 19) (.wide 15 []), .pair .eq (.ldr 20) (.wide 15 []), .call 45460 [(.ldr 8)], .pair .eq (.ldr 22) (.wide 1 []), .call 45460 [(.ldr 9)], .pair .eq (.ldr 24) (.wide 1 []), .sel (.ldr 23) (.ldr 25) (.wide 0 []), .sel (.ldr 21) (.ldr 26) (.wide 0 []), .pair .eq (.ldr 5) (.wide 1 []), .pair .eq (.ldr 7) (.wide 2 []), .sel (.ldr 29) (.wide 2 []) (.wide 0 []), .pair .eq (.ldr 5) (.wide 2 []), .pair .eq (.ldr 7) (.wide 5 []), .sel (.ldr 18) (.wide 3 []) (.wide 0 []), .sel (.ldr 32) (.ldr 33) (.wide 0 []), .sel (.ldr 31) (.ldr 34) (.wide 0 []), .sel (.ldr 28) (.ldr 30) (.ldr 35), .sel (.ldr 27) (.ldr 36) (.wide 0 [])]
-def source72168 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 4) (.imm 255), .pair .ushr (.ref 0) (.imm 8), .pair .bit_and (.ref 6) (.imm 255), .pair .ushr (.ref 1) (.imm 32), .pair .ushr (.ref 2) (.imm 32), .pair .bit_and (.ref 1) (.imm 4294967295), .pair .eq (.ref 8) (.ref 10), .pair .bit_and (.ref 2) (.imm 4294967295), .pair .eq (.ref 9) (.ref 12), .pair .ushr (.ref 3) (.imm 32), .pair .bit_and (.ref 3) (.imm 4294967295), .pair .eq (.ref 14) (.ref 15), .sel (.ref 13) (.ref 16) (.imm 0), .sel (.ref 11) (.ref 17) (.imm 0), .pair .ushr (.ref 0) (.imm 16), .pair .bit_and (.ref 19) (.imm 15), .pair .eq (.ref 20) (.imm 15), .call 45460 [(.ref 8)], .pair .eq (.ref 22) (.imm 1), .call 45460 [(.ref 9)], .pair .eq (.ref 24) (.imm 1), .sel (.ref 23) (.ref 25) (.imm 0), .sel (.ref 21) (.ref 26) (.imm 0), .pair .eq (.ref 5) (.imm 1), .pair .eq (.ref 7) (.imm 2), .sel (.ref 29) (.imm 2) (.imm 0), .pair .eq (.ref 5) (.imm 2), .pair .eq (.ref 7) (.imm 5), .sel (.ref 18) (.imm 3) (.imm 0), .sel (.ref 32) (.ref 33) (.imm 0), .sel (.ref 31) (.ref 34) (.imm 0), .sel (.ref 28) (.ref 30) (.ref 35), .sel (.ref 27) (.ref 36) (.imm 0)]
-def machineProc72168 : Proc Load := ⟨4, native72168, (.ldr 37), 320⟩
-def vmProc72168 : Proc Arg := ⟨4, source72168, (.ref 37), 320⟩
-theorem checked72168 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 320 native72168 (.ldr 37) =
-      (vm calls (.ref 37) source72168 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 320 native72168 (.ldr 37)
-    source72168 (.ref 37) rfl rfl
-#print axioms checked72168
-
-def native72884 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 32 []), .pair .bit_and (.ldr 2) (.wide 65535 [⟨1, 65535⟩]), .pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 4) (.wide 65535 [⟨1, 65535⟩]), .pair .ushr (.ldr 1) (.wide 32 []), .pair .bit_and (.ldr 6) (.wide 65535 [⟨1, 65535⟩]), .pair .ushr (.ldr 1) (.wide 0 []), .pair .bit_and (.ldr 8) (.wide 65535 [⟨1, 65535⟩]), .pair .wadd (.ldr 3) (.ldr 5), .pair .bit_and (.ldr 10) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_xor (.ldr 9) (.ldr 11), .call 53260 [(.ldr 12), (.wide 16 [])], .pair .wadd (.ldr 7) (.ldr 13), .pair .bit_and (.ldr 14) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_xor (.ldr 5) (.ldr 15), .call 53260 [(.ldr 16), (.wide 12 [])], .pair .wadd (.ldr 11) (.ldr 17), .pair .bit_and (.ldr 18) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_xor (.ldr 13) (.ldr 19), .call 53260 [(.ldr 20), (.wide 8 [])], .pair .wadd (.ldr 15) (.ldr 21), .pair .bit_and (.ldr 22) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_xor (.ldr 17) (.ldr 23), .call 53260 [(.ldr 24), (.wide 7 [])], .pair .shl (.ldr 19) (.wide 32 []), .pair .bit_or (.ldr 26) (.ldr 25)]
-def source72884 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 32), .pair .bit_and (.ref 2) (.imm 4294967295), .pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 4) (.imm 4294967295), .pair .ushr (.ref 1) (.imm 32), .pair .bit_and (.ref 6) (.imm 4294967295), .pair .ushr (.ref 1) (.imm 0), .pair .bit_and (.ref 8) (.imm 4294967295), .pair .wadd (.ref 3) (.ref 5), .pair .bit_and (.ref 10) (.imm 4294967295), .pair .bit_xor (.ref 9) (.ref 11), .call 53260 [(.ref 12), (.imm 16)], .pair .wadd (.ref 7) (.ref 13), .pair .bit_and (.ref 14) (.imm 4294967295), .pair .bit_xor (.ref 5) (.ref 15), .call 53260 [(.ref 16), (.imm 12)], .pair .wadd (.ref 11) (.ref 17), .pair .bit_and (.ref 18) (.imm 4294967295), .pair .bit_xor (.ref 13) (.ref 19), .call 53260 [(.ref 20), (.imm 8)], .pair .wadd (.ref 15) (.ref 21), .pair .bit_and (.ref 22) (.imm 4294967295), .pair .bit_xor (.ref 17) (.ref 23), .call 53260 [(.ref 24), (.imm 7)], .pair .shl (.ref 19) (.imm 32), .pair .bit_or (.ref 26) (.ref 25)]
-def machineProc72884 : Proc Load := ⟨2, native72884, (.ldr 27), 240⟩
-def vmProc72884 : Proc Arg := ⟨2, source72884, (.ref 27), 240⟩
-theorem checked72884 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 240 native72884 (.ldr 27) =
-      (vm calls (.ref 27) source72884 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 240 native72884 (.ldr 27)
-    source72884 (.ref 27) rfl rfl
-#print axioms checked72884
-
-def native73380 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 4) (.wide 255 []), .pair .ushr (.ldr 0) (.wide 8 []), .pair .bit_and (.ldr 6) (.wide 63 []), .pair .ushr (.ldr 0) (.wide 16 []), .pair .bit_and (.ldr 8) (.wide 65535 []), .pair .ushr (.ldr 0) (.wide 8 []), .pair .bit_and (.ldr 10) (.wide 1 []), .pair .ushr (.ldr 1) (.wide 32 []), .pair .ushr (.ldr 2) (.wide 32 []), .pair .eq (.ldr 12) (.ldr 13), .call 17232 [(.ldr 1), (.ldr 2)], .pair .ushr (.ldr 7) (.wide 2 []), .pair .bit_and (.ldr 16) (.wide 1 []), .pair .eq (.ldr 17) (.wide 1 []), .pair .ushr (.ldr 7) (.wide 4 []), .pair .bit_and (.ldr 19) (.wide 1 []), .pair .eq (.ldr 20) (.wide 1 []), .sel (.ldr 21) (.wide 3 []) (.wide 0 []), .pair .eq (.ldr 7) (.wide 18 []), .pair .eq (.ldr 9) (.wide 0 []), .sel (.ldr 24) (.wide 1 []) (.wide 0 []), .sel (.ldr 23) (.ldr 25) (.wide 0 []), .sel (.ldr 18) (.ldr 22) (.ldr 26), .sel (.ldr 14) (.ldr 27) (.wide 0 []), .pair .eq (.ldr 15) (.wide 0 []), .pair .shl (.ldr 11) (.wide 8 []), .pair .bit_or (.wide 2 []) (.ldr 30), .pair .eq (.ldr 15) (.wide 1 []), .sel (.ldr 32) (.wide 4 []) (.wide 0 []), .sel (.ldr 29) (.ldr 31) (.ldr 33), .pair .gt (.ldr 9) (.wide 0 []), .pair .eq (.ldr 11) (.wide 1 []), .sel (.ldr 35) (.wide 1 []) (.ldr 36), .sel (.ldr 14) (.ldr 34) (.wide 0 []), .sel (.ldr 37) (.ldr 38) (.wide 0 []), .pair .eq (.ldr 15) (.wide 0 []), .sel (.ldr 40) (.wide 3 []) (.wide 0 []), .pair .bit_and (.ldr 7) (.wide 18 []), .pair .eq (.ldr 42) (.wide 16 []), .sel (.ldr 43) (.ldr 39) (.wide 0 []), .sel (.ldr 18) (.ldr 41) (.ldr 44), .pair .eq (.ldr 5) (.wide 1 []), .pair .eq (.ldr 5) (.wide 2 []), .sel (.ldr 47) (.ldr 45) (.wide 0 []), .sel (.ldr 46) (.ldr 28) (.ldr 48)]
-def source73380 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 4) (.imm 255), .pair .ushr (.ref 0) (.imm 8), .pair .bit_and (.ref 6) (.imm 63), .pair .ushr (.ref 0) (.imm 16), .pair .bit_and (.ref 8) (.imm 65535), .pair .ushr (.ref 0) (.imm 8), .pair .bit_and (.ref 10) (.imm 1), .pair .ushr (.ref 1) (.imm 32), .pair .ushr (.ref 2) (.imm 32), .pair .eq (.ref 12) (.ref 13), .call 17232 [(.ref 1), (.ref 2)], .pair .ushr (.ref 7) (.imm 2), .pair .bit_and (.ref 16) (.imm 1), .pair .eq (.ref 17) (.imm 1), .pair .ushr (.ref 7) (.imm 4), .pair .bit_and (.ref 19) (.imm 1), .pair .eq (.ref 20) (.imm 1), .sel (.ref 21) (.imm 3) (.imm 0), .pair .eq (.ref 7) (.imm 18), .pair .eq (.ref 9) (.imm 0), .sel (.ref 24) (.imm 1) (.imm 0), .sel (.ref 23) (.ref 25) (.imm 0), .sel (.ref 18) (.ref 22) (.ref 26), .sel (.ref 14) (.ref 27) (.imm 0), .pair .eq (.ref 15) (.imm 0), .pair .shl (.ref 11) (.imm 8), .pair .bit_or (.imm 2) (.ref 30), .pair .eq (.ref 15) (.imm 1), .sel (.ref 32) (.imm 4) (.imm 0), .sel (.ref 29) (.ref 31) (.ref 33), .pair .gt (.ref 9) (.imm 0), .pair .eq (.ref 11) (.imm 1), .sel (.ref 35) (.imm 1) (.ref 36), .sel (.ref 14) (.ref 34) (.imm 0), .sel (.ref 37) (.ref 38) (.imm 0), .pair .eq (.ref 15) (.imm 0), .sel (.ref 40) (.imm 3) (.imm 0), .pair .bit_and (.ref 7) (.imm 18), .pair .eq (.ref 42) (.imm 16), .sel (.ref 43) (.ref 39) (.imm 0), .sel (.ref 18) (.ref 41) (.ref 44), .pair .eq (.ref 5) (.imm 1), .pair .eq (.ref 5) (.imm 2), .sel (.ref 47) (.ref 45) (.imm 0), .sel (.ref 46) (.ref 28) (.ref 48)]
-def machineProc73380 : Proc Load := ⟨4, native73380, (.ldr 49), 416⟩
-def vmProc73380 : Proc Arg := ⟨4, source73380, (.ref 49), 416⟩
-theorem checked73380 (calls : Calls) (args : List Word) (sp lr : Word) :
-    execute calls args sp lr 416 native73380 (.ldr 49) =
-      (vm calls (.ref 49) source73380 args.length (fun i => args[i]?)).map
-        (fun v => (v,lr,sp)) :=
-  function_correct calls args sp lr 416 native73380 (.ldr 49)
-    source73380 (.ref 49) rfl rfl
-#print axioms checked73380
-
-def compiled : Program Load := [(0,machineProc0), (140,machineProc140), (272,machineProc272), (916,machineProc916), (1172,machineProc1172), (1692,machineProc1692), (1748,machineProc1748), (2400,machineProc2400), (2632,machineProc2632), (3000,machineProc3000), (3248,machineProc3248), (3516,machineProc3516), (3688,machineProc3688), (4200,machineProc4200), (4360,machineProc4360), (4616,machineProc4616), (4692,machineProc4692), (6176,machineProc6176), (6652,machineProc6652), (6724,machineProc6724), (6788,machineProc6788), (6908,machineProc6908), (6988,machineProc6988), (7196,machineProc7196), (7312,machineProc7312), (7976,machineProc7976), (8092,machineProc8092), (8240,machineProc8240), (8288,machineProc8288), (8428,machineProc8428), (8764,machineProc8764), (9396,machineProc9396), (9928,machineProc9928), (10312,machineProc10312), (10592,machineProc10592), (10776,machineProc10776), (11076,machineProc11076), (11264,machineProc11264), (11656,machineProc11656), (11852,machineProc11852), (12052,machineProc12052), (12656,machineProc12656), (12732,machineProc12732), (12900,machineProc12900), (13072,machineProc13072), (13492,machineProc13492), (13612,machineProc13612), (13932,machineProc13932), (14036,machineProc14036), (14352,machineProc14352), (14540,machineProc14540), (14744,machineProc14744), (14804,machineProc14804), (15444,machineProc15444), (15836,machineProc15836), (16140,machineProc16140), (16356,machineProc16356), (16720,machineProc16720), (17028,machineProc17028), (17232,machineProc17232), (17388,machineProc17388), (17796,machineProc17796), (17844,machineProc17844), (17980,machineProc17980), (18524,machineProc18524), (18900,machineProc18900), (19564,machineProc19564), (19716,machineProc19716), (20436,machineProc20436), (21464,machineProc21464), (21808,machineProc21808), (22144,machineProc22144), (22436,machineProc22436), (22592,machineProc22592), (22736,machineProc22736), (22856,machineProc22856), (22996,machineProc22996), (23052,machineProc23052), (23320,machineProc23320), (24084,machineProc24084), (24796,machineProc24796), (26284,machineProc26284), (26404,machineProc26404), (26884,machineProc26884), (27088,machineProc27088), (27224,machineProc27224), (27348,machineProc27348), (28792,machineProc28792), (28976,machineProc28976), (29096,machineProc29096), (29376,machineProc29376), (29516,machineProc29516), (29792,machineProc29792), (30068,machineProc30068), (30264,machineProc30264), (30516,machineProc30516), (30584,machineProc30584), (31108,machineProc31108), (31400,machineProc31400), (31928,machineProc31928), (32144,machineProc32144), (32348,machineProc32348), (32412,machineProc32412), (32468,machineProc32468), (32884,machineProc32884), (33028,machineProc33028), (33276,machineProc33276), (33532,machineProc33532), (33748,machineProc33748), (33976,machineProc33976), (34480,machineProc34480), (34596,machineProc34596), (34780,machineProc34780), (35256,machineProc35256), (35440,machineProc35440), (35656,machineProc35656), (35864,machineProc35864), (36120,machineProc36120), (36792,machineProc36792), (36948,machineProc36948), (37008,machineProc37008), (37452,machineProc37452), (37872,machineProc37872), (38480,machineProc38480), (38736,machineProc38736), (38916,machineProc38916), (39104,machineProc39104), (39208,machineProc39208), (39320,machineProc39320), (40224,machineProc40224), (40752,machineProc40752), (41028,machineProc41028), (41272,machineProc41272), (41472,machineProc41472), (41588,machineProc41588), (41968,machineProc41968), (42084,machineProc42084), (42220,machineProc42220), (42360,machineProc42360), (42432,machineProc42432), (42596,machineProc42596), (43676,machineProc43676), (43908,machineProc43908), (44396,machineProc44396), (44544,machineProc44544), (44852,machineProc44852), (45460,machineProc45460), (45716,machineProc45716), (45960,machineProc45960), (46788,machineProc46788), (47348,machineProc47348), (47904,machineProc47904), (48192,machineProc48192), (48264,machineProc48264), (48656,machineProc48656), (49040,machineProc49040), (49244,machineProc49244), (50116,machineProc50116), (50336,machineProc50336), (50468,machineProc50468), (51036,machineProc51036), (51496,machineProc51496), (52068,machineProc52068), (52312,machineProc52312), (52376,machineProc52376), (52588,machineProc52588), (52864,machineProc52864), (53260,machineProc53260), (53428,machineProc53428), (53672,machineProc53672), (53748,machineProc53748), (54096,machineProc54096), (54608,machineProc54608), (54888,machineProc54888), (55092,machineProc55092), (55212,machineProc55212), (55352,machineProc55352), (55620,machineProc55620), (55740,machineProc55740), (55856,machineProc55856), (55964,machineProc55964), (56468,machineProc56468), (56784,machineProc56784), (56892,machineProc56892), (60796,machineProc60796), (60964,machineProc60964), (61056,machineProc61056), (61388,machineProc61388), (61692,machineProc61692), (61864,machineProc61864), (62244,machineProc62244), (62384,machineProc62384), (62892,machineProc62892), (63368,machineProc63368), (63608,machineProc63608), (63896,machineProc63896), (64988,machineProc64988), (65460,machineProc65460), (66320,machineProc66320), (67424,machineProc67424), (68120,machineProc68120), (68468,machineProc68468), (68928,machineProc68928), (69148,machineProc69148), (69452,machineProc69452), (69564,machineProc69564), (69772,machineProc69772), (69892,machineProc69892), (70012,machineProc70012), (70156,machineProc70156), (71032,machineProc71032), (71744,machineProc71744), (72168,machineProc72168), (72884,machineProc72884), (73380,machineProc73380)]
-def expected : Program Arg := [(0,vmProc0), (140,vmProc140), (272,vmProc272), (916,vmProc916), (1172,vmProc1172), (1692,vmProc1692), (1748,vmProc1748), (2400,vmProc2400), (2632,vmProc2632), (3000,vmProc3000), (3248,vmProc3248), (3516,vmProc3516), (3688,vmProc3688), (4200,vmProc4200), (4360,vmProc4360), (4616,vmProc4616), (4692,vmProc4692), (6176,vmProc6176), (6652,vmProc6652), (6724,vmProc6724), (6788,vmProc6788), (6908,vmProc6908), (6988,vmProc6988), (7196,vmProc7196), (7312,vmProc7312), (7976,vmProc7976), (8092,vmProc8092), (8240,vmProc8240), (8288,vmProc8288), (8428,vmProc8428), (8764,vmProc8764), (9396,vmProc9396), (9928,vmProc9928), (10312,vmProc10312), (10592,vmProc10592), (10776,vmProc10776), (11076,vmProc11076), (11264,vmProc11264), (11656,vmProc11656), (11852,vmProc11852), (12052,vmProc12052), (12656,vmProc12656), (12732,vmProc12732), (12900,vmProc12900), (13072,vmProc13072), (13492,vmProc13492), (13612,vmProc13612), (13932,vmProc13932), (14036,vmProc14036), (14352,vmProc14352), (14540,vmProc14540), (14744,vmProc14744), (14804,vmProc14804), (15444,vmProc15444), (15836,vmProc15836), (16140,vmProc16140), (16356,vmProc16356), (16720,vmProc16720), (17028,vmProc17028), (17232,vmProc17232), (17388,vmProc17388), (17796,vmProc17796), (17844,vmProc17844), (17980,vmProc17980), (18524,vmProc18524), (18900,vmProc18900), (19564,vmProc19564), (19716,vmProc19716), (20436,vmProc20436), (21464,vmProc21464), (21808,vmProc21808), (22144,vmProc22144), (22436,vmProc22436), (22592,vmProc22592), (22736,vmProc22736), (22856,vmProc22856), (22996,vmProc22996), (23052,vmProc23052), (23320,vmProc23320), (24084,vmProc24084), (24796,vmProc24796), (26284,vmProc26284), (26404,vmProc26404), (26884,vmProc26884), (27088,vmProc27088), (27224,vmProc27224), (27348,vmProc27348), (28792,vmProc28792), (28976,vmProc28976), (29096,vmProc29096), (29376,vmProc29376), (29516,vmProc29516), (29792,vmProc29792), (30068,vmProc30068), (30264,vmProc30264), (30516,vmProc30516), (30584,vmProc30584), (31108,vmProc31108), (31400,vmProc31400), (31928,vmProc31928), (32144,vmProc32144), (32348,vmProc32348), (32412,vmProc32412), (32468,vmProc32468), (32884,vmProc32884), (33028,vmProc33028), (33276,vmProc33276), (33532,vmProc33532), (33748,vmProc33748), (33976,vmProc33976), (34480,vmProc34480), (34596,vmProc34596), (34780,vmProc34780), (35256,vmProc35256), (35440,vmProc35440), (35656,vmProc35656), (35864,vmProc35864), (36120,vmProc36120), (36792,vmProc36792), (36948,vmProc36948), (37008,vmProc37008), (37452,vmProc37452), (37872,vmProc37872), (38480,vmProc38480), (38736,vmProc38736), (38916,vmProc38916), (39104,vmProc39104), (39208,vmProc39208), (39320,vmProc39320), (40224,vmProc40224), (40752,vmProc40752), (41028,vmProc41028), (41272,vmProc41272), (41472,vmProc41472), (41588,vmProc41588), (41968,vmProc41968), (42084,vmProc42084), (42220,vmProc42220), (42360,vmProc42360), (42432,vmProc42432), (42596,vmProc42596), (43676,vmProc43676), (43908,vmProc43908), (44396,vmProc44396), (44544,vmProc44544), (44852,vmProc44852), (45460,vmProc45460), (45716,vmProc45716), (45960,vmProc45960), (46788,vmProc46788), (47348,vmProc47348), (47904,vmProc47904), (48192,vmProc48192), (48264,vmProc48264), (48656,vmProc48656), (49040,vmProc49040), (49244,vmProc49244), (50116,vmProc50116), (50336,vmProc50336), (50468,vmProc50468), (51036,vmProc51036), (51496,vmProc51496), (52068,vmProc52068), (52312,vmProc52312), (52376,vmProc52376), (52588,vmProc52588), (52864,vmProc52864), (53260,vmProc53260), (53428,vmProc53428), (53672,vmProc53672), (53748,vmProc53748), (54096,vmProc54096), (54608,vmProc54608), (54888,vmProc54888), (55092,vmProc55092), (55212,vmProc55212), (55352,vmProc55352), (55620,vmProc55620), (55740,vmProc55740), (55856,vmProc55856), (55964,vmProc55964), (56468,vmProc56468), (56784,vmProc56784), (56892,vmProc56892), (60796,vmProc60796), (60964,vmProc60964), (61056,vmProc61056), (61388,vmProc61388), (61692,vmProc61692), (61864,vmProc61864), (62244,vmProc62244), (62384,vmProc62384), (62892,vmProc62892), (63368,vmProc63368), (63608,vmProc63608), (63896,vmProc63896), (64988,vmProc64988), (65460,vmProc65460), (66320,vmProc66320), (67424,vmProc67424), (68120,vmProc68120), (68468,vmProc68468), (68928,vmProc68928), (69148,vmProc69148), (69452,vmProc69452), (69564,vmProc69564), (69772,vmProc69772), (69892,vmProc69892), (70012,vmProc70012), (70156,vmProc70156), (71032,vmProc71032), (71744,vmProc71744), (72168,vmProc72168), (72884,vmProc72884), (73380,vmProc73380)]
+def native39096 : List (Row Load) := [.pair .wsub (.ldr 0) (.ldr 1), .pair .eq (.ldr 3) (.wide 1 []), .pair .gt (.ldr 2) (.wide 0 []), .pair .ge (.ldr 4) (.ldr 2), .sel (.ldr 7) (.wide 1 []) (.wide 0 []), .sel (.ldr 6) (.ldr 8) (.wide 0 []), .sel (.ldr 5) (.ldr 9) (.wide 0 [])]
+def source39096 : List (Row Arg) := [.pair .wsub (.ref 0) (.ref 1), .pair .eq (.ref 3) (.imm 1), .pair .gt (.ref 2) (.imm 0), .pair .ge (.ref 4) (.ref 2), .sel (.ref 7) (.imm 1) (.imm 0), .sel (.ref 6) (.ref 8) (.imm 0), .sel (.ref 5) (.ref 9) (.imm 0)]
+def machineProc39096 : Proc Load := ⟨4, native39096, (.ldr 10), 96⟩
+def vmProc39096 : Proc Arg := ⟨4, source39096, (.ref 10), 96⟩
+theorem checked39096 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 96 native39096 (.ldr 10) =
+      (vm calls (.ref 10) source39096 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 96 native39096 (.ldr 10)
+    source39096 (.ref 10) rfl rfl
+#print axioms checked39096
+
+def native39284 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65535 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 65023⟩]), .pair .bit_and (.wide 1 []) (.wide 1 []), .pair .shl (.ldr 2) (.wide 57 []), .pair .bit_or (.ldr 1) (.ldr 3)]
+def source39284 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 18302628885633695743), .pair .bit_and (.imm 1) (.imm 1), .pair .shl (.ref 2) (.imm 57), .pair .bit_or (.ref 1) (.ref 3)]
+def machineProc39284 : Proc Load := ⟨1, native39284, (.ldr 4), 48⟩
+def vmProc39284 : Proc Arg := ⟨1, source39284, (.ref 4), 48⟩
+theorem checked39284 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 48 native39284 (.ldr 4) =
+      (vm calls (.ref 4) source39284 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 48 native39284 (.ldr 4)
+    source39284 (.ref 4) rfl rfl
+#print axioms checked39284
+
+def native39388 : List (Row Load) := [.call 27404 [(.ldr 0), (.wide 65 []), (.wide 90 [])], .pair .eq (.ldr 1) (.wide 1 []), .pair .bit_or (.ldr 0) (.wide 32 []), .sel (.ldr 2) (.ldr 3) (.ldr 0)]
+def source39388 : List (Row Arg) := [.call 27404 [(.ref 0), (.imm 65), (.imm 90)], .pair .eq (.ref 1) (.imm 1), .pair .bit_or (.ref 0) (.imm 32), .sel (.ref 2) (.ref 3) (.ref 0)]
+def machineProc39388 : Proc Load := ⟨1, native39388, (.ldr 4), 48⟩
+def vmProc39388 : Proc Arg := ⟨1, source39388, (.ref 4), 48⟩
+theorem checked39388 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 48 native39388 (.ldr 4) =
+      (vm calls (.ref 4) source39388 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 48 native39388 (.ldr 4)
+    source39388 (.ref 4) rfl rfl
+#print axioms checked39388
+
+def native39500 : List (Row Load) := [.call 55920 [(.ldr 0)], .pair .bit_and (.ldr 3) (.wide 1 []), .pair .eq (.ldr 1) (.wide 39 []), .pair .eq (.ldr 1) (.wide 57 []), .sel (.ldr 7) (.wide 7 []) (.ldr 1), .sel (.ldr 6) (.wide 8 []) (.ldr 8), .call 56144 [(.wide 200 []), (.wide 1 []), (.wide 1 []), (.ldr 5)], .call 56144 [(.wide 204 []), (.wide 1 []), (.wide 1 []), (.ldr 5)], .call 56144 [(.wide 400 []), (.wide 1 []), (.wide 1 []), (.ldr 5)], .call 56144 [(.wide 401 []), (.wide 1 []), (.wide 1 []), (.ldr 5)], .call 56144 [(.wide 405 []), (.wide 1 []), (.wide 1 []), (.ldr 5)], .pair .eq (.ldr 4) (.wide 6 []), .call 61236 [(.wide 204 []), (.wide 19 []), (.wide 0 []), (.ldr 11)], .pair .ne (.ldr 4) (.wide 3 []), .call 61236 [(.wide 405 []), (.wide 20 []), (.wide 1 []), (.ldr 14)], .pair .lt (.ldr 9) (.wide 1 []), .call 61236 [(.wide 400 []), (.wide 24 []), (.wide 1 []), (.ldr 12)], .pair .gt (.ldr 9) (.wide 31 []), .call 61236 [(.wide 400 []), (.wide 24 []), (.wide 1 []), (.ldr 12)], .pair .eq (.ldr 9) (.wide 2 []), .call 61236 [(.wide 202 []), (.wide 21 []), (.wide 0 []), (.ldr 11)], .pair .le (.ldr 9) (.wide 5 []), .call 61236 [(.wide 200 []), (.wide 21 []), (.wide 1 []), (.ldr 10)], .pair .ge (.ldr 9) (.wide 27 []), .call 61236 [(.wide 200 []), (.wide 21 []), (.wide 1 []), (.ldr 10)], .pair .eq (.ldr 2) (.wide 1 []), .call 61236 [(.wide 200 []), (.wide 22 []), (.wide 1 []), (.ldr 10)], .call 61236 [(.wide 401 []), (.wide 23 []), (.wide 1 []), (.ldr 13)], .sel (.ldr 29) (.ldr 30) (.ldr 31), .sel (.ldr 27) (.ldr 28) (.ldr 32), .sel (.ldr 25) (.ldr 26) (.ldr 33), .sel (.ldr 23) (.ldr 24) (.ldr 34), .sel (.ldr 21) (.ldr 22) (.ldr 35), .sel (.ldr 19) (.ldr 20) (.ldr 36), .sel (.ldr 17) (.ldr 18) (.ldr 37), .sel (.ldr 15) (.ldr 16) (.ldr 38)]
+def source39500 : List (Row Arg) := [.call 55920 [(.ref 0)], .pair .bit_and (.ref 3) (.imm 1), .pair .eq (.ref 1) (.imm 39), .pair .eq (.ref 1) (.imm 57), .sel (.ref 7) (.imm 7) (.ref 1), .sel (.ref 6) (.imm 8) (.ref 8), .call 56144 [(.imm 200), (.imm 1), (.imm 1), (.ref 5)], .call 56144 [(.imm 204), (.imm 1), (.imm 1), (.ref 5)], .call 56144 [(.imm 400), (.imm 1), (.imm 1), (.ref 5)], .call 56144 [(.imm 401), (.imm 1), (.imm 1), (.ref 5)], .call 56144 [(.imm 405), (.imm 1), (.imm 1), (.ref 5)], .pair .eq (.ref 4) (.imm 6), .call 61236 [(.imm 204), (.imm 19), (.imm 0), (.ref 11)], .pair .ne (.ref 4) (.imm 3), .call 61236 [(.imm 405), (.imm 20), (.imm 1), (.ref 14)], .pair .lt (.ref 9) (.imm 1), .call 61236 [(.imm 400), (.imm 24), (.imm 1), (.ref 12)], .pair .gt (.ref 9) (.imm 31), .call 61236 [(.imm 400), (.imm 24), (.imm 1), (.ref 12)], .pair .eq (.ref 9) (.imm 2), .call 61236 [(.imm 202), (.imm 21), (.imm 0), (.ref 11)], .pair .le (.ref 9) (.imm 5), .call 61236 [(.imm 200), (.imm 21), (.imm 1), (.ref 10)], .pair .ge (.ref 9) (.imm 27), .call 61236 [(.imm 200), (.imm 21), (.imm 1), (.ref 10)], .pair .eq (.ref 2) (.imm 1), .call 61236 [(.imm 200), (.imm 22), (.imm 1), (.ref 10)], .call 61236 [(.imm 401), (.imm 23), (.imm 1), (.ref 13)], .sel (.ref 29) (.ref 30) (.ref 31), .sel (.ref 27) (.ref 28) (.ref 32), .sel (.ref 25) (.ref 26) (.ref 33), .sel (.ref 23) (.ref 24) (.ref 34), .sel (.ref 21) (.ref 22) (.ref 35), .sel (.ref 19) (.ref 20) (.ref 36), .sel (.ref 17) (.ref 18) (.ref 37), .sel (.ref 15) (.ref 16) (.ref 38)]
+def machineProc39500 : Proc Load := ⟨4, native39500, (.ldr 39), 336⟩
+def vmProc39500 : Proc Arg := ⟨4, source39500, (.ref 39), 336⟩
+theorem checked39500 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 336 native39500 (.ldr 39) =
+      (vm calls (.ref 39) source39500 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 336 native39500 (.ldr 39)
+    source39500 (.ref 39) rfl rfl
+#print axioms checked39500
+
+def native40404 : List (Row Load) := [.pair .ge (.ldr 0) (.wide 1 []), .pair .le (.ldr 0) (.wide 8 []), .sel (.ldr 4) (.ldr 5) (.wide 0 []), .pair .wsub (.ldr 0) (.wide 1 []), .pair .ushr (.ldr 2) (.ldr 7), .pair .bit_and (.ldr 8) (.wide 1 []), .pair .eq (.ldr 9) (.wide 1 []), .sel (.ldr 6) (.ldr 10) (.wide 0 []), .pair .eq (.ldr 0) (.wide 1 []), .pair .eq (.ldr 1) (.wide 1 []), .sel (.ldr 12) (.ldr 13) (.wide 0 []), .pair .eq (.ldr 1) (.wide 3 []), .pair .eq (.ldr 0) (.wide 3 []), .pair .eq (.ldr 1) (.wide 1 []), .pair .eq (.ldr 3) (.wide 1 []), .sel (.ldr 18) (.wide 200 []) (.wide 401 []), .sel (.ldr 17) (.ldr 19) (.wide 405 []), .pair .eq (.ldr 3) (.wide 1 []), .sel (.ldr 21) (.wide 200 []) (.wide 401 []), .sel (.ldr 14) (.wide 200 []) (.ldr 22), .sel (.ldr 16) (.ldr 20) (.ldr 23), .sel (.ldr 11) (.ldr 24) (.wide 404 []), .sel (.ldr 15) (.wide 403 []) (.ldr 25)]
+def source40404 : List (Row Arg) := [.pair .ge (.ref 0) (.imm 1), .pair .le (.ref 0) (.imm 8), .sel (.ref 4) (.ref 5) (.imm 0), .pair .wsub (.ref 0) (.imm 1), .pair .ushr (.ref 2) (.ref 7), .pair .bit_and (.ref 8) (.imm 1), .pair .eq (.ref 9) (.imm 1), .sel (.ref 6) (.ref 10) (.imm 0), .pair .eq (.ref 0) (.imm 1), .pair .eq (.ref 1) (.imm 1), .sel (.ref 12) (.ref 13) (.imm 0), .pair .eq (.ref 1) (.imm 3), .pair .eq (.ref 0) (.imm 3), .pair .eq (.ref 1) (.imm 1), .pair .eq (.ref 3) (.imm 1), .sel (.ref 18) (.imm 200) (.imm 401), .sel (.ref 17) (.ref 19) (.imm 405), .pair .eq (.ref 3) (.imm 1), .sel (.ref 21) (.imm 200) (.imm 401), .sel (.ref 14) (.imm 200) (.ref 22), .sel (.ref 16) (.ref 20) (.ref 23), .sel (.ref 11) (.ref 24) (.imm 404), .sel (.ref 15) (.imm 403) (.ref 25)]
+def machineProc40404 : Proc Load := ⟨4, native40404, (.ldr 26), 224⟩
+def vmProc40404 : Proc Arg := ⟨4, source40404, (.ref 26), 224⟩
+theorem checked40404 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 224 native40404 (.ldr 26) =
+      (vm calls (.ref 26) source40404 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 224 native40404 (.ldr 26)
+    source40404 (.ref 26) rfl rfl
+#print axioms checked40404
+
+def native40932 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 16 []), .pair .bit_and (.ldr 3) (.wide 65535 []), .pair .ushr (.ldr 0) (.wide 24 []), .pair .bit_and (.ldr 5) (.wide 255 []), .pair .eq (.ldr 4) (.wide 43518 []), .pair .eq (.ldr 6) (.wide 127 []), .pair .eq (.ldr 6) (.wide 0 []), .sel (.ldr 8) (.wide 1 []) (.ldr 9), .sel (.ldr 10) (.wide 0 []) (.ldr 2), .sel (.ldr 7) (.wide 0 []) (.ldr 11), .pair .eq (.ldr 1) (.wide 0 []), .sel (.ldr 13) (.wide 1 []) (.ldr 12)]
+def source40932 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 16), .pair .bit_and (.ref 3) (.imm 65535), .pair .ushr (.ref 0) (.imm 24), .pair .bit_and (.ref 5) (.imm 255), .pair .eq (.ref 4) (.imm 43518), .pair .eq (.ref 6) (.imm 127), .pair .eq (.ref 6) (.imm 0), .sel (.ref 8) (.imm 1) (.ref 9), .sel (.ref 10) (.imm 0) (.ref 2), .sel (.ref 7) (.imm 0) (.ref 11), .pair .eq (.ref 1) (.imm 0), .sel (.ref 13) (.imm 1) (.ref 12)]
+def machineProc40932 : Proc Load := ⟨3, native40932, (.ldr 14), 128⟩
+def vmProc40932 : Proc Arg := ⟨3, source40932, (.ref 14), 128⟩
+theorem checked40932 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 128 native40932 (.ldr 14) =
+      (vm calls (.ref 14) source40932 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 128 native40932 (.ldr 14)
+    source40932 (.ref 14) rfl rfl
+#print axioms checked40932
+
+def native41208 : List (Row Load) := [.pair .ge (.ldr 1) (.wide 0 []), .pair .le (.ldr 1) (.wide 7 []), .sel (.ldr 3) (.ldr 4) (.wide 0 []), .pair .ushr (.ldr 0) (.ldr 1), .pair .bit_and (.ldr 6) (.wide 1 []), .pair .eq (.ldr 7) (.wide 1 []), .sel (.ldr 5) (.ldr 8) (.wide 0 []), .pair .eq (.ldr 2) (.wide 1 []), .sel (.ldr 10) (.wide 1 []) (.wide 0 []), .sel (.ldr 9) (.ldr 11) (.wide 0 [])]
+def source41208 : List (Row Arg) := [.pair .ge (.ref 1) (.imm 0), .pair .le (.ref 1) (.imm 7), .sel (.ref 3) (.ref 4) (.imm 0), .pair .ushr (.ref 0) (.ref 1), .pair .bit_and (.ref 6) (.imm 1), .pair .eq (.ref 7) (.imm 1), .sel (.ref 5) (.ref 8) (.imm 0), .pair .eq (.ref 2) (.imm 1), .sel (.ref 10) (.imm 1) (.imm 0), .sel (.ref 9) (.ref 11) (.imm 0)]
+def machineProc41208 : Proc Load := ⟨3, native41208, (.ldr 12), 112⟩
+def vmProc41208 : Proc Arg := ⟨3, source41208, (.ref 12), 112⟩
+theorem checked41208 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 112 native41208 (.ldr 12) =
+      (vm calls (.ref 12) source41208 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 112 native41208 (.ldr 12)
+    source41208 (.ref 12) rfl rfl
+#print axioms checked41208
+
+def native41452 : List (Row Load) := [.pair .lt (.ldr 1) (.wide 0 []), .pair .bit_and (.ldr 0) (.wide 255 []), .pair .gt (.ldr 1) (.wide 7 []), .pair .bit_and (.ldr 0) (.wide 255 []), .pair .bit_and (.ldr 0) (.wide 255 []), .pair .shl (.wide 1 []) (.ldr 1), .pair .bit_or (.ldr 6) (.ldr 7), .sel (.ldr 4) (.ldr 5) (.ldr 8), .sel (.ldr 2) (.ldr 3) (.ldr 9)]
+def source41452 : List (Row Arg) := [.pair .lt (.ref 1) (.imm 0), .pair .bit_and (.ref 0) (.imm 255), .pair .gt (.ref 1) (.imm 7), .pair .bit_and (.ref 0) (.imm 255), .pair .bit_and (.ref 0) (.imm 255), .pair .shl (.imm 1) (.ref 1), .pair .bit_or (.ref 6) (.ref 7), .sel (.ref 4) (.ref 5) (.ref 8), .sel (.ref 2) (.ref 3) (.ref 9)]
+def machineProc41452 : Proc Load := ⟨2, native41452, (.ldr 10), 96⟩
+def vmProc41452 : Proc Arg := ⟨2, source41452, (.ref 10), 96⟩
+theorem checked41452 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 96 native41452 (.ldr 10) =
+      (vm calls (.ref 10) source41452 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 96 native41452 (.ldr 10)
+    source41452 (.ref 10) rfl rfl
+#print axioms checked41452
+
+def native41652 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 0 []), .pair .eq (.ldr 0) (.wide 90 []), .sel (.ldr 2) (.wide 2 []) (.wide 3 []), .sel (.ldr 1) (.wide 1 []) (.ldr 3)]
+def source41652 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 0), .pair .eq (.ref 0) (.imm 90), .sel (.ref 2) (.imm 2) (.imm 3), .sel (.ref 1) (.imm 1) (.ref 3)]
+def machineProc41652 : Proc Load := ⟨1, native41652, (.ldr 4), 48⟩
+def vmProc41652 : Proc Arg := ⟨1, source41652, (.ref 4), 48⟩
+theorem checked41652 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 48 native41652 (.ldr 4) =
+      (vm calls (.ref 4) source41652 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 48 native41652 (.ldr 4)
+    source41652 (.ref 4) rfl rfl
+#print axioms checked41652
+
+def native41768 : List (Row Load) := [.pair .eq (.ldr 1) (.wide 4 []), .sel (.ldr 4) (.wide 3 []) (.wide 7 []), .pair .le (.ldr 2) (.wide 0 []), .pair .le (.ldr 1) (.wide 0 []), .pair .gt (.ldr 1) (.ldr 2), .pair .lt (.ldr 0) (.ldr 3), .pair .wsub (.ldr 2) (.ldr 1), .pair .gt (.ldr 0) (.ldr 10), .pair .bit_and (.ldr 0) (.ldr 5), .pair .eq (.ldr 12) (.wide 0 []), .sel (.ldr 13) (.wide 1 []) (.wide 0 []), .sel (.ldr 11) (.wide 0 []) (.ldr 14), .sel (.ldr 9) (.wide 0 []) (.ldr 15), .sel (.ldr 8) (.wide 0 []) (.ldr 16), .sel (.ldr 7) (.wide 0 []) (.ldr 17), .sel (.ldr 6) (.wide 0 []) (.ldr 18)]
+def source41768 : List (Row Arg) := [.pair .eq (.ref 1) (.imm 4), .sel (.ref 4) (.imm 3) (.imm 7), .pair .le (.ref 2) (.imm 0), .pair .le (.ref 1) (.imm 0), .pair .gt (.ref 1) (.ref 2), .pair .lt (.ref 0) (.ref 3), .pair .wsub (.ref 2) (.ref 1), .pair .gt (.ref 0) (.ref 10), .pair .bit_and (.ref 0) (.ref 5), .pair .eq (.ref 12) (.imm 0), .sel (.ref 13) (.imm 1) (.imm 0), .sel (.ref 11) (.imm 0) (.ref 14), .sel (.ref 9) (.imm 0) (.ref 15), .sel (.ref 8) (.imm 0) (.ref 16), .sel (.ref 7) (.imm 0) (.ref 17), .sel (.ref 6) (.imm 0) (.ref 18)]
+def machineProc41768 : Proc Load := ⟨4, native41768, (.ldr 19), 176⟩
+def vmProc41768 : Proc Arg := ⟨4, source41768, (.ref 19), 176⟩
+theorem checked41768 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 176 native41768 (.ldr 19) =
+      (vm calls (.ref 19) source41768 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 176 native41768 (.ldr 19)
+    source41768 (.ref 19) rfl rfl
+#print axioms checked41768
+
+def native42148 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_and (.ldr 1) (.wide 65535 [⟨1, 65535⟩]), .pair .eq (.ldr 2) (.ldr 3), .sel (.ldr 4) (.wide 1 []) (.wide 0 [])]
+def source42148 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 4294967295), .pair .bit_and (.ref 1) (.imm 4294967295), .pair .eq (.ref 2) (.ref 3), .sel (.ref 4) (.imm 1) (.imm 0)]
+def machineProc42148 : Proc Load := ⟨2, native42148, (.ldr 5), 64⟩
+def vmProc42148 : Proc Arg := ⟨2, source42148, (.ref 5), 64⟩
+theorem checked42148 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 64 native42148 (.ldr 5) =
+      (vm calls (.ref 5) source42148 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 64 native42148 (.ldr 5)
+    source42148 (.ref 5) rfl rfl
+#print axioms checked42148
+
+def native42264 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65535 [⟨1, 65535⟩]), .call 60976 [(.ldr 1), (.wide 7 [])], .call 60976 [(.ldr 1), (.wide 18 [])], .pair .bit_xor (.ldr 2) (.ldr 3), .pair .ushr (.ldr 1) (.wide 3 []), .pair .bit_xor (.ldr 4) (.ldr 5)]
+def source42264 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 4294967295), .call 60976 [(.ref 1), (.imm 7)], .call 60976 [(.ref 1), (.imm 18)], .pair .bit_xor (.ref 2) (.ref 3), .pair .ushr (.ref 1) (.imm 3), .pair .bit_xor (.ref 4) (.ref 5)]
+def machineProc42264 : Proc Load := ⟨1, native42264, (.ldr 6), 64⟩
+def vmProc42264 : Proc Arg := ⟨1, source42264, (.ref 6), 64⟩
+theorem checked42264 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 64 native42264 (.ldr 6) =
+      (vm calls (.ref 6) source42264 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 64 native42264 (.ldr 6)
+    source42264 (.ref 6) rfl rfl
+#print axioms checked42264
+
+def native42400 : List (Row Load) := [.pair .wadd (.ldr 0) (.ldr 1), .pair .gt (.ldr 3) (.ldr 2), .pair .lt (.ldr 3) (.wide 0 []), .sel (.ldr 5) (.wide 0 []) (.ldr 3), .sel (.ldr 4) (.ldr 2) (.ldr 6)]
+def source42400 : List (Row Arg) := [.pair .wadd (.ref 0) (.ref 1), .pair .gt (.ref 3) (.ref 2), .pair .lt (.ref 3) (.imm 0), .sel (.ref 5) (.imm 0) (.ref 3), .sel (.ref 4) (.ref 2) (.ref 6)]
+def machineProc42400 : Proc Load := ⟨3, native42400, (.ldr 7), 80⟩
+def vmProc42400 : Proc Arg := ⟨3, source42400, (.ref 7), 80⟩
+theorem checked42400 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 80 native42400 (.ldr 7) =
+      (vm calls (.ref 7) source42400 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 80 native42400 (.ldr 7)
+    source42400 (.ref 7) rfl rfl
+#print axioms checked42400
+
+def native42540 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 1 []), .sel (.ldr 1) (.wide 2 []) (.wide 1 [])]
+def source42540 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 1), .sel (.ref 1) (.imm 2) (.imm 1)]
+def machineProc42540 : Proc Load := ⟨1, native42540, (.ldr 2), 32⟩
+def vmProc42540 : Proc Arg := ⟨1, source42540, (.ref 2), 32⟩
+theorem checked42540 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 32 native42540 (.ldr 2) =
+      (vm calls (.ref 2) source42540 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 32 native42540 (.ldr 2)
+    source42540 (.ref 2) rfl rfl
+#print axioms checked42540
+
+def native42612 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 0 []), .pair .eq (.ldr 1) (.wide 0 []), .pair .lt (.ldr 1) (.ldr 0), .sel (.ldr 4) (.ldr 1) (.ldr 0), .sel (.ldr 3) (.ldr 0) (.ldr 5), .sel (.ldr 2) (.ldr 1) (.ldr 6)]
+def source42612 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 0), .pair .eq (.ref 1) (.imm 0), .pair .lt (.ref 1) (.ref 0), .sel (.ref 4) (.ref 1) (.ref 0), .sel (.ref 3) (.ref 0) (.ref 5), .sel (.ref 2) (.ref 1) (.ref 6)]
+def machineProc42612 : Proc Load := ⟨2, native42612, (.ldr 7), 80⟩
+def vmProc42612 : Proc Arg := ⟨2, source42612, (.ref 7), 80⟩
+theorem checked42612 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 80 native42612 (.ldr 7) =
+      (vm calls (.ref 7) source42612 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 80 native42612 (.ldr 7)
+    source42612 (.ref 7) rfl rfl
+#print axioms checked42612
+
+def native42776 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 12 []), .pair .bit_and (.ldr 2) (.wide 1 []), .pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 4) (.wide 15 []), .pair .ushr (.ldr 0) (.wide 48 []), .pair .bit_and (.ldr 6) (.wide 15 []), .pair .eq (.ldr 1) (.wide 32 []), .pair .eq (.ldr 1) (.wide 9 []), .sel (.ldr 9) (.wide 1 []) (.wide 0 []), .sel (.ldr 8) (.wide 1 []) (.ldr 10), .call 27404 [(.ldr 1), (.wide 48 []), (.wide 57 [])], .pair .ushr (.ldr 0) (.wide 16 []), .pair .bit_and (.ldr 13) (.wide 65535 []), .pair .wmul (.ldr 14) (.wide 10 []), .pair .wsub (.ldr 1) (.wide 48 []), .pair .wadd (.ldr 15) (.ldr 16), .pair .eq (.ldr 12) (.wide 1 []), .pair .lt (.ldr 7) (.wide 4 []), .pair .bit_or (.wide 4 []) (.wide 4096 []), .pair .shl (.ldr 17) (.wide 16 []), .pair .bit_or (.ldr 20) (.ldr 21), .pair .wadd (.ldr 7) (.wide 1 []), .pair .shl (.ldr 23) (.wide 48 []), .pair .bit_or (.ldr 22) (.ldr 24), .sel (.ldr 19) (.ldr 25) (.wide 15 []), .sel (.ldr 18) (.ldr 26) (.wide 15 []), .pair .eq (.ldr 11) (.wide 1 []), .pair .eq (.ldr 1) (.wide 127 []), .pair .ge (.ldr 1) (.wide 32 []), .sel (.ldr 30) (.wide 1 []) (.wide 0 []), .sel (.ldr 29) (.wide 0 []) (.ldr 31), .sel (.ldr 28) (.wide 1 []) (.ldr 32), .pair .bit_and (.ldr 0) (.wide 49152 [⟨1, 65535⟩, ⟨2, 65535⟩]), .pair .eq (.ldr 3) (.wide 1 []), .pair .gt (.ldr 7) (.wide 0 []), .pair .bit_or (.wide 5 []) (.wide 16384 []), .pair .ushr (.ldr 0) (.wide 16 []), .pair .bit_and (.ldr 38) (.wide 65535 []), .pair .shl (.ldr 39) (.wide 16 []), .pair .bit_or (.ldr 37) (.ldr 40), .sel (.ldr 36) (.ldr 41) (.wide 15 []), .pair .bit_or (.wide 5 []) (.ldr 34), .sel (.ldr 35) (.ldr 42) (.ldr 43), .pair .eq (.ldr 1) (.wide 13 []), .pair .eq (.ldr 3) (.wide 1 []), .pair .eq (.ldr 11) (.wide 1 []), .pair .eq (.ldr 5) (.wide 3 []), .sel (.ldr 48) (.ldr 0) (.wide 15 []), .sel (.ldr 47) (.ldr 49) (.ldr 27), .pair .eq (.ldr 33) (.wide 1 []), .pair .bit_or (.wide 4 []) (.ldr 34), .sel (.ldr 51) (.ldr 52) (.wide 15 []), .sel (.ldr 46) (.ldr 50) (.ldr 53), .sel (.ldr 45) (.ldr 44) (.ldr 54)]
+def source42776 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 12), .pair .bit_and (.ref 2) (.imm 1), .pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 4) (.imm 15), .pair .ushr (.ref 0) (.imm 48), .pair .bit_and (.ref 6) (.imm 15), .pair .eq (.ref 1) (.imm 32), .pair .eq (.ref 1) (.imm 9), .sel (.ref 9) (.imm 1) (.imm 0), .sel (.ref 8) (.imm 1) (.ref 10), .call 27404 [(.ref 1), (.imm 48), (.imm 57)], .pair .ushr (.ref 0) (.imm 16), .pair .bit_and (.ref 13) (.imm 65535), .pair .wmul (.ref 14) (.imm 10), .pair .wsub (.ref 1) (.imm 48), .pair .wadd (.ref 15) (.ref 16), .pair .eq (.ref 12) (.imm 1), .pair .lt (.ref 7) (.imm 4), .pair .bit_or (.imm 4) (.imm 4096), .pair .shl (.ref 17) (.imm 16), .pair .bit_or (.ref 20) (.ref 21), .pair .wadd (.ref 7) (.imm 1), .pair .shl (.ref 23) (.imm 48), .pair .bit_or (.ref 22) (.ref 24), .sel (.ref 19) (.ref 25) (.imm 15), .sel (.ref 18) (.ref 26) (.imm 15), .pair .eq (.ref 11) (.imm 1), .pair .eq (.ref 1) (.imm 127), .pair .ge (.ref 1) (.imm 32), .sel (.ref 30) (.imm 1) (.imm 0), .sel (.ref 29) (.imm 0) (.ref 31), .sel (.ref 28) (.imm 1) (.ref 32), .pair .bit_and (.ref 0) (.imm 281474976694272), .pair .eq (.ref 3) (.imm 1), .pair .gt (.ref 7) (.imm 0), .pair .bit_or (.imm 5) (.imm 16384), .pair .ushr (.ref 0) (.imm 16), .pair .bit_and (.ref 38) (.imm 65535), .pair .shl (.ref 39) (.imm 16), .pair .bit_or (.ref 37) (.ref 40), .sel (.ref 36) (.ref 41) (.imm 15), .pair .bit_or (.imm 5) (.ref 34), .sel (.ref 35) (.ref 42) (.ref 43), .pair .eq (.ref 1) (.imm 13), .pair .eq (.ref 3) (.imm 1), .pair .eq (.ref 11) (.imm 1), .pair .eq (.ref 5) (.imm 3), .sel (.ref 48) (.ref 0) (.imm 15), .sel (.ref 47) (.ref 49) (.ref 27), .pair .eq (.ref 33) (.imm 1), .pair .bit_or (.imm 4) (.ref 34), .sel (.ref 51) (.ref 52) (.imm 15), .sel (.ref 46) (.ref 50) (.ref 53), .sel (.ref 45) (.ref 44) (.ref 54)]
+def machineProc42776 : Proc Load := ⟨2, native42776, (.ldr 55), 464⟩
+def vmProc42776 : Proc Arg := ⟨2, source42776, (.ref 55), 464⟩
+theorem checked42776 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 464 native42776 (.ldr 55) =
+      (vm calls (.ref 55) source42776 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 464 native42776 (.ldr 55)
+    source42776 (.ref 55) rfl rfl
+#print axioms checked42776
+
+def native43856 : List (Row Load) := [.pair .eq (.ldr 1) (.wide 1 []), .pair .ge (.ldr 0) (.wide 0 [⟨1, 2⟩]), .pair .le (.ldr 0) (.wide 65528 [⟨1, 5⟩]), .pair .bit_and (.ldr 0) (.wide 7 []), .pair .eq (.ldr 5) (.wide 0 []), .sel (.ldr 6) (.wide 1 []) (.wide 0 []), .sel (.ldr 4) (.ldr 7) (.wide 0 []), .sel (.ldr 3) (.ldr 8) (.wide 0 []), .sel (.ldr 2) (.ldr 9) (.wide 0 [])]
+def source43856 : List (Row Arg) := [.pair .eq (.ref 1) (.imm 1), .pair .ge (.ref 0) (.imm 131072), .pair .le (.ref 0) (.imm 393208), .pair .bit_and (.ref 0) (.imm 7), .pair .eq (.ref 5) (.imm 0), .sel (.ref 6) (.imm 1) (.imm 0), .sel (.ref 4) (.ref 7) (.imm 0), .sel (.ref 3) (.ref 8) (.imm 0), .sel (.ref 2) (.ref 9) (.imm 0)]
+def machineProc43856 : Proc Load := ⟨2, native43856, (.ldr 10), 96⟩
+def vmProc43856 : Proc Arg := ⟨2, source43856, (.ref 10), 96⟩
+theorem checked43856 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 96 native43856 (.ldr 10) =
+      (vm calls (.ref 10) source43856 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 96 native43856 (.ldr 10)
+    source43856 (.ref 10) rfl rfl
+#print axioms checked43856
+
+def native44088 : List (Row Load) := [.pair .ge (.ldr 3) (.wide 0 []), .pair .le (.ldr 3) (.wide 0 [⟨1, 94⟩]), .pair .bit_and (.ldr 3) (.wide 7 []), .pair .eq (.ldr 6) (.wide 0 []), .sel (.ldr 5) (.ldr 7) (.wide 0 []), .sel (.ldr 4) (.ldr 8) (.wide 0 []), .pair .ge (.ldr 0) (.wide 0 []), .pair .le (.ldr 0) (.ldr 3), .pair .bit_and (.ldr 0) (.wide 7 []), .pair .eq (.ldr 12) (.wide 0 []), .sel (.ldr 11) (.ldr 13) (.wide 0 []), .sel (.ldr 10) (.ldr 14) (.wide 0 []), .pair .ge (.ldr 1) (.wide 0 []), .pair .le (.ldr 1) (.ldr 2), .sel (.ldr 16) (.ldr 17) (.wide 0 []), .pair .wsub (.ldr 3) (.ldr 0), .pair .le (.ldr 1) (.ldr 19), .sel (.ldr 20) (.wide 1 []) (.wide 0 []), .sel (.ldr 18) (.ldr 21) (.wide 0 []), .sel (.ldr 15) (.ldr 22) (.wide 0 []), .sel (.ldr 9) (.ldr 23) (.wide 0 [])]
+def source44088 : List (Row Arg) := [.pair .ge (.ref 3) (.imm 0), .pair .le (.ref 3) (.imm 6160384), .pair .bit_and (.ref 3) (.imm 7), .pair .eq (.ref 6) (.imm 0), .sel (.ref 5) (.ref 7) (.imm 0), .sel (.ref 4) (.ref 8) (.imm 0), .pair .ge (.ref 0) (.imm 0), .pair .le (.ref 0) (.ref 3), .pair .bit_and (.ref 0) (.imm 7), .pair .eq (.ref 12) (.imm 0), .sel (.ref 11) (.ref 13) (.imm 0), .sel (.ref 10) (.ref 14) (.imm 0), .pair .ge (.ref 1) (.imm 0), .pair .le (.ref 1) (.ref 2), .sel (.ref 16) (.ref 17) (.imm 0), .pair .wsub (.ref 3) (.ref 0), .pair .le (.ref 1) (.ref 19), .sel (.ref 20) (.imm 1) (.imm 0), .sel (.ref 18) (.ref 21) (.imm 0), .sel (.ref 15) (.ref 22) (.imm 0), .sel (.ref 9) (.ref 23) (.imm 0)]
+def machineProc44088 : Proc Load := ⟨4, native44088, (.ldr 24), 208⟩
+def vmProc44088 : Proc Arg := ⟨4, source44088, (.ref 24), 208⟩
+theorem checked44088 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 208 native44088 (.ldr 24) =
+      (vm calls (.ref 24) source44088 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 208 native44088 (.ldr 24)
+    source44088 (.ref 24) rfl rfl
+#print axioms checked44088
+
+def native44576 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 68 []), .pair .eq (.ldr 1) (.wide 0 []), .pair .bit_and (.ldr 0) (.wide 136 []), .pair .eq (.ldr 3) (.wide 0 []), .sel (.ldr 4) (.wide 0 []) (.wide 1 []), .sel (.ldr 2) (.ldr 5) (.wide 0 [])]
+def source44576 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 68), .pair .eq (.ref 1) (.imm 0), .pair .bit_and (.ref 0) (.imm 136), .pair .eq (.ref 3) (.imm 0), .sel (.ref 4) (.imm 0) (.imm 1), .sel (.ref 2) (.ref 5) (.imm 0)]
+def machineProc44576 : Proc Load := ⟨1, native44576, (.ldr 6), 64⟩
+def vmProc44576 : Proc Arg := ⟨1, source44576, (.ref 6), 64⟩
+theorem checked44576 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 64 native44576 (.ldr 6) =
+      (vm calls (.ref 6) source44576 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 64 native44576 (.ldr 6)
+    source44576 (.ref 6) rfl rfl
+#print axioms checked44576
+
+def native44724 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 3) (.wide 255 []), .pair .lt (.ldr 4) (.wide 5 []), .sel (.ldr 5) (.ldr 4) (.wide 5 []), .pair .le (.ldr 2) (.wide 0 []), .pair .ushr (.ldr 2) (.wide 2 []), .pair .shl (.ldr 8) (.ldr 6), .pair .lt (.ldr 1) (.ldr 9), .pair .ushr (.ldr 0) (.wide 8 []), .pair .bit_and (.ldr 11) (.wide 255 []), .pair .ge (.ldr 4) (.ldr 12), .sel (.ldr 13) (.wide 2 []) (.wide 1 []), .sel (.ldr 10) (.wide 0 []) (.ldr 14), .sel (.ldr 7) (.wide 0 []) (.ldr 15)]
+def source44724 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 3) (.imm 255), .pair .lt (.ref 4) (.imm 5), .sel (.ref 5) (.ref 4) (.imm 5), .pair .le (.ref 2) (.imm 0), .pair .ushr (.ref 2) (.imm 2), .pair .shl (.ref 8) (.ref 6), .pair .lt (.ref 1) (.ref 9), .pair .ushr (.ref 0) (.imm 8), .pair .bit_and (.ref 11) (.imm 255), .pair .ge (.ref 4) (.ref 12), .sel (.ref 13) (.imm 2) (.imm 1), .sel (.ref 10) (.imm 0) (.ref 14), .sel (.ref 7) (.imm 0) (.ref 15)]
+def machineProc44724 : Proc Load := ⟨3, native44724, (.ldr 16), 144⟩
+def vmProc44724 : Proc Arg := ⟨3, source44724, (.ref 16), 144⟩
+theorem checked44724 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 144 native44724 (.ldr 16) =
+      (vm calls (.ref 16) source44724 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 144 native44724 (.ldr 16)
+    source44724 (.ref 16) rfl rfl
+#print axioms checked44724
+
+def native45032 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 2) (.wide 255 []), .pair .eq (.ldr 3) (.wide 255 []), .pair .ushr (.ldr 0) (.wide 8 []), .pair .bit_and (.ldr 5) (.wide 65535 []), .pair .ge (.ldr 6) (.wide 24 []), .pair .ushr (.ldr 1) (.wide 0 []), .pair .bit_and (.ldr 8) (.wide 3 []), .pair .eq (.ldr 9) (.wide 3 []), .sel (.ldr 7) (.ldr 10) (.wide 0 []), .sel (.ldr 4) (.ldr 11) (.wide 0 []), .pair .ushr (.ldr 1) (.wide 3 []), .pair .bit_and (.ldr 13) (.wide 3 []), .pair .eq (.ldr 14) (.wide 2 []), .pair .ushr (.ldr 1) (.wide 5 []), .pair .bit_and (.ldr 16) (.wide 1 []), .pair .eq (.ldr 17) (.wide 0 []), .sel (.ldr 15) (.ldr 18) (.wide 0 []), .pair .ushr (.ldr 1) (.wide 6 []), .pair .bit_and (.ldr 20) (.wide 1 []), .pair .eq (.ldr 21) (.wide 1 []), .pair .ushr (.ldr 1) (.wide 2 []), .pair .bit_and (.ldr 23) (.wide 1 []), .pair .eq (.ldr 24) (.wide 1 []), .sel (.ldr 19) (.wide 2 []) (.wide 0 []), .pair .eq (.ldr 14) (.wide 0 []), .sel (.ldr 27) (.wide 0 []) (.wide 1 []), .sel (.ldr 25) (.ldr 26) (.ldr 28), .sel (.ldr 22) (.wide 0 []) (.ldr 29), .sel (.ldr 12) (.ldr 30) (.wide 0 [])]
+def source45032 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 2) (.imm 255), .pair .eq (.ref 3) (.imm 255), .pair .ushr (.ref 0) (.imm 8), .pair .bit_and (.ref 5) (.imm 65535), .pair .ge (.ref 6) (.imm 24), .pair .ushr (.ref 1) (.imm 0), .pair .bit_and (.ref 8) (.imm 3), .pair .eq (.ref 9) (.imm 3), .sel (.ref 7) (.ref 10) (.imm 0), .sel (.ref 4) (.ref 11) (.imm 0), .pair .ushr (.ref 1) (.imm 3), .pair .bit_and (.ref 13) (.imm 3), .pair .eq (.ref 14) (.imm 2), .pair .ushr (.ref 1) (.imm 5), .pair .bit_and (.ref 16) (.imm 1), .pair .eq (.ref 17) (.imm 0), .sel (.ref 15) (.ref 18) (.imm 0), .pair .ushr (.ref 1) (.imm 6), .pair .bit_and (.ref 20) (.imm 1), .pair .eq (.ref 21) (.imm 1), .pair .ushr (.ref 1) (.imm 2), .pair .bit_and (.ref 23) (.imm 1), .pair .eq (.ref 24) (.imm 1), .sel (.ref 19) (.imm 2) (.imm 0), .pair .eq (.ref 14) (.imm 0), .sel (.ref 27) (.imm 0) (.imm 1), .sel (.ref 25) (.ref 26) (.ref 28), .sel (.ref 22) (.imm 0) (.ref 29), .sel (.ref 12) (.ref 30) (.imm 0)]
+def machineProc45032 : Proc Load := ⟨2, native45032, (.ldr 31), 272⟩
+def vmProc45032 : Proc Arg := ⟨2, source45032, (.ref 31), 272⟩
+theorem checked45032 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 272 native45032 (.ldr 31) =
+      (vm calls (.ref 31) source45032 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 272 native45032 (.ldr 31)
+    source45032 (.ref 31) rfl rfl
+#print axioms checked45032
+
+def native45640 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65535 [⟨1, 65535⟩]), .pair .ushr (.ldr 1) (.wide 24 []), .pair .eq (.ldr 2) (.wide 0 []), .pair .eq (.ldr 2) (.wide 127 []), .pair .ge (.ldr 2) (.wide 224 []), .pair .ushr (.ldr 1) (.wide 16 []), .pair .eq (.ldr 6) (.wide 43518 []), .sel (.ldr 7) (.wide 0 []) (.wide 1 []), .sel (.ldr 5) (.wide 0 []) (.ldr 8), .sel (.ldr 4) (.wide 0 []) (.ldr 9), .sel (.ldr 3) (.wide 0 []) (.ldr 10)]
+def source45640 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 4294967295), .pair .ushr (.ref 1) (.imm 24), .pair .eq (.ref 2) (.imm 0), .pair .eq (.ref 2) (.imm 127), .pair .ge (.ref 2) (.imm 224), .pair .ushr (.ref 1) (.imm 16), .pair .eq (.ref 6) (.imm 43518), .sel (.ref 7) (.imm 0) (.imm 1), .sel (.ref 5) (.imm 0) (.ref 8), .sel (.ref 4) (.imm 0) (.ref 9), .sel (.ref 3) (.imm 0) (.ref 10)]
+def machineProc45640 : Proc Load := ⟨1, native45640, (.ldr 11), 112⟩
+def vmProc45640 : Proc Arg := ⟨1, source45640, (.ref 11), 112⟩
+theorem checked45640 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 112 native45640 (.ldr 11) =
+      (vm calls (.ref 11) source45640 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 112 native45640 (.ldr 11)
+    source45640 (.ref 11) rfl rfl
+#print axioms checked45640
+
+def native45896 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 15 []), .pair .bit_and (.ldr 2) (.wide 1 []), .pair .ushr (.ldr 0) (.wide 48 []), .pair .bit_and (.ldr 4) (.wide 65535 []), .call 63788 [(.ldr 0)], .pair .eq (.ldr 1) (.wide 1 []), .pair .eq (.ldr 3) (.wide 1 []), .pair .eq (.ldr 5) (.ldr 6), .sel (.ldr 9) (.wide 1 []) (.wide 0 []), .sel (.ldr 8) (.ldr 10) (.wide 0 []), .sel (.ldr 7) (.ldr 11) (.wide 0 [])]
+def source45896 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 15), .pair .bit_and (.ref 2) (.imm 1), .pair .ushr (.ref 0) (.imm 48), .pair .bit_and (.ref 4) (.imm 65535), .call 63788 [(.ref 0)], .pair .eq (.ref 1) (.imm 1), .pair .eq (.ref 3) (.imm 1), .pair .eq (.ref 5) (.ref 6), .sel (.ref 9) (.imm 1) (.imm 0), .sel (.ref 8) (.ref 10) (.imm 0), .sel (.ref 7) (.ref 11) (.imm 0)]
+def machineProc45896 : Proc Load := ⟨2, native45896, (.ldr 12), 112⟩
+def vmProc45896 : Proc Arg := ⟨2, source45896, (.ref 12), 112⟩
+theorem checked45896 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 112 native45896 (.ldr 12) =
+      (vm calls (.ref 12) source45896 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 112 native45896 (.ldr 12)
+    source45896 (.ref 12) rfl rfl
+#print axioms checked45896
+
+def native46140 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 16 []), .pair .bit_and (.ldr 4) (.wide 255 []), .pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 6) (.wide 65535 []), .pair .ushr (.ldr 1) (.wide 0 []), .pair .bit_and (.ldr 8) (.wide 255 []), .pair .ushr (.ldr 1) (.wide 8 []), .pair .bit_and (.ldr 10) (.wide 7 []), .pair .eq (.ldr 11) (.wide 5 []), .call 7168 [(.ldr 2), (.ldr 3)], .pair .ushr (.ldr 2) (.wide 32 []), .call 37632 [(.ldr 14), (.ldr 3), (.ldr 9)], .pair .bit_and (.ldr 3) (.wide 65535 [⟨1, 65535⟩]), .pair .eq (.ldr 16) (.wide 0 []), .pair .bit_and (.ldr 2) (.wide 65535 [⟨1, 65535⟩]), .pair .eq (.ldr 18) (.ldr 16), .pair .ushr (.ldr 1) (.wide 11 []), .pair .bit_and (.ldr 20) (.wide 1 []), .pair .eq (.ldr 21) (.wide 0 []), .sel (.ldr 22) (.wide 1 []) (.wide 0 []), .sel (.ldr 19) (.ldr 23) (.wide 0 []), .sel (.ldr 17) (.wide 0 []) (.ldr 24), .pair .eq (.ldr 9) (.wide 17 []), .pair .eq (.ldr 13) (.wide 1 []), .sel (.ldr 27) (.wide 17 []) (.wide 0 []), .pair .eq (.ldr 25) (.wide 1 []), .pair .eq (.ldr 9) (.wide 1 []), .pair .eq (.ldr 9) (.wide 6 []), .sel (.ldr 31) (.wide 6 []) (.wide 0 []), .sel (.ldr 30) (.wide 1 []) (.ldr 32), .sel (.ldr 29) (.ldr 33) (.wide 0 []), .sel (.ldr 26) (.ldr 28) (.ldr 34), .pair .eq (.ldr 5) (.wide 69 []), .pair .ge (.ldr 7) (.wide 20 []), .pair .eq (.ldr 15) (.wide 1 []), .sel (.ldr 38) (.ldr 35) (.wide 0 []), .sel (.ldr 12) (.ldr 39) (.wide 0 []), .sel (.ldr 37) (.ldr 40) (.wide 0 []), .sel (.ldr 36) (.ldr 41) (.wide 0 [])]
+def source46140 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 16), .pair .bit_and (.ref 4) (.imm 255), .pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 6) (.imm 65535), .pair .ushr (.ref 1) (.imm 0), .pair .bit_and (.ref 8) (.imm 255), .pair .ushr (.ref 1) (.imm 8), .pair .bit_and (.ref 10) (.imm 7), .pair .eq (.ref 11) (.imm 5), .call 7168 [(.ref 2), (.ref 3)], .pair .ushr (.ref 2) (.imm 32), .call 37632 [(.ref 14), (.ref 3), (.ref 9)], .pair .bit_and (.ref 3) (.imm 4294967295), .pair .eq (.ref 16) (.imm 0), .pair .bit_and (.ref 2) (.imm 4294967295), .pair .eq (.ref 18) (.ref 16), .pair .ushr (.ref 1) (.imm 11), .pair .bit_and (.ref 20) (.imm 1), .pair .eq (.ref 21) (.imm 0), .sel (.ref 22) (.imm 1) (.imm 0), .sel (.ref 19) (.ref 23) (.imm 0), .sel (.ref 17) (.imm 0) (.ref 24), .pair .eq (.ref 9) (.imm 17), .pair .eq (.ref 13) (.imm 1), .sel (.ref 27) (.imm 17) (.imm 0), .pair .eq (.ref 25) (.imm 1), .pair .eq (.ref 9) (.imm 1), .pair .eq (.ref 9) (.imm 6), .sel (.ref 31) (.imm 6) (.imm 0), .sel (.ref 30) (.imm 1) (.ref 32), .sel (.ref 29) (.ref 33) (.imm 0), .sel (.ref 26) (.ref 28) (.ref 34), .pair .eq (.ref 5) (.imm 69), .pair .ge (.ref 7) (.imm 20), .pair .eq (.ref 15) (.imm 1), .sel (.ref 38) (.ref 35) (.imm 0), .sel (.ref 12) (.ref 39) (.imm 0), .sel (.ref 37) (.ref 40) (.imm 0), .sel (.ref 36) (.ref 41) (.imm 0)]
+def machineProc46140 : Proc Load := ⟨4, native46140, (.ldr 42), 352⟩
+def vmProc46140 : Proc Arg := ⟨4, source46140, (.ref 42), 352⟩
+theorem checked46140 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 352 native46140 (.ldr 42) =
+      (vm calls (.ref 42) source46140 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 352 native46140 (.ldr 42)
+    source46140 (.ref 42) rfl rfl
+#print axioms checked46140
+
+def native46968 : List (Row Load) := [.pair .shl (.wide 1 []) (.wide 53 []), .pair .shl (.wide 1 []) (.wide 54 []), .pair .bit_or (.ldr 1) (.ldr 2), .pair .bit_or (.wide 1799 []) (.wide 128 []), .pair .bit_or (.ldr 4) (.ldr 2), .pair .bit_or (.wide 1799 []) (.wide 128 []), .pair .bit_or (.ldr 6) (.ldr 3), .pair .bit_or (.wide 1799 []) (.ldr 3), .pair .bit_or (.wide 1027 []) (.ldr 3), .pair .bit_or (.wide 1799 []) (.wide 192 []), .pair .bit_or (.ldr 10) (.ldr 1), .pair .bit_or (.wide 1799 []) (.wide 64 []), .pair .bit_or (.ldr 12) (.ldr 3), .pair .bit_or (.wide 1803 []) (.ldr 3), .pair .eq (.ldr 0) (.wide 1 []), .pair .eq (.ldr 0) (.wide 2 []), .pair .eq (.ldr 0) (.wide 3 []), .pair .eq (.ldr 0) (.wide 4 []), .pair .eq (.ldr 0) (.wide 5 []), .pair .eq (.ldr 0) (.wide 6 []), .pair .eq (.ldr 0) (.wide 7 []), .sel (.ldr 21) (.ldr 14) (.wide 0 []), .sel (.ldr 20) (.ldr 13) (.ldr 22), .sel (.ldr 19) (.ldr 11) (.ldr 23), .sel (.ldr 18) (.ldr 9) (.ldr 24), .sel (.ldr 17) (.ldr 8) (.ldr 25), .sel (.ldr 16) (.ldr 7) (.ldr 26), .sel (.ldr 15) (.ldr 5) (.ldr 27)]
+def source46968 : List (Row Arg) := [.pair .shl (.imm 1) (.imm 53), .pair .shl (.imm 1) (.imm 54), .pair .bit_or (.ref 1) (.ref 2), .pair .bit_or (.imm 1799) (.imm 128), .pair .bit_or (.ref 4) (.ref 2), .pair .bit_or (.imm 1799) (.imm 128), .pair .bit_or (.ref 6) (.ref 3), .pair .bit_or (.imm 1799) (.ref 3), .pair .bit_or (.imm 1027) (.ref 3), .pair .bit_or (.imm 1799) (.imm 192), .pair .bit_or (.ref 10) (.ref 1), .pair .bit_or (.imm 1799) (.imm 64), .pair .bit_or (.ref 12) (.ref 3), .pair .bit_or (.imm 1803) (.ref 3), .pair .eq (.ref 0) (.imm 1), .pair .eq (.ref 0) (.imm 2), .pair .eq (.ref 0) (.imm 3), .pair .eq (.ref 0) (.imm 4), .pair .eq (.ref 0) (.imm 5), .pair .eq (.ref 0) (.imm 6), .pair .eq (.ref 0) (.imm 7), .sel (.ref 21) (.ref 14) (.imm 0), .sel (.ref 20) (.ref 13) (.ref 22), .sel (.ref 19) (.ref 11) (.ref 23), .sel (.ref 18) (.ref 9) (.ref 24), .sel (.ref 17) (.ref 8) (.ref 25), .sel (.ref 16) (.ref 7) (.ref 26), .sel (.ref 15) (.ref 5) (.ref 27)]
+def machineProc46968 : Proc Load := ⟨1, native46968, (.ldr 28), 240⟩
+def vmProc46968 : Proc Arg := ⟨1, source46968, (.ref 28), 240⟩
+theorem checked46968 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 240 native46968 (.ldr 28) =
+      (vm calls (.ref 28) source46968 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 240 native46968 (.ldr 28)
+    source46968 (.ref 28) rfl rfl
+#print axioms checked46968
+
+def native47528 : List (Row Load) := [.pair .bit_and (.wide 0 []) (.wide 255 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 65535⟩]), .pair .bit_and (.wide 1 []) (.wide 255 []), .pair .shl (.ldr 1) (.wide 8 []), .pair .bit_or (.ldr 0) (.ldr 2), .pair .bit_and (.ldr 3) (.wide 65535 [⟨1, 61695⟩, ⟨2, 65535⟩, ⟨3, 65535⟩]), .pair .bit_and (.wide 1 []) (.wide 15 []), .pair .shl (.ldr 5) (.wide 24 []), .pair .bit_or (.ldr 4) (.ldr 6), .pair .bit_and (.ldr 7) (.wide 65535 [⟨1, 4095⟩, ⟨2, 65535⟩, ⟨3, 65535⟩]), .pair .bit_and (.wide 1 []) (.wide 15 []), .pair .shl (.ldr 9) (.wide 28 []), .pair .bit_or (.ldr 8) (.ldr 10), .pair .bit_and (.ldr 11) (.wide 65535 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 65280⟩]), .pair .bit_and (.wide 4 []) (.wide 255 []), .pair .shl (.ldr 13) (.wide 48 []), .pair .bit_or (.ldr 12) (.ldr 14), .pair .bit_and (.ldr 15) (.wide 65535 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 65023⟩]), .pair .bit_and (.wide 1 []) (.wide 1 []), .pair .shl (.ldr 17) (.wide 57 []), .pair .bit_or (.ldr 16) (.ldr 18), .pair .bit_and (.ldr 19) (.wide 65535 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 61439⟩]), .pair .bit_and (.wide 1 []) (.wide 1 []), .pair .shl (.ldr 21) (.wide 60 []), .pair .bit_or (.ldr 20) (.ldr 22), .pair .bit_and (.ldr 23) (.wide 65535 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 57343⟩]), .pair .bit_and (.wide 1 []) (.wide 1 []), .pair .shl (.ldr 25) (.wide 61 []), .pair .bit_or (.ldr 24) (.ldr 26)]
+def source47528 : List (Row Arg) := [.pair .bit_and (.imm 0) (.imm 18446744073709486335), .pair .bit_and (.imm 1) (.imm 255), .pair .shl (.ref 1) (.imm 8), .pair .bit_or (.ref 0) (.ref 2), .pair .bit_and (.ref 3) (.imm 18446744073457893375), .pair .bit_and (.imm 1) (.imm 15), .pair .shl (.ref 5) (.imm 24), .pair .bit_or (.ref 4) (.ref 6), .pair .bit_and (.ref 7) (.imm 18446744069683019775), .pair .bit_and (.imm 1) (.imm 15), .pair .shl (.ref 9) (.imm 28), .pair .bit_or (.ref 8) (.ref 10), .pair .bit_and (.ref 11) (.imm 18374967954648334335), .pair .bit_and (.imm 4) (.imm 255), .pair .shl (.ref 13) (.imm 48), .pair .bit_or (.ref 12) (.ref 14), .pair .bit_and (.ref 15) (.imm 18302628885633695743), .pair .bit_and (.imm 1) (.imm 1), .pair .shl (.ref 17) (.imm 57), .pair .bit_or (.ref 16) (.ref 18), .pair .bit_and (.ref 19) (.imm 17293822569102704639), .pair .bit_and (.imm 1) (.imm 1), .pair .shl (.ref 21) (.imm 60), .pair .bit_or (.ref 20) (.ref 22), .pair .bit_and (.ref 23) (.imm 16140901064495857663), .pair .bit_and (.imm 1) (.imm 1), .pair .shl (.ref 25) (.imm 61), .pair .bit_or (.ref 24) (.ref 26)]
+def machineProc47528 : Proc Load := ⟨0, native47528, (.ldr 27), 240⟩
+def vmProc47528 : Proc Arg := ⟨0, source47528, (.ref 27), 240⟩
+theorem checked47528 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 240 native47528 (.ldr 27) =
+      (vm calls (.ref 27) source47528 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 240 native47528 (.ldr 27)
+    source47528 (.ref 27) rfl rfl
+#print axioms checked47528
+
+def native48084 : List (Row Load) := [.pair .wsub (.ldr 1) (.wide 48 []), .pair .ge (.ldr 2) (.wide 0 []), .pair .le (.ldr 2) (.wide 9 []), .sel (.ldr 3) (.ldr 4) (.wide 0 []), .pair .ge (.ldr 0) (.wide 0 []), .pair .lt (.ldr 0) (.wide 59392 [⟨1, 18550⟩, ⟨2, 23⟩]), .sel (.ldr 6) (.ldr 7) (.wide 0 []), .pair .wmul (.ldr 0) (.wide 10 []), .pair .wadd (.ldr 9) (.ldr 2), .sel (.ldr 8) (.ldr 10) (.wide 65535 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 65535⟩]), .sel (.ldr 5) (.ldr 11) (.wide 65535 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 65535⟩])]
+def source48084 : List (Row Arg) := [.pair .wsub (.ref 1) (.imm 48), .pair .ge (.ref 2) (.imm 0), .pair .le (.ref 2) (.imm 9), .sel (.ref 3) (.ref 4) (.imm 0), .pair .ge (.ref 0) (.imm 0), .pair .lt (.ref 0) (.imm 100000000000), .sel (.ref 6) (.ref 7) (.imm 0), .pair .wmul (.ref 0) (.imm 10), .pair .wadd (.ref 9) (.ref 2), .sel (.ref 8) (.ref 10) (.imm 18446744073709551615), .sel (.ref 5) (.ref 11) (.imm 18446744073709551615)]
+def machineProc48084 : Proc Load := ⟨2, native48084, (.ldr 12), 112⟩
+def vmProc48084 : Proc Arg := ⟨2, source48084, (.ref 12), 112⟩
+theorem checked48084 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 112 native48084 (.ldr 12) =
+      (vm calls (.ref 12) source48084 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 112 native48084 (.ldr 12)
+    source48084 (.ref 12) rfl rfl
+#print axioms checked48084
+
+def native48372 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 1 []), .sel (.ldr 1) (.wide 1 []) (.wide 0 [])]
+def source48372 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 1), .sel (.ref 1) (.imm 1) (.imm 0)]
+def machineProc48372 : Proc Load := ⟨1, native48372, (.ldr 2), 32⟩
+def vmProc48372 : Proc Arg := ⟨1, source48372, (.ref 2), 32⟩
+theorem checked48372 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 32 native48372 (.ldr 2) =
+      (vm calls (.ref 2) source48372 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 32 native48372 (.ldr 2)
+    source48372 (.ref 2) rfl rfl
+#print axioms checked48372
+
+def native48444 : List (Row Load) := [.pair .eq (.ldr 1) (.wide 1 []), .pair .eq (.ldr 3) (.wide 1 []), .sel (.ldr 4) (.ldr 5) (.wide 0 []), .pair .eq (.ldr 1) (.wide 0 []), .pair .eq (.ldr 3) (.wide 2 []), .sel (.ldr 7) (.ldr 8) (.wide 0 []), .pair .eq (.ldr 0) (.wide 64 []), .pair .eq (.ldr 0) (.wide 21 []), .pair .eq (.ldr 2) (.wide 0 []), .sel (.ldr 12) (.wide 1 []) (.wide 2 []), .pair .eq (.ldr 0) (.wide 50 []), .sel (.ldr 14) (.wide 3 []) (.wide 2 []), .sel (.ldr 11) (.ldr 13) (.ldr 15), .sel (.ldr 9) (.wide 4 []) (.wide 7 []), .sel (.ldr 6) (.ldr 16) (.ldr 17), .sel (.ldr 10) (.wide 7 []) (.ldr 18)]
+def source48444 : List (Row Arg) := [.pair .eq (.ref 1) (.imm 1), .pair .eq (.ref 3) (.imm 1), .sel (.ref 4) (.ref 5) (.imm 0), .pair .eq (.ref 1) (.imm 0), .pair .eq (.ref 3) (.imm 2), .sel (.ref 7) (.ref 8) (.imm 0), .pair .eq (.ref 0) (.imm 64), .pair .eq (.ref 0) (.imm 21), .pair .eq (.ref 2) (.imm 0), .sel (.ref 12) (.imm 1) (.imm 2), .pair .eq (.ref 0) (.imm 50), .sel (.ref 14) (.imm 3) (.imm 2), .sel (.ref 11) (.ref 13) (.ref 15), .sel (.ref 9) (.imm 4) (.imm 7), .sel (.ref 6) (.ref 16) (.ref 17), .sel (.ref 10) (.imm 7) (.ref 18)]
+def machineProc48444 : Proc Load := ⟨4, native48444, (.ldr 19), 176⟩
+def vmProc48444 : Proc Arg := ⟨4, source48444, (.ref 19), 176⟩
+theorem checked48444 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 176 native48444 (.ldr 19) =
+      (vm calls (.ref 19) source48444 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 176 native48444 (.ldr 19)
+    source48444 (.ref 19) rfl rfl
+#print axioms checked48444
+
+def native48836 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 32 []), .pair .bit_and (.ldr 4) (.wide 65535 [⟨1, 65535⟩]), .pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 6) (.wide 65535 [⟨1, 65535⟩]), .pair .eq (.ldr 7) (.wide 0 [⟨1, 1⟩]), .pair .ge (.ldr 5) (.wide 92 []), .pair .le (.ldr 5) (.wide 512 []), .pair .eq (.ldr 1) (.wide 1 []), .pair .eq (.ldr 2) (.wide 2 []), .pair .eq (.ldr 3) (.wide 128 [⟨2, 128⟩]), .sel (.ldr 13) (.wide 1 []) (.wide 0 []), .sel (.ldr 12) (.ldr 14) (.wide 0 []), .sel (.ldr 11) (.ldr 15) (.wide 0 []), .sel (.ldr 10) (.ldr 16) (.wide 0 []), .sel (.ldr 9) (.ldr 17) (.wide 0 []), .sel (.ldr 8) (.ldr 18) (.wide 0 [])]
+def source48836 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 32), .pair .bit_and (.ref 4) (.imm 4294967295), .pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 6) (.imm 4294967295), .pair .eq (.ref 7) (.imm 65536), .pair .ge (.ref 5) (.imm 92), .pair .le (.ref 5) (.imm 512), .pair .eq (.ref 1) (.imm 1), .pair .eq (.ref 2) (.imm 2), .pair .eq (.ref 3) (.imm 549755814016), .sel (.ref 13) (.imm 1) (.imm 0), .sel (.ref 12) (.ref 14) (.imm 0), .sel (.ref 11) (.ref 15) (.imm 0), .sel (.ref 10) (.ref 16) (.imm 0), .sel (.ref 9) (.ref 17) (.imm 0), .sel (.ref 8) (.ref 18) (.imm 0)]
+def machineProc48836 : Proc Load := ⟨4, native48836, (.ldr 19), 176⟩
+def vmProc48836 : Proc Arg := ⟨4, source48836, (.ref 19), 176⟩
+theorem checked48836 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 176 native48836 (.ldr 19) =
+      (vm calls (.ref 19) source48836 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 176 native48836 (.ldr 19)
+    source48836 (.ref 19) rfl rfl
+#print axioms checked48836
+
+def native49220 : List (Row Load) := [.pair .eq (.ldr 0) (.ldr 1), .pair .eq (.ldr 0) (.wide 65535 [⟨1, 65535⟩, ⟨2, 65535⟩]), .pair .ushr (.ldr 0) (.wide 32 []), .pair .bit_and (.ldr 4) (.wide 65535 []), .pair .eq (.ldr 5) (.wide 13107 []), .sel (.ldr 6) (.wide 3 []) (.wide 0 []), .sel (.ldr 3) (.wide 2 []) (.ldr 7), .sel (.ldr 2) (.wide 1 []) (.ldr 8)]
+def source49220 : List (Row Arg) := [.pair .eq (.ref 0) (.ref 1), .pair .eq (.ref 0) (.imm 281474976710655), .pair .ushr (.ref 0) (.imm 32), .pair .bit_and (.ref 4) (.imm 65535), .pair .eq (.ref 5) (.imm 13107), .sel (.ref 6) (.imm 3) (.imm 0), .sel (.ref 3) (.imm 2) (.ref 7), .sel (.ref 2) (.imm 1) (.ref 8)]
+def machineProc49220 : Proc Load := ⟨2, native49220, (.ldr 9), 96⟩
+def vmProc49220 : Proc Arg := ⟨2, source49220, (.ref 9), 96⟩
+theorem checked49220 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 96 native49220 (.ldr 9) =
+      (vm calls (.ref 9) source49220 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 96 native49220 (.ldr 9)
+    source49220 (.ref 9) rfl rfl
+#print axioms checked49220
+
+def native49424 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 4) (.wide 1 []), .pair .eq (.ldr 5) (.wide 1 []), .pair .ushr (.ldr 0) (.wide 2 []), .pair .bit_and (.ldr 7) (.wide 1 []), .pair .eq (.ldr 8) (.wide 1 []), .pair .ushr (.ldr 0) (.wide 3 []), .pair .bit_and (.ldr 10) (.wide 1 []), .pair .eq (.ldr 11) (.wide 1 []), .sel (.ldr 9) (.ldr 12) (.wide 0 []), .sel (.ldr 6) (.ldr 13) (.wide 0 []), .pair .bit_and (.ldr 1) (.wide 255 []), .pair .eq (.ldr 15) (.wide 1 []), .pair .ushr (.ldr 0) (.wide 4 []), .pair .bit_and (.ldr 17) (.wide 1 []), .pair .eq (.ldr 18) (.wide 1 []), .sel (.ldr 16) (.ldr 19) (.wide 0 []), .pair .ushr (.ldr 1) (.wide 8 []), .pair .bit_and (.ldr 21) (.wide 255 []), .pair .le (.ldr 22) (.wide 1 []), .pair .ushr (.ldr 1) (.wide 16 []), .pair .bit_and (.ldr 24) (.wide 255 []), .pair .le (.ldr 25) (.wide 1 []), .sel (.ldr 23) (.ldr 26) (.wide 0 []), .pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 28) (.wide 1 []), .pair .eq (.ldr 29) (.wide 0 []), .pair .ushr (.ldr 0) (.wide 1 []), .pair .bit_and (.ldr 31) (.wide 1 []), .pair .eq (.ldr 32) (.wide 0 []), .pair .ushr (.ldr 0) (.wide 5 []), .pair .bit_and (.ldr 34) (.wide 1 []), .pair .eq (.ldr 35) (.wide 1 []), .pair .lt (.ldr 2) (.wide 0 []), .pair .gt (.ldr 2) (.ldr 3), .sel (.ldr 38) (.wide 413 []) (.wide 200 []), .sel (.ldr 37) (.wide 400 []) (.ldr 39), .sel (.ldr 36) (.wide 400 []) (.ldr 40), .sel (.ldr 27) (.ldr 41) (.wide 400 []), .sel (.ldr 20) (.ldr 42) (.wide 400 []), .sel (.ldr 14) (.ldr 43) (.wide 400 []), .sel (.ldr 33) (.wide 505 []) (.ldr 44), .sel (.ldr 30) (.wide 400 []) (.ldr 45)]
+def source49424 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 4) (.imm 1), .pair .eq (.ref 5) (.imm 1), .pair .ushr (.ref 0) (.imm 2), .pair .bit_and (.ref 7) (.imm 1), .pair .eq (.ref 8) (.imm 1), .pair .ushr (.ref 0) (.imm 3), .pair .bit_and (.ref 10) (.imm 1), .pair .eq (.ref 11) (.imm 1), .sel (.ref 9) (.ref 12) (.imm 0), .sel (.ref 6) (.ref 13) (.imm 0), .pair .bit_and (.ref 1) (.imm 255), .pair .eq (.ref 15) (.imm 1), .pair .ushr (.ref 0) (.imm 4), .pair .bit_and (.ref 17) (.imm 1), .pair .eq (.ref 18) (.imm 1), .sel (.ref 16) (.ref 19) (.imm 0), .pair .ushr (.ref 1) (.imm 8), .pair .bit_and (.ref 21) (.imm 255), .pair .le (.ref 22) (.imm 1), .pair .ushr (.ref 1) (.imm 16), .pair .bit_and (.ref 24) (.imm 255), .pair .le (.ref 25) (.imm 1), .sel (.ref 23) (.ref 26) (.imm 0), .pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 28) (.imm 1), .pair .eq (.ref 29) (.imm 0), .pair .ushr (.ref 0) (.imm 1), .pair .bit_and (.ref 31) (.imm 1), .pair .eq (.ref 32) (.imm 0), .pair .ushr (.ref 0) (.imm 5), .pair .bit_and (.ref 34) (.imm 1), .pair .eq (.ref 35) (.imm 1), .pair .lt (.ref 2) (.imm 0), .pair .gt (.ref 2) (.ref 3), .sel (.ref 38) (.imm 413) (.imm 200), .sel (.ref 37) (.imm 400) (.ref 39), .sel (.ref 36) (.imm 400) (.ref 40), .sel (.ref 27) (.ref 41) (.imm 400), .sel (.ref 20) (.ref 42) (.imm 400), .sel (.ref 14) (.ref 43) (.imm 400), .sel (.ref 33) (.imm 505) (.ref 44), .sel (.ref 30) (.imm 400) (.ref 45)]
+def machineProc49424 : Proc Load := ⟨4, native49424, (.ldr 46), 384⟩
+def vmProc49424 : Proc Arg := ⟨4, source49424, (.ref 46), 384⟩
+theorem checked49424 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 384 native49424 (.ldr 46) =
+      (vm calls (.ref 46) source49424 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 384 native49424 (.ldr 46)
+    source49424 (.ref 46) rfl rfl
+#print axioms checked49424
+
+def native50296 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 1 []), .pair .eq (.ldr 0) (.wide 2 []), .pair .eq (.ldr 0) (.wide 3 []), .pair .eq (.ldr 0) (.wide 4 []), .sel (.ldr 4) (.wide 3 [⟨1, 50176⟩]) (.wide 0 []), .sel (.ldr 3) (.wide 9 [⟨1, 33792⟩]) (.ldr 5), .sel (.ldr 2) (.wide 8 [⟨1, 33792⟩]) (.ldr 6), .sel (.ldr 1) (.wide 0 [⟨1, 33792⟩]) (.ldr 7)]
+def source50296 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 1), .pair .eq (.ref 0) (.imm 2), .pair .eq (.ref 0) (.imm 3), .pair .eq (.ref 0) (.imm 4), .sel (.ref 4) (.imm 3288334339) (.imm 0), .sel (.ref 3) (.imm 2214592521) (.ref 5), .sel (.ref 2) (.imm 2214592520) (.ref 6), .sel (.ref 1) (.imm 2214592512) (.ref 7)]
+def machineProc50296 : Proc Load := ⟨1, native50296, (.ldr 8), 80⟩
+def vmProc50296 : Proc Arg := ⟨1, source50296, (.ref 8), 80⟩
+theorem checked50296 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 80 native50296 (.ldr 8) =
+      (vm calls (.ref 8) source50296 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 80 native50296 (.ldr 8)
+    source50296 (.ref 8) rfl rfl
+#print axioms checked50296
+
+def native50516 : List (Row Load) := [.pair .bit_or (.ldr 0) (.ldr 1), .pair .bit_or (.ldr 2) (.ldr 3), .pair .bit_or (.ldr 4) (.ldr 5), .pair .eq (.ldr 6) (.wide 0 []), .sel (.ldr 7) (.wide 1 []) (.wide 0 [])]
+def source50516 : List (Row Arg) := [.pair .bit_or (.ref 0) (.ref 1), .pair .bit_or (.ref 2) (.ref 3), .pair .bit_or (.ref 4) (.ref 5), .pair .eq (.ref 6) (.imm 0), .sel (.ref 7) (.imm 1) (.imm 0)]
+def machineProc50516 : Proc Load := ⟨4, native50516, (.ldr 8), 80⟩
+def vmProc50516 : Proc Arg := ⟨4, source50516, (.ref 8), 80⟩
+theorem checked50516 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 80 native50516 (.ldr 8) =
+      (vm calls (.ref 8) source50516 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 80 native50516 (.ldr 8)
+    source50516 (.ref 8) rfl rfl
+#print axioms checked50516
+
+def native50648 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 4) (.wide 65535 []), .pair .ushr (.ldr 0) (.wide 16 []), .pair .bit_and (.ldr 6) (.wide 1 []), .pair .ushr (.ldr 0) (.wide 17 []), .pair .bit_and (.ldr 8) (.wide 1 []), .pair .ushr (.ldr 0) (.wide 18 []), .pair .bit_and (.ldr 10) (.wide 255 []), .pair .ge (.ldr 5) (.wide 2 []), .pair .le (.ldr 5) (.wide 124 []), .pair .eq (.ldr 7) (.wide 1 []), .sel (.ldr 13) (.ldr 14) (.wide 0 []), .sel (.ldr 12) (.ldr 15) (.wide 0 []), .pair .ge (.ldr 1) (.wide 0 []), .pair .le (.ldr 1) (.wide 0 [⟨1, 64⟩]), .sel (.ldr 17) (.ldr 18) (.wide 0 []), .pair .le (.ldr 2) (.ldr 3), .pair .eq (.ldr 9) (.wide 1 []), .pair .lt (.ldr 11) (.wide 255 []), .sel (.ldr 21) (.wide 1 []) (.ldr 22), .sel (.ldr 20) (.ldr 23) (.wide 0 []), .pair .eq (.ldr 9) (.wide 1 []), .sel (.ldr 25) (.wide 200 []) (.wide 201 []), .sel (.ldr 24) (.ldr 26) (.wide 507 []), .sel (.ldr 19) (.ldr 27) (.wide 413 []), .sel (.ldr 16) (.ldr 28) (.wide 400 [])]
+def source50648 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 4) (.imm 65535), .pair .ushr (.ref 0) (.imm 16), .pair .bit_and (.ref 6) (.imm 1), .pair .ushr (.ref 0) (.imm 17), .pair .bit_and (.ref 8) (.imm 1), .pair .ushr (.ref 0) (.imm 18), .pair .bit_and (.ref 10) (.imm 255), .pair .ge (.ref 5) (.imm 2), .pair .le (.ref 5) (.imm 124), .pair .eq (.ref 7) (.imm 1), .sel (.ref 13) (.ref 14) (.imm 0), .sel (.ref 12) (.ref 15) (.imm 0), .pair .ge (.ref 1) (.imm 0), .pair .le (.ref 1) (.imm 4194304), .sel (.ref 17) (.ref 18) (.imm 0), .pair .le (.ref 2) (.ref 3), .pair .eq (.ref 9) (.imm 1), .pair .lt (.ref 11) (.imm 255), .sel (.ref 21) (.imm 1) (.ref 22), .sel (.ref 20) (.ref 23) (.imm 0), .pair .eq (.ref 9) (.imm 1), .sel (.ref 25) (.imm 200) (.imm 201), .sel (.ref 24) (.ref 26) (.imm 507), .sel (.ref 19) (.ref 27) (.imm 413), .sel (.ref 16) (.ref 28) (.imm 400)]
+def machineProc50648 : Proc Load := ⟨4, native50648, (.ldr 29), 256⟩
+def vmProc50648 : Proc Arg := ⟨4, source50648, (.ref 29), 256⟩
+theorem checked50648 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 256 native50648 (.ldr 29) =
+      (vm calls (.ref 29) source50648 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 256 native50648 (.ldr 29)
+    source50648 (.ref 29) rfl rfl
+#print axioms checked50648
+
+def native51216 : List (Row Load) := [.pair .bit_and (.ldr 1) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_xor (.ldr 3) (.wide 65535 [⟨1, 65535⟩]), .pair .wadd (.ldr 4) (.wide 1 []), .pair .bit_and (.ldr 4) (.ldr 5), .pair .eq (.ldr 6) (.wide 0 []), .pair .ge (.ldr 4) (.wide 3 []), .pair .le (.ldr 4) (.wide 65535 [⟨1, 255⟩]), .sel (.ldr 8) (.ldr 9) (.wide 0 []), .call 45640 [(.ldr 0)], .call 45640 [(.ldr 2)], .pair .bit_and (.ldr 11) (.ldr 12), .call 38660 [(.ldr 0), (.ldr 0), (.ldr 3)], .call 38660 [(.ldr 2), (.ldr 0), (.ldr 3)], .pair .bit_and (.ldr 14) (.ldr 15), .pair .bit_and (.ldr 13) (.ldr 16), .pair .eq (.ldr 17) (.wide 1 []), .pair .eq (.ldr 0) (.ldr 2), .sel (.ldr 19) (.wide 0 []) (.wide 1 []), .sel (.ldr 18) (.ldr 20) (.wide 0 []), .sel (.ldr 10) (.ldr 21) (.wide 0 []), .sel (.ldr 7) (.ldr 22) (.wide 0 [])]
+def source51216 : List (Row Arg) := [.pair .bit_and (.ref 1) (.imm 4294967295), .pair .bit_xor (.ref 3) (.imm 4294967295), .pair .wadd (.ref 4) (.imm 1), .pair .bit_and (.ref 4) (.ref 5), .pair .eq (.ref 6) (.imm 0), .pair .ge (.ref 4) (.imm 3), .pair .le (.ref 4) (.imm 16777215), .sel (.ref 8) (.ref 9) (.imm 0), .call 45640 [(.ref 0)], .call 45640 [(.ref 2)], .pair .bit_and (.ref 11) (.ref 12), .call 38660 [(.ref 0), (.ref 0), (.ref 3)], .call 38660 [(.ref 2), (.ref 0), (.ref 3)], .pair .bit_and (.ref 14) (.ref 15), .pair .bit_and (.ref 13) (.ref 16), .pair .eq (.ref 17) (.imm 1), .pair .eq (.ref 0) (.ref 2), .sel (.ref 19) (.imm 0) (.imm 1), .sel (.ref 18) (.ref 20) (.imm 0), .sel (.ref 10) (.ref 21) (.imm 0), .sel (.ref 7) (.ref 22) (.imm 0)]
+def machineProc51216 : Proc Load := ⟨3, native51216, (.ldr 23), 208⟩
+def vmProc51216 : Proc Arg := ⟨3, source51216, (.ref 23), 208⟩
+theorem checked51216 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 208 native51216 (.ldr 23) =
+      (vm calls (.ref 23) source51216 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 208 native51216 (.ldr 23)
+    source51216 (.ref 23) rfl rfl
+#print axioms checked51216
+
+def native51676 : List (Row Load) := [.pair .eq (.ldr 2) (.wide 43 []), .pair .eq (.ldr 2) (.wide 45 []), .pair .eq (.ldr 2) (.wide 47 []), .pair .eq (.ldr 2) (.wide 61 []), .pair .eq (.ldr 2) (.wide 95 []), .sel (.ldr 7) (.wide 1 []) (.wide 0 []), .sel (.ldr 6) (.wide 1 []) (.ldr 8), .sel (.ldr 5) (.wide 1 []) (.ldr 9), .sel (.ldr 4) (.wide 1 []) (.ldr 10), .sel (.ldr 3) (.wide 1 []) (.ldr 11), .call 56036 [(.ldr 2)], .pair .bit_or (.ldr 13) (.ldr 12), .call 27404 [(.ldr 2), (.wide 48 []), (.wide 57 [])], .call 27404 [(.ldr 2), (.wide 97 []), (.wide 102 [])], .pair .bit_or (.ldr 15) (.ldr 16), .pair .eq (.ldr 1) (.wide 0 []), .pair .eq (.ldr 2) (.wide 105 []), .sel (.ldr 19) (.wide 1 []) (.wide 0 []), .pair .eq (.ldr 1) (.wide 1 []), .pair .eq (.ldr 2) (.wide 45 []), .sel (.ldr 22) (.wide 1 []) (.wide 0 []), .sel (.ldr 21) (.ldr 23) (.ldr 17), .sel (.ldr 18) (.ldr 20) (.ldr 24), .pair .eq (.ldr 0) (.wide 1 []), .sel (.ldr 26) (.ldr 14) (.ldr 25)]
+def source51676 : List (Row Arg) := [.pair .eq (.ref 2) (.imm 43), .pair .eq (.ref 2) (.imm 45), .pair .eq (.ref 2) (.imm 47), .pair .eq (.ref 2) (.imm 61), .pair .eq (.ref 2) (.imm 95), .sel (.ref 7) (.imm 1) (.imm 0), .sel (.ref 6) (.imm 1) (.ref 8), .sel (.ref 5) (.imm 1) (.ref 9), .sel (.ref 4) (.imm 1) (.ref 10), .sel (.ref 3) (.imm 1) (.ref 11), .call 56036 [(.ref 2)], .pair .bit_or (.ref 13) (.ref 12), .call 27404 [(.ref 2), (.imm 48), (.imm 57)], .call 27404 [(.ref 2), (.imm 97), (.imm 102)], .pair .bit_or (.ref 15) (.ref 16), .pair .eq (.ref 1) (.imm 0), .pair .eq (.ref 2) (.imm 105), .sel (.ref 19) (.imm 1) (.imm 0), .pair .eq (.ref 1) (.imm 1), .pair .eq (.ref 2) (.imm 45), .sel (.ref 22) (.imm 1) (.imm 0), .sel (.ref 21) (.ref 23) (.ref 17), .sel (.ref 18) (.ref 20) (.ref 24), .pair .eq (.ref 0) (.imm 1), .sel (.ref 26) (.ref 14) (.ref 25)]
+def machineProc51676 : Proc Load := ⟨3, native51676, (.ldr 27), 240⟩
+def vmProc51676 : Proc Arg := ⟨3, source51676, (.ref 27), 240⟩
+theorem checked51676 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 240 native51676 (.ldr 27) =
+      (vm calls (.ref 27) source51676 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 240 native51676 (.ldr 27)
+    source51676 (.ref 27) rfl rfl
+#print axioms checked51676
+
+def native52248 : List (Row Load) := [.pair .bit_and (.ldr 1) (.wide 1 []), .pair .eq (.ldr 3) (.wide 1 []), .pair .bit_and (.ldr 2) (.wide 1 []), .pair .eq (.ldr 5) (.wide 0 []), .pair .eq (.ldr 0) (.wide 1 []), .pair .eq (.ldr 0) (.wide 2 []), .sel (.ldr 6) (.wide 2 []) (.wide 0 []), .sel (.ldr 8) (.ldr 9) (.wide 0 []), .sel (.ldr 7) (.wide 1 []) (.ldr 10), .sel (.ldr 4) (.ldr 11) (.wide 0 [])]
+def source52248 : List (Row Arg) := [.pair .bit_and (.ref 1) (.imm 1), .pair .eq (.ref 3) (.imm 1), .pair .bit_and (.ref 2) (.imm 1), .pair .eq (.ref 5) (.imm 0), .pair .eq (.ref 0) (.imm 1), .pair .eq (.ref 0) (.imm 2), .sel (.ref 6) (.imm 2) (.imm 0), .sel (.ref 8) (.ref 9) (.imm 0), .sel (.ref 7) (.imm 1) (.ref 10), .sel (.ref 4) (.ref 11) (.imm 0)]
+def machineProc52248 : Proc Load := ⟨3, native52248, (.ldr 12), 112⟩
+def vmProc52248 : Proc Arg := ⟨3, source52248, (.ref 12), 112⟩
+theorem checked52248 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 112 native52248 (.ldr 12) =
+      (vm calls (.ref 12) source52248 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 112 native52248 (.ldr 12)
+    source52248 (.ref 12) rfl rfl
+#print axioms checked52248
+
+def native52492 : List (Row Load) := [.pair .wadd (.ldr 0) (.ldr 1), .pair .bit_and (.ldr 2) (.wide 65535 [])]
+def source52492 : List (Row Arg) := [.pair .wadd (.ref 0) (.ref 1), .pair .bit_and (.ref 2) (.imm 65535)]
+def machineProc52492 : Proc Load := ⟨2, native52492, (.ldr 3), 48⟩
+def vmProc52492 : Proc Arg := ⟨2, source52492, (.ref 3), 48⟩
+theorem checked52492 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 48 native52492 (.ldr 3) =
+      (vm calls (.ref 3) source52492 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 48 native52492 (.ldr 3)
+    source52492 (.ref 3) rfl rfl
+#print axioms checked52492
+
+def native52556 : List (Row Load) := [.pair .eq (.ldr 2) (.wide 1 []), .pair .eq (.ldr 0) (.wide 2 []), .pair .eq (.ldr 0) (.wide 1 []), .pair .eq (.ldr 1) (.wide 0 []), .sel (.ldr 6) (.wide 1 []) (.wide 0 []), .sel (.ldr 5) (.ldr 7) (.wide 0 []), .sel (.ldr 4) (.wide 1 []) (.ldr 8), .sel (.ldr 3) (.wide 0 []) (.ldr 9)]
+def source52556 : List (Row Arg) := [.pair .eq (.ref 2) (.imm 1), .pair .eq (.ref 0) (.imm 2), .pair .eq (.ref 0) (.imm 1), .pair .eq (.ref 1) (.imm 0), .sel (.ref 6) (.imm 1) (.imm 0), .sel (.ref 5) (.ref 7) (.imm 0), .sel (.ref 4) (.imm 1) (.ref 8), .sel (.ref 3) (.imm 0) (.ref 9)]
+def machineProc52556 : Proc Load := ⟨3, native52556, (.ldr 10), 96⟩
+def vmProc52556 : Proc Arg := ⟨3, source52556, (.ref 10), 96⟩
+theorem checked52556 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 96 native52556 (.ldr 10) =
+      (vm calls (.ref 10) source52556 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 96 native52556 (.ldr 10)
+    source52556 (.ref 10) rfl rfl
+#print axioms checked52556
+
+def native52768 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 63 []), .pair .ushr (.wide 0 [⟨2, 27898⟩, ⟨3, 1023⟩]) (.ldr 1), .pair .bit_and (.ldr 2) (.wide 1 []), .pair .bit_and (.ldr 0) (.wide 63 []), .pair .ushr (.wide 65534 [⟨1, 51199⟩, ⟨2, 65535⟩, ⟨3, 22527⟩]) (.ldr 4), .pair .bit_and (.ldr 5) (.wide 1 []), .pair .lt (.ldr 0) (.wide 0 []), .pair .lt (.ldr 0) (.wide 64 []), .pair .lt (.ldr 0) (.wide 128 []), .sel (.ldr 9) (.ldr 6) (.wide 0 []), .sel (.ldr 8) (.ldr 3) (.ldr 10), .sel (.ldr 7) (.wide 0 []) (.ldr 11)]
+def source52768 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 63), .pair .ushr (.imm 288068722172624896) (.ref 1), .pair .bit_and (.ref 2) (.imm 1), .pair .bit_and (.ref 0) (.imm 63), .pair .ushr (.imm 6341068274398134270) (.ref 4), .pair .bit_and (.ref 5) (.imm 1), .pair .lt (.ref 0) (.imm 0), .pair .lt (.ref 0) (.imm 64), .pair .lt (.ref 0) (.imm 128), .sel (.ref 9) (.ref 6) (.imm 0), .sel (.ref 8) (.ref 3) (.ref 10), .sel (.ref 7) (.imm 0) (.ref 11)]
+def machineProc52768 : Proc Load := ⟨1, native52768, (.ldr 12), 112⟩
+def vmProc52768 : Proc Arg := ⟨1, source52768, (.ref 12), 112⟩
+theorem checked52768 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 112 native52768 (.ldr 12) =
+      (vm calls (.ref 12) source52768 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 112 native52768 (.ldr 12)
+    source52768 (.ref 12) rfl rfl
+#print axioms checked52768
+
+def native53044 : List (Row Load) := [.call 45896 [(.ldr 0), (.ldr 1)], .call 45896 [(.ldr 2), (.ldr 3)], .pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 6) (.wide 32767 []), .pair .ushr (.ldr 2) (.wide 0 []), .pair .bit_and (.ldr 8) (.wide 32767 []), .pair .wsub (.ldr 9) (.ldr 7), .pair .bit_and (.ldr 10) (.wide 32767 []), .pair .gt (.ldr 11) (.wide 0 []), .pair .lt (.ldr 11) (.wide 16384 []), .sel (.ldr 12) (.ldr 13) (.wide 0 []), .pair .eq (.ldr 4) (.wide 1 []), .pair .eq (.ldr 5) (.wide 1 []), .sel (.ldr 14) (.wide 2 []) (.wide 1 []), .sel (.ldr 16) (.ldr 17) (.wide 1 []), .pair .eq (.ldr 5) (.wide 1 []), .sel (.ldr 19) (.wide 2 []) (.wide 0 []), .sel (.ldr 15) (.ldr 18) (.ldr 20)]
+def source53044 : List (Row Arg) := [.call 45896 [(.ref 0), (.ref 1)], .call 45896 [(.ref 2), (.ref 3)], .pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 6) (.imm 32767), .pair .ushr (.ref 2) (.imm 0), .pair .bit_and (.ref 8) (.imm 32767), .pair .wsub (.ref 9) (.ref 7), .pair .bit_and (.ref 10) (.imm 32767), .pair .gt (.ref 11) (.imm 0), .pair .lt (.ref 11) (.imm 16384), .sel (.ref 12) (.ref 13) (.imm 0), .pair .eq (.ref 4) (.imm 1), .pair .eq (.ref 5) (.imm 1), .sel (.ref 14) (.imm 2) (.imm 1), .sel (.ref 16) (.ref 17) (.imm 1), .pair .eq (.ref 5) (.imm 1), .sel (.ref 19) (.imm 2) (.imm 0), .sel (.ref 15) (.ref 18) (.ref 20)]
+def machineProc53044 : Proc Load := ⟨4, native53044, (.ldr 21), 192⟩
+def vmProc53044 : Proc Arg := ⟨4, source53044, (.ref 21), 192⟩
+theorem checked53044 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 192 native53044 (.ldr 21) =
+      (vm calls (.ref 21) source53044 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 192 native53044 (.ldr 21)
+    source53044 (.ref 21) rfl rfl
+#print axioms checked53044
+
+def native53440 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_and (.ldr 1) (.wide 31 []), .pair .shl (.ldr 2) (.ldr 3), .pair .wsub (.wide 32 []) (.ldr 3), .pair .bit_and (.ldr 5) (.wide 31 []), .pair .ushr (.ldr 2) (.ldr 6), .pair .bit_or (.ldr 4) (.ldr 7), .pair .bit_and (.ldr 8) (.wide 65535 [⟨1, 65535⟩])]
+def source53440 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 4294967295), .pair .bit_and (.ref 1) (.imm 31), .pair .shl (.ref 2) (.ref 3), .pair .wsub (.imm 32) (.ref 3), .pair .bit_and (.ref 5) (.imm 31), .pair .ushr (.ref 2) (.ref 6), .pair .bit_or (.ref 4) (.ref 7), .pair .bit_and (.ref 8) (.imm 4294967295)]
+def machineProc53440 : Proc Load := ⟨2, native53440, (.ldr 9), 96⟩
+def vmProc53440 : Proc Arg := ⟨2, source53440, (.ref 9), 96⟩
+theorem checked53440 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 96 native53440 (.ldr 9) =
+      (vm calls (.ref 9) source53440 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 96 native53440 (.ldr 9)
+    source53440 (.ref 9) rfl rfl
+#print axioms checked53440
+
+def native53608 : List (Row Load) := [.pair .ge (.ldr 1) (.wide 0 []), .pair .le (.ldr 1) (.wide 7 []), .sel (.ldr 3) (.ldr 4) (.wide 0 []), .pair .ushr (.ldr 0) (.ldr 1), .pair .bit_and (.ldr 6) (.wide 1 []), .pair .eq (.ldr 7) (.wide 1 []), .sel (.ldr 5) (.ldr 8) (.wide 0 []), .pair .eq (.ldr 2) (.wide 1 []), .sel (.ldr 10) (.wide 200 []) (.wide 500 []), .sel (.ldr 9) (.ldr 11) (.wide 404 [])]
+def source53608 : List (Row Arg) := [.pair .ge (.ref 1) (.imm 0), .pair .le (.ref 1) (.imm 7), .sel (.ref 3) (.ref 4) (.imm 0), .pair .ushr (.ref 0) (.ref 1), .pair .bit_and (.ref 6) (.imm 1), .pair .eq (.ref 7) (.imm 1), .sel (.ref 5) (.ref 8) (.imm 0), .pair .eq (.ref 2) (.imm 1), .sel (.ref 10) (.imm 200) (.imm 500), .sel (.ref 9) (.ref 11) (.imm 404)]
+def machineProc53608 : Proc Load := ⟨3, native53608, (.ldr 12), 112⟩
+def vmProc53608 : Proc Arg := ⟨3, source53608, (.ref 12), 112⟩
+theorem checked53608 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 112 native53608 (.ldr 12) =
+      (vm calls (.ref 12) source53608 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 112 native53608 (.ldr 12)
+    source53608 (.ref 12) rfl rfl
+#print axioms checked53608
+
+def native53852 : List (Row Load) := [.call 30696 [(.ldr 0), (.ldr 1)], .call 30696 [(.ldr 3), (.ldr 2)]]
+def source53852 : List (Row Arg) := [.call 30696 [(.ref 0), (.ref 1)], .call 30696 [(.ref 3), (.ref 2)]]
+def machineProc53852 : Proc Load := ⟨3, native53852, (.ldr 4), 48⟩
+def vmProc53852 : Proc Arg := ⟨3, source53852, (.ref 4), 48⟩
+theorem checked53852 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 48 native53852 (.ldr 4) =
+      (vm calls (.ref 4) source53852 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 48 native53852 (.ldr 4)
+    source53852 (.ref 4) rfl rfl
+#print axioms checked53852
+
+def native53928 : List (Row Load) := [.pair .bit_and (.ldr 2) (.wide 7 []), .call 57072 [(.ldr 0)], .call 27528 [(.ldr 4), (.ldr 1), (.ldr 3)], .pair .eq (.ldr 5) (.wide 200 []), .call 57072 [(.wide 33 [])], .call 27528 [(.ldr 7), (.ldr 1), (.ldr 3)], .pair .eq (.ldr 8) (.wide 200 []), .call 57072 [(.wide 35 [])], .call 27528 [(.ldr 10), (.ldr 1), (.ldr 3)], .pair .eq (.ldr 11) (.wide 200 []), .pair .eq (.ldr 0) (.wide 22 []), .sel (.ldr 12) (.wide 1 []) (.wide 0 []), .sel (.ldr 9) (.wide 1 []) (.ldr 14), .sel (.ldr 13) (.ldr 15) (.wide 0 []), .sel (.ldr 6) (.wide 1 []) (.ldr 16)]
+def source53928 : List (Row Arg) := [.pair .bit_and (.ref 2) (.imm 7), .call 57072 [(.ref 0)], .call 27528 [(.ref 4), (.ref 1), (.ref 3)], .pair .eq (.ref 5) (.imm 200), .call 57072 [(.imm 33)], .call 27528 [(.ref 7), (.ref 1), (.ref 3)], .pair .eq (.ref 8) (.imm 200), .call 57072 [(.imm 35)], .call 27528 [(.ref 10), (.ref 1), (.ref 3)], .pair .eq (.ref 11) (.imm 200), .pair .eq (.ref 0) (.imm 22), .sel (.ref 12) (.imm 1) (.imm 0), .sel (.ref 9) (.imm 1) (.ref 14), .sel (.ref 13) (.ref 15) (.imm 0), .sel (.ref 6) (.imm 1) (.ref 16)]
+def machineProc53928 : Proc Load := ⟨3, native53928, (.ldr 17), 160⟩
+def vmProc53928 : Proc Arg := ⟨3, source53928, (.ref 17), 160⟩
+theorem checked53928 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 160 native53928 (.ldr 17) =
+      (vm calls (.ref 17) source53928 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 160 native53928 (.ldr 17)
+    source53928 (.ref 17) rfl rfl
+#print axioms checked53928
+
+def native54276 : List (Row Load) := [.pair .ushr (.ldr 3) (.wide 0 []), .pair .bit_and (.ldr 4) (.wide 1 []), .pair .eq (.ldr 5) (.wide 1 []), .pair .ushr (.ldr 3) (.wide 1 []), .pair .bit_and (.ldr 7) (.wide 1 []), .pair .eq (.ldr 8) (.wide 1 []), .pair .eq (.ldr 1) (.wide 1 []), .sel (.ldr 9) (.wide 0 []) (.wide 3 []), .pair .bit_or (.ldr 11) (.wide 2048 []), .sel (.ldr 9) (.wide 0 []) (.wide 3 []), .sel (.ldr 10) (.ldr 12) (.ldr 13), .pair .bit_or (.ldr 0) (.wide 2048 []), .sel (.ldr 10) (.ldr 15) (.ldr 0), .sel (.ldr 10) (.wide 1283 []) (.wide 2 []), .pair .gt (.ldr 2) (.wide 0 []), .pair .bit_or (.ldr 0) (.wide 768 []), .pair .eq (.ldr 0) (.wide 3 []), .sel (.ldr 20) (.wide 256 []) (.wide 1026 []), .sel (.ldr 6) (.ldr 19) (.ldr 21), .pair .eq (.ldr 0) (.wide 3 []), .sel (.ldr 23) (.ldr 14) (.ldr 17), .sel (.ldr 6) (.ldr 16) (.ldr 24), .sel (.ldr 18) (.ldr 22) (.ldr 25)]
+def source54276 : List (Row Arg) := [.pair .ushr (.ref 3) (.imm 0), .pair .bit_and (.ref 4) (.imm 1), .pair .eq (.ref 5) (.imm 1), .pair .ushr (.ref 3) (.imm 1), .pair .bit_and (.ref 7) (.imm 1), .pair .eq (.ref 8) (.imm 1), .pair .eq (.ref 1) (.imm 1), .sel (.ref 9) (.imm 0) (.imm 3), .pair .bit_or (.ref 11) (.imm 2048), .sel (.ref 9) (.imm 0) (.imm 3), .sel (.ref 10) (.ref 12) (.ref 13), .pair .bit_or (.ref 0) (.imm 2048), .sel (.ref 10) (.ref 15) (.ref 0), .sel (.ref 10) (.imm 1283) (.imm 2), .pair .gt (.ref 2) (.imm 0), .pair .bit_or (.ref 0) (.imm 768), .pair .eq (.ref 0) (.imm 3), .sel (.ref 20) (.imm 256) (.imm 1026), .sel (.ref 6) (.ref 19) (.ref 21), .pair .eq (.ref 0) (.imm 3), .sel (.ref 23) (.ref 14) (.ref 17), .sel (.ref 6) (.ref 16) (.ref 24), .sel (.ref 18) (.ref 22) (.ref 25)]
+def machineProc54276 : Proc Load := ⟨4, native54276, (.ldr 26), 224⟩
+def vmProc54276 : Proc Arg := ⟨4, source54276, (.ref 26), 224⟩
+theorem checked54276 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 224 native54276 (.ldr 26) =
+      (vm calls (.ref 26) source54276 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 224 native54276 (.ldr 26)
+    source54276 (.ref 26) rfl rfl
+#print axioms checked54276
+
+def native54788 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 1 []), .pair .ushr (.ldr 0) (.wide 1 []), .pair .bit_and (.ldr 5) (.wide 1 []), .pair .bit_or (.ldr 1) (.ldr 2), .pair .eq (.ldr 4) (.wide 1 []), .pair .eq (.ldr 6) (.wide 1 []), .pair .eq (.ldr 7) (.wide 0 []), .pair .gt (.ldr 3) (.wide 0 []), .sel (.ldr 11) (.wide 1 []) (.wide 0 []), .sel (.ldr 10) (.ldr 12) (.wide 0 []), .sel (.ldr 9) (.ldr 13) (.wide 0 []), .sel (.ldr 8) (.ldr 14) (.wide 0 [])]
+def source54788 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 1), .pair .ushr (.ref 0) (.imm 1), .pair .bit_and (.ref 5) (.imm 1), .pair .bit_or (.ref 1) (.ref 2), .pair .eq (.ref 4) (.imm 1), .pair .eq (.ref 6) (.imm 1), .pair .eq (.ref 7) (.imm 0), .pair .gt (.ref 3) (.imm 0), .sel (.ref 11) (.imm 1) (.imm 0), .sel (.ref 10) (.ref 12) (.imm 0), .sel (.ref 9) (.ref 13) (.imm 0), .sel (.ref 8) (.ref 14) (.imm 0)]
+def machineProc54788 : Proc Load := ⟨4, native54788, (.ldr 15), 144⟩
+def vmProc54788 : Proc Arg := ⟨4, source54788, (.ref 15), 144⟩
+theorem checked54788 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 144 native54788 (.ldr 15) =
+      (vm calls (.ref 15) source54788 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 144 native54788 (.ldr 15)
+    source54788 (.ref 15) rfl rfl
+#print axioms checked54788
+
+def native55068 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 9 []), .pair .lt (.ldr 0) (.wide 32 []), .pair .eq (.ldr 0) (.wide 127 []), .pair .lt (.ldr 0) (.wide 256 []), .sel (.ldr 4) (.wide 1 []) (.wide 0 []), .sel (.ldr 3) (.wide 0 []) (.ldr 5), .sel (.ldr 2) (.wide 0 []) (.ldr 6), .sel (.ldr 1) (.wide 1 []) (.ldr 7)]
+def source55068 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 9), .pair .lt (.ref 0) (.imm 32), .pair .eq (.ref 0) (.imm 127), .pair .lt (.ref 0) (.imm 256), .sel (.ref 4) (.imm 1) (.imm 0), .sel (.ref 3) (.imm 0) (.ref 5), .sel (.ref 2) (.imm 0) (.ref 6), .sel (.ref 1) (.imm 1) (.ref 7)]
+def machineProc55068 : Proc Load := ⟨1, native55068, (.ldr 8), 80⟩
+def vmProc55068 : Proc Arg := ⟨1, source55068, (.ref 8), 80⟩
+theorem checked55068 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 80 native55068 (.ldr 8) =
+      (vm calls (.ref 8) source55068 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 80 native55068 (.ldr 8)
+    source55068 (.ref 8) rfl rfl
+#print axioms checked55068
+
+def native55272 : List (Row Load) := [.pair .lt (.ldr 0) (.wide 0 []), .pair .ge (.ldr 0) (.wide 0 [⟨2, 1⟩]), .sel (.ldr 2) (.wide 1 []) (.wide 0 []), .sel (.ldr 1) (.wide 2 []) (.ldr 3)]
+def source55272 : List (Row Arg) := [.pair .lt (.ref 0) (.imm 0), .pair .ge (.ref 0) (.imm 4294967296), .sel (.ref 2) (.imm 1) (.imm 0), .sel (.ref 1) (.imm 2) (.ref 3)]
+def machineProc55272 : Proc Load := ⟨1, native55272, (.ldr 4), 48⟩
+def vmProc55272 : Proc Arg := ⟨1, source55272, (.ref 4), 48⟩
+theorem checked55272 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 48 native55272 (.ldr 4) =
+      (vm calls (.ref 4) source55272 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 48 native55272 (.ldr 4)
+    source55272 (.ref 4) rfl rfl
+#print axioms checked55272
+
+def native55392 : List (Row Load) := [.pair .wadd (.ldr 0) (.wide 1 []), .pair .le (.ldr 3) (.ldr 1), .pair .eq (.ldr 2) (.wide 1 []), .sel (.ldr 5) (.wide 2 []) (.wide 3 []), .sel (.ldr 4) (.wide 1 []) (.ldr 6)]
+def source55392 : List (Row Arg) := [.pair .wadd (.ref 0) (.imm 1), .pair .le (.ref 3) (.ref 1), .pair .eq (.ref 2) (.imm 1), .sel (.ref 5) (.imm 2) (.imm 3), .sel (.ref 4) (.imm 1) (.ref 6)]
+def machineProc55392 : Proc Load := ⟨3, native55392, (.ldr 7), 80⟩
+def vmProc55392 : Proc Arg := ⟨3, source55392, (.ref 7), 80⟩
+theorem checked55392 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 80 native55392 (.ldr 7) =
+      (vm calls (.ref 7) source55392 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 80 native55392 (.ldr 7)
+    source55392 (.ref 7) rfl rfl
+#print axioms checked55392
+
+def native55532 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 56 []), .pair .bit_and (.ldr 4) (.wide 1 []), .pair .ushr (.ldr 0) (.wide 40 []), .pair .bit_and (.ldr 6) (.wide 65535 []), .pair .bit_xor (.ldr 1) (.ldr 2), .pair .eq (.ldr 5) (.wide 1 []), .pair .bit_and (.ldr 3) (.wide 65535 []), .pair .eq (.ldr 7) (.ldr 10), .pair .eq (.ldr 8) (.wide 0 []), .sel (.ldr 12) (.wide 1 []) (.wide 0 []), .sel (.ldr 11) (.ldr 13) (.wide 0 []), .sel (.ldr 9) (.ldr 14) (.wide 0 [])]
+def source55532 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 56), .pair .bit_and (.ref 4) (.imm 1), .pair .ushr (.ref 0) (.imm 40), .pair .bit_and (.ref 6) (.imm 65535), .pair .bit_xor (.ref 1) (.ref 2), .pair .eq (.ref 5) (.imm 1), .pair .bit_and (.ref 3) (.imm 65535), .pair .eq (.ref 7) (.ref 10), .pair .eq (.ref 8) (.imm 0), .sel (.ref 12) (.imm 1) (.imm 0), .sel (.ref 11) (.ref 13) (.imm 0), .sel (.ref 9) (.ref 14) (.imm 0)]
+def machineProc55532 : Proc Load := ⟨4, native55532, (.ldr 15), 144⟩
+def vmProc55532 : Proc Arg := ⟨4, source55532, (.ref 15), 144⟩
+theorem checked55532 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 144 native55532 (.ldr 15) =
+      (vm calls (.ref 15) source55532 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 144 native55532 (.ldr 15)
+    source55532 (.ref 15) rfl rfl
+#print axioms checked55532
+
+def native55800 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 1 []), .pair .eq (.ldr 1) (.wide 1 []), .sel (.ldr 3) (.wide 1 []) (.wide 0 []), .sel (.ldr 2) (.ldr 4) (.wide 0 [])]
+def source55800 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 1), .pair .eq (.ref 1) (.imm 1), .sel (.ref 3) (.imm 1) (.imm 0), .sel (.ref 2) (.ref 4) (.imm 0)]
+def machineProc55800 : Proc Load := ⟨2, native55800, (.ldr 5), 64⟩
+def vmProc55800 : Proc Arg := ⟨2, source55800, (.ref 5), 64⟩
+theorem checked55800 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 64 native55800 (.ldr 5) =
+      (vm calls (.ref 5) source55800 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 64 native55800 (.ldr 5)
+    source55800 (.ref 5) rfl rfl
+#print axioms checked55800
+
+def native55920 : List (Row Load) := [.pair .lt (.ldr 0) (.wide 1 []), .pair .gt (.ldr 0) (.wide 6 []), .sel (.ldr 2) (.wide 0 []) (.ldr 0), .sel (.ldr 1) (.wide 0 []) (.ldr 3)]
+def source55920 : List (Row Arg) := [.pair .lt (.ref 0) (.imm 1), .pair .gt (.ref 0) (.imm 6), .sel (.ref 2) (.imm 0) (.ref 0), .sel (.ref 1) (.imm 0) (.ref 3)]
+def machineProc55920 : Proc Load := ⟨1, native55920, (.ldr 4), 48⟩
+def vmProc55920 : Proc Arg := ⟨1, source55920, (.ref 4), 48⟩
+theorem checked55920 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 48 native55920 (.ldr 4) =
+      (vm calls (.ref 4) source55920 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 48 native55920 (.ldr 4)
+    source55920 (.ref 4) rfl rfl
+#print axioms checked55920
+
+def native56036 : List (Row Load) := [.call 39388 [(.ldr 0)], .call 27404 [(.ldr 1), (.wide 97 []), (.wide 122 [])], .call 27404 [(.ldr 1), (.wide 48 []), (.wide 57 [])], .pair .bit_or (.ldr 2) (.ldr 3)]
+def source56036 : List (Row Arg) := [.call 39388 [(.ref 0)], .call 27404 [(.ref 1), (.imm 97), (.imm 122)], .call 27404 [(.ref 1), (.imm 48), (.imm 57)], .pair .bit_or (.ref 2) (.ref 3)]
+def machineProc56036 : Proc Load := ⟨1, native56036, (.ldr 4), 48⟩
+def vmProc56036 : Proc Arg := ⟨1, source56036, (.ref 4), 48⟩
+theorem checked56036 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 48 native56036 (.ldr 4) =
+      (vm calls (.ref 4) source56036 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 48 native56036 (.ldr 4)
+    source56036 (.ref 4) rfl rfl
+#print axioms checked56036
+
+def native56144 : List (Row Load) := [.pair .eq (.ldr 1) (.wide 1 []), .sel (.ldr 4) (.wide 16 []) (.wide 0 []), .pair .eq (.ldr 2) (.wide 1 []), .sel (.ldr 6) (.wide 32 []) (.wide 0 []), .pair .eq (.ldr 3) (.wide 1 []), .sel (.ldr 8) (.wide 128 []) (.wide 0 []), .pair .bit_or (.wide 15 []) (.ldr 5), .pair .bit_or (.ldr 7) (.ldr 9), .pair .bit_or (.ldr 10) (.ldr 11), .pair .eq (.ldr 0) (.wide 200 []), .pair .bit_or (.ldr 12) (.wide 64 []), .pair .eq (.ldr 0) (.wide 201 []), .pair .bit_or (.ldr 12) (.wide 96 []), .pair .eq (.ldr 0) (.wide 204 []), .pair .bit_or (.ldr 12) (.wide 96 []), .pair .eq (.ldr 0) (.wide 301 []), .pair .eq (.ldr 0) (.wide 304 []), .pair .bit_or (.ldr 12) (.wide 96 []), .sel (.ldr 20) (.ldr 12) (.ldr 21), .sel (.ldr 19) (.ldr 12) (.ldr 22), .sel (.ldr 17) (.ldr 18) (.ldr 23), .sel (.ldr 15) (.ldr 16) (.ldr 24), .sel (.ldr 13) (.ldr 14) (.ldr 25)]
+def source56144 : List (Row Arg) := [.pair .eq (.ref 1) (.imm 1), .sel (.ref 4) (.imm 16) (.imm 0), .pair .eq (.ref 2) (.imm 1), .sel (.ref 6) (.imm 32) (.imm 0), .pair .eq (.ref 3) (.imm 1), .sel (.ref 8) (.imm 128) (.imm 0), .pair .bit_or (.imm 15) (.ref 5), .pair .bit_or (.ref 7) (.ref 9), .pair .bit_or (.ref 10) (.ref 11), .pair .eq (.ref 0) (.imm 200), .pair .bit_or (.ref 12) (.imm 64), .pair .eq (.ref 0) (.imm 201), .pair .bit_or (.ref 12) (.imm 96), .pair .eq (.ref 0) (.imm 204), .pair .bit_or (.ref 12) (.imm 96), .pair .eq (.ref 0) (.imm 301), .pair .eq (.ref 0) (.imm 304), .pair .bit_or (.ref 12) (.imm 96), .sel (.ref 20) (.ref 12) (.ref 21), .sel (.ref 19) (.ref 12) (.ref 22), .sel (.ref 17) (.ref 18) (.ref 23), .sel (.ref 15) (.ref 16) (.ref 24), .sel (.ref 13) (.ref 14) (.ref 25)]
+def machineProc56144 : Proc Load := ⟨4, native56144, (.ldr 26), 224⟩
+def vmProc56144 : Proc Arg := ⟨4, source56144, (.ref 26), 224⟩
+theorem checked56144 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 224 native56144 (.ldr 26) =
+      (vm calls (.ref 26) source56144 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 224 native56144 (.ldr 26)
+    source56144 (.ref 26) rfl rfl
+#print axioms checked56144
+
+def native56648 : List (Row Load) := [.pair .eq (.ldr 3) (.wide 1 []), .sel (.ldr 4) (.wide 2 []) (.wide 0 []), .pair .le (.ldr 0) (.wide 31 []), .pair .eq (.ldr 0) (.wide 39 []), .pair .eq (.ldr 0) (.wide 57 []), .sel (.ldr 8) (.wide 57 []) (.wide 0 []), .sel (.ldr 7) (.wide 39 []) (.ldr 9), .sel (.ldr 6) (.ldr 0) (.ldr 10), .call 57072 [(.ldr 11)], .call 17568 [(.ldr 2), (.wide 9 []), (.ldr 1), (.wide 0 [])], .pair .bit_or (.ldr 5) (.wide 4 []), .call 27528 [(.ldr 12), (.ldr 13), (.ldr 14)], .pair .bit_and (.ldr 15) (.wide 65535 [])]
+def source56648 : List (Row Arg) := [.pair .eq (.ref 3) (.imm 1), .sel (.ref 4) (.imm 2) (.imm 0), .pair .le (.ref 0) (.imm 31), .pair .eq (.ref 0) (.imm 39), .pair .eq (.ref 0) (.imm 57), .sel (.ref 8) (.imm 57) (.imm 0), .sel (.ref 7) (.imm 39) (.ref 9), .sel (.ref 6) (.ref 0) (.ref 10), .call 57072 [(.ref 11)], .call 17568 [(.ref 2), (.imm 9), (.ref 1), (.imm 0)], .pair .bit_or (.ref 5) (.imm 4), .call 27528 [(.ref 12), (.ref 13), (.ref 14)], .pair .bit_and (.ref 15) (.imm 65535)]
+def machineProc56648 : Proc Load := ⟨4, native56648, (.ldr 16), 144⟩
+def vmProc56648 : Proc Arg := ⟨4, source56648, (.ref 16), 144⟩
+theorem checked56648 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 144 native56648 (.ldr 16) =
+      (vm calls (.ref 16) source56648 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 144 native56648 (.ldr 16)
+    source56648 (.ref 16) rfl rfl
+#print axioms checked56648
+
+def native56964 : List (Row Load) := [.pair .wadd (.ldr 0) (.wide 1 []), .pair .bit_and (.ldr 1) (.wide 65535 [⟨1, 65535⟩]), .pair .eq (.ldr 2) (.wide 0 []), .sel (.ldr 3) (.wide 1 []) (.ldr 2)]
+def source56964 : List (Row Arg) := [.pair .wadd (.ref 0) (.imm 1), .pair .bit_and (.ref 1) (.imm 4294967295), .pair .eq (.ref 2) (.imm 0), .sel (.ref 3) (.imm 1) (.ref 2)]
+def machineProc56964 : Proc Load := ⟨1, native56964, (.ldr 4), 48⟩
+def vmProc56964 : Proc Arg := ⟨1, source56964, (.ref 4), 48⟩
+theorem checked56964 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 48 native56964 (.ldr 4) =
+      (vm calls (.ref 4) source56964 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 48 native56964 (.ldr 4)
+    source56964 (.ref 4) rfl rfl
+#print axioms checked56964
+
+def native57072 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 1 []), .call 8272 [(.wide 0 []), (.wide 0 []), (.wide 2 [])], .pair .eq (.ldr 0) (.wide 2 []), .call 8272 [(.wide 0 []), (.wide 0 []), (.wide 2 [])], .pair .eq (.ldr 0) (.wide 3 []), .call 8272 [(.wide 0 []), (.wide 0 []), (.wide 2 [])], .pair .eq (.ldr 0) (.wide 4 []), .call 8272 [(.wide 0 []), (.wide 0 []), (.wide 2 [])], .pair .eq (.ldr 0) (.wide 5 []), .call 8272 [(.wide 0 []), (.wide 0 []), (.wide 6 [])], .pair .eq (.ldr 0) (.wide 6 []), .call 8272 [(.wide 1 []), (.wide 1 []), (.wide 128 [])], .pair .eq (.ldr 0) (.wide 7 []), .call 8272 [(.wide 1 []), (.wide 1 []), (.wide 128 [])], .pair .eq (.ldr 0) (.wide 8 []), .call 8272 [(.wide 1 []), (.wide 2 []), (.wide 144 [])], .pair .eq (.ldr 0) (.wide 9 []), .call 8272 [(.wide 1 []), (.wide 2 []), (.wide 144 [])], .pair .eq (.ldr 0) (.wide 10 []), .call 8272 [(.wide 128 []), (.wide 64 []), (.wide 16 [])], .pair .eq (.ldr 0) (.wide 11 []), .call 8272 [(.wide 187 []), (.wide 8 []), (.wide 240 [])], .pair .eq (.ldr 0) (.wide 12 []), .call 8272 [(.wide 1 []), (.wide 2 []), (.wide 144 [])], .pair .eq (.ldr 0) (.wide 13 []), .call 8272 [(.wide 4 []), (.wide 8 []), (.wide 48 [])], .pair .eq (.ldr 0) (.wide 14 []), .call 8272 [(.wide 39 []), (.wide 72 []), (.wide 48 [])], .pair .eq (.ldr 0) (.wide 15 []), .call 8272 [(.wide 2 []), (.wide 1 []), (.wide 128 [])], .pair .eq (.ldr 0) (.wide 16 []), .call 8272 [(.wide 2 []), (.wide 2 []), (.wide 144 [])], .pair .eq (.ldr 0) (.wide 17 []), .call 8272 [(.wide 32 []), (.wide 4 []), (.wide 16 [])], .pair .eq (.ldr 0) (.wide 18 []), .call 8272 [(.wide 16 []), (.wide 64 []), (.wide 16 [])], .pair .eq (.ldr 0) (.wide 19 []), .call 8272 [(.wide 128 []), (.wide 1 []), (.wide 0 [])], .pair .eq (.ldr 0) (.wide 20 []), .call 8272 [(.wide 128 []), (.wide 128 []), (.wide 16 [])], .pair .eq (.ldr 0) (.wide 21 []), .call 8272 [(.wide 255 []), (.wide 1 []), (.wide 192 [])], .pair .eq (.ldr 0) (.wide 22 []), .call 8272 [(.wide 8 []), (.wide 1 []), (.wide 0 [])], .pair .eq (.ldr 0) (.wide 23 []), .call 8272 [(.wide 32 []), (.wide 4 []), (.wide 16 [])], .pair .eq (.ldr 0) (.wide 24 []), .call 8272 [(.wide 64 []), (.wide 2 []), (.wide 16 [])], .pair .eq (.ldr 0) (.wide 25 []), .call 8272 [(.wide 2 []), (.wide 1 []), (.wide 128 [])], .pair .eq (.ldr 0) (.wide 26 []), .call 8272 [(.wide 8 []), (.wide 66 []), (.wide 16 [])], .pair .eq (.ldr 0) (.wide 27 []), .call 8272 [(.wide 0 []), (.wide 0 []), (.wide 2 [])], .pair .eq (.ldr 0) (.wide 28 []), .call 8272 [(.wide 0 []), (.wide 0 []), (.wide 2 [])], .pair .eq (.ldr 0) (.wide 29 []), .call 8272 [(.wide 0 []), (.wide 0 []), (.wide 2 [])], .pair .eq (.ldr 0) (.wide 30 []), .call 8272 [(.wide 0 []), (.wide 0 []), (.wide 2 [])], .pair .eq (.ldr 0) (.wide 31 []), .call 8272 [(.wide 0 []), (.wide 0 []), (.wide 2 [])], .pair .eq (.ldr 0) (.wide 32 []), .call 8272 [(.wide 0 []), (.wide 8 []), (.wide 176 [])], .pair .eq (.ldr 0) (.wide 33 []), .call 8272 [(.wide 8 []), (.wide 256 []), (.wide 16 [])], .pair .eq (.ldr 0) (.wide 34 []), .call 8272 [(.wide 8 []), (.wide 256 []), (.wide 16 [])], .pair .eq (.ldr 0) (.wide 35 []), .call 8272 [(.wide 8 []), (.wide 64 []), (.wide 16 [])], .pair .eq (.ldr 0) (.wide 36 []), .call 8272 [(.wide 0 []), (.wide 0 []), (.wide 17 [])], .pair .eq (.ldr 0) (.wide 37 []), .call 8272 [(.wide 0 []), (.wide 0 []), (.wide 25 [])], .pair .eq (.ldr 0) (.wide 38 []), .call 8272 [(.wide 16 []), (.wide 64 []), (.wide 16 [])], .pair .eq (.ldr 0) (.wide 39 []), .call 8272 [(.wide 1 []), (.wide 3 []), (.wide 144 [])], .pair .eq (.ldr 0) (.wide 40 []), .call 8272 [(.wide 1 []), (.wide 1 []), (.wide 128 [])], .pair .eq (.ldr 0) (.wide 41 []), .call 8272 [(.wide 2 []), (.wide 1 []), (.wide 128 [])], .pair .eq (.ldr 0) (.wide 42 []), .call 8272 [(.wide 4 []), (.wide 1 []), (.wide 0 [])], .pair .eq (.ldr 0) (.wide 43 []), .call 8272 [(.wide 8 []), (.wide 1 []), (.wide 0 [])], .pair .eq (.ldr 0) (.wide 44 []), .call 8272 [(.wide 16 []), (.wide 1 []), (.wide 0 [])], .pair .eq (.ldr 0) (.wide 45 []), .call 8272 [(.wide 32 []), (.wide 1 []), (.wide 0 [])], .pair .eq (.ldr 0) (.wide 46 []), .call 8272 [(.wide 64 []), (.wide 1 []), (.wide 0 [])], .pair .eq (.ldr 0) (.wide 47 []), .call 8272 [(.wide 128 []), (.wide 1 []), (.wide 0 [])], .pair .eq (.ldr 0) (.wide 48 []), .call 8272 [(.wide 5 []), (.wide 1 []), (.wide 0 [])], .pair .eq (.ldr 0) (.wide 49 []), .call 8272 [(.wide 6 []), (.wide 1 []), (.wide 0 [])], .pair .eq (.ldr 0) (.wide 50 []), .call 8272 [(.wide 0 []), (.wide 2 []), (.wide 144 [])], .pair .eq (.ldr 0) (.wide 51 []), .call 8272 [(.wide 32 []), (.wide 4 []), (.wide 16 [])], .pair .eq (.ldr 0) (.wide 52 []), .call 8272 [(.wide 0 []), (.wide 0 []), (.wide 6 [])], .pair .eq (.ldr 0) (.wide 53 []), .call 8272 [(.wide 32 []), (.wide 64 []), (.wide 16 [])], .pair .eq (.ldr 0) (.wide 54 []), .call 8272 [(.wide 64 []), (.wide 4 []), (.wide 16 [])], .pair .eq (.ldr 0) (.wide 55 []), .call 8272 [(.wide 1 []), (.wide 72 []), (.wide 16 [])], .pair .eq (.ldr 0) (.wide 56 []), .call 8272 [(.wide 255 []), (.wide 0 []), (.wide 80 [])], .pair .eq (.ldr 0) (.wide 57 []), .call 8272 [(.wide 1 []), (.wide 1 []), (.wide 128 [])], .sel (.ldr 113) (.ldr 114) (.wide 0 []), .sel (.ldr 111) (.ldr 112) (.ldr 115), .sel (.ldr 109) (.ldr 110) (.ldr 116), .sel (.ldr 107) (.ldr 108) (.ldr 117), .sel (.ldr 105) (.ldr 106) (.ldr 118), .sel (.ldr 103) (.ldr 104) (.ldr 119), .sel (.ldr 101) (.ldr 102) (.ldr 120), .sel (.ldr 99) (.ldr 100) (.ldr 121), .sel (.ldr 97) (.ldr 98) (.ldr 122), .sel (.ldr 95) (.ldr 96) (.ldr 123), .sel (.ldr 93) (.ldr 94) (.ldr 124), .sel (.ldr 91) (.ldr 92) (.ldr 125), .sel (.ldr 89) (.ldr 90) (.ldr 126), .sel (.ldr 87) (.ldr 88) (.ldr 127), .sel (.ldr 85) (.ldr 86) (.ldr 128), .sel (.ldr 83) (.ldr 84) (.ldr 129), .sel (.ldr 81) (.ldr 82) (.ldr 130), .sel (.ldr 79) (.ldr 80) (.ldr 131), .sel (.ldr 77) (.ldr 78) (.ldr 132), .sel (.ldr 75) (.ldr 76) (.ldr 133), .sel (.ldr 73) (.ldr 74) (.ldr 134), .sel (.ldr 71) (.ldr 72) (.ldr 135), .sel (.ldr 69) (.ldr 70) (.ldr 136), .sel (.ldr 67) (.ldr 68) (.ldr 137), .sel (.ldr 65) (.ldr 66) (.ldr 138), .sel (.ldr 63) (.ldr 64) (.ldr 139), .sel (.ldr 61) (.ldr 62) (.ldr 140), .sel (.ldr 59) (.ldr 60) (.ldr 141), .sel (.ldr 57) (.ldr 58) (.ldr 142), .sel (.ldr 55) (.ldr 56) (.ldr 143), .sel (.ldr 53) (.ldr 54) (.ldr 144), .sel (.ldr 51) (.ldr 52) (.ldr 145), .sel (.ldr 49) (.ldr 50) (.ldr 146), .sel (.ldr 47) (.ldr 48) (.ldr 147), .sel (.ldr 45) (.ldr 46) (.ldr 148), .sel (.ldr 43) (.ldr 44) (.ldr 149), .sel (.ldr 41) (.ldr 42) (.ldr 150), .sel (.ldr 39) (.ldr 40) (.ldr 151), .sel (.ldr 37) (.ldr 38) (.ldr 152), .sel (.ldr 35) (.ldr 36) (.ldr 153), .sel (.ldr 33) (.ldr 34) (.ldr 154), .sel (.ldr 31) (.ldr 32) (.ldr 155), .sel (.ldr 29) (.ldr 30) (.ldr 156), .sel (.ldr 27) (.ldr 28) (.ldr 157), .sel (.ldr 25) (.ldr 26) (.ldr 158), .sel (.ldr 23) (.ldr 24) (.ldr 159), .sel (.ldr 21) (.ldr 22) (.ldr 160), .sel (.ldr 19) (.ldr 20) (.ldr 161), .sel (.ldr 17) (.ldr 18) (.ldr 162), .sel (.ldr 15) (.ldr 16) (.ldr 163), .sel (.ldr 13) (.ldr 14) (.ldr 164), .sel (.ldr 11) (.ldr 12) (.ldr 165), .sel (.ldr 9) (.ldr 10) (.ldr 166), .sel (.ldr 7) (.ldr 8) (.ldr 167), .sel (.ldr 5) (.ldr 6) (.ldr 168), .sel (.ldr 3) (.ldr 4) (.ldr 169), .sel (.ldr 1) (.ldr 2) (.ldr 170)]
+def source57072 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 1), .call 8272 [(.imm 0), (.imm 0), (.imm 2)], .pair .eq (.ref 0) (.imm 2), .call 8272 [(.imm 0), (.imm 0), (.imm 2)], .pair .eq (.ref 0) (.imm 3), .call 8272 [(.imm 0), (.imm 0), (.imm 2)], .pair .eq (.ref 0) (.imm 4), .call 8272 [(.imm 0), (.imm 0), (.imm 2)], .pair .eq (.ref 0) (.imm 5), .call 8272 [(.imm 0), (.imm 0), (.imm 6)], .pair .eq (.ref 0) (.imm 6), .call 8272 [(.imm 1), (.imm 1), (.imm 128)], .pair .eq (.ref 0) (.imm 7), .call 8272 [(.imm 1), (.imm 1), (.imm 128)], .pair .eq (.ref 0) (.imm 8), .call 8272 [(.imm 1), (.imm 2), (.imm 144)], .pair .eq (.ref 0) (.imm 9), .call 8272 [(.imm 1), (.imm 2), (.imm 144)], .pair .eq (.ref 0) (.imm 10), .call 8272 [(.imm 128), (.imm 64), (.imm 16)], .pair .eq (.ref 0) (.imm 11), .call 8272 [(.imm 187), (.imm 8), (.imm 240)], .pair .eq (.ref 0) (.imm 12), .call 8272 [(.imm 1), (.imm 2), (.imm 144)], .pair .eq (.ref 0) (.imm 13), .call 8272 [(.imm 4), (.imm 8), (.imm 48)], .pair .eq (.ref 0) (.imm 14), .call 8272 [(.imm 39), (.imm 72), (.imm 48)], .pair .eq (.ref 0) (.imm 15), .call 8272 [(.imm 2), (.imm 1), (.imm 128)], .pair .eq (.ref 0) (.imm 16), .call 8272 [(.imm 2), (.imm 2), (.imm 144)], .pair .eq (.ref 0) (.imm 17), .call 8272 [(.imm 32), (.imm 4), (.imm 16)], .pair .eq (.ref 0) (.imm 18), .call 8272 [(.imm 16), (.imm 64), (.imm 16)], .pair .eq (.ref 0) (.imm 19), .call 8272 [(.imm 128), (.imm 1), (.imm 0)], .pair .eq (.ref 0) (.imm 20), .call 8272 [(.imm 128), (.imm 128), (.imm 16)], .pair .eq (.ref 0) (.imm 21), .call 8272 [(.imm 255), (.imm 1), (.imm 192)], .pair .eq (.ref 0) (.imm 22), .call 8272 [(.imm 8), (.imm 1), (.imm 0)], .pair .eq (.ref 0) (.imm 23), .call 8272 [(.imm 32), (.imm 4), (.imm 16)], .pair .eq (.ref 0) (.imm 24), .call 8272 [(.imm 64), (.imm 2), (.imm 16)], .pair .eq (.ref 0) (.imm 25), .call 8272 [(.imm 2), (.imm 1), (.imm 128)], .pair .eq (.ref 0) (.imm 26), .call 8272 [(.imm 8), (.imm 66), (.imm 16)], .pair .eq (.ref 0) (.imm 27), .call 8272 [(.imm 0), (.imm 0), (.imm 2)], .pair .eq (.ref 0) (.imm 28), .call 8272 [(.imm 0), (.imm 0), (.imm 2)], .pair .eq (.ref 0) (.imm 29), .call 8272 [(.imm 0), (.imm 0), (.imm 2)], .pair .eq (.ref 0) (.imm 30), .call 8272 [(.imm 0), (.imm 0), (.imm 2)], .pair .eq (.ref 0) (.imm 31), .call 8272 [(.imm 0), (.imm 0), (.imm 2)], .pair .eq (.ref 0) (.imm 32), .call 8272 [(.imm 0), (.imm 8), (.imm 176)], .pair .eq (.ref 0) (.imm 33), .call 8272 [(.imm 8), (.imm 256), (.imm 16)], .pair .eq (.ref 0) (.imm 34), .call 8272 [(.imm 8), (.imm 256), (.imm 16)], .pair .eq (.ref 0) (.imm 35), .call 8272 [(.imm 8), (.imm 64), (.imm 16)], .pair .eq (.ref 0) (.imm 36), .call 8272 [(.imm 0), (.imm 0), (.imm 17)], .pair .eq (.ref 0) (.imm 37), .call 8272 [(.imm 0), (.imm 0), (.imm 25)], .pair .eq (.ref 0) (.imm 38), .call 8272 [(.imm 16), (.imm 64), (.imm 16)], .pair .eq (.ref 0) (.imm 39), .call 8272 [(.imm 1), (.imm 3), (.imm 144)], .pair .eq (.ref 0) (.imm 40), .call 8272 [(.imm 1), (.imm 1), (.imm 128)], .pair .eq (.ref 0) (.imm 41), .call 8272 [(.imm 2), (.imm 1), (.imm 128)], .pair .eq (.ref 0) (.imm 42), .call 8272 [(.imm 4), (.imm 1), (.imm 0)], .pair .eq (.ref 0) (.imm 43), .call 8272 [(.imm 8), (.imm 1), (.imm 0)], .pair .eq (.ref 0) (.imm 44), .call 8272 [(.imm 16), (.imm 1), (.imm 0)], .pair .eq (.ref 0) (.imm 45), .call 8272 [(.imm 32), (.imm 1), (.imm 0)], .pair .eq (.ref 0) (.imm 46), .call 8272 [(.imm 64), (.imm 1), (.imm 0)], .pair .eq (.ref 0) (.imm 47), .call 8272 [(.imm 128), (.imm 1), (.imm 0)], .pair .eq (.ref 0) (.imm 48), .call 8272 [(.imm 5), (.imm 1), (.imm 0)], .pair .eq (.ref 0) (.imm 49), .call 8272 [(.imm 6), (.imm 1), (.imm 0)], .pair .eq (.ref 0) (.imm 50), .call 8272 [(.imm 0), (.imm 2), (.imm 144)], .pair .eq (.ref 0) (.imm 51), .call 8272 [(.imm 32), (.imm 4), (.imm 16)], .pair .eq (.ref 0) (.imm 52), .call 8272 [(.imm 0), (.imm 0), (.imm 6)], .pair .eq (.ref 0) (.imm 53), .call 8272 [(.imm 32), (.imm 64), (.imm 16)], .pair .eq (.ref 0) (.imm 54), .call 8272 [(.imm 64), (.imm 4), (.imm 16)], .pair .eq (.ref 0) (.imm 55), .call 8272 [(.imm 1), (.imm 72), (.imm 16)], .pair .eq (.ref 0) (.imm 56), .call 8272 [(.imm 255), (.imm 0), (.imm 80)], .pair .eq (.ref 0) (.imm 57), .call 8272 [(.imm 1), (.imm 1), (.imm 128)], .sel (.ref 113) (.ref 114) (.imm 0), .sel (.ref 111) (.ref 112) (.ref 115), .sel (.ref 109) (.ref 110) (.ref 116), .sel (.ref 107) (.ref 108) (.ref 117), .sel (.ref 105) (.ref 106) (.ref 118), .sel (.ref 103) (.ref 104) (.ref 119), .sel (.ref 101) (.ref 102) (.ref 120), .sel (.ref 99) (.ref 100) (.ref 121), .sel (.ref 97) (.ref 98) (.ref 122), .sel (.ref 95) (.ref 96) (.ref 123), .sel (.ref 93) (.ref 94) (.ref 124), .sel (.ref 91) (.ref 92) (.ref 125), .sel (.ref 89) (.ref 90) (.ref 126), .sel (.ref 87) (.ref 88) (.ref 127), .sel (.ref 85) (.ref 86) (.ref 128), .sel (.ref 83) (.ref 84) (.ref 129), .sel (.ref 81) (.ref 82) (.ref 130), .sel (.ref 79) (.ref 80) (.ref 131), .sel (.ref 77) (.ref 78) (.ref 132), .sel (.ref 75) (.ref 76) (.ref 133), .sel (.ref 73) (.ref 74) (.ref 134), .sel (.ref 71) (.ref 72) (.ref 135), .sel (.ref 69) (.ref 70) (.ref 136), .sel (.ref 67) (.ref 68) (.ref 137), .sel (.ref 65) (.ref 66) (.ref 138), .sel (.ref 63) (.ref 64) (.ref 139), .sel (.ref 61) (.ref 62) (.ref 140), .sel (.ref 59) (.ref 60) (.ref 141), .sel (.ref 57) (.ref 58) (.ref 142), .sel (.ref 55) (.ref 56) (.ref 143), .sel (.ref 53) (.ref 54) (.ref 144), .sel (.ref 51) (.ref 52) (.ref 145), .sel (.ref 49) (.ref 50) (.ref 146), .sel (.ref 47) (.ref 48) (.ref 147), .sel (.ref 45) (.ref 46) (.ref 148), .sel (.ref 43) (.ref 44) (.ref 149), .sel (.ref 41) (.ref 42) (.ref 150), .sel (.ref 39) (.ref 40) (.ref 151), .sel (.ref 37) (.ref 38) (.ref 152), .sel (.ref 35) (.ref 36) (.ref 153), .sel (.ref 33) (.ref 34) (.ref 154), .sel (.ref 31) (.ref 32) (.ref 155), .sel (.ref 29) (.ref 30) (.ref 156), .sel (.ref 27) (.ref 28) (.ref 157), .sel (.ref 25) (.ref 26) (.ref 158), .sel (.ref 23) (.ref 24) (.ref 159), .sel (.ref 21) (.ref 22) (.ref 160), .sel (.ref 19) (.ref 20) (.ref 161), .sel (.ref 17) (.ref 18) (.ref 162), .sel (.ref 15) (.ref 16) (.ref 163), .sel (.ref 13) (.ref 14) (.ref 164), .sel (.ref 11) (.ref 12) (.ref 165), .sel (.ref 9) (.ref 10) (.ref 166), .sel (.ref 7) (.ref 8) (.ref 167), .sel (.ref 5) (.ref 6) (.ref 168), .sel (.ref 3) (.ref 4) (.ref 169), .sel (.ref 1) (.ref 2) (.ref 170)]
+def machineProc57072 : Proc Load := ⟨1, native57072, (.ldr 171), 1392⟩
+def vmProc57072 : Proc Arg := ⟨1, source57072, (.ref 171), 1392⟩
+theorem checked57072 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 1392 native57072 (.ldr 171) =
+      (vm calls (.ref 171) source57072 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 1392 native57072 (.ldr 171)
+    source57072 (.ref 171) rfl rfl
+#print axioms checked57072
+
+def native60976 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_and (.ldr 1) (.wide 31 []), .pair .ushr (.ldr 2) (.ldr 3), .pair .wsub (.wide 32 []) (.ldr 3), .pair .bit_and (.ldr 5) (.wide 31 []), .pair .shl (.ldr 2) (.ldr 6), .pair .bit_or (.ldr 4) (.ldr 7), .pair .bit_and (.ldr 8) (.wide 65535 [⟨1, 65535⟩])]
+def source60976 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 4294967295), .pair .bit_and (.ref 1) (.imm 31), .pair .ushr (.ref 2) (.ref 3), .pair .wsub (.imm 32) (.ref 3), .pair .bit_and (.ref 5) (.imm 31), .pair .shl (.ref 2) (.ref 6), .pair .bit_or (.ref 4) (.ref 7), .pair .bit_and (.ref 8) (.imm 4294967295)]
+def machineProc60976 : Proc Load := ⟨2, native60976, (.ldr 9), 96⟩
+def vmProc60976 : Proc Arg := ⟨2, source60976, (.ref 9), 96⟩
+theorem checked60976 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 96 native60976 (.ldr 9) =
+      (vm calls (.ref 9) source60976 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 96 native60976 (.ldr 9)
+    source60976 (.ref 9) rfl rfl
+#print axioms checked60976
+
+def native61144 : List (Row Load) := [.pair .wadd (.ldr 0) (.wide 4096 []), .pair .gt (.ldr 2) (.ldr 1), .sel (.ldr 3) (.ldr 2) (.ldr 1)]
+def source61144 : List (Row Arg) := [.pair .wadd (.ref 0) (.imm 4096), .pair .gt (.ref 2) (.ref 1), .sel (.ref 3) (.ref 2) (.ref 1)]
+def machineProc61144 : Proc Load := ⟨2, native61144, (.ldr 4), 48⟩
+def vmProc61144 : Proc Arg := ⟨2, source61144, (.ref 4), 48⟩
+theorem checked61144 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 48 native61144 (.ldr 4) =
+      (vm calls (.ref 4) source61144 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 48 native61144 (.ldr 4)
+    source61144 (.ref 4) rfl rfl
+#print axioms checked61144
+
+def native61236 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65535 []), .pair .bit_and (.ldr 1) (.wide 255 []), .pair .bit_and (.ldr 4) (.wide 65535 [⟨1, 65280⟩, ⟨2, 65535⟩, ⟨3, 65535⟩]), .pair .bit_and (.ldr 5) (.wide 255 []), .pair .shl (.ldr 7) (.wide 16 []), .pair .bit_or (.ldr 6) (.ldr 8), .pair .bit_and (.ldr 2) (.wide 1 []), .pair .bit_and (.ldr 9) (.wide 65535 [⟨1, 65279⟩, ⟨2, 65535⟩, ⟨3, 65535⟩]), .pair .bit_and (.ldr 10) (.wide 1 []), .pair .shl (.ldr 12) (.wide 24 []), .pair .bit_or (.ldr 11) (.ldr 13), .pair .bit_and (.ldr 3) (.wide 255 []), .pair .bit_and (.ldr 14) (.wide 65535 [⟨1, 511⟩, ⟨2, 65534⟩, ⟨3, 65535⟩]), .pair .bit_and (.ldr 15) (.wide 255 []), .pair .shl (.ldr 17) (.wide 25 []), .pair .bit_or (.ldr 16) (.ldr 18)]
+def source61236 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 65535), .pair .bit_and (.ref 1) (.imm 255), .pair .bit_and (.ref 4) (.imm 18446744073692839935), .pair .bit_and (.ref 5) (.imm 255), .pair .shl (.ref 7) (.imm 16), .pair .bit_or (.ref 6) (.ref 8), .pair .bit_and (.ref 2) (.imm 1), .pair .bit_and (.ref 9) (.imm 18446744073692774399), .pair .bit_and (.ref 10) (.imm 1), .pair .shl (.ref 12) (.imm 24), .pair .bit_or (.ref 11) (.ref 13), .pair .bit_and (.ref 3) (.imm 255), .pair .bit_and (.ref 14) (.imm 18446744065153171455), .pair .bit_and (.ref 15) (.imm 255), .pair .shl (.ref 17) (.imm 25), .pair .bit_or (.ref 16) (.ref 18)]
+def machineProc61236 : Proc Load := ⟨4, native61236, (.ldr 19), 176⟩
+def vmProc61236 : Proc Arg := ⟨4, source61236, (.ref 19), 176⟩
+theorem checked61236 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 176 native61236 (.ldr 19) =
+      (vm calls (.ref 19) source61236 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 176 native61236 (.ldr 19)
+    source61236 (.ref 19) rfl rfl
+#print axioms checked61236
+
+def native61568 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 1 []), .pair .ge (.ldr 1) (.wide 0 []), .pair .le (.ldr 1) (.wide 15 []), .pair .ge (.ldr 2) (.wide 2 []), .pair .le (.ldr 2) (.wide 124 []), .pair .eq (.ldr 3) (.wide 1 []), .sel (.ldr 9) (.wide 1 []) (.wide 0 []), .sel (.ldr 8) (.ldr 10) (.wide 0 []), .sel (.ldr 7) (.ldr 11) (.wide 0 []), .sel (.ldr 6) (.ldr 12) (.wide 0 []), .sel (.ldr 5) (.ldr 13) (.wide 0 []), .sel (.ldr 4) (.ldr 14) (.wide 0 [])]
+def source61568 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 1), .pair .ge (.ref 1) (.imm 0), .pair .le (.ref 1) (.imm 15), .pair .ge (.ref 2) (.imm 2), .pair .le (.ref 2) (.imm 124), .pair .eq (.ref 3) (.imm 1), .sel (.ref 9) (.imm 1) (.imm 0), .sel (.ref 8) (.ref 10) (.imm 0), .sel (.ref 7) (.ref 11) (.imm 0), .sel (.ref 6) (.ref 12) (.imm 0), .sel (.ref 5) (.ref 13) (.imm 0), .sel (.ref 4) (.ref 14) (.imm 0)]
+def machineProc61568 : Proc Load := ⟨4, native61568, (.ldr 15), 144⟩
+def vmProc61568 : Proc Arg := ⟨4, source61568, (.ref 15), 144⟩
+theorem checked61568 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 144 native61568 (.ldr 15) =
+      (vm calls (.ref 15) source61568 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 144 native61568 (.ldr 15)
+    source61568 (.ref 15) rfl rfl
+#print axioms checked61568
+
+def native61872 : List (Row Load) := [.pair .eq (.ldr 2) (.wide 1 []), .pair .le (.ldr 0) (.wide 64 []), .pair .le (.ldr 1) (.wide 0 [⟨1, 48⟩]), .sel (.ldr 5) (.wide 1 []) (.wide 0 []), .sel (.ldr 4) (.ldr 6) (.wide 0 []), .sel (.ldr 3) (.wide 1 []) (.ldr 7)]
+def source61872 : List (Row Arg) := [.pair .eq (.ref 2) (.imm 1), .pair .le (.ref 0) (.imm 64), .pair .le (.ref 1) (.imm 3145728), .sel (.ref 5) (.imm 1) (.imm 0), .sel (.ref 4) (.ref 6) (.imm 0), .sel (.ref 3) (.imm 1) (.ref 7)]
+def machineProc61872 : Proc Load := ⟨3, native61872, (.ldr 8), 80⟩
+def vmProc61872 : Proc Arg := ⟨3, source61872, (.ref 8), 80⟩
+theorem checked61872 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 80 native61872 (.ldr 8) =
+      (vm calls (.ref 8) source61872 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 80 native61872 (.ldr 8)
+    source61872 (.ref 8) rfl rfl
+#print axioms checked61872
+
+def native62044 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_xor (.ldr 2) (.wide 65535 [⟨1, 65535⟩]), .pair .wadd (.ldr 3) (.wide 1 []), .pair .bit_and (.ldr 3) (.ldr 4), .pair .eq (.ldr 5) (.wide 0 []), .pair .ushr (.ldr 2) (.wide 24 []), .pair .bit_and (.ldr 7) (.wide 255 []), .pair .eq (.ldr 8) (.wide 255 []), .pair .eq (.ldr 2) (.wide 0 []), .sel (.ldr 6) (.ldr 9) (.wide 0 []), .sel (.ldr 10) (.wide 1 []) (.ldr 11), .pair .lt (.ldr 1) (.wide 16 []), .pair .gt (.ldr 1) (.wide 65535 []), .sel (.ldr 14) (.wide 0 []) (.wide 1 []), .sel (.ldr 13) (.wide 0 []) (.ldr 15), .sel (.ldr 16) (.wide 1 []) (.wide 0 []), .sel (.ldr 12) (.ldr 17) (.wide 0 [])]
+def source62044 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 4294967295), .pair .bit_xor (.ref 2) (.imm 4294967295), .pair .wadd (.ref 3) (.imm 1), .pair .bit_and (.ref 3) (.ref 4), .pair .eq (.ref 5) (.imm 0), .pair .ushr (.ref 2) (.imm 24), .pair .bit_and (.ref 7) (.imm 255), .pair .eq (.ref 8) (.imm 255), .pair .eq (.ref 2) (.imm 0), .sel (.ref 6) (.ref 9) (.imm 0), .sel (.ref 10) (.imm 1) (.ref 11), .pair .lt (.ref 1) (.imm 16), .pair .gt (.ref 1) (.imm 65535), .sel (.ref 14) (.imm 0) (.imm 1), .sel (.ref 13) (.imm 0) (.ref 15), .sel (.ref 16) (.imm 1) (.imm 0), .sel (.ref 12) (.ref 17) (.imm 0)]
+def machineProc62044 : Proc Load := ⟨2, native62044, (.ldr 18), 160⟩
+def vmProc62044 : Proc Arg := ⟨2, source62044, (.ref 18), 160⟩
+theorem checked62044 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 160 native62044 (.ldr 18) =
+      (vm calls (.ref 18) source62044 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 160 native62044 (.ldr 18)
+    source62044 (.ref 18) rfl rfl
+#print axioms checked62044
+
+def native62424 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 0 []), .pair .ushr (.ldr 2) (.wide 1 []), .pair .ge (.ldr 1) (.ldr 4), .sel (.ldr 5) (.wide 1 []) (.wide 0 []), .sel (.ldr 3) (.wide 1 []) (.ldr 6)]
+def source62424 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 0), .pair .ushr (.ref 2) (.imm 1), .pair .ge (.ref 1) (.ref 4), .sel (.ref 5) (.imm 1) (.imm 0), .sel (.ref 3) (.imm 1) (.ref 6)]
+def machineProc62424 : Proc Load := ⟨3, native62424, (.ldr 7), 80⟩
+def vmProc62424 : Proc Arg := ⟨3, source62424, (.ref 7), 80⟩
+theorem checked62424 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 80 native62424 (.ldr 7) =
+      (vm calls (.ref 7) source62424 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 80 native62424 (.ldr 7)
+    source62424 (.ref 7) rfl rfl
+#print axioms checked62424
+
+def native62564 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65535 []), .pair .ushr (.ldr 0) (.wide 16 []), .pair .bit_and (.ldr 4) (.wide 7 []), .pair .eq (.ldr 5) (.wide 6 []), .pair .bit_and (.ldr 1) (.wide 65535 [⟨1, 65535⟩]), .pair .ushr (.ldr 1) (.wide 32 []), .pair .bit_and (.ldr 2) (.wide 65535 [⟨1, 65535⟩]), .pair .ushr (.ldr 2) (.wide 32 []), .pair .gt (.ldr 9) (.wide 0 []), .pair .eq (.ldr 7) (.ldr 9), .pair .ne (.ldr 8) (.ldr 9), .sel (.ldr 12) (.ldr 13) (.wide 0 []), .sel (.ldr 11) (.ldr 14) (.wide 0 []), .pair .gt (.ldr 10) (.wide 0 []), .pair .eq (.ldr 8) (.ldr 10), .sel (.ldr 16) (.ldr 17) (.wide 0 []), .pair .eq (.ldr 3) (.wide 1 []), .pair .eq (.ldr 3) (.wide 2 []), .sel (.ldr 6) (.wide 2 []) (.wide 0 []), .sel (.ldr 18) (.ldr 21) (.wide 0 []), .sel (.ldr 20) (.ldr 22) (.wide 0 []), .sel (.ldr 19) (.wide 1 []) (.ldr 23), .sel (.ldr 15) (.ldr 24) (.wide 0 [])]
+def source62564 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 65535), .pair .ushr (.ref 0) (.imm 16), .pair .bit_and (.ref 4) (.imm 7), .pair .eq (.ref 5) (.imm 6), .pair .bit_and (.ref 1) (.imm 4294967295), .pair .ushr (.ref 1) (.imm 32), .pair .bit_and (.ref 2) (.imm 4294967295), .pair .ushr (.ref 2) (.imm 32), .pair .gt (.ref 9) (.imm 0), .pair .eq (.ref 7) (.ref 9), .pair .ne (.ref 8) (.ref 9), .sel (.ref 12) (.ref 13) (.imm 0), .sel (.ref 11) (.ref 14) (.imm 0), .pair .gt (.ref 10) (.imm 0), .pair .eq (.ref 8) (.ref 10), .sel (.ref 16) (.ref 17) (.imm 0), .pair .eq (.ref 3) (.imm 1), .pair .eq (.ref 3) (.imm 2), .sel (.ref 6) (.imm 2) (.imm 0), .sel (.ref 18) (.ref 21) (.imm 0), .sel (.ref 20) (.ref 22) (.imm 0), .sel (.ref 19) (.imm 1) (.ref 23), .sel (.ref 15) (.ref 24) (.imm 0)]
+def machineProc62564 : Proc Load := ⟨3, native62564, (.ldr 25), 224⟩
+def vmProc62564 : Proc Arg := ⟨3, source62564, (.ref 25), 224⟩
+theorem checked62564 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 224 native62564 (.ldr 25) =
+      (vm calls (.ref 25) source62564 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 224 native62564 (.ldr 25)
+    source62564 (.ref 25) rfl rfl
+#print axioms checked62564
+
+def native63072 : List (Row Load) := [.pair .eq (.ldr 0) (.wide 1 []), .pair .le (.ldr 1) (.wide 12284 []), .sel (.ldr 4) (.wide 1 []) (.wide 303 []), .sel (.ldr 3) (.ldr 5) (.wide 266 []), .pair .eq (.ldr 0) (.wide 20 []), .pair .eq (.ldr 1) (.wide 32 []), .sel (.ldr 8) (.wide 2 []) (.wide 306 []), .sel (.ldr 7) (.ldr 9) (.wide 266 []), .pair .eq (.ldr 0) (.wide 24 []), .pair .eq (.ldr 1) (.wide 1 []), .sel (.ldr 12) (.wide 3 []) (.wide 306 []), .sel (.ldr 11) (.ldr 13) (.wide 266 []), .pair .eq (.ldr 2) (.wide 0 []), .pair .eq (.ldr 2) (.wide 4 []), .pair .eq (.ldr 2) (.wide 1 []), .pair .eq (.ldr 2) (.wide 2 []), .sel (.ldr 18) (.ldr 14) (.wide 266 []), .sel (.ldr 17) (.ldr 10) (.ldr 19), .sel (.ldr 16) (.ldr 6) (.ldr 20), .sel (.ldr 15) (.ldr 6) (.ldr 21)]
+def source63072 : List (Row Arg) := [.pair .eq (.ref 0) (.imm 1), .pair .le (.ref 1) (.imm 12284), .sel (.ref 4) (.imm 1) (.imm 303), .sel (.ref 3) (.ref 5) (.imm 266), .pair .eq (.ref 0) (.imm 20), .pair .eq (.ref 1) (.imm 32), .sel (.ref 8) (.imm 2) (.imm 306), .sel (.ref 7) (.ref 9) (.imm 266), .pair .eq (.ref 0) (.imm 24), .pair .eq (.ref 1) (.imm 1), .sel (.ref 12) (.imm 3) (.imm 306), .sel (.ref 11) (.ref 13) (.imm 266), .pair .eq (.ref 2) (.imm 0), .pair .eq (.ref 2) (.imm 4), .pair .eq (.ref 2) (.imm 1), .pair .eq (.ref 2) (.imm 2), .sel (.ref 18) (.ref 14) (.imm 266), .sel (.ref 17) (.ref 10) (.ref 19), .sel (.ref 16) (.ref 6) (.ref 20), .sel (.ref 15) (.ref 6) (.ref 21)]
+def machineProc63072 : Proc Load := ⟨3, native63072, (.ldr 22), 192⟩
+def vmProc63072 : Proc Arg := ⟨3, source63072, (.ref 22), 192⟩
+theorem checked63072 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 192 native63072 (.ldr 22) =
+      (vm calls (.ref 22) source63072 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 192 native63072 (.ldr 22)
+    source63072 (.ref 22) rfl rfl
+#print axioms checked63072
+
+def native63548 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 1) (.wide 65535 []), .pair .wadd (.ldr 2) (.wide 1 []), .pair .ushr (.ldr 0) (.wide 48 []), .pair .bit_and (.ldr 4) (.wide 15 []), .pair .eq (.ldr 5) (.wide 0 []), .pair .lt (.ldr 3) (.wide 2 []), .pair .lt (.ldr 3) (.wide 16 []), .sel (.ldr 8) (.ldr 3) (.wide 16 []), .sel (.ldr 7) (.wide 0 []) (.ldr 9), .sel (.ldr 6) (.ldr 10) (.wide 0 [])]
+def source63548 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 1) (.imm 65535), .pair .wadd (.ref 2) (.imm 1), .pair .ushr (.ref 0) (.imm 48), .pair .bit_and (.ref 4) (.imm 15), .pair .eq (.ref 5) (.imm 0), .pair .lt (.ref 3) (.imm 2), .pair .lt (.ref 3) (.imm 16), .sel (.ref 8) (.ref 3) (.imm 16), .sel (.ref 7) (.imm 0) (.ref 9), .sel (.ref 6) (.ref 10) (.imm 0)]
+def machineProc63548 : Proc Load := ⟨1, native63548, (.ldr 11), 112⟩
+def vmProc63548 : Proc Arg := ⟨1, source63548, (.ref 11), 112⟩
+theorem checked63548 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 112 native63548 (.ldr 11) =
+      (vm calls (.ref 11) source63548 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 112 native63548 (.ldr 11)
+    source63548 (.ref 11) rfl rfl
+#print axioms checked63548
+
+def native63788 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 1) (.wide 65535 []), .pair .ushr (.ldr 0) (.wide 16 []), .pair .bit_and (.ldr 3) (.wide 65535 []), .pair .ushr (.ldr 0) (.wide 32 []), .pair .bit_and (.ldr 5) (.wide 65535 []), .pair .wadd (.ldr 2) (.wide 40503 []), .pair .shl (.ldr 4) (.wide 1 []), .pair .shl (.ldr 6) (.wide 3 []), .pair .bit_xor (.ldr 8) (.ldr 9), .pair .bit_xor (.ldr 7) (.ldr 10), .pair .wmul (.ldr 11) (.wide 62557 [⟨1, 1126⟩]), .pair .ushr (.ldr 12) (.wide 16 []), .pair .bit_xor (.ldr 12) (.ldr 13), .pair .ushr (.ldr 14) (.wide 0 []), .pair .bit_and (.ldr 15) (.wide 65535 [])]
+def source63788 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 1) (.imm 65535), .pair .ushr (.ref 0) (.imm 16), .pair .bit_and (.ref 3) (.imm 65535), .pair .ushr (.ref 0) (.imm 32), .pair .bit_and (.ref 5) (.imm 65535), .pair .wadd (.ref 2) (.imm 40503), .pair .shl (.ref 4) (.imm 1), .pair .shl (.ref 6) (.imm 3), .pair .bit_xor (.ref 8) (.ref 9), .pair .bit_xor (.ref 7) (.ref 10), .pair .wmul (.ref 11) (.imm 73856093), .pair .ushr (.ref 12) (.imm 16), .pair .bit_xor (.ref 12) (.ref 13), .pair .ushr (.ref 14) (.imm 0), .pair .bit_and (.ref 15) (.imm 65535)]
+def machineProc63788 : Proc Load := ⟨1, native63788, (.ldr 16), 144⟩
+def vmProc63788 : Proc Arg := ⟨1, source63788, (.ref 16), 144⟩
+theorem checked63788 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 144 native63788 (.ldr 16) =
+      (vm calls (.ref 16) source63788 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 144 native63788 (.ldr 16)
+    source63788 (.ref 16) rfl rfl
+#print axioms checked63788
+
+def native64076 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 4 []), .pair .bit_and (.ldr 2) (.wide 255 []), .call 39388 [(.ldr 1)], .call 56036 [(.ldr 1)], .pair .eq (.ldr 1) (.wide 45 []), .sel (.ldr 6) (.wide 1 []) (.wide 0 []), .pair .bit_or (.ldr 5) (.ldr 7), .call 36972 [(.ldr 3)], .pair .eq (.ldr 4) (.ldr 9), .pair .lt (.ldr 3) (.wide 14 []), .pair .ushr (.ldr 0) (.wide 12 []), .pair .bit_and (.ldr 12) (.wide 1 []), .sel (.ldr 11) (.ldr 13) (.wide 0 []), .sel (.ldr 10) (.ldr 14) (.wide 0 []), .call 14720 [(.ldr 3)], .pair .eq (.ldr 4) (.ldr 16), .pair .lt (.ldr 3) (.wide 17 []), .pair .ushr (.ldr 0) (.wide 13 []), .pair .bit_and (.ldr 19) (.wide 1 []), .sel (.ldr 18) (.ldr 20) (.wide 0 []), .sel (.ldr 17) (.ldr 21) (.wide 0 []), .pair .bit_and (.ldr 0) (.wide 49152 [⟨1, 65535⟩, ⟨2, 65535⟩]), .pair .eq (.ldr 3) (.wide 14 []), .pair .ushr (.ldr 0) (.wide 12 []), .pair .bit_and (.ldr 25) (.wide 1 []), .sel (.ldr 24) (.ldr 26) (.wide 0 []), .pair .eq (.ldr 3) (.wide 17 []), .pair .ushr (.ldr 0) (.wide 13 []), .pair .bit_and (.ldr 29) (.wide 1 []), .sel (.ldr 28) (.ldr 30) (.wide 0 []), .pair .eq (.ldr 31) (.wide 1 []), .pair .ushr (.ldr 0) (.wide 14 []), .pair .bit_and (.ldr 33) (.wide 1 []), .pair .bit_and (.ldr 27) (.ldr 34), .pair .eq (.ldr 35) (.wide 1 []), .pair .bit_or (.wide 3 []) (.ldr 23), .pair .shl (.ldr 27) (.wide 12 []), .pair .bit_or (.ldr 37) (.ldr 38), .sel (.ldr 36) (.wide 15 []) (.ldr 39), .sel (.ldr 32) (.wide 15 []) (.ldr 40), .pair .eq (.ldr 1) (.wide 58 []), .pair .gt (.ldr 3) (.wide 0 []), .sel (.ldr 43) (.ldr 41) (.wide 15 []), .pair .eq (.ldr 8) (.wide 1 []), .pair .lt (.ldr 3) (.wide 60 []), .pair .bit_or (.wide 2 []) (.ldr 23), .pair .wadd (.ldr 3) (.wide 1 []), .pair .shl (.ldr 48) (.wide 4 []), .pair .bit_or (.ldr 47) (.ldr 49), .pair .shl (.ldr 15) (.wide 12 []), .pair .shl (.ldr 22) (.wide 13 []), .pair .bit_or (.ldr 51) (.ldr 52), .pair .bit_or (.ldr 50) (.ldr 53), .sel (.ldr 46) (.ldr 54) (.wide 15 []), .sel (.ldr 45) (.ldr 55) (.wide 15 []), .sel (.ldr 42) (.ldr 44) (.ldr 56)]
+def source64076 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 4), .pair .bit_and (.ref 2) (.imm 255), .call 39388 [(.ref 1)], .call 56036 [(.ref 1)], .pair .eq (.ref 1) (.imm 45), .sel (.ref 6) (.imm 1) (.imm 0), .pair .bit_or (.ref 5) (.ref 7), .call 36972 [(.ref 3)], .pair .eq (.ref 4) (.ref 9), .pair .lt (.ref 3) (.imm 14), .pair .ushr (.ref 0) (.imm 12), .pair .bit_and (.ref 12) (.imm 1), .sel (.ref 11) (.ref 13) (.imm 0), .sel (.ref 10) (.ref 14) (.imm 0), .call 14720 [(.ref 3)], .pair .eq (.ref 4) (.ref 16), .pair .lt (.ref 3) (.imm 17), .pair .ushr (.ref 0) (.imm 13), .pair .bit_and (.ref 19) (.imm 1), .sel (.ref 18) (.ref 20) (.imm 0), .sel (.ref 17) (.ref 21) (.imm 0), .pair .bit_and (.ref 0) (.imm 281474976694272), .pair .eq (.ref 3) (.imm 14), .pair .ushr (.ref 0) (.imm 12), .pair .bit_and (.ref 25) (.imm 1), .sel (.ref 24) (.ref 26) (.imm 0), .pair .eq (.ref 3) (.imm 17), .pair .ushr (.ref 0) (.imm 13), .pair .bit_and (.ref 29) (.imm 1), .sel (.ref 28) (.ref 30) (.imm 0), .pair .eq (.ref 31) (.imm 1), .pair .ushr (.ref 0) (.imm 14), .pair .bit_and (.ref 33) (.imm 1), .pair .bit_and (.ref 27) (.ref 34), .pair .eq (.ref 35) (.imm 1), .pair .bit_or (.imm 3) (.ref 23), .pair .shl (.ref 27) (.imm 12), .pair .bit_or (.ref 37) (.ref 38), .sel (.ref 36) (.imm 15) (.ref 39), .sel (.ref 32) (.imm 15) (.ref 40), .pair .eq (.ref 1) (.imm 58), .pair .gt (.ref 3) (.imm 0), .sel (.ref 43) (.ref 41) (.imm 15), .pair .eq (.ref 8) (.imm 1), .pair .lt (.ref 3) (.imm 60), .pair .bit_or (.imm 2) (.ref 23), .pair .wadd (.ref 3) (.imm 1), .pair .shl (.ref 48) (.imm 4), .pair .bit_or (.ref 47) (.ref 49), .pair .shl (.ref 15) (.imm 12), .pair .shl (.ref 22) (.imm 13), .pair .bit_or (.ref 51) (.ref 52), .pair .bit_or (.ref 50) (.ref 53), .sel (.ref 46) (.ref 54) (.imm 15), .sel (.ref 45) (.ref 55) (.imm 15), .sel (.ref 42) (.ref 44) (.ref 56)]
+def machineProc64076 : Proc Load := ⟨2, native64076, (.ldr 57), 480⟩
+def vmProc64076 : Proc Arg := ⟨2, source64076, (.ref 57), 480⟩
+theorem checked64076 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 480 native64076 (.ldr 57) =
+      (vm calls (.ref 57) source64076 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 480 native64076 (.ldr 57)
+    source64076 (.ref 57) rfl rfl
+#print axioms checked64076
+
+def native65168 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 16 []), .pair .bit_and (.ldr 2) (.wide 15 []), .pair .ushr (.ldr 0) (.wide 20 []), .pair .bit_and (.ldr 4) (.wide 1 []), .pair .gt (.ldr 3) (.wide 0 []), .pair .wsub (.ldr 3) (.wide 1 []), .sel (.ldr 6) (.ldr 7) (.wide 0 []), .pair .eq (.ldr 5) (.wide 1 []), .pair .bit_and (.ldr 0) (.wide 65535 [⟨1, 65520⟩, ⟨2, 65535⟩, ⟨3, 65535⟩]), .pair .bit_and (.ldr 8) (.wide 15 []), .pair .shl (.ldr 11) (.wide 16 []), .pair .bit_or (.ldr 10) (.ldr 12), .sel (.ldr 9) (.ldr 0) (.ldr 13), .pair .bit_and (.ldr 0) (.wide 65535 [⟨1, 65519⟩, ⟨2, 65535⟩, ⟨3, 65535⟩]), .pair .bit_and (.wide 1 []) (.wide 1 []), .pair .shl (.ldr 16) (.wide 20 []), .pair .bit_or (.ldr 15) (.ldr 17), .pair .bit_and (.ldr 18) (.wide 65535 [⟨1, 65520⟩, ⟨2, 65535⟩, ⟨3, 65535⟩]), .pair .bit_and (.wide 0 []) (.wide 15 []), .pair .shl (.ldr 20) (.wide 16 []), .pair .bit_or (.ldr 19) (.ldr 21), .pair .eq (.ldr 1) (.wide 1 []), .sel (.ldr 23) (.ldr 22) (.ldr 14)]
+def source65168 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 16), .pair .bit_and (.ref 2) (.imm 15), .pair .ushr (.ref 0) (.imm 20), .pair .bit_and (.ref 4) (.imm 1), .pair .gt (.ref 3) (.imm 0), .pair .wsub (.ref 3) (.imm 1), .sel (.ref 6) (.ref 7) (.imm 0), .pair .eq (.ref 5) (.imm 1), .pair .bit_and (.ref 0) (.imm 18446744073708568575), .pair .bit_and (.ref 8) (.imm 15), .pair .shl (.ref 11) (.imm 16), .pair .bit_or (.ref 10) (.ref 12), .sel (.ref 9) (.ref 0) (.ref 13), .pair .bit_and (.ref 0) (.imm 18446744073708503039), .pair .bit_and (.imm 1) (.imm 1), .pair .shl (.ref 16) (.imm 20), .pair .bit_or (.ref 15) (.ref 17), .pair .bit_and (.ref 18) (.imm 18446744073708568575), .pair .bit_and (.imm 0) (.imm 15), .pair .shl (.ref 20) (.imm 16), .pair .bit_or (.ref 19) (.ref 21), .pair .eq (.ref 1) (.imm 1), .sel (.ref 23) (.ref 22) (.ref 14)]
+def machineProc65168 : Proc Load := ⟨2, native65168, (.ldr 24), 208⟩
+def vmProc65168 : Proc Arg := ⟨2, source65168, (.ref 24), 208⟩
+theorem checked65168 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 208 native65168 (.ldr 24) =
+      (vm calls (.ref 24) source65168 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 208 native65168 (.ldr 24)
+    source65168 (.ref 24) rfl rfl
+#print axioms checked65168
+
+def native65640 : List (Row Load) := [.pair .bit_and (.ldr 3) (.wide 255 []), .pair .ushr (.ldr 3) (.wide 8 []), .pair .bit_and (.ldr 5) (.wide 1 []), .pair .eq (.ldr 0) (.wide 23 []), .sel (.ldr 7) (.wide 16640 []) (.wide 16384 []), .pair .eq (.ldr 4) (.wide 0 []), .pair .eq (.ldr 4) (.wide 4 []), .sel (.ldr 9) (.wide 1 []) (.ldr 10), .sel (.ldr 11) (.wide 1 []) (.wide 266 []), .pair .eq (.ldr 4) (.wide 1 []), .pair .eq (.ldr 4) (.wide 4 []), .sel (.ldr 14) (.wide 2 []) (.wide 266 []), .sel (.ldr 13) (.wide 2 []) (.ldr 15), .sel (.ldr 11) (.wide 5 []) (.wide 6 []), .pair .eq (.ldr 4) (.wide 1 []), .pair .eq (.ldr 4) (.wide 2 []), .pair .eq (.ldr 4) (.wide 4 []), .pair .eq (.ldr 6) (.wide 1 []), .sel (.ldr 21) (.wide 7 []) (.wide 266 []), .sel (.ldr 20) (.ldr 22) (.wide 266 []), .sel (.ldr 19) (.wide 4 []) (.ldr 23), .sel (.ldr 18) (.wide 3 []) (.ldr 24), .pair .eq (.ldr 0) (.wide 22 []), .pair .eq (.ldr 0) (.wide 23 []), .pair .eq (.ldr 0) (.wide 20 []), .pair .eq (.ldr 0) (.wide 21 []), .sel (.ldr 29) (.ldr 17) (.wide 266 []), .sel (.ldr 28) (.ldr 16) (.ldr 30), .sel (.ldr 27) (.ldr 25) (.ldr 31), .sel (.ldr 26) (.ldr 12) (.ldr 32), .pair .eq (.ldr 2) (.wide 0 []), .pair .gt (.ldr 2) (.ldr 8), .pair .eq (.ldr 4) (.wide 3 []), .pair .gt (.ldr 4) (.wide 4 []), .sel (.ldr 37) (.wide 336 []) (.ldr 33), .sel (.ldr 36) (.wide 336 []) (.ldr 38), .sel (.ldr 35) (.wide 278 []) (.ldr 39), .sel (.ldr 34) (.wide 266 []) (.ldr 40)]
+def source65640 : List (Row Arg) := [.pair .bit_and (.ref 3) (.imm 255), .pair .ushr (.ref 3) (.imm 8), .pair .bit_and (.ref 5) (.imm 1), .pair .eq (.ref 0) (.imm 23), .sel (.ref 7) (.imm 16640) (.imm 16384), .pair .eq (.ref 4) (.imm 0), .pair .eq (.ref 4) (.imm 4), .sel (.ref 9) (.imm 1) (.ref 10), .sel (.ref 11) (.imm 1) (.imm 266), .pair .eq (.ref 4) (.imm 1), .pair .eq (.ref 4) (.imm 4), .sel (.ref 14) (.imm 2) (.imm 266), .sel (.ref 13) (.imm 2) (.ref 15), .sel (.ref 11) (.imm 5) (.imm 6), .pair .eq (.ref 4) (.imm 1), .pair .eq (.ref 4) (.imm 2), .pair .eq (.ref 4) (.imm 4), .pair .eq (.ref 6) (.imm 1), .sel (.ref 21) (.imm 7) (.imm 266), .sel (.ref 20) (.ref 22) (.imm 266), .sel (.ref 19) (.imm 4) (.ref 23), .sel (.ref 18) (.imm 3) (.ref 24), .pair .eq (.ref 0) (.imm 22), .pair .eq (.ref 0) (.imm 23), .pair .eq (.ref 0) (.imm 20), .pair .eq (.ref 0) (.imm 21), .sel (.ref 29) (.ref 17) (.imm 266), .sel (.ref 28) (.ref 16) (.ref 30), .sel (.ref 27) (.ref 25) (.ref 31), .sel (.ref 26) (.ref 12) (.ref 32), .pair .eq (.ref 2) (.imm 0), .pair .gt (.ref 2) (.ref 8), .pair .eq (.ref 4) (.imm 3), .pair .gt (.ref 4) (.imm 4), .sel (.ref 37) (.imm 336) (.ref 33), .sel (.ref 36) (.imm 336) (.ref 38), .sel (.ref 35) (.imm 278) (.ref 39), .sel (.ref 34) (.imm 266) (.ref 40)]
+def machineProc65640 : Proc Load := ⟨4, native65640, (.ldr 41), 352⟩
+def vmProc65640 : Proc Arg := ⟨4, source65640, (.ref 41), 352⟩
+theorem checked65640 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 352 native65640 (.ldr 41) =
+      (vm calls (.ref 41) source65640 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 352 native65640 (.ldr 41)
+    source65640 (.ref 41) rfl rfl
+#print axioms checked65640
+
+def native66500 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 2) (.wide 15 []), .pair .ushr (.ldr 0) (.wide 4 []), .pair .bit_and (.ldr 4) (.wide 255 []), .pair .bit_and (.ldr 0) (.wide 49152 [⟨1, 65535⟩, ⟨2, 65535⟩]), .pair .ushr (.ldr 0) (.wide 32 []), .pair .bit_and (.ldr 7) (.wide 65535 []), .pair .wadd (.ldr 8) (.wide 1 []), .call 17208 [(.ldr 5)], .pair .eq (.ldr 1) (.ldr 10), .pair .eq (.ldr 5) (.wide 16 []), .pair .wadd (.ldr 5) (.wide 1 []), .pair .shl (.ldr 13) (.wide 4 []), .sel (.ldr 12) (.wide 1 []) (.ldr 14), .sel (.ldr 11) (.ldr 15) (.wide 15 []), .pair .eq (.ldr 1) (.wide 13 []), .pair .bit_or (.wide 6 []) (.ldr 6), .pair .bit_or (.wide 2 []) (.ldr 6), .pair .bit_or (.ldr 19) (.wide 12288 []), .call 64076 [(.ldr 20), (.ldr 1)], .sel (.ldr 17) (.ldr 18) (.ldr 21), .pair .eq (.ldr 1) (.wide 10 []), .pair .ushr (.ldr 0) (.wide 14 []), .pair .bit_and (.ldr 24) (.wide 1 []), .pair .eq (.ldr 25) (.wide 1 []), .pair .bit_or (.wide 7 []) (.ldr 6), .sel (.ldr 26) (.ldr 27) (.wide 15 []), .sel (.ldr 23) (.ldr 28) (.wide 15 []), .pair .ushr (.ldr 0) (.wide 16 []), .pair .bit_and (.ldr 30) (.wide 65535 []), .pair .le (.ldr 9) (.ldr 31), .pair .bit_and (.ldr 0) (.wide 16384 [⟨1, 65535⟩]), .pair .bit_or (.wide 7 []) (.ldr 33), .pair .shl (.ldr 9) (.wide 32 []), .pair .bit_or (.ldr 34) (.ldr 35), .sel (.ldr 32) (.ldr 36) (.wide 15 []), .pair .lt (.ldr 3) (.wide 2 []), .pair .eq (.ldr 3) (.wide 0 []), .sel (.ldr 39) (.ldr 16) (.ldr 22), .pair .lt (.ldr 3) (.wide 5 []), .pair .eq (.ldr 3) (.wide 2 []), .call 64076 [(.ldr 0), (.ldr 1)], .call 42776 [(.ldr 0), (.ldr 1)], .sel (.ldr 42) (.ldr 43) (.ldr 44), .pair .eq (.ldr 3) (.wide 5 []), .pair .eq (.ldr 1) (.wide 10 []), .pair .bit_or (.wide 1 []) (.ldr 6), .sel (.ldr 47) (.ldr 48) (.wide 15 []), .pair .eq (.ldr 3) (.wide 6 []), .pair .eq (.ldr 3) (.wide 7 []), .sel (.ldr 51) (.ldr 37) (.wide 15 []), .sel (.ldr 50) (.ldr 29) (.ldr 52), .sel (.ldr 46) (.ldr 49) (.ldr 53), .sel (.ldr 41) (.ldr 45) (.ldr 54), .sel (.ldr 38) (.ldr 40) (.ldr 55)]
+def source66500 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 2) (.imm 15), .pair .ushr (.ref 0) (.imm 4), .pair .bit_and (.ref 4) (.imm 255), .pair .bit_and (.ref 0) (.imm 281474976694272), .pair .ushr (.ref 0) (.imm 32), .pair .bit_and (.ref 7) (.imm 65535), .pair .wadd (.ref 8) (.imm 1), .call 17208 [(.ref 5)], .pair .eq (.ref 1) (.ref 10), .pair .eq (.ref 5) (.imm 16), .pair .wadd (.ref 5) (.imm 1), .pair .shl (.ref 13) (.imm 4), .sel (.ref 12) (.imm 1) (.ref 14), .sel (.ref 11) (.ref 15) (.imm 15), .pair .eq (.ref 1) (.imm 13), .pair .bit_or (.imm 6) (.ref 6), .pair .bit_or (.imm 2) (.ref 6), .pair .bit_or (.ref 19) (.imm 12288), .call 64076 [(.ref 20), (.ref 1)], .sel (.ref 17) (.ref 18) (.ref 21), .pair .eq (.ref 1) (.imm 10), .pair .ushr (.ref 0) (.imm 14), .pair .bit_and (.ref 24) (.imm 1), .pair .eq (.ref 25) (.imm 1), .pair .bit_or (.imm 7) (.ref 6), .sel (.ref 26) (.ref 27) (.imm 15), .sel (.ref 23) (.ref 28) (.imm 15), .pair .ushr (.ref 0) (.imm 16), .pair .bit_and (.ref 30) (.imm 65535), .pair .le (.ref 9) (.ref 31), .pair .bit_and (.ref 0) (.imm 4294918144), .pair .bit_or (.imm 7) (.ref 33), .pair .shl (.ref 9) (.imm 32), .pair .bit_or (.ref 34) (.ref 35), .sel (.ref 32) (.ref 36) (.imm 15), .pair .lt (.ref 3) (.imm 2), .pair .eq (.ref 3) (.imm 0), .sel (.ref 39) (.ref 16) (.ref 22), .pair .lt (.ref 3) (.imm 5), .pair .eq (.ref 3) (.imm 2), .call 64076 [(.ref 0), (.ref 1)], .call 42776 [(.ref 0), (.ref 1)], .sel (.ref 42) (.ref 43) (.ref 44), .pair .eq (.ref 3) (.imm 5), .pair .eq (.ref 1) (.imm 10), .pair .bit_or (.imm 1) (.ref 6), .sel (.ref 47) (.ref 48) (.imm 15), .pair .eq (.ref 3) (.imm 6), .pair .eq (.ref 3) (.imm 7), .sel (.ref 51) (.ref 37) (.imm 15), .sel (.ref 50) (.ref 29) (.ref 52), .sel (.ref 46) (.ref 49) (.ref 53), .sel (.ref 41) (.ref 45) (.ref 54), .sel (.ref 38) (.ref 40) (.ref 55)]
+def machineProc66500 : Proc Load := ⟨2, native66500, (.ldr 56), 464⟩
+def vmProc66500 : Proc Arg := ⟨2, source66500, (.ref 56), 464⟩
+theorem checked66500 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 464 native66500 (.ldr 56) =
+      (vm calls (.ref 56) source66500 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 464 native66500 (.ldr 56)
+    source66500 (.ref 56) rfl rfl
+#print axioms checked66500
+
+def native67604 : List (Row Load) := [.call 56144 [(.wide 200 []), (.wide 1 []), (.wide 1 []), (.ldr 3)], .call 56144 [(.wide 405 []), (.wide 1 []), (.wide 1 []), (.ldr 3)], .pair .eq (.ldr 1) (.wide 1 []), .pair .eq (.ldr 1) (.wide 2 []), .sel (.ldr 7) (.wide 1 []) (.wide 0 []), .sel (.ldr 6) (.wide 1 []) (.ldr 8), .pair .eq (.ldr 0) (.wide 4 []), .pair .eq (.ldr 0) (.wide 5 []), .sel (.ldr 11) (.wide 17 []) (.wide 18 []), .sel (.ldr 10) (.wide 16 []) (.ldr 12), .pair .eq (.ldr 0) (.wide 2 []), .pair .eq (.ldr 9) (.wide 1 []), .call 61236 [(.wide 200 []), (.wide 12 []), (.ldr 2), (.ldr 4)], .call 61236 [(.wide 405 []), (.wide 30 []), (.wide 1 []), (.ldr 5)], .sel (.ldr 15) (.ldr 16) (.ldr 17), .pair .eq (.ldr 0) (.wide 3 []), .call 71924 [(.ldr 1), (.ldr 2), (.ldr 3)], .pair .ge (.ldr 0) (.wide 4 []), .pair .le (.ldr 0) (.wide 6 []), .sel (.ldr 21) (.ldr 22) (.wide 0 []), .pair .eq (.ldr 1) (.wide 3 []), .call 61236 [(.wide 200 []), (.ldr 13), (.wide 1 []), (.ldr 4)], .call 61236 [(.wide 405 []), (.wide 30 []), (.wide 1 []), (.ldr 5)], .sel (.ldr 24) (.ldr 25) (.ldr 26), .call 1748 [(.ldr 0), (.ldr 1), (.ldr 3)], .sel (.ldr 23) (.ldr 27) (.ldr 28), .sel (.ldr 19) (.ldr 20) (.ldr 29), .sel (.ldr 14) (.ldr 18) (.ldr 30)]
+def source67604 : List (Row Arg) := [.call 56144 [(.imm 200), (.imm 1), (.imm 1), (.ref 3)], .call 56144 [(.imm 405), (.imm 1), (.imm 1), (.ref 3)], .pair .eq (.ref 1) (.imm 1), .pair .eq (.ref 1) (.imm 2), .sel (.ref 7) (.imm 1) (.imm 0), .sel (.ref 6) (.imm 1) (.ref 8), .pair .eq (.ref 0) (.imm 4), .pair .eq (.ref 0) (.imm 5), .sel (.ref 11) (.imm 17) (.imm 18), .sel (.ref 10) (.imm 16) (.ref 12), .pair .eq (.ref 0) (.imm 2), .pair .eq (.ref 9) (.imm 1), .call 61236 [(.imm 200), (.imm 12), (.ref 2), (.ref 4)], .call 61236 [(.imm 405), (.imm 30), (.imm 1), (.ref 5)], .sel (.ref 15) (.ref 16) (.ref 17), .pair .eq (.ref 0) (.imm 3), .call 71924 [(.ref 1), (.ref 2), (.ref 3)], .pair .ge (.ref 0) (.imm 4), .pair .le (.ref 0) (.imm 6), .sel (.ref 21) (.ref 22) (.imm 0), .pair .eq (.ref 1) (.imm 3), .call 61236 [(.imm 200), (.ref 13), (.imm 1), (.ref 4)], .call 61236 [(.imm 405), (.imm 30), (.imm 1), (.ref 5)], .sel (.ref 24) (.ref 25) (.ref 26), .call 1748 [(.ref 0), (.ref 1), (.ref 3)], .sel (.ref 23) (.ref 27) (.ref 28), .sel (.ref 19) (.ref 20) (.ref 29), .sel (.ref 14) (.ref 18) (.ref 30)]
+def machineProc67604 : Proc Load := ⟨4, native67604, (.ldr 31), 272⟩
+def vmProc67604 : Proc Arg := ⟨4, source67604, (.ref 31), 272⟩
+theorem checked67604 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 272 native67604 (.ldr 31) =
+      (vm calls (.ref 31) source67604 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 272 native67604 (.ldr 31)
+    source67604 (.ref 31) rfl rfl
+#print axioms checked67604
+
+def native68300 : List (Row Load) := [.pair .ge (.ldr 1) (.wide 1 []), .pair .le (.ldr 1) (.wide 6 []), .sel (.ldr 4) (.ldr 5) (.wide 0 []), .pair .ge (.ldr 3) (.wide 0 []), .pair .le (.ldr 3) (.wide 16384 []), .sel (.ldr 7) (.ldr 8) (.wide 0 []), .pair .eq (.ldr 0) (.wide 0 []), .pair .eq (.ldr 1) (.wide 1 []), .pair .eq (.ldr 2) (.wide 1 []), .sel (.ldr 12) (.wide 200 []) (.wide 401 []), .sel (.ldr 11) (.wide 200 []) (.ldr 13), .sel (.ldr 9) (.ldr 14) (.wide 413 []), .sel (.ldr 6) (.ldr 15) (.wide 400 []), .sel (.ldr 10) (.wide 400 []) (.ldr 16)]
+def source68300 : List (Row Arg) := [.pair .ge (.ref 1) (.imm 1), .pair .le (.ref 1) (.imm 6), .sel (.ref 4) (.ref 5) (.imm 0), .pair .ge (.ref 3) (.imm 0), .pair .le (.ref 3) (.imm 16384), .sel (.ref 7) (.ref 8) (.imm 0), .pair .eq (.ref 0) (.imm 0), .pair .eq (.ref 1) (.imm 1), .pair .eq (.ref 2) (.imm 1), .sel (.ref 12) (.imm 200) (.imm 401), .sel (.ref 11) (.imm 200) (.ref 13), .sel (.ref 9) (.ref 14) (.imm 413), .sel (.ref 6) (.ref 15) (.imm 400), .sel (.ref 10) (.imm 400) (.ref 16)]
+def machineProc68300 : Proc Load := ⟨4, native68300, (.ldr 17), 160⟩
+def vmProc68300 : Proc Arg := ⟨4, source68300, (.ref 17), 160⟩
+theorem checked68300 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 160 native68300 (.ldr 17) =
+      (vm calls (.ref 17) source68300 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 160 native68300 (.ldr 17)
+    source68300 (.ref 17) rfl rfl
+#print axioms checked68300
+
+def native68648 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 32 []), .pair .bit_and (.ldr 2) (.wide 65535 [⟨1, 65535⟩]), .pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 4) (.wide 65535 [⟨1, 65535⟩]), .pair .ushr (.ldr 1) (.wide 32 []), .pair .bit_and (.ldr 6) (.wide 65535 [⟨1, 65535⟩]), .pair .ushr (.ldr 1) (.wide 0 []), .pair .bit_and (.ldr 8) (.wide 65535 [⟨1, 65535⟩]), .pair .wadd (.ldr 3) (.ldr 5), .pair .bit_and (.ldr 10) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_xor (.ldr 9) (.ldr 11), .call 53440 [(.ldr 12), (.wide 16 [])], .pair .wadd (.ldr 7) (.ldr 13), .pair .bit_and (.ldr 14) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_xor (.ldr 5) (.ldr 15), .call 53440 [(.ldr 16), (.wide 12 [])], .pair .wadd (.ldr 11) (.ldr 17), .pair .bit_and (.ldr 18) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_xor (.ldr 13) (.ldr 19), .call 53440 [(.ldr 20), (.wide 8 [])], .pair .wadd (.ldr 15) (.ldr 21), .pair .bit_and (.ldr 22) (.wide 65535 [⟨1, 65535⟩]), .pair .shl (.ldr 23) (.wide 32 []), .pair .bit_or (.ldr 24) (.ldr 21)]
+def source68648 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 32), .pair .bit_and (.ref 2) (.imm 4294967295), .pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 4) (.imm 4294967295), .pair .ushr (.ref 1) (.imm 32), .pair .bit_and (.ref 6) (.imm 4294967295), .pair .ushr (.ref 1) (.imm 0), .pair .bit_and (.ref 8) (.imm 4294967295), .pair .wadd (.ref 3) (.ref 5), .pair .bit_and (.ref 10) (.imm 4294967295), .pair .bit_xor (.ref 9) (.ref 11), .call 53440 [(.ref 12), (.imm 16)], .pair .wadd (.ref 7) (.ref 13), .pair .bit_and (.ref 14) (.imm 4294967295), .pair .bit_xor (.ref 5) (.ref 15), .call 53440 [(.ref 16), (.imm 12)], .pair .wadd (.ref 11) (.ref 17), .pair .bit_and (.ref 18) (.imm 4294967295), .pair .bit_xor (.ref 13) (.ref 19), .call 53440 [(.ref 20), (.imm 8)], .pair .wadd (.ref 15) (.ref 21), .pair .bit_and (.ref 22) (.imm 4294967295), .pair .shl (.ref 23) (.imm 32), .pair .bit_or (.ref 24) (.ref 21)]
+def machineProc68648 : Proc Load := ⟨2, native68648, (.ldr 25), 224⟩
+def vmProc68648 : Proc Arg := ⟨2, source68648, (.ref 25), 224⟩
+theorem checked68648 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 224 native68648 (.ldr 25) =
+      (vm calls (.ref 25) source68648 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 224 native68648 (.ldr 25)
+    source68648 (.ref 25) rfl rfl
+#print axioms checked68648
+
+def native69108 : List (Row Load) := [.pair .ge (.ldr 0) (.wide 34 []), .pair .le (.ldr 0) (.wide 0 [⟨1, 2⟩]), .pair .ge (.ldr 1) (.wide 65535 [⟨1, 5⟩]), .pair .lt (.ldr 1) (.ldr 2), .sel (.ldr 6) (.wide 1 []) (.wide 0 []), .sel (.ldr 5) (.ldr 7) (.wide 0 []), .sel (.ldr 4) (.ldr 8) (.wide 0 []), .sel (.ldr 3) (.ldr 9) (.wide 0 [])]
+def source69108 : List (Row Arg) := [.pair .ge (.ref 0) (.imm 34), .pair .le (.ref 0) (.imm 131072), .pair .ge (.ref 1) (.imm 393215), .pair .lt (.ref 1) (.ref 2), .sel (.ref 6) (.imm 1) (.imm 0), .sel (.ref 5) (.ref 7) (.imm 0), .sel (.ref 4) (.ref 8) (.imm 0), .sel (.ref 3) (.ref 9) (.imm 0)]
+def machineProc69108 : Proc Load := ⟨3, native69108, (.ldr 10), 96⟩
+def vmProc69108 : Proc Arg := ⟨3, source69108, (.ref 10), 96⟩
+theorem checked69108 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 96 native69108 (.ldr 10) =
+      (vm calls (.ref 10) source69108 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 96 native69108 (.ldr 10)
+    source69108 (.ref 10) rfl rfl
+#print axioms checked69108
+
+def native69328 : List (Row Load) := [.pair .eq (.ldr 2) (.wide 6 []), .pair .eq (.ldr 2) (.wide 17 []), .pair .eq (.ldr 2) (.wide 58 []), .sel (.ldr 6) (.wide 58 []) (.wide 0 []), .sel (.ldr 5) (.wide 17 []) (.ldr 7), .sel (.ldr 4) (.wide 6 []) (.ldr 8), .pair .eq (.ldr 0) (.wide 6 []), .pair .le (.ldr 1) (.wide 65535 []), .pair .eq (.ldr 3) (.wide 1 []), .sel (.ldr 12) (.ldr 9) (.wide 0 []), .sel (.ldr 11) (.ldr 13) (.wide 0 []), .sel (.ldr 10) (.ldr 14) (.wide 0 [])]
+def source69328 : List (Row Arg) := [.pair .eq (.ref 2) (.imm 6), .pair .eq (.ref 2) (.imm 17), .pair .eq (.ref 2) (.imm 58), .sel (.ref 6) (.imm 58) (.imm 0), .sel (.ref 5) (.imm 17) (.ref 7), .sel (.ref 4) (.imm 6) (.ref 8), .pair .eq (.ref 0) (.imm 6), .pair .le (.ref 1) (.imm 65535), .pair .eq (.ref 3) (.imm 1), .sel (.ref 12) (.ref 9) (.imm 0), .sel (.ref 11) (.ref 13) (.imm 0), .sel (.ref 10) (.ref 14) (.imm 0)]
+def machineProc69328 : Proc Load := ⟨4, native69328, (.ldr 15), 144⟩
+def vmProc69328 : Proc Arg := ⟨4, source69328, (.ref 15), 144⟩
+theorem checked69328 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 144 native69328 (.ldr 15) =
+      (vm calls (.ref 15) source69328 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 144 native69328 (.ldr 15)
+    source69328 (.ref 15) rfl rfl
+#print axioms checked69328
+
+def native69632 : List (Row Load) := [.pair .bit_and (.ldr 1) (.wide 65535 []), .pair .ushr (.ldr 1) (.wide 16 []), .pair .bit_and (.ldr 3) (.wide 65535 []), .pair .wadd (.ldr 0) (.ldr 4), .pair .wadd (.ldr 5) (.ldr 2)]
+def source69632 : List (Row Arg) := [.pair .bit_and (.ref 1) (.imm 65535), .pair .ushr (.ref 1) (.imm 16), .pair .bit_and (.ref 3) (.imm 65535), .pair .wadd (.ref 0) (.ref 4), .pair .wadd (.ref 5) (.ref 2)]
+def machineProc69632 : Proc Load := ⟨2, native69632, (.ldr 6), 64⟩
+def vmProc69632 : Proc Arg := ⟨2, source69632, (.ref 6), 64⟩
+theorem checked69632 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 64 native69632 (.ldr 6) =
+      (vm calls (.ref 6) source69632 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 64 native69632 (.ldr 6)
+    source69632 (.ref 6) rfl rfl
+#print axioms checked69632
+
+def native69744 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 65535 []), .pair .bit_and (.ldr 1) (.wide 15 []), .pair .shl (.ldr 2) (.wide 16 []), .pair .bit_or (.ldr 2) (.ldr 4), .pair .ushr (.ldr 5) (.ldr 3), .pair .wsub (.wide 0 []) (.ldr 6), .pair .bit_and (.ldr 6) (.ldr 7), .pair .shl (.ldr 8) (.ldr 3), .pair .ushr (.ldr 9) (.wide 16 []), .pair .bit_or (.ldr 9) (.ldr 10), .pair .bit_and (.ldr 11) (.wide 65535 [])]
+def source69744 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 65535), .pair .bit_and (.ref 1) (.imm 15), .pair .shl (.ref 2) (.imm 16), .pair .bit_or (.ref 2) (.ref 4), .pair .ushr (.ref 5) (.ref 3), .pair .wsub (.imm 0) (.ref 6), .pair .bit_and (.ref 6) (.ref 7), .pair .shl (.ref 8) (.ref 3), .pair .ushr (.ref 9) (.imm 16), .pair .bit_or (.ref 9) (.ref 10), .pair .bit_and (.ref 11) (.imm 65535)]
+def machineProc69744 : Proc Load := ⟨2, native69744, (.ldr 12), 112⟩
+def vmProc69744 : Proc Arg := ⟨2, source69744, (.ref 12), 112⟩
+theorem checked69744 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 112 native69744 (.ldr 12) =
+      (vm calls (.ref 12) source69744 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 112 native69744 (.ldr 12)
+    source69744 (.ref 12) rfl rfl
+#print axioms checked69744
+
+def native69952 : List (Row Load) := [.pair .ge (.ldr 0) (.wide 0 []), .pair .lt (.ldr 0) (.ldr 1), .sel (.ldr 3) (.wide 1 []) (.wide 0 []), .sel (.ldr 2) (.ldr 4) (.wide 0 [])]
+def source69952 : List (Row Arg) := [.pair .ge (.ref 0) (.imm 0), .pair .lt (.ref 0) (.ref 1), .sel (.ref 3) (.imm 1) (.imm 0), .sel (.ref 2) (.ref 4) (.imm 0)]
+def machineProc69952 : Proc Load := ⟨2, native69952, (.ldr 5), 64⟩
+def vmProc69952 : Proc Arg := ⟨2, source69952, (.ref 5), 64⟩
+theorem checked69952 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 64 native69952 (.ldr 5) =
+      (vm calls (.ref 5) source69952 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 64 native69952 (.ldr 5)
+    source69952 (.ref 5) rfl rfl
+#print axioms checked69952
+
+def native70072 : List (Row Load) := [.pair .lt (.ldr 1) (.ldr 0), .pair .eq (.ldr 1) (.ldr 0), .sel (.ldr 3) (.wide 1 []) (.wide 2 []), .sel (.ldr 2) (.wide 0 []) (.ldr 4)]
+def source70072 : List (Row Arg) := [.pair .lt (.ref 1) (.ref 0), .pair .eq (.ref 1) (.ref 0), .sel (.ref 3) (.imm 1) (.imm 2), .sel (.ref 2) (.imm 0) (.ref 4)]
+def machineProc70072 : Proc Load := ⟨2, native70072, (.ldr 5), 64⟩
+def vmProc70072 : Proc Arg := ⟨2, source70072, (.ref 5), 64⟩
+theorem checked70072 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 64 native70072 (.ldr 5) =
+      (vm calls (.ref 5) source70072 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 64 native70072 (.ldr 5)
+    source70072 (.ref 5) rfl rfl
+#print axioms checked70072
+
+def native70192 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 255 []), .pair .bit_and (.ldr 1) (.wide 255 []), .pair .bit_and (.ldr 3) (.ldr 4), .pair .bit_and (.ldr 5) (.wide 111 []), .pair .eq (.ldr 2) (.wide 1 []), .sel (.ldr 7) (.ldr 6) (.ldr 5)]
+def source70192 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 255), .pair .bit_and (.ref 1) (.imm 255), .pair .bit_and (.ref 3) (.ref 4), .pair .bit_and (.ref 5) (.imm 111), .pair .eq (.ref 2) (.imm 1), .sel (.ref 7) (.ref 6) (.ref 5)]
+def machineProc70192 : Proc Load := ⟨3, native70192, (.ldr 8), 80⟩
+def vmProc70192 : Proc Arg := ⟨3, source70192, (.ref 8), 80⟩
+theorem checked70192 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 80 native70192 (.ldr 8) =
+      (vm calls (.ref 8) source70192 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 80 native70192 (.ldr 8)
+    source70192 (.ref 8) rfl rfl
+#print axioms checked70192
+
+def native70336 : List (Row Load) := [.pair .ushr (.ldr 1) (.wide 0 []), .pair .bit_and (.ldr 3) (.wide 1 []), .pair .eq (.ldr 4) (.wide 1 []), .pair .ushr (.ldr 2) (.wide 0 []), .pair .bit_and (.ldr 6) (.wide 1 []), .pair .bit_and (.ldr 0) (.wide 65535 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 65023⟩]), .pair .bit_and (.ldr 7) (.wide 1 []), .pair .shl (.ldr 9) (.wide 57 []), .pair .bit_or (.ldr 8) (.ldr 10), .sel (.ldr 5) (.ldr 11) (.ldr 0), .pair .ushr (.ldr 1) (.wide 1 []), .pair .bit_and (.ldr 13) (.wide 1 []), .pair .eq (.ldr 14) (.wide 1 []), .pair .ushr (.ldr 2) (.wide 1 []), .pair .bit_and (.ldr 16) (.wide 3 []), .pair .bit_and (.ldr 12) (.wide 65535 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 62463⟩]), .pair .bit_and (.ldr 17) (.wide 3 []), .pair .shl (.ldr 19) (.wide 58 []), .pair .bit_or (.ldr 18) (.ldr 20), .sel (.ldr 15) (.ldr 21) (.ldr 12), .pair .ushr (.ldr 1) (.wide 2 []), .pair .bit_and (.ldr 23) (.wide 1 []), .pair .eq (.ldr 24) (.wide 1 []), .pair .bit_and (.ldr 22) (.wide 65535 [⟨1, 65295⟩, ⟨2, 65535⟩, ⟨3, 65535⟩]), .pair .bit_and (.wide 3 []) (.wide 15 []), .pair .shl (.ldr 27) (.wide 20 []), .pair .bit_or (.ldr 26) (.ldr 28), .sel (.ldr 25) (.ldr 29) (.ldr 22), .pair .ushr (.ldr 1) (.wide 3 []), .pair .bit_and (.ldr 31) (.wide 1 []), .pair .eq (.ldr 32) (.wide 1 []), .pair .ushr (.ldr 2) (.wide 3 []), .pair .bit_and (.ldr 34) (.wide 1 []), .pair .bit_and (.ldr 30) (.wide 65535 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 61439⟩]), .pair .bit_and (.ldr 35) (.wide 1 []), .pair .shl (.ldr 37) (.wide 60 []), .pair .bit_or (.ldr 36) (.ldr 38), .sel (.ldr 33) (.ldr 39) (.ldr 30), .pair .bit_and (.ldr 1) (.wide 15 []), .pair .gt (.ldr 41) (.wide 0 []), .pair .bit_and (.ldr 40) (.wide 65535 [⟨1, 65535⟩, ⟨2, 65535⟩, ⟨3, 65279⟩]), .pair .bit_and (.wide 1 []) (.wide 1 []), .pair .shl (.ldr 44) (.wide 56 []), .pair .bit_or (.ldr 43) (.ldr 45), .sel (.ldr 42) (.ldr 46) (.ldr 40)]
+def source70336 : List (Row Arg) := [.pair .ushr (.ref 1) (.imm 0), .pair .bit_and (.ref 3) (.imm 1), .pair .eq (.ref 4) (.imm 1), .pair .ushr (.ref 2) (.imm 0), .pair .bit_and (.ref 6) (.imm 1), .pair .bit_and (.ref 0) (.imm 18302628885633695743), .pair .bit_and (.ref 7) (.imm 1), .pair .shl (.ref 9) (.imm 57), .pair .bit_or (.ref 8) (.ref 10), .sel (.ref 5) (.ref 11) (.ref 0), .pair .ushr (.ref 1) (.imm 1), .pair .bit_and (.ref 13) (.imm 1), .pair .eq (.ref 14) (.imm 1), .pair .ushr (.ref 2) (.imm 1), .pair .bit_and (.ref 16) (.imm 3), .pair .bit_and (.ref 12) (.imm 17582052945254416383), .pair .bit_and (.ref 17) (.imm 3), .pair .shl (.ref 19) (.imm 58), .pair .bit_or (.ref 18) (.ref 20), .sel (.ref 15) (.ref 21) (.ref 12), .pair .ushr (.ref 1) (.imm 2), .pair .bit_and (.ref 23) (.imm 1), .pair .eq (.ref 24) (.imm 1), .pair .bit_and (.ref 22) (.imm 18446744073693822975), .pair .bit_and (.imm 3) (.imm 15), .pair .shl (.ref 27) (.imm 20), .pair .bit_or (.ref 26) (.ref 28), .sel (.ref 25) (.ref 29) (.ref 22), .pair .ushr (.ref 1) (.imm 3), .pair .bit_and (.ref 31) (.imm 1), .pair .eq (.ref 32) (.imm 1), .pair .ushr (.ref 2) (.imm 3), .pair .bit_and (.ref 34) (.imm 1), .pair .bit_and (.ref 30) (.imm 17293822569102704639), .pair .bit_and (.ref 35) (.imm 1), .pair .shl (.ref 37) (.imm 60), .pair .bit_or (.ref 36) (.ref 38), .sel (.ref 33) (.ref 39) (.ref 30), .pair .bit_and (.ref 1) (.imm 15), .pair .gt (.ref 41) (.imm 0), .pair .bit_and (.ref 40) (.imm 18374686479671623679), .pair .bit_and (.imm 1) (.imm 1), .pair .shl (.ref 44) (.imm 56), .pair .bit_or (.ref 43) (.ref 45), .sel (.ref 42) (.ref 46) (.ref 40)]
+def machineProc70336 : Proc Load := ⟨3, native70336, (.ldr 47), 400⟩
+def vmProc70336 : Proc Arg := ⟨3, source70336, (.ref 47), 400⟩
+theorem checked70336 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 400 native70336 (.ldr 47) =
+      (vm calls (.ref 47) source70336 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 400 native70336 (.ldr 47)
+    source70336 (.ref 47) rfl rfl
+#print axioms checked70336
+
+def native71212 : List (Row Load) := [.pair .bit_and (.ldr 0) (.wide 6144 []), .pair .eq (.ldr 1) (.wide 2048 []), .sel (.ldr 2) (.wide 0 []) (.wide 1 []), .pair .bit_and (.ldr 0) (.wide 768 []), .pair .eq (.ldr 4) (.wide 256 []), .sel (.ldr 5) (.wide 376 []) (.wide 1 []), .pair .bit_and (.ldr 0) (.wide 1024 []), .pair .eq (.ldr 7) (.wide 1024 []), .pair .bit_and (.ldr 0) (.wide 128 []), .pair .eq (.ldr 9) (.wide 128 []), .sel (.ldr 8) (.wide 303 []) (.wide 2 []), .sel (.ldr 10) (.ldr 6) (.ldr 11), .pair .bit_and (.ldr 0) (.wide 32 []), .pair .eq (.ldr 13) (.wide 32 []), .pair .bit_and (.ldr 0) (.wide 128 []), .pair .eq (.ldr 15) (.wide 128 []), .sel (.ldr 16) (.wide 303 []) (.wide 296 []), .sel (.ldr 14) (.ldr 12) (.ldr 17), .pair .bit_and (.ldr 0) (.wide 64 []), .pair .eq (.ldr 19) (.wide 64 []), .sel (.ldr 20) (.ldr 18) (.wide 296 []), .pair .bit_and (.ldr 0) (.wide 28 []), .pair .eq (.ldr 22) (.wide 28 []), .sel (.ldr 3) (.ldr 21) (.wide 365 []), .sel (.ldr 23) (.ldr 24) (.wide 365 []), .pair .bit_and (.ldr 0) (.wide 9216 []), .pair .eq (.ldr 26) (.wide 9216 []), .sel (.ldr 27) (.wide 303 []) (.ldr 25), .pair .bit_and (.ldr 0) (.wide 2 []), .pair .eq (.ldr 29) (.wide 2 []), .sel (.ldr 30) (.ldr 28) (.wide 296 []), .pair .bit_and (.ldr 0) (.wide 1 []), .pair .eq (.ldr 32) (.wide 1 []), .sel (.ldr 33) (.ldr 31) (.wide 326 [])]
+def source71212 : List (Row Arg) := [.pair .bit_and (.ref 0) (.imm 6144), .pair .eq (.ref 1) (.imm 2048), .sel (.ref 2) (.imm 0) (.imm 1), .pair .bit_and (.ref 0) (.imm 768), .pair .eq (.ref 4) (.imm 256), .sel (.ref 5) (.imm 376) (.imm 1), .pair .bit_and (.ref 0) (.imm 1024), .pair .eq (.ref 7) (.imm 1024), .pair .bit_and (.ref 0) (.imm 128), .pair .eq (.ref 9) (.imm 128), .sel (.ref 8) (.imm 303) (.imm 2), .sel (.ref 10) (.ref 6) (.ref 11), .pair .bit_and (.ref 0) (.imm 32), .pair .eq (.ref 13) (.imm 32), .pair .bit_and (.ref 0) (.imm 128), .pair .eq (.ref 15) (.imm 128), .sel (.ref 16) (.imm 303) (.imm 296), .sel (.ref 14) (.ref 12) (.ref 17), .pair .bit_and (.ref 0) (.imm 64), .pair .eq (.ref 19) (.imm 64), .sel (.ref 20) (.ref 18) (.imm 296), .pair .bit_and (.ref 0) (.imm 28), .pair .eq (.ref 22) (.imm 28), .sel (.ref 3) (.ref 21) (.imm 365), .sel (.ref 23) (.ref 24) (.imm 365), .pair .bit_and (.ref 0) (.imm 9216), .pair .eq (.ref 26) (.imm 9216), .sel (.ref 27) (.imm 303) (.ref 25), .pair .bit_and (.ref 0) (.imm 2), .pair .eq (.ref 29) (.imm 2), .sel (.ref 30) (.ref 28) (.imm 296), .pair .bit_and (.ref 0) (.imm 1), .pair .eq (.ref 32) (.imm 1), .sel (.ref 33) (.ref 31) (.imm 326)]
+def machineProc71212 : Proc Load := ⟨1, native71212, (.ldr 34), 288⟩
+def vmProc71212 : Proc Arg := ⟨1, source71212, (.ref 34), 288⟩
+theorem checked71212 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 288 native71212 (.ldr 34) =
+      (vm calls (.ref 34) source71212 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 288 native71212 (.ldr 34)
+    source71212 (.ref 34) rfl rfl
+#print axioms checked71212
+
+def native71924 : List (Row Load) := [.call 56144 [(.wide 200 []), (.wide 1 []), (.wide 1 []), (.ldr 2)], .call 56144 [(.wide 405 []), (.wide 1 []), (.wide 1 []), (.ldr 2)], .pair .eq (.ldr 0) (.wide 1 []), .pair .eq (.ldr 0) (.wide 2 []), .sel (.ldr 6) (.wide 1 []) (.wide 0 []), .sel (.ldr 5) (.wide 1 []) (.ldr 7), .pair .eq (.ldr 0) (.wide 4 []), .call 61236 [(.wide 200 []), (.wide 13 []), (.wide 1 []), (.ldr 3)], .pair .eq (.ldr 0) (.wide 5 []), .call 61236 [(.wide 200 []), (.wide 14 []), (.wide 1 []), (.ldr 3)], .pair .eq (.ldr 8) (.wide 1 []), .call 61236 [(.wide 200 []), (.wide 15 []), (.ldr 1), (.ldr 3)], .call 61236 [(.wide 405 []), (.wide 30 []), (.wide 1 []), (.ldr 4)], .sel (.ldr 13) (.ldr 14) (.ldr 15), .sel (.ldr 11) (.ldr 12) (.ldr 16), .sel (.ldr 9) (.ldr 10) (.ldr 17)]
+def source71924 : List (Row Arg) := [.call 56144 [(.imm 200), (.imm 1), (.imm 1), (.ref 2)], .call 56144 [(.imm 405), (.imm 1), (.imm 1), (.ref 2)], .pair .eq (.ref 0) (.imm 1), .pair .eq (.ref 0) (.imm 2), .sel (.ref 6) (.imm 1) (.imm 0), .sel (.ref 5) (.imm 1) (.ref 7), .pair .eq (.ref 0) (.imm 4), .call 61236 [(.imm 200), (.imm 13), (.imm 1), (.ref 3)], .pair .eq (.ref 0) (.imm 5), .call 61236 [(.imm 200), (.imm 14), (.imm 1), (.ref 3)], .pair .eq (.ref 8) (.imm 1), .call 61236 [(.imm 200), (.imm 15), (.ref 1), (.ref 3)], .call 61236 [(.imm 405), (.imm 30), (.imm 1), (.ref 4)], .sel (.ref 13) (.ref 14) (.ref 15), .sel (.ref 11) (.ref 12) (.ref 16), .sel (.ref 9) (.ref 10) (.ref 17)]
+def machineProc71924 : Proc Load := ⟨3, native71924, (.ldr 18), 160⟩
+def vmProc71924 : Proc Arg := ⟨3, source71924, (.ref 18), 160⟩
+theorem checked71924 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 160 native71924 (.ldr 18) =
+      (vm calls (.ref 18) source71924 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 160 native71924 (.ldr 18)
+    source71924 (.ref 18) rfl rfl
+#print axioms checked71924
+
+def native72348 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 4) (.wide 255 []), .pair .ushr (.ldr 0) (.wide 8 []), .pair .bit_and (.ldr 6) (.wide 255 []), .pair .ushr (.ldr 1) (.wide 32 []), .pair .ushr (.ldr 2) (.wide 32 []), .pair .bit_and (.ldr 1) (.wide 65535 [⟨1, 65535⟩]), .pair .eq (.ldr 8) (.ldr 10), .pair .bit_and (.ldr 2) (.wide 65535 [⟨1, 65535⟩]), .pair .eq (.ldr 9) (.ldr 12), .pair .ushr (.ldr 3) (.wide 32 []), .pair .bit_and (.ldr 3) (.wide 65535 [⟨1, 65535⟩]), .pair .eq (.ldr 14) (.ldr 15), .sel (.ldr 13) (.ldr 16) (.wide 0 []), .sel (.ldr 11) (.ldr 17) (.wide 0 []), .pair .ushr (.ldr 0) (.wide 16 []), .pair .bit_and (.ldr 19) (.wide 15 []), .pair .eq (.ldr 20) (.wide 15 []), .call 45640 [(.ldr 8)], .pair .eq (.ldr 22) (.wide 1 []), .call 45640 [(.ldr 9)], .pair .eq (.ldr 24) (.wide 1 []), .sel (.ldr 23) (.ldr 25) (.wide 0 []), .sel (.ldr 21) (.ldr 26) (.wide 0 []), .pair .eq (.ldr 5) (.wide 1 []), .pair .eq (.ldr 7) (.wide 2 []), .sel (.ldr 29) (.wide 2 []) (.wide 0 []), .pair .eq (.ldr 5) (.wide 2 []), .pair .eq (.ldr 7) (.wide 5 []), .sel (.ldr 18) (.wide 3 []) (.wide 0 []), .sel (.ldr 32) (.ldr 33) (.wide 0 []), .sel (.ldr 31) (.ldr 34) (.wide 0 []), .sel (.ldr 28) (.ldr 30) (.ldr 35), .sel (.ldr 27) (.ldr 36) (.wide 0 [])]
+def source72348 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 4) (.imm 255), .pair .ushr (.ref 0) (.imm 8), .pair .bit_and (.ref 6) (.imm 255), .pair .ushr (.ref 1) (.imm 32), .pair .ushr (.ref 2) (.imm 32), .pair .bit_and (.ref 1) (.imm 4294967295), .pair .eq (.ref 8) (.ref 10), .pair .bit_and (.ref 2) (.imm 4294967295), .pair .eq (.ref 9) (.ref 12), .pair .ushr (.ref 3) (.imm 32), .pair .bit_and (.ref 3) (.imm 4294967295), .pair .eq (.ref 14) (.ref 15), .sel (.ref 13) (.ref 16) (.imm 0), .sel (.ref 11) (.ref 17) (.imm 0), .pair .ushr (.ref 0) (.imm 16), .pair .bit_and (.ref 19) (.imm 15), .pair .eq (.ref 20) (.imm 15), .call 45640 [(.ref 8)], .pair .eq (.ref 22) (.imm 1), .call 45640 [(.ref 9)], .pair .eq (.ref 24) (.imm 1), .sel (.ref 23) (.ref 25) (.imm 0), .sel (.ref 21) (.ref 26) (.imm 0), .pair .eq (.ref 5) (.imm 1), .pair .eq (.ref 7) (.imm 2), .sel (.ref 29) (.imm 2) (.imm 0), .pair .eq (.ref 5) (.imm 2), .pair .eq (.ref 7) (.imm 5), .sel (.ref 18) (.imm 3) (.imm 0), .sel (.ref 32) (.ref 33) (.imm 0), .sel (.ref 31) (.ref 34) (.imm 0), .sel (.ref 28) (.ref 30) (.ref 35), .sel (.ref 27) (.ref 36) (.imm 0)]
+def machineProc72348 : Proc Load := ⟨4, native72348, (.ldr 37), 320⟩
+def vmProc72348 : Proc Arg := ⟨4, source72348, (.ref 37), 320⟩
+theorem checked72348 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 320 native72348 (.ldr 37) =
+      (vm calls (.ref 37) source72348 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 320 native72348 (.ldr 37)
+    source72348 (.ref 37) rfl rfl
+#print axioms checked72348
+
+def native73064 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 32 []), .pair .bit_and (.ldr 2) (.wide 65535 [⟨1, 65535⟩]), .pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 4) (.wide 65535 [⟨1, 65535⟩]), .pair .ushr (.ldr 1) (.wide 32 []), .pair .bit_and (.ldr 6) (.wide 65535 [⟨1, 65535⟩]), .pair .ushr (.ldr 1) (.wide 0 []), .pair .bit_and (.ldr 8) (.wide 65535 [⟨1, 65535⟩]), .pair .wadd (.ldr 3) (.ldr 5), .pair .bit_and (.ldr 10) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_xor (.ldr 9) (.ldr 11), .call 53440 [(.ldr 12), (.wide 16 [])], .pair .wadd (.ldr 7) (.ldr 13), .pair .bit_and (.ldr 14) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_xor (.ldr 5) (.ldr 15), .call 53440 [(.ldr 16), (.wide 12 [])], .pair .wadd (.ldr 11) (.ldr 17), .pair .bit_and (.ldr 18) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_xor (.ldr 13) (.ldr 19), .call 53440 [(.ldr 20), (.wide 8 [])], .pair .wadd (.ldr 15) (.ldr 21), .pair .bit_and (.ldr 22) (.wide 65535 [⟨1, 65535⟩]), .pair .bit_xor (.ldr 17) (.ldr 23), .call 53440 [(.ldr 24), (.wide 7 [])], .pair .shl (.ldr 19) (.wide 32 []), .pair .bit_or (.ldr 26) (.ldr 25)]
+def source73064 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 32), .pair .bit_and (.ref 2) (.imm 4294967295), .pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 4) (.imm 4294967295), .pair .ushr (.ref 1) (.imm 32), .pair .bit_and (.ref 6) (.imm 4294967295), .pair .ushr (.ref 1) (.imm 0), .pair .bit_and (.ref 8) (.imm 4294967295), .pair .wadd (.ref 3) (.ref 5), .pair .bit_and (.ref 10) (.imm 4294967295), .pair .bit_xor (.ref 9) (.ref 11), .call 53440 [(.ref 12), (.imm 16)], .pair .wadd (.ref 7) (.ref 13), .pair .bit_and (.ref 14) (.imm 4294967295), .pair .bit_xor (.ref 5) (.ref 15), .call 53440 [(.ref 16), (.imm 12)], .pair .wadd (.ref 11) (.ref 17), .pair .bit_and (.ref 18) (.imm 4294967295), .pair .bit_xor (.ref 13) (.ref 19), .call 53440 [(.ref 20), (.imm 8)], .pair .wadd (.ref 15) (.ref 21), .pair .bit_and (.ref 22) (.imm 4294967295), .pair .bit_xor (.ref 17) (.ref 23), .call 53440 [(.ref 24), (.imm 7)], .pair .shl (.ref 19) (.imm 32), .pair .bit_or (.ref 26) (.ref 25)]
+def machineProc73064 : Proc Load := ⟨2, native73064, (.ldr 27), 240⟩
+def vmProc73064 : Proc Arg := ⟨2, source73064, (.ref 27), 240⟩
+theorem checked73064 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 240 native73064 (.ldr 27) =
+      (vm calls (.ref 27) source73064 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 240 native73064 (.ldr 27)
+    source73064 (.ref 27) rfl rfl
+#print axioms checked73064
+
+def native73560 : List (Row Load) := [.pair .ushr (.ldr 0) (.wide 0 []), .pair .bit_and (.ldr 4) (.wide 255 []), .pair .ushr (.ldr 0) (.wide 8 []), .pair .bit_and (.ldr 6) (.wide 63 []), .pair .ushr (.ldr 0) (.wide 16 []), .pair .bit_and (.ldr 8) (.wide 65535 []), .pair .ushr (.ldr 0) (.wide 8 []), .pair .bit_and (.ldr 10) (.wide 1 []), .pair .ushr (.ldr 1) (.wide 32 []), .pair .ushr (.ldr 2) (.wide 32 []), .pair .eq (.ldr 12) (.ldr 13), .call 17412 [(.ldr 1), (.ldr 2)], .pair .ushr (.ldr 7) (.wide 2 []), .pair .bit_and (.ldr 16) (.wide 1 []), .pair .eq (.ldr 17) (.wide 1 []), .pair .ushr (.ldr 7) (.wide 4 []), .pair .bit_and (.ldr 19) (.wide 1 []), .pair .eq (.ldr 20) (.wide 1 []), .sel (.ldr 21) (.wide 3 []) (.wide 0 []), .pair .eq (.ldr 7) (.wide 18 []), .pair .eq (.ldr 9) (.wide 0 []), .sel (.ldr 24) (.wide 1 []) (.wide 0 []), .sel (.ldr 23) (.ldr 25) (.wide 0 []), .sel (.ldr 18) (.ldr 22) (.ldr 26), .sel (.ldr 14) (.ldr 27) (.wide 0 []), .pair .eq (.ldr 15) (.wide 0 []), .pair .shl (.ldr 11) (.wide 8 []), .pair .bit_or (.wide 2 []) (.ldr 30), .pair .eq (.ldr 15) (.wide 1 []), .sel (.ldr 32) (.wide 4 []) (.wide 0 []), .sel (.ldr 29) (.ldr 31) (.ldr 33), .pair .gt (.ldr 9) (.wide 0 []), .pair .eq (.ldr 11) (.wide 1 []), .sel (.ldr 35) (.wide 1 []) (.ldr 36), .sel (.ldr 14) (.ldr 34) (.wide 0 []), .sel (.ldr 37) (.ldr 38) (.wide 0 []), .pair .eq (.ldr 15) (.wide 0 []), .sel (.ldr 40) (.wide 3 []) (.wide 0 []), .pair .bit_and (.ldr 7) (.wide 18 []), .pair .eq (.ldr 42) (.wide 16 []), .sel (.ldr 43) (.ldr 39) (.wide 0 []), .sel (.ldr 18) (.ldr 41) (.ldr 44), .pair .eq (.ldr 5) (.wide 1 []), .pair .eq (.ldr 5) (.wide 2 []), .sel (.ldr 47) (.ldr 45) (.wide 0 []), .sel (.ldr 46) (.ldr 28) (.ldr 48)]
+def source73560 : List (Row Arg) := [.pair .ushr (.ref 0) (.imm 0), .pair .bit_and (.ref 4) (.imm 255), .pair .ushr (.ref 0) (.imm 8), .pair .bit_and (.ref 6) (.imm 63), .pair .ushr (.ref 0) (.imm 16), .pair .bit_and (.ref 8) (.imm 65535), .pair .ushr (.ref 0) (.imm 8), .pair .bit_and (.ref 10) (.imm 1), .pair .ushr (.ref 1) (.imm 32), .pair .ushr (.ref 2) (.imm 32), .pair .eq (.ref 12) (.ref 13), .call 17412 [(.ref 1), (.ref 2)], .pair .ushr (.ref 7) (.imm 2), .pair .bit_and (.ref 16) (.imm 1), .pair .eq (.ref 17) (.imm 1), .pair .ushr (.ref 7) (.imm 4), .pair .bit_and (.ref 19) (.imm 1), .pair .eq (.ref 20) (.imm 1), .sel (.ref 21) (.imm 3) (.imm 0), .pair .eq (.ref 7) (.imm 18), .pair .eq (.ref 9) (.imm 0), .sel (.ref 24) (.imm 1) (.imm 0), .sel (.ref 23) (.ref 25) (.imm 0), .sel (.ref 18) (.ref 22) (.ref 26), .sel (.ref 14) (.ref 27) (.imm 0), .pair .eq (.ref 15) (.imm 0), .pair .shl (.ref 11) (.imm 8), .pair .bit_or (.imm 2) (.ref 30), .pair .eq (.ref 15) (.imm 1), .sel (.ref 32) (.imm 4) (.imm 0), .sel (.ref 29) (.ref 31) (.ref 33), .pair .gt (.ref 9) (.imm 0), .pair .eq (.ref 11) (.imm 1), .sel (.ref 35) (.imm 1) (.ref 36), .sel (.ref 14) (.ref 34) (.imm 0), .sel (.ref 37) (.ref 38) (.imm 0), .pair .eq (.ref 15) (.imm 0), .sel (.ref 40) (.imm 3) (.imm 0), .pair .bit_and (.ref 7) (.imm 18), .pair .eq (.ref 42) (.imm 16), .sel (.ref 43) (.ref 39) (.imm 0), .sel (.ref 18) (.ref 41) (.ref 44), .pair .eq (.ref 5) (.imm 1), .pair .eq (.ref 5) (.imm 2), .sel (.ref 47) (.ref 45) (.imm 0), .sel (.ref 46) (.ref 28) (.ref 48)]
+def machineProc73560 : Proc Load := ⟨4, native73560, (.ldr 49), 416⟩
+def vmProc73560 : Proc Arg := ⟨4, source73560, (.ref 49), 416⟩
+theorem checked73560 (calls : Calls) (args : List Word) (sp lr : Word) :
+    execute calls args sp lr 416 native73560 (.ldr 49) =
+      (vm calls (.ref 49) source73560 args.length (fun i => args[i]?)).map
+        (fun v => (v,lr,sp)) :=
+  function_correct calls args sp lr 416 native73560 (.ldr 49)
+    source73560 (.ref 49) rfl rfl
+#print axioms checked73560
+
+def compiled : Program Load := [(0,machineProc0), (140,machineProc140), (272,machineProc272), (916,machineProc916), (1172,machineProc1172), (1692,machineProc1692), (1748,machineProc1748), (2400,machineProc2400), (2632,machineProc2632), (3000,machineProc3000), (3248,machineProc3248), (3516,machineProc3516), (3688,machineProc3688), (4200,machineProc4200), (4360,machineProc4360), (4616,machineProc4616), (4692,machineProc4692), (6176,machineProc6176), (6652,machineProc6652), (6832,machineProc6832), (6904,machineProc6904), (6968,machineProc6968), (7088,machineProc7088), (7168,machineProc7168), (7376,machineProc7376), (7492,machineProc7492), (8156,machineProc8156), (8272,machineProc8272), (8420,machineProc8420), (8468,machineProc8468), (8608,machineProc8608), (8944,machineProc8944), (9576,machineProc9576), (10108,machineProc10108), (10492,machineProc10492), (10772,machineProc10772), (10956,machineProc10956), (11256,machineProc11256), (11444,machineProc11444), (11836,machineProc11836), (12032,machineProc12032), (12232,machineProc12232), (12836,machineProc12836), (12912,machineProc12912), (13080,machineProc13080), (13252,machineProc13252), (13672,machineProc13672), (13792,machineProc13792), (14112,machineProc14112), (14216,machineProc14216), (14532,machineProc14532), (14720,machineProc14720), (14924,machineProc14924), (14984,machineProc14984), (15624,machineProc15624), (16016,machineProc16016), (16320,machineProc16320), (16536,machineProc16536), (16900,machineProc16900), (17208,machineProc17208), (17412,machineProc17412), (17568,machineProc17568), (17976,machineProc17976), (18024,machineProc18024), (18160,machineProc18160), (18704,machineProc18704), (19080,machineProc19080), (19744,machineProc19744), (19896,machineProc19896), (20616,machineProc20616), (21644,machineProc21644), (21988,machineProc21988), (22324,machineProc22324), (22616,machineProc22616), (22772,machineProc22772), (22916,machineProc22916), (23036,machineProc23036), (23176,machineProc23176), (23232,machineProc23232), (23500,machineProc23500), (24264,machineProc24264), (24976,machineProc24976), (26464,machineProc26464), (26584,machineProc26584), (27064,machineProc27064), (27268,machineProc27268), (27404,machineProc27404), (27528,machineProc27528), (28972,machineProc28972), (29156,machineProc29156), (29276,machineProc29276), (29556,machineProc29556), (29696,machineProc29696), (29972,machineProc29972), (30248,machineProc30248), (30444,machineProc30444), (30696,machineProc30696), (30764,machineProc30764), (31288,machineProc31288), (31580,machineProc31580), (32108,machineProc32108), (32324,machineProc32324), (32528,machineProc32528), (32592,machineProc32592), (32648,machineProc32648), (33064,machineProc33064), (33208,machineProc33208), (33456,machineProc33456), (33712,machineProc33712), (33928,machineProc33928), (34156,machineProc34156), (34660,machineProc34660), (34776,machineProc34776), (34960,machineProc34960), (35436,machineProc35436), (35620,machineProc35620), (35836,machineProc35836), (36044,machineProc36044), (36300,machineProc36300), (36972,machineProc36972), (37128,machineProc37128), (37188,machineProc37188), (37632,machineProc37632), (38052,machineProc38052), (38660,machineProc38660), (38916,machineProc38916), (39096,machineProc39096), (39284,machineProc39284), (39388,machineProc39388), (39500,machineProc39500), (40404,machineProc40404), (40932,machineProc40932), (41208,machineProc41208), (41452,machineProc41452), (41652,machineProc41652), (41768,machineProc41768), (42148,machineProc42148), (42264,machineProc42264), (42400,machineProc42400), (42540,machineProc42540), (42612,machineProc42612), (42776,machineProc42776), (43856,machineProc43856), (44088,machineProc44088), (44576,machineProc44576), (44724,machineProc44724), (45032,machineProc45032), (45640,machineProc45640), (45896,machineProc45896), (46140,machineProc46140), (46968,machineProc46968), (47528,machineProc47528), (48084,machineProc48084), (48372,machineProc48372), (48444,machineProc48444), (48836,machineProc48836), (49220,machineProc49220), (49424,machineProc49424), (50296,machineProc50296), (50516,machineProc50516), (50648,machineProc50648), (51216,machineProc51216), (51676,machineProc51676), (52248,machineProc52248), (52492,machineProc52492), (52556,machineProc52556), (52768,machineProc52768), (53044,machineProc53044), (53440,machineProc53440), (53608,machineProc53608), (53852,machineProc53852), (53928,machineProc53928), (54276,machineProc54276), (54788,machineProc54788), (55068,machineProc55068), (55272,machineProc55272), (55392,machineProc55392), (55532,machineProc55532), (55800,machineProc55800), (55920,machineProc55920), (56036,machineProc56036), (56144,machineProc56144), (56648,machineProc56648), (56964,machineProc56964), (57072,machineProc57072), (60976,machineProc60976), (61144,machineProc61144), (61236,machineProc61236), (61568,machineProc61568), (61872,machineProc61872), (62044,machineProc62044), (62424,machineProc62424), (62564,machineProc62564), (63072,machineProc63072), (63548,machineProc63548), (63788,machineProc63788), (64076,machineProc64076), (65168,machineProc65168), (65640,machineProc65640), (66500,machineProc66500), (67604,machineProc67604), (68300,machineProc68300), (68648,machineProc68648), (69108,machineProc69108), (69328,machineProc69328), (69632,machineProc69632), (69744,machineProc69744), (69952,machineProc69952), (70072,machineProc70072), (70192,machineProc70192), (70336,machineProc70336), (71212,machineProc71212), (71924,machineProc71924), (72348,machineProc72348), (73064,machineProc73064), (73560,machineProc73560)]
+def expected : Program Arg := [(0,vmProc0), (140,vmProc140), (272,vmProc272), (916,vmProc916), (1172,vmProc1172), (1692,vmProc1692), (1748,vmProc1748), (2400,vmProc2400), (2632,vmProc2632), (3000,vmProc3000), (3248,vmProc3248), (3516,vmProc3516), (3688,vmProc3688), (4200,vmProc4200), (4360,vmProc4360), (4616,vmProc4616), (4692,vmProc4692), (6176,vmProc6176), (6652,vmProc6652), (6832,vmProc6832), (6904,vmProc6904), (6968,vmProc6968), (7088,vmProc7088), (7168,vmProc7168), (7376,vmProc7376), (7492,vmProc7492), (8156,vmProc8156), (8272,vmProc8272), (8420,vmProc8420), (8468,vmProc8468), (8608,vmProc8608), (8944,vmProc8944), (9576,vmProc9576), (10108,vmProc10108), (10492,vmProc10492), (10772,vmProc10772), (10956,vmProc10956), (11256,vmProc11256), (11444,vmProc11444), (11836,vmProc11836), (12032,vmProc12032), (12232,vmProc12232), (12836,vmProc12836), (12912,vmProc12912), (13080,vmProc13080), (13252,vmProc13252), (13672,vmProc13672), (13792,vmProc13792), (14112,vmProc14112), (14216,vmProc14216), (14532,vmProc14532), (14720,vmProc14720), (14924,vmProc14924), (14984,vmProc14984), (15624,vmProc15624), (16016,vmProc16016), (16320,vmProc16320), (16536,vmProc16536), (16900,vmProc16900), (17208,vmProc17208), (17412,vmProc17412), (17568,vmProc17568), (17976,vmProc17976), (18024,vmProc18024), (18160,vmProc18160), (18704,vmProc18704), (19080,vmProc19080), (19744,vmProc19744), (19896,vmProc19896), (20616,vmProc20616), (21644,vmProc21644), (21988,vmProc21988), (22324,vmProc22324), (22616,vmProc22616), (22772,vmProc22772), (22916,vmProc22916), (23036,vmProc23036), (23176,vmProc23176), (23232,vmProc23232), (23500,vmProc23500), (24264,vmProc24264), (24976,vmProc24976), (26464,vmProc26464), (26584,vmProc26584), (27064,vmProc27064), (27268,vmProc27268), (27404,vmProc27404), (27528,vmProc27528), (28972,vmProc28972), (29156,vmProc29156), (29276,vmProc29276), (29556,vmProc29556), (29696,vmProc29696), (29972,vmProc29972), (30248,vmProc30248), (30444,vmProc30444), (30696,vmProc30696), (30764,vmProc30764), (31288,vmProc31288), (31580,vmProc31580), (32108,vmProc32108), (32324,vmProc32324), (32528,vmProc32528), (32592,vmProc32592), (32648,vmProc32648), (33064,vmProc33064), (33208,vmProc33208), (33456,vmProc33456), (33712,vmProc33712), (33928,vmProc33928), (34156,vmProc34156), (34660,vmProc34660), (34776,vmProc34776), (34960,vmProc34960), (35436,vmProc35436), (35620,vmProc35620), (35836,vmProc35836), (36044,vmProc36044), (36300,vmProc36300), (36972,vmProc36972), (37128,vmProc37128), (37188,vmProc37188), (37632,vmProc37632), (38052,vmProc38052), (38660,vmProc38660), (38916,vmProc38916), (39096,vmProc39096), (39284,vmProc39284), (39388,vmProc39388), (39500,vmProc39500), (40404,vmProc40404), (40932,vmProc40932), (41208,vmProc41208), (41452,vmProc41452), (41652,vmProc41652), (41768,vmProc41768), (42148,vmProc42148), (42264,vmProc42264), (42400,vmProc42400), (42540,vmProc42540), (42612,vmProc42612), (42776,vmProc42776), (43856,vmProc43856), (44088,vmProc44088), (44576,vmProc44576), (44724,vmProc44724), (45032,vmProc45032), (45640,vmProc45640), (45896,vmProc45896), (46140,vmProc46140), (46968,vmProc46968), (47528,vmProc47528), (48084,vmProc48084), (48372,vmProc48372), (48444,vmProc48444), (48836,vmProc48836), (49220,vmProc49220), (49424,vmProc49424), (50296,vmProc50296), (50516,vmProc50516), (50648,vmProc50648), (51216,vmProc51216), (51676,vmProc51676), (52248,vmProc52248), (52492,vmProc52492), (52556,vmProc52556), (52768,vmProc52768), (53044,vmProc53044), (53440,vmProc53440), (53608,vmProc53608), (53852,vmProc53852), (53928,vmProc53928), (54276,vmProc54276), (54788,vmProc54788), (55068,vmProc55068), (55272,vmProc55272), (55392,vmProc55392), (55532,vmProc55532), (55800,vmProc55800), (55920,vmProc55920), (56036,vmProc56036), (56144,vmProc56144), (56648,vmProc56648), (56964,vmProc56964), (57072,vmProc57072), (60976,vmProc60976), (61144,vmProc61144), (61236,vmProc61236), (61568,vmProc61568), (61872,vmProc61872), (62044,vmProc62044), (62424,vmProc62424), (62564,vmProc62564), (63072,vmProc63072), (63548,vmProc63548), (63788,vmProc63788), (64076,vmProc64076), (65168,vmProc65168), (65640,vmProc65640), (66500,vmProc66500), (67604,vmProc67604), (68300,vmProc68300), (68648,vmProc68648), (69108,vmProc69108), (69328,vmProc69328), (69632,vmProc69632), (69744,vmProc69744), (69952,vmProc69952), (70072,vmProc70072), (70192,vmProc70192), (70336,vmProc70336), (71212,vmProc71212), (71924,vmProc71924), (72348,vmProc72348), (73064,vmProc73064), (73560,vmProc73560)]
 theorem checked_program (resume : Nat → Nat → Word) (depth : Nat) (sp lr : Word)
     (target : Nat) (args : List Word) :
     enter compiled resume depth sp lr target args =

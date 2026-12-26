@@ -7,23 +7,23 @@
 - **No C, Rust or Go**: every loaded byte comes from the assembled object files
   of the build (`tools/pe_efi.py` compares the sizes and refuses writable
   sections). This says how the image was built. It is not a security property.
-- **Totality Proof Gate (`FLAG_TOTAL_PROVEN`)**: All <!--n functions-->215<!--/n--> BAIFAI functions are
+- **Totality Proof Gate (`FLAG_TOTAL_PROVEN`)**: All <!--n functions-->216<!--/n--> BAIFAI functions are
   compiled by the pinned self-hosted BAIFAI compiler (`toolchain/rebuilt.bf`,
   SHA-256 `4542965b...`) with `--cross-check`. Every function carries a checked
   termination and bounds certificate (`total_proven: true`, acyclic call graph,
   at most <!--n max_stack_bytes-->1,648<!--/n--> bytes of stack inside a guarded `252 KiB` kernel stack).
-- **<!--n theorems_machine_code-->230<!--/n--> Lean 4 theorems about the machine code**: `proof/prove.py` decodes
+- **<!--n theorems_machine_code-->231<!--/n--> Lean 4 theorems about the machine code**: `proof/prove.py` decodes
   the linked AArch64 machine words directly from `adamant.elf` / `adamant.bin`
   and proves in `leanprover/lean4:v4.37.1` (against `proof/Arm64.lean`) that
   every emitted AArch64 function—and the linked whole-program entry theorem
   `checked_program`—is semantically equivalent to its BAIFAI SSA specification.
 - **Dual-Generation Boot Self-Reassembly**: Before serving a single packet,
-  Adamant's `bf_emit` function re-encodes all <!--n words-->18,583<!--/n--> kernel machine
+  Adamant's `bf_emit` function re-encodes all <!--n words-->18,628<!--/n--> kernel machine
   words twice (`Gen1 -> Gen2`) and verifies 100% byte equality against the
   immutable reference text, halting with `'F'` on any single-bit discrepancy.
 
 <!--coverage-->
-Of the 182,756 executable bytes in the image, 74,332 (40.6%) are BAIFAI functions whose machine code Lean has checked against their source. The other 108,424 bytes are handwritten assembly. They are tested, not proven. The assembly can reach 199 of the 215 functions. A theorem about a function says nothing about the code that calls it. The build writes these numbers to `proof/build_record.json`; `tools/release_gate.py` recomputes them.
+Of the 182,936 executable bytes in the image, 74,512 (40.7%) are BAIFAI functions whose machine code Lean has checked against their source. The other 108,424 bytes are handwritten assembly. They are tested, not proven. The assembly can reach 200 of the 216 functions. A theorem about a function says nothing about the code that calls it. The build writes these numbers to `proof/build_record.json`; `tools/release_gate.py` recomputes them.
 <!--/coverage-->
 
 ---
@@ -166,7 +166,8 @@ so replace the certificate.
 - There are 16 connections and no SYN cookies: a flood can delay new
   connections. The DHCP lease is not renewed. An attacker on the same link who
   answers first, or who can read the metadata traffic, can still give the machine
-  a wrong address or a wrong displayed instance id, but no credential.
+  a wrong address or a wrong displayed instance id, but no credential. The
+  metadata service is asked until the id is known, for about two minutes at most.
 - `bf_cap_egress_allowed` (denial of metadata and loopback addresses to workers)
   is proven, but the image never calls it. Do not count it as a protection.
   Workers have no network access at all. `tools/audit_reachability.py` lists every

@@ -570,6 +570,20 @@ test imds_bodies:
     (assert (== (@imds_body_char_ok 2 2 103) 0))
     (assert (== (@imds_body_char_ok 2 2 65) 0)))
 
+test imds_pauses:
+  (do
+    (assert (== (@imds_pause 0 0) 50))
+    (assert (== (@imds_pause 49 0) 50))
+    (assert (== (@imds_pause 50 0) 100))
+    (assert (== (@imds_pause 800 0) 1600))
+    (assert (== (@imds_pause 1599 0) 3198))
+    (assert (== (@imds_pause 1600 0) 3200))
+    (assert (== (@imds_pause 3200 0) 3200))
+    (assert (== (@imds_pause 9223372036854775807 0) 3200))
+    (assert (== (@imds_pause -1 0) 50))
+    (assert (== (@imds_pause 0 1) 3200))
+    (assert (== (@imds_pause 3200 1) 3200)))
+
 test ena_device_answers_are_bounded:
   (do
     ; a doorbell: aligned, above the control registers, inside the BAR

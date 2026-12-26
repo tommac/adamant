@@ -269,15 +269,78 @@ def test_h04_ports_and_sequence_numbers_are_unpredictable():
     check(len(set(isns)) == len(isns) and sum(g > 1 << 26 for g in gaps) > 0.9 * len(gaps), f"sequence numbers lie close together: {[hex(i) for i in isns]}")
 
 
+def late_service(down, seconds: float, arp: bool = False) -> tuple[Machine, list[float]]:
+    """A machine whose metadata service (or gateway) answers with down(request, reply) for `seconds` after it was first asked, and when
+    the machine opened its connections. Returns once the id is known, or after 12 s without it."""
+    first, syns = [], []
+
+    def fault(what, reply):
+        now = time.monotonic()
+        first.append(now)
+        if what == "SYN":
+            syns.append(now)
+        return down(what, reply) if now - first[0] < seconds else None
+
+    m = Machine(boot=False)
+    m.boot(lambda sim: setattr(sim, "vpc_fault" if arp else "imds_fault", fault))
+    answers(m)                      # it serves, whether the id is known or not
+    end = time.monotonic() + 12
+    while not iid(m) and time.monotonic() < end:
+        m.sim.run_for(0.2)
+    return m, syns
+
+
+def knows_its_id(m: Machine, name: str) -> None:
+    check(iid(m) == INSTANCE_ID.encode(), f"{name}: the instance id is {iid(m)!r}")
+    console = m.sim.uart_out.decode("latin-1")
+    check(console.count(" iid=" + INSTANCE_ID + "\r\n") == 1, f"{name}: the console does not show the id once:\n{console}")
+    check(not any(m.state_bytes("ST_IMDS_TOK_STR", 128)) and not any(m.state_bytes("ST_IMDS_BUF", 128)), f"{name}: the session token was kept")
+    check(m.only_console_credential(), f"{name} left a credential")
+    m.claim()
+    st, _, body = m.http("GET", "/_adamant/status", token=m.token)
+    check(st == 200 and json.loads(body)["instance_id"] == INSTANCE_ID, f"{name}: the owner does not see the id: {st} {body[:300]!r}")
+
+
+def refused(reply: bytes) -> list[bytes]:
+    s = Seg(reply)
+    return [seg(IMDS_IP, 80, s.dport, 0, s.ack, RST | ACK)]
+
+
+def test_h04_a_service_that_is_not_up_yet_is_asked_again():
+    """On EC2 the first questions of a start can fail (25 December 2026, twice). The machine then had no id until its next start."""
+    for name, down, seconds, arp in (
+        ("refused for 1 s", lambda what, reply: refused(reply), 1, False), ("refused for 2 s", lambda what, reply: refused(reply), 2, False),
+        ("silent for 2 s", lambda what, reply: [], 2, False), ("no gateway for 2 s", lambda what, reply: [], 2, True),
+    ):
+        m, _ = late_service(down, seconds, arp)
+        knows_its_id(m, name)
+
+
+def test_h04_an_error_answer_is_not_the_last_word():
+    empty = b"HTTP/1.1 %s\r\nContent-Length: 0\r\n\r\n"
+    for name, step, raw in (("503 for the token", "PUT", empty % b"503 Service Unavailable"), ("404 for the id", "GET", empty % b"404 Not Found")):
+        m, syns = late_service(lambda what, reply: [http_reply(reply, raw)] if what.startswith(step) else None, 1)
+        knows_its_id(m, name)
+        gaps = [b - a for a, b in zip(syns, syns[1:])]
+        check(max(gaps) > 3, f"{name}: asked again after {max(gaps):.2f} s")
+
+
 def test_h04_a_silent_metadata_service_does_not_hold_the_boot():
-    start = time.monotonic()
-    Machine()                       # an ordinary boot, on this backend and under this load
-    usual = time.monotonic() - start
-    start = time.monotonic()
-    m = with_imds(lambda what, reply: [])
-    took = time.monotonic() - start - usual
+    asked = []
+    m = with_imds(lambda what, reply: asked.append(what) or [])
     check(iid(m) == b"" and m.only_console_credential(), "an id or a credential appeared without an answer")
-    check(took < 20, f"the boot took {took:.1f} s longer")
+    check(len(asked) <= 2, f"the boot waited for {len(asked)} connections of 0.8 s")
+    answers(m)
+    m.scale_clock(100)              # two minutes in a little more than one second
+    end = time.monotonic() + 60
+    while m.state("ST_IMDS_TRIES") and time.monotonic() < end:
+        m.sim.run_for(0.2)
+    m.sim.run_for(0.5)
+    total = len(asked)
+    m.sim.run_for(1)
+    check(12 < total <= 40 and len(asked) == total, f"{total} connections, then {len(asked) - total} more")
+    check(iid(m) == b"" and m.only_console_credential(), "an id or a credential appeared without an answer")
+    check(m.state("ST_IMDS_CONN_ST") == 0, "a connection is still open")
     answers(m)
 
 

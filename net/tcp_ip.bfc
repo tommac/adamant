@@ -451,6 +451,11 @@ fn imds_body_char_ok 3:
         (id (sel (== $1 0) (sel (== $2 105) 1 0) (sel (== $1 1) (sel (== $2 45) 1 0) hex))))
     (sel (== $0 1) token id))
 
+; The pause before the metadata service is asked again, in ms. $0 = the last pause, 0 = none yet, $1 = 1 after a malformed
+; answer. 50, 100 .. 1600, 3200 and so on; after a malformed answer 3200 at once.
+fn imds_pause 2:
+  (sel (== $1 1) 3200 (sel (< $0 50) 50 (sel (>= $0 1600) 3200 (<< $0 1))))
+
 ; ACK-Paced Multi-Megabyte TCP/TLS 1.3 Send-Window Step:
 ; $0 = total_len, $1 = sent_off, $2 = in_flight_bytes, $3 = peer_wnd
 ; Returns: [0:16] next_chunk_len (0..1360) | [16:17] is_final_segment (0/1): the last bytes, with room for a FIN behind them
