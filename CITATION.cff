@@ -14,8 +14,8 @@ identifiers:
     value: "https://certxiv.org/abs/certxiv:2612.00177v2"
     description: "Primary publication record in certXiv, version 2"
   - type: doi
-    value: "10.5281/zenodo.25556956"
-    description: "Zenodo deposit of version 1 of the paper"
+    value: "10.5281/zenodo.25647348"
+    description: "Zenodo archive of version 2 of the paper"
 license: MIT
 version: "1.2.0"
 date-released: "2026-12-25"
@@ -33,3 +33,4 @@ preferred-citation:
   year: 2026
   month: 12
   url: "https://certxiv.org/abs/certxiv:2612.00177v2"
+  doi: "10.5281/zenodo.25647348"
