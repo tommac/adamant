@@ -56,7 +56,11 @@ PARLEY_GUEST = $(BAIFAI_ROOT)/target/baifai/rebuilt.bf
 PARLEY_NATIVE = $(BAIFAI_ROOT)/target/dripstone/native
 PARLEY_RUNTIME = $(BAIFAI_ROOT)/target/dripstone/native_rt.bf
 # The new program takes the name in one step: processes that still run the old one keep it.
-PARLEY_LINK = $(PARLEY_NATIVE) $(1) $< $(PARLEY_RUNTIME) $@.new && chmod +x $@.new && mv $@.new $@
+# It may do only what is granted here: "proc" starts /bin/mkdir, and the programs that the check runs. BAIFAI 2.1.0 and older know no --allow and
+# are asked again without.
+PARLEY_MAY = --allow fs.read,fs.write,clock,proc
+PARLEY_LINK = { $(PARLEY_NATIVE) $(1) $(PARLEY_MAY) $< $(PARLEY_RUNTIME) $@.new || $(PARLEY_NATIVE) $(1) $< $(PARLEY_RUNTIME) $@.new; } && \
+  chmod +x $@.new && mv $@.new $@
 # control_plane.bfc refers to functions of the router module; the backend leaves out what nothing reaches.
 PARLEY_SRC := $(addsuffix .bfc,kernel/core kernel/capabilities kernel/supervisor kernel/plan9_ns fs/merkle_cow fs/snapshots db/kv_store \
   crypto/sha2 crypto/x25519_ed25519 crypto/chacha20_poly1305 crypto/tls13 net/firewall services/beacon/server services/runtime/app_vm \
