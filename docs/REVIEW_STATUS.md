@@ -211,7 +211,8 @@ All runs were on `t4g.nano` instances (Graviton2) in `us-east-1`. The instances 
 downloaded the image from the GitHub release and checked its digest.
 
 - `deploy_ec2.py verify-live` passed its 26 checks: the 23 of 1.1.0, the owner's commit, a dropped draft and the restored page.
-  The reboot took 2.65 s.
+  The reboot took at most 2.65 s: the script waits 2.5 s before it asks. Measured finely on 26 December, 30 reboots of this image took
+  1.39 to 1.52 s ([trials](../cloud/aws/measurements_v1.2.0.json)).
 - What 1.2.0 adds worked: a seal for `/kv/orders/` reads its own record and gets "not found" for another one, a draft is not public, the
   slower of two drafts of one page gets 409, search finds the published text, and an unknown argument is refused.
 - Then the instance was stopped and started. Key, owner, generation, content hash, page, records, service and snapshot were unchanged, and
@@ -236,7 +237,7 @@ downloaded the image from the GitHub release and checked its digest.
 **An earlier image** (`6a9d33abe6548bc2…`, commit `d5a369a`), with the fixes of the first two passes, on 24 December 2026:
 
 - `deploy_ec2.py verify-live` passed its 25 checks: key and bootstrap token from the serial console, TLS 1.3, attestation, seals, a service,
-  a snapshot, and key, owner, files, records and audit log after a reboot of 2.65 s.
+  a snapshot, and key, owner, files, records and audit log after a reboot of at most 2.65 s.
 - A second test also stopped and started the instance and read its disk from outside. Key, owner, files and records were still there,
   and neither the TLS key nor the owner token was on the disk. Three of its 35 checks failed, because the test committed with a seal for
   `/web` while a record was waiting, which the machine has to refuse. `verify-live` has been corrected since.

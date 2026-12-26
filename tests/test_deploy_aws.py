@@ -88,6 +88,12 @@ class FakeAws:
         self.groups[o["group-id"][0]]["IpPermissions"] += json.loads(o["ip-permissions"][0])
         return {}
 
+    def delete_security_group(self, o, _):
+        used = [i for i in self.instances.values() if i["State"]["Name"] != "terminated" for g in i["SecurityGroups"] if g["GroupId"] == o["group-id"][0]]
+        assert not used, "DependencyViolation"
+        del self.groups[o["group-id"][0]]
+        return {}
+
     def start_snapshot(self, o, _):
         sid = f"snap-{len(self.snapshots):08x}"
         tags = [dict(p.split("=", 1) for p in t.split(",", 1)) for t in o["tags"]]
@@ -525,21 +531,52 @@ class Launch(Base):
         self.assertIn("MAY STILL RUN", err.getvalue())
         self.assertEqual(adamantctl.PinStore().load(), {})
 
-    def test_measure_uses_the_pinned_owner_connection_and_cleans_up(self) -> None:
-        sent = []
-
-        def request(cli, method, path, body=None, *_):
-            sent.append((cli.pin_sha256, cli.insecure, cli.token))
-            return 503, {}, b""
-
+    def measured(self, client_run) -> int:
         argv = ["measure.py", "--ami-id", json.loads((self.out / "ami.json").read_text())["ami_id"], "--efi-sha256", self.sha, "--admin-cidr", ADMIN[0],
-                "--vpc-id", VPC, "--subnet-id", SUBNET, "--reboots", "1", "--requests", "2", "--out", str(self.tmp / "m.json")]
-        with mock.patch.object(sys, "argv", argv), mock.patch.object(deploy.adamantctl.AdamantAgentClient, "_request", request), \
-                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()), contextlib.suppress(Exception):
-            measure.main()
-        self.assertEqual(set(sent), {(SPKI, False, self.owner)})
+                "--vpc-id", VPC, "--subnet-id", SUBNET, "--machines", "2", "--reboots", "1", "--requests", "2", "--out", str(self.tmp / "m.json")]
+        with mock.patch.object(sys, "argv", argv), mock.patch.object(measure.Client, "run", client_run), mock.patch.object(measure.Client, "prepare"), \
+                mock.patch.object(measure.d.safe_run, "run"), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            return measure.main()
+
+    def nothing_is_left(self) -> None:
         self.assertEqual({i["State"]["Name"] for i in self.aws.instances.values()}, {"terminated"})
+        self.assertEqual([g["GroupName"] for g in self.aws.groups.values() if "measure" in g["GroupName"] or "10.0.0.4/32" in str(g["IpPermissions"])], [])
         self.assertEqual(adamantctl.PinStore().load(), {})
+
+    def test_measure_uses_the_pinned_owner_connection_and_cleans_up(self) -> None:
+        jobs = []
+
+        def run(client, command, data=b"", timeout=0):
+            jobs.append(json.loads(data))
+            n = len(jobs)
+            kind = {"samples_ms": [[1.0, 2.0, 3.0 * n], [1.0, 2.0, 5.0 * n]], "failures": [[1, "connect", "TimeoutError", 5000.0]] if n == 2 else []}
+            return json.dumps({"client": {}, "latency": {"k": kind}, "machine_before": {}, "machine_after": {},
+                               "reboot": {"trials_seconds": [2.0 * n], "failures": []}}).encode()
+
+        self.assertEqual(self.measured(run), 0)
+        self.assertEqual([(j["ip"], j["pin"], j["token"]) for j in jobs], [("10.0.0.4", f"sha256:{SPKI}", self.owner)] * 2)
+        self.nothing_is_left()
+        text = (self.tmp / "m.json").read_text()
+        self.assertNotIn(self.owner, text)
+        report = json.loads(text)
+        self.assertEqual(report["latency_ms"]["k"]["n"], 4)
+        self.assertEqual(report["latency_ms"]["k"]["median"], 8.5)  # of 6, 8, 9 and 13
+        self.assertEqual(report["latency_ms"]["k"]["median_of_each_machine"], [7.0, 11.0])
+        self.assertEqual(report["latency_ms"]["k"]["failures"], [[1, 1, "connect", "TimeoutError", 5000.0]])
+        self.assertEqual(report["reboot_recovery_seconds"]["median"], 3.0)
+
+    def test_measure_cleans_up_after_a_failure(self) -> None:
+        def run(client, command, data=b"", timeout=0):
+            raise RuntimeError("the client is gone")
+
+        with self.assertRaisesRegex(RuntimeError, "the client is gone"):
+            self.measured(run)
+        self.nothing_is_left()
+
+    def test_measure_leaves_no_group_when_the_client_does_not_start(self) -> None:
+        with mock.patch.object(measure.d, "wait_instance_running", side_effect=RuntimeError("no such luck")), self.assertRaisesRegex(RuntimeError, "no such luck"):
+            self.measured(None)
+        self.nothing_is_left()
 
 
 class GoodMachine:

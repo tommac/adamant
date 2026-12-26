@@ -37,7 +37,7 @@
 }
 
 \title{%
-  {\normalsize \href{https://certxiv.org/abs/certxiv:2612.00177v2}{\textbf{Published in certXiv} (\texttt{certxiv:2612.00177v2})}. Corrects \href{https://certxiv.org/abs/certxiv:2612.00177v1}{version~1}}\\[6pt]
+  {\normalsize Manuscript of version~3. Version~2 is \href{https://certxiv.org/abs/certxiv:2612.00177v2}{\textbf{Published in certXiv} (\texttt{certxiv:2612.00177v2})}}\\[6pt]
   \textbf{Adamant OS: An Experimental Bare-Metal Server for AI Operators, with Lean~4 Validation of Its Compiled Policy Functions}%
 }
 
@@ -54,9 +54,9 @@
 
 
 \begin{abstract}
-Adamant OS is an experimental ARM64 server that boots directly from UEFI on AWS Graviton and has no shell and no SSH service. Software agents operate it through typed calls over TLS~1.3. Its decision logic is \numFunctions{} small functions written in BAIFAI, a language whose compiler rejects functions it cannot prove total. Everything else, about $90\%$ of the source tokens, is assembly code that has been tested but not verified. On each build, Lean~4 checks that the machine code of each BAIFAI function computes the same result as its source, which gives \numMachineTheorems{} theorems. A further \numPolicyTheorems{} theorems state properties of selected policy functions.
+Adamant OS is an experimental ARM64 server that boots directly from UEFI on AWS Graviton and has no shell and no SSH service. Software agents operate it through typed calls over TLS~1.3. Its decision logic is \numFunctions{} small functions written in BAIFAI, a language whose compiler rejects functions it cannot prove total. Everything else, about $90\%$ of the source tokens, is assembly code that has been tested but not verified. On each build, Lean~4 checks that the machine code of each BAIFAI function computes the same result as its source, which gives \numMachineTheorems{} theorems. A further \numPolicyTheorems{} theorems state properties of \numPolicyFunctions{} policy functions, and \numBridgeTheorems{} connect these functions to their compiled code.
 
-This version corrects the first. The REST routes in version~1 never called the function that authorizes operations, so a delegated credential with no rights could replace the root credential. All the theorems held, because they describe functions and not the code that calls them. We fixed the defect and audited which verified functions the system calls. \numNeverCalledWord{} are never called, including the guard against cloud-metadata access that version~1 presented as a protection. A security review of the source then found $54$ further problems, among them a disk whose owner could replace the root credential. The corrected system, release 1.2.0, passes its tests in emulation and in a virtual machine, and passed a qualification run on a \texttt{t4g.nano} instance. It has had no independent audit and is not suitable for production use.
+Version~1 made claims that were wrong. Its REST routes never called the function that authorizes operations, so a delegated credential with no rights could replace the root credential. All the theorems held, because they describe functions and not the code that calls them. We fixed the defect and audited which verified functions the system calls. \numNeverCalledWord{} are never called. A security review of the source then found $54$ further problems, among them a disk whose owner could replace the root credential. The corrected system, release 1.2.0, passes its tests in emulation and in a virtual machine, and passed a qualification run on a \texttt{t4g.nano} instance. It has had no independent audit and is not suitable for production use.
 \end{abstract}
 
 \section{Introduction}
@@ -66,7 +66,7 @@ Cloud servers are increasingly configured by programs, yet most still expose an 
 
 Adamant OS explores a different starting point: a server with no shell, whose only administrative interface is a set of typed operations, and whose decisions are made by small functions that can be checked by a proof assistant. It is a research prototype. The question we ask is narrow. If the policy decisions of such a system are written as pure functions and their compiled code is validated on every build, what does that establish about the running system, and what does it leave open?
 
-Version~1 of this paper \cite{certxiv_2612_00177v1} answered the first half of that question and overstated the second. This version corrects it (\S\ref{sec:corrections}) and describes release 1.2.0. It contributes:
+Version~1 of this paper \cite{certxiv_2612_00177v1} answered the first half of that question and overstated the second. Version~2 \cite{certxiv_2612_00177v2} corrected it (\S\ref{sec:corrections}). This version describes the same release, 1.2.0. It defines the machine model behind the theorems, says how they are counted, and replaces the speed measurements, which were of an older image. The paper contributes:
 \begin{enumerate}[leftmargin=1.6em]
   \item a description of the system that separates verified functions from unverified assembly (\S\ref{sec:arch}--\ref{sec:storage});
   \item per-build validation of all \numFunctions{} compiled BAIFAI functions, with the trusted parts listed (\S\ref{sec:verify});
@@ -85,7 +85,7 @@ Table~\ref{tab:corrections} lists statements in version~1 that were wrong or mis
 \footnotesize
 \begin{tabular}{@{}>{\raggedright\arraybackslash}p{5.6cm}>{\raggedright\arraybackslash}p{9.6cm}@{}}
 \toprule
-\textbf{Version~1} & \textbf{Correction} \\
+version 1 & correction \\
 \midrule
 All control planes enforce the same capability checks. & The REST routes did not. A delegated credential with no rights could replace the root credential (\S\ref{sec:defect}). \\
 \addlinespace[3pt]
@@ -108,6 +108,8 @@ Key exchange is ephemeral. & The X25519 key was generated once per boot and reus
 \label{tab:corrections}
 \end{table}
 
+Version~2 of this paper, which made these corrections, had gaps of its own. It named \numAllTheorems{} theorems but accounted for $250$, did not define the machine model, and gave latencies of an image older than the release it described. \S\ref{sec:count}, \S\ref{sec:model} and \S\ref{sec:latency} close these gaps.
+
 \section{System Overview}
 \label{sec:arch}
 
@@ -120,7 +122,7 @@ The image is a single UEFI executable of \numEfiBytes{} bytes. Of its \numExecut
 \footnotesize
 \begin{tabular}{@{}lrrl@{}}
 \toprule
-\textbf{Component} & \textbf{Files} & \textbf{Tokens} & \textbf{Assurance} \\
+component & files & tokens & assurance \\
 \midrule
 BAIFAI functions (\numFunctions{}, in \numCodeBytes{} bytes of code) & \numModules{} & $38{,}511$ & Totality check, Lean validation, tests \\
 AArch64 assembly runtime & \numAssemblyFiles{} & $357{,}384$ & Tests, emulation \\
@@ -134,7 +136,7 @@ The image contains no C, Rust or Go code. This describes how it was built and is
 
 \subsection{Boot and memory}
 
-At boot, the firmware loads the image. The image first checks that it runs with the firmware's page tables switched on, and stops otherwise. The assembly finds the network and NVMe controllers, reserves a $160$\,MiB workspace and leaves the UEFI boot services. A BAIFAI routine then regenerates the machine code of the BAIFAI functions, runs the regenerated copy to produce a second one, and requires both to equal the reference. This detects a corrupted copy. It is not evidence of correctness, since a consistent error would be reproduced.
+At boot, the firmware loads the image. The image first checks that it runs with the firmware's page tables switched on, and stops otherwise. The assembly finds the network and NVMe controllers, reserves a $160$\,MiB workspace and leaves the UEFI boot services. A loop in assembly then regenerates the machine code of the BAIFAI functions. For each instruction word, it calls the BAIFAI function \texttt{emit}, which computes the word from a compact record. It repeats this with the regenerated copy of \texttt{emit} and requires both results to equal the reference. This detects a corrupted copy. It is not evidence of correctness, since a consistent error would be reproduced.
 
 The system then installs four-level page tables. On a \texttt{t4g.nano}, they map $41{,}995$ pages of $4$\,KiB. A BAIFAI function chooses each descriptor and another checks it. Unmapped guard pages bracket the stack and the region reserved for handlers. If a page cannot be mapped, the boot stops.
 
@@ -193,30 +195,65 @@ A \emph{handler} binds a route under \texttt{/api/} to one of seven built-in int
 \label{sec:verify}
 
 \subsection{Compiled code matches source}
+\label{sec:model}
 
-The BAIFAI compiler lowers each function to a straight line of instructions: load operands, compute, store the result in a new stack slot. Conditionals become conditional selects. On every build, a Python program (\texttt{proof/validate.py}) decodes the \numWords{} instruction words of the linked image. A second (\texttt{proof/prove.py}) writes the decoded rows and the source rows as Lean definitions. For each function, Lean checks a theorem of the following form.
+The BAIFAI compiler lowers each function to a straight line of instructions: load operands, compute, store the result in a new stack slot. Conditionals become conditional selects. On every build, a Python program (\texttt{proof/validate.py}) decodes the \numWords{} instruction words of the linked image. A second (\texttt{proof/prove.py}) writes the decoded rows and the source rows as Lean definitions. This section defines both and what it means to run them. Words are 64-bit vectors, and $\bot$ stands for ``no result''.
+
+\begin{definition}[Functions]
+\label{def:rows}
+A function is a number of arguments $n \le 4$, a list of rows, a result operand and a frame size $z$. A row is one of
+\[
+\mathrm{op}\;x\;y, \qquad \mathrm{sel}\;c\;x\;y, \qquad \mathrm{call}\;t\;(x_1,\dots,x_m).
+\]
+Here $\mathrm{op}$ is one of $15$ operations: and, or, exclusive or; addition, subtraction and multiplication modulo $2^{64}$; three shifts by $y \bmod 64$; and six signed comparisons, which give $0$ or $1$. The row $\mathrm{sel}$ gives $y$ if $c=0$ and $x$ otherwise, and $t$ is the code offset of a function. An operand is a slot number or a constant. In a decoded row, it is the instruction that loads it: \texttt{LDR} from a slot, or \texttt{MOVZ} followed by any number of \texttt{MOVK}. A program is a finite table from code offsets to functions.
+\end{definition}
+
+\begin{definition}[Evaluating the source]
+\label{def:invoke}
+Slots $0,\dots,n-1$ hold the arguments, and row $i$ writes its value to slot $n+i$. For a program $P$, a call depth $k$, an offset $t$ and arguments $a$, $\mathrm{invoke}\;P\;k\;t\;a$ is the value of the result operand after all rows of the function at $t$. Its call rows are evaluated by $\mathrm{invoke}\;P\;(k-1)$. It is $\bot$ if $k=0$, if $P$ has no function at $t$, if $a$ has the wrong length, if a row reads an empty slot, or if one of its calls gives $\bot$.
+\end{definition}
+
+\begin{definition}[Running the machine code]
+\label{def:enter}
+The state is the stack pointer, the return address in \texttt{X30}, and a frame that maps slots to words. On entry, the stack pointer decreases by $z$, slot $0$ of the frame receives \texttt{X30}, and the arguments follow. A decoded row loads its operands into \texttt{X9}, \texttt{X10} and \texttt{X11}, executes the instruction word for its operation, and stores \texttt{X9} in the next slot. The meaning of each word is defined separately from Definition~\ref{def:rows}: a comparison, for example, sets the flags N, Z and V by a subtraction, and \texttt{CSINC} reads them. A call row runs the function at its target at depth $k-1$ below the current frame, with the return address $r(t,t')$, where $t$ is the caller, $t'$ the target and $r$ an arbitrary function. Only \texttt{X0} comes back from it. In the end, the result is loaded into \texttt{X0} and slot $0$ into \texttt{X30}, and the stack pointer increases by $z$. Then $\mathrm{enter}\;P\;r\;k\;\mathit{sp}\;\mathit{lr}\;t\;a$ is the triple of \texttt{X0}, \texttt{X30} and the stack pointer, or $\bot$ in the cases of Definition~\ref{def:invoke}.
+\end{definition}
+
+For each function, Lean checks a theorem of the following form.
 
 \begin{theorem}[Function equivalence]
 \label{thm:function}
-Let $n$ be the decoded rows of a function and $s$ its source rows. For all call behaviours, arguments, stack pointers and return addresses, running $n$ in the machine model gives the value that evaluating $s$ gives, and restores the stack pointer and return address.
+Let $f$ be a decoded function with frame size $z$, and $g$ the source function. For every meaning $C$ of the calls, all arguments $a$, and all words $\mathit{sp}$ and $\mathit{lr}$, if evaluating $g$ on $a$ with $C$ gives $v$, then running $f$ on $a$ with $C$ from $(\mathit{sp},\mathit{lr})$ gives $(v,\mathit{lr},\mathit{sp})$. If the one gives $\bot$, so does the other.
 \end{theorem}
 
-The \numFunctions{} instances are combined by induction on call depth.
+The \numFunctions{} instances are combined by induction on the call depth.
 
 \begin{theorem}[Linked program equivalence]
 \label{thm:arm64}
-Let \emph{compiled} be the table of all decoded functions, keyed by code offset, and \emph{expected} the corresponding table of source functions. For every return-address oracle $r$, call depth $k$, stack pointer $\mathit{sp}$, return address $\mathit{lr}$, target offset $t$ and argument list $a$,
+Let \emph{compiled} be the program of all decoded functions and \emph{expected} the program of the source functions. For all $r$, $k$, $\mathit{sp}$, $\mathit{lr}$, $t$ and $a$,
 \[
 \mathrm{enter}\;\mathit{compiled}\;r\;k\;\mathit{sp}\;\mathit{lr}\;t\;a
   \;=\; (\mathrm{invoke}\;\mathit{expected}\;k\;t\;a).\mathrm{map}\,(\lambda v.\,(v,\mathit{lr},\mathit{sp})).
 \]
 \end{theorem}
 
-These results, with their supporting lemmas, make up \numMachineTheorems{} theorems in the file \path{Arm64Verified.lean}. They depend only on three standard Lean axioms: \texttt{propext}, \texttt{Quot.sound} and \texttt{Classical.choice}.
+\paragraph{What the model leaves out.} Memory is only the frame, so the model has no faults, no interrupts and no aliasing. The decoder checks three conditions outside Lean, and rejects the image if one fails.
+\begin{itemize}[leftmargin=1.6em]
+  \item \emph{Alignment.} Every frame is a multiple of $16$ bytes. A stack pointer that is aligned on entry therefore stays aligned. That the assembly enters with an aligned one is not proven. The processor is set to fault on any access through a misaligned stack pointer.
+  \item \emph{Depth.} No function calls itself, directly or through others, and the deepest chain of calls needs \numMaxStackBytes{} bytes. The kernel stack has $252$\,KiB above an unmapped page. How much of it the assembly has used at a call is not proven.
+  \item \emph{Registers.} The accepted instructions write only \texttt{X0}--\texttt{X3}, \texttt{X9}--\texttt{X11}, \texttt{X30}, the stack pointer and the flags. So \texttt{X19}--\texttt{X29}, which a function must preserve under the procedure call standard of the architecture, keep their values. No theorem says this, because the model does not contain them.
+\end{itemize}
+The decoder also checks that each slot is written before it is read and that each call has the right target and number of arguments. This is why $\bot$ does not occur for a sufficient depth. For the policy functions, Theorem~\ref{thm:e2e} proves it.
 
 \subsection{Properties of policy functions}
 
-A second file states \numPolicyTheorems{} theorems about \numPolicyFunctions{} policy functions, whose definitions are written separately in Lean and not generated from the BAIFAI source. We summarize the main ones.
+A second file states \numPolicyTheorems{} theorems about \numPolicyFunctions{} policy functions, whose definitions are written separately in Lean and not generated from the BAIFAI source. A third connects them with the image.
+
+\begin{theorem}[End to end]
+\label{thm:e2e}
+Let $\hat f$ be the Lean definition of one of the \numPolicyFunctions{} policy functions, and $t$ the offset of its code. For all $r$, $\mathit{sp}$, $\mathit{lr}$ and arguments $a$, and every depth $k$ of at least $1$ (for two of the functions, $2$ and $3$), $\mathrm{enter}\;\mathit{compiled}\;r\;k\;\mathit{sp}\;\mathit{lr}\;t\;a = (\hat f(a),\mathit{lr},\mathit{sp})$.
+\end{theorem}
+
+We summarize the main theorems about these functions. All arguments are 64-bit words, and the statements hold for every value unless they say otherwise. Comparisons are signed.
 
 \begin{definition}[Page permission predicate]
 \label{def:wx}
@@ -230,33 +267,67 @@ The function \texttt{mmu\_wx\_valid} returns $1$ exactly on acceptable descripto
 
 The predicate concerns one descriptor at a time and ignores bit $6$, which controls access from EL0. It does not exclude two mappings of the same physical page with different permissions, and it says nothing about whether the assembly installs the descriptors correctly.
 
+The next functions encode their arguments as numbers. A namespace $n$ is $1$ to $8$, in the order of \S\ref{sec:control}, and bit $n-1$ of a mask says whether the caller has it. An operation $o$ is $1$ for reading and $3$ for reading a raw key. All other values count as changes. The word $c$ says whether the caller has presented a valid credential.
+
 \begin{theorem}[Namespaces and credentials]
 \label{thm:plan9}
-For all 64-bit inputs:
+Write $x_{[i,j]}$ for bits $i$ to $j$ of $x$, and $\&$, $\neg$ for the operations on words.
 \begin{enumerate}[leftmargin=1.6em]
-  \item \texttt{rfork\_namespace} never returns a namespace bit that its parent lacks, and for a worker it always clears \texttt{/net} and \texttt{/sys};
-  \item \texttt{ns\_walk\_decide} and \texttt{factotum\_decide} return $403$ for a request to read a raw key;
-  \item for any other operation, \texttt{ns\_walk\_decide} returns $404$ if the namespace is not mounted, and it never permits a write to \texttt{/dump};
-  \item \texttt{cap\_verify} rejects a seal whose epoch differs from the required one modulo $2^{16}$. The other bits of the epoch are covered by the seal's tag, which no theorem describes.
+  \item $\texttt{rfork\_namespace}(p,q,w) \mathbin{\&} \neg p_{[0,7]} = 0$: no namespace is added to those of the parent $p$. For a worker, $\texttt{rfork\_namespace}(p,q,1) \mathbin{\&} \texttt{0x90} = 0$: it has neither \texttt{/net} nor \texttt{/sys}.
+  \item $\texttt{ns\_walk\_decide}(n,3,m,c) = 403$, and $\texttt{factotum\_decide}(4,c,\ell) = 403$, where $4$ is that function's code for reading a raw key.
+  \item If $o \ne 3$ and bit $(n-1) \bmod 64$ of $m$ is $0$, then $\texttt{ns\_walk\_decide}(n,o,m,c) = 404$. If $o \notin \{1,3\}$, then $\texttt{ns\_walk\_decide}(3,o,m,c) \in \{404,405\}$, so nothing changes \texttt{/dump}.
+  \item If $d_{[40,55]} \ne e_{[0,15]}$, then $\texttt{cap\_verify}(d,u,u',e) = 0$: a seal with description $d$ is rejected when its epoch differs from the required epoch $e$ modulo $2^{16}$.
 \end{enumerate}
 \end{theorem}
 
-Two more theorems of this kind concern \texttt{cap\_attenuate} and \texttt{cap\_egress\_allowed}. They hold, but the system does not call either function (\S\ref{sec:defect}).
+The other $48$ bits of the epoch are covered by the seal's tag, which no theorem describes. Two more theorems of this kind concern \texttt{cap\_attenuate} and \texttt{cap\_egress\_allowed}. They hold, but the system does not call either function (\S\ref{sec:defect}).
 
 \begin{theorem}[Recovery and admission]
 \label{thm:storage}
-The function \texttt{cow\_pick\_ring}, given the generations of two disk areas and whether each has passed its checks, never selects an area that failed, selects the higher generation if both passed, and selects none only if both failed. An extent that \texttt{cow\_extent\_ok} accepts lies inside the data area, for all inputs. The function \texttt{app\_admit\_module} returns $200$ exactly when its first three arguments are nonzero and its fourth is not $1$.
+The following hold.
+\begin{enumerate}[leftmargin=1.6em]
+  \item Let $g_A$, $g_B$ be the generations of two disk areas, and $v_A$, $v_B$ equal to $1$ if the area has passed its checks. If $\texttt{cow\_pick\_ring}(g_A,v_A,g_B,v_B)$ is $1$, then $v_A=1$, and $g_B \le g_A$ if $v_B=1$. If it is $2$, then $v_B=1$, and $g_A < g_B$ if $v_A=1$. If it is $0$, then $v_A \ne 1$ and $v_B \ne 1$.
+  \item If $\texttt{cow\_extent\_ok}(o,\ell,L,A) = 1$, then, as integers, $0 \le o$, $0 \le \ell \le L$ and $o+\ell \le A \le 6{,}160{,}384$. The extent lies inside the data area.
+  \item $\texttt{app\_admit\_module}(x_1,x_2,x_3,x_4) = 200$ if and only if $x_1$, $x_2$ and $x_3$ are not $0$ and $x_4$ is not $1$.
+\end{enumerate}
 \end{theorem}
 
-The first result assumes that the checks were made correctly. It is a statement about selection and not a proof of crash consistency, which we test by cutting the power at every write of a commit, a snapshot and a restore. An earlier theorem about \texttt{cow\_recover\_root} still holds, but the system no longer calls that function. The admission result says nothing about how its arguments were obtained. The remaining theorems cover HTTPS redirection, byte ranges of empty files, and the send window. For the window, \path{tcp_tx_window_never_exceeded} states that a segment is sent only if it fits both the window that the peer announced and a limit of $16{,}320$ bytes in flight. The version of this theorem in earlier editions assumed that all data had already been sent, and so did not show this.
+The first result assumes that the checks were made correctly. It is a statement about selection and not a proof of crash consistency, which we test by cutting the power at every write of a commit, a snapshot and a restore. An earlier theorem about \texttt{cow\_recover\_root} still holds, but the system no longer calls that function. The admission result says nothing about how its arguments were obtained. The remaining theorems cover HTTPS redirection, byte ranges of empty files, and the send window. For the window, \path{tcp_tx_window_never_exceeded} states that, for arguments that are not negative, a segment is sent only if it fits both the window that the peer announced and a limit of $16{,}320$ bytes in flight. The version of this theorem in version~1 assumed that all data had already been sent, and so did not show this.
+
+\subsection{How the theorems are counted}
+\label{sec:count}
+
+Table~\ref{tab:count} accounts for the \numAllTheorems{} theorems. The files contain $63$ more, which only serve the proofs of others. We do not count them. All of the \numAllTheorems{} depend only on three standard Lean axioms: \texttt{propext}, \texttt{Quot.sound} and \texttt{Classical.choice}.
+
+\begin{table}[t]
+\centering
+\footnotesize
+\begin{tabular}{@{}llr@{}}
+\toprule
+file & theorems & number \\
+\midrule
+\path{Arm64Verified.lean} & General lemmas about the machine model & \numModelLemmas{} \\
+ & Theorem~\ref{thm:function}, once for each function & \numFunctions{} \\
+ & Theorem~\ref{thm:arm64} & $1$ \\
+\addlinespace[2pt]
+\path{OSInvariants.lean} & Properties of the policy functions & \numPolicyTheorems{} \\
+\addlinespace[2pt]
+\path{Bridge.lean} & Theorem~\ref{thm:e2e}, once for each policy function & \numBridgeTheorems{} \\
+\midrule
+Total & & \numAllTheorems{} \\
+\bottomrule
+\end{tabular}
+\caption{The theorems that Lean checks on every build. The first three rows are the \numMachineTheorems{} theorems about compiled code.}
+\label{tab:count}
+\end{table}
 
 \subsection{What must be trusted}
 
 The theorems leave the following in the trusted base:
 \begin{itemize}[leftmargin=1.6em]
   \item the Python decoder and generator, which produce the Lean definitions from the image and the source;
-  \item the machine model, including its assumption that each function's stack slots are private and sufficient;
-  \item the translation of the BAIFAI source into Lean definitions. Lean checks that the \numPolicyFunctions{} separate definitions behind the policy theorems agree with these. A script compares $13$ of the compiled functions with a Python copy of their specifications on boundary and random inputs. In earlier editions that was the only such check;
+  \item the machine model, with what it leaves out (\S\ref{sec:model});
+  \item the translation of the BAIFAI source into Lean definitions. Lean checks that the \numPolicyFunctions{} separate definitions behind the policy theorems agree with these. A script compares $13$ of the compiled functions with a Python copy of their specifications on boundary and random inputs. In version~1 that was the only such check;
   \item all of the assembly, including every place where it calls a verified function, ignores one or acts on the result; and
   \item Lean's kernel, the hardware and the firmware.
 \end{itemize}
@@ -285,7 +356,7 @@ The theorems leave the following in the trusted base:
   \node[asm, right=8mm of d2] (o2) {operation};
   \draw[->] (t2) -- (d2); \draw[->] (d2) -- (o2);
   \draw[->] (r2) -| (d2);
-  \node[above=2.5mm of d2] {this version};
+  \node[above=2.5mm of d2] {corrected system};
 \end{scope}
 \end{tikzpicture}
 \caption{A proof about a function protects only the callers that ask it. The dark box is verified, the light boxes are unverified assembly. In version~1, a REST request reached the operation without a decision, and every theorem about the authorization function was true. That each route now asks is tested and not proven.}
@@ -294,7 +365,7 @@ The theorems leave the following in the trusted base:
 
 \subsection{The missing check}
 
-Tool calls pass through \texttt{agent\_tool\_decide}, a function whose compiled code is validated and which compares a caller's namespaces and rights with the requested operation. While preparing this version, we found that the REST routes checked only that a credential was valid. They skipped this function (Figure~\ref{fig:defect}).
+Tool calls pass through \texttt{agent\_tool\_decide}, a function whose compiled code is validated and which compares a caller's namespaces and rights with the requested operation. While preparing version~2 of this paper, we found that the REST routes checked only that a credential was valid. They skipped this function (Figure~\ref{fig:defect}).
 
 We reproduced the consequence in emulation on the earlier image. A seal with no namespaces and no rights sent a REST configuration request that replaced the root credential. The same seal could read the instance identifier, which was then the default root credential, from a status reply. Release 1.0.1 and earlier are affected.
 
@@ -318,7 +389,7 @@ The audit works on source text and shows only that a call exists. It would not h
 \section{A Review of the Whole Source}
 \label{sec:review}
 
-After the measurements in \S\ref{sec:eval}, a security review read the source of the whole system and listed $54$ open problems. One was critical. The disk volume was protected by a digest that its own first page contained, so anyone who could write the disk could replace the verifier of the root credential and compute a new digest. Others were of the kinds that this paper had already named as weaknesses: the instance identifier as credential, control requests over plain HTTP, the plaintext key, the weak tag, handlers at EL1, and an execution limit that was never applied. The rest were in the assembly: parsers that disagreed with each other, connections established without a valid acknowledgement, answers of devices that were believed without a check, and errors of the disk that were ignored.
+After we had measured an earlier image for version~2, a security review read the source of the whole system and listed $54$ open problems. One was critical. The disk volume was protected by a digest that its own first page contained, so anyone who could write the disk could replace the verifier of the root credential and compute a new digest. Others were of the kinds that this paper had already named as weaknesses: the instance identifier as credential, control requests over plain HTTP, the plaintext key, the weak tag, handlers at EL1, and an execution limit that was never applied. The rest were in the assembly: parsers that disagreed with each other, connections established without a valid acknowledgement, answers of devices that were believed without a check, and errors of the disk that were ignored.
 
 None of the \numMachineTheorems{} theorems about compiled functions excluded any of these, and none had to be withdrawn. We replaced two policy theorems that were true but too weak to be useful (\S\ref{sec:verify}).
 
@@ -334,38 +405,50 @@ The build passed its \numTests{} BAIFAI tests and Lean accepted all \numAllTheor
 \subsection{Hardware}
 \label{sec:hardware}
 
-On 25 December 2026, we ran the published image of release 1.2.0 on a temporary \texttt{t4g.nano} instance in \texttt{us-east-1}. The deployment script made $26$ checks, among them TLS, the refusal to return a private key, delegation, revocation, a service, a snapshot, and the state after a reboot. All passed. The reboot took $2.65$\,s. We then stopped and started the instance through EC2. Its key, owner, files, records and snapshot were unchanged, and commits worked. The stop took $268$\,s and the start $5.6$\,s. One further check was inconclusive, because our script read the console too early. It passed on a second instance. The run recorded no handler faults, so the fault handler has not been tested on Graviton.
+On 25 December 2026, we ran the published image of release 1.2.0 on a temporary \texttt{t4g.nano} instance in \texttt{us-east-1}. The deployment script made $26$ checks, among them TLS, the refusal to return a private key, delegation, revocation, a service, a snapshot, and the state after a reboot. All passed. The state was back within $2.65$\,s of the reboot request. This is an upper bound, because the script waits $2.5$\,s before it asks (\S\ref{sec:latency} gives finer times). We then stopped and started the instance through EC2. Its key, owner, files, records and snapshot were unchanged, and commits worked. The stop took $268$\,s and the start $5.6$\,s. One further check was inconclusive, because our script read the console too early. It passed on a second instance. The run recorded no handler faults, so the fault handler has not been tested on Graviton.
 
 Since the same day, this image serves \url{https://adamant.baifai.dev}, and an image of 1.2.0 with a documentation site of $112$ files serves \url{https://baifai.dev}. After deployment, all $112$ files matched their expected contents over connections validated against public certificate authorities.
 
 \subsection{Reboot time and latency}
+\label{sec:latency}
 
-The measurements in this subsection are of an earlier image, built before the changes of \S\ref{sec:review}. We have not repeated them. We measured one temporary instance from a client on the public internet. For latency, we sent $100$ requests of each kind in rotation, each on a new connection. For reboot time, we measured from the accepted reboot request to the first authenticated reply whose connection counter had restarted. Table~\ref{tab:measure} gives the results.
+We measured the image of release 1.2.0 on three temporary \texttt{t4g.nano} instances, one after the other. The client was a \texttt{t4g.small} instance in the same subnet, so the network adds little. It sent $500$ requests of each kind to each instance, one at a time and with the kinds in rotation. The server closes a connection after its answer, so every request needs a new one with a full TLS handshake. Each instance was then rebooted ten times. The time runs from the accepted reboot request to the first authenticated answer whose connection counter has restarted. The client tried a new connection every $0.02$\,s, which limits the precision. Table~\ref{tab:measure} gives the results.
 
 \begin{table}[t]
 \centering
 \footnotesize
-\begin{tabular}{@{}lrrrrr@{}}
+\begin{tabular}{@{}lrrrrrr@{}}
 \toprule
-\textbf{Measurement} & \textbf{Median} & \textbf{Minimum} & \textbf{Maximum} & \textbf{Succeeded} & \textbf{Failed} \\
+measurement & median & minimum & 99th percentile & maximum & succeeded & failed \\
 \midrule
-TCP connection only (ms) & $13.0$ & $10.9$ & $52.3$ & $97$ & $3$ \\
-Binary protocol, status (ms) & $46.8$ & $41.9$ & $65.4$ & $98$ & $2$ \\
-JSON tool call, status (ms) & $47.1$ & $40.0$ & $532.2$ & $99$ & $1$ \\
-Reboot to authenticated reply (s) & $3.24$ & $1.71$ & $5.30$ & $9$ & $1$ \\
+TCP connection only (ms) & $0.27$ & $0.23$ & $0.42$ & $0.52$ & $1500$ & $0$ \\
+\addlinespace
+Binary protocol, status (ms) & $7.48$ & $7.24$ & $8.52$ & $18.77$ & $1500$ & $0$ \\
+\quad TCP connection & $0.22$ & $0.17$ & $0.42$ & $1.50$ &  &  \\
+\quad TLS handshake & $6.22$ & $6.08$ & $6.58$ & $16.45$ &  &  \\
+\quad request and answer & $1.03$ & $0.94$ & $1.48$ & $5.41$ &  &  \\
+\addlinespace
+JSON tool call, status (ms) & $7.70$ & $7.45$ & $8.69$ & $25.85$ & $1500$ & $0$ \\
+\quad TCP connection & $0.27$ & $0.22$ & $0.45$ & $3.48$ &  &  \\
+\quad TLS handshake & $6.21$ & $6.06$ & $6.56$ & $23.70$ &  &  \\
+\quad request and answer & $1.21$ & $1.12$ & $1.66$ & $7.91$ &  &  \\
+\addlinespace
+Reboot to authenticated reply (s) & $1.44$ & $1.39$ & $1.52$ & $1.52$ & $30$ & $0$ \\
 \bottomrule
 \end{tabular}
-\caption{Measurements of an earlier image on \texttt{t4g.nano}. Latency includes the network and, except in the first row, a full TLS handshake. Statistics describe successful trials, and the last column counts failures.}
+\caption{Time per request and per reboot for release 1.2.0 on \texttt{t4g.nano}, measured from a client in the same subnet. The indented rows are the steps of the row above them. The medians of the steps need not add up to the median of the whole. All trials of the three instances are included.}
 \label{tab:measure}
 \end{table}
 
-\paragraph{Reboot.} The spread is wide for nine trials, and we have not identified its cause. Version~1 reported $2.65$ to $3.18$\,s from two runs, which understated the variation. The tenth trial failed before the reboot request, when a status call was reset.
+\paragraph{Requests.} A complete status request takes about $7.5$\,ms, and the TLS handshake accounts for about $80\%$ of that. This includes the client's part of the cryptography. The medians of the three instances differ by less than $0.02$\,ms. The slowest of the $4{,}500$ requests took $25.8$\,ms.
 
-\paragraph{Protocols.} The two medians differ by $0.3$\,ms. With a new connection for each request, the handshake dominates, and we found no evidence that the binary protocol is faster in this setting. We did not measure reused connections.
+\paragraph{Protocols.} The binary protocol is $0.2$\,ms faster than the JSON tool call. An earlier run, described below, showed the same difference, although both medians were $0.4$\,ms higher in it. The two answers do not contain the same fields, so this is not a comparison of the formats alone. While every request pays for a handshake, the choice of protocol matters little.
 
-\paragraph{Failures.} Six of $300$ requests timed out after $5$\,s. In a separate comparison of $480$ requests to each of two servers, the previous image had one timeout and the corrected one had none. The cause is unknown. A loss in our network stack is a plausible explanation, and we have not ruled out the path between client and server.
+\paragraph{Reboot.} All $30$ reboots succeeded and took between $1.39$ and $1.52$\,s. In its first answer, every instance reported that it had been running for less than one second. Versions 1 and 2 of this paper gave longer times, up to $5.30$\,s. We cannot say how much of the difference is due to the image, because the client was then on the public internet and its script tried less often.
 
-\paragraph{A discarded measurement.} Our first reboot script accepted a reply sent before the machine had reset, and seven of its ten results were about $0.05$\,s. We rejected those ten results and corrected the script. The original data is kept in the repository. Its latency results, which the error did not affect, were similar, with four timeouts in $300$ requests.
+\paragraph{Failures.} No request failed in either run, $9{,}000$ in total, and the firewall dropped no packet. Version~2 reported that six of $300$ requests to an earlier image timed out over the public internet. We have not found the cause. The new result shows only that no timeout occurred on a short path with one client.
+
+\paragraph{A discarded measurement.} In the earlier run, all $30$ reboot times were $1.574$\,s. The client had waited up to $0.25$\,s for each attempt, so its attempts were $0.26$\,s apart, and every time in Table~\ref{tab:measure} falls between the same two attempts. This explains why the results were close, but not why they agreed to the millisecond. We rejected them, shortened the interval and recorded every attempt. The repository contains both runs.
 
 We did not compare Adamant with Linux or another system, and we make no claim about relative performance.
 
@@ -379,8 +462,8 @@ Adamant OS should not hold valuable data or face determined attackers. In additi
   \item \textbf{Trust in the platform.} The disk is authenticated with a key in the firmware's variable store. There is no protection against that store, the hypervisor, or a device that writes to memory it was not given. Files and records are not encrypted.
   \item \textbf{Isolation.} Handlers run at EL0. Everything else, including all parsers and drivers, shares one address space at EL1.
   \item \textbf{Capacity.} One core serves all requests. A volume holds $128$ files, $64$ key-value records and $16$ handlers within $6$\,MiB.
-  \item \textbf{Availability.} On the earlier image, some connections timed out for reasons we have not determined.
-  \item \textbf{Evaluation.} Measurements come from one instance type, one region and one client, and the latency figures from an earlier image.
+  \item \textbf{Availability.} Six of $300$ connections to an earlier image timed out over the public internet, for reasons we have not determined. None did in the measurements of \S\ref{sec:latency}, which did not use that path.
+  \item \textbf{Evaluation.} Measurements come from one instance type, one region and one client that sent one request at a time. We have not measured throughput or many clients at once.
 \end{itemize}
 
 The next steps follow from these. The system should be tested on each instance type, and calls to the authorization function should be enforced by the type system. More broadly, moving code from assembly into BAIFAI would extend what the proofs cover. That requires loops over byte buffers and wide multiplication, which the language's validated subset lacks.
@@ -404,7 +487,7 @@ A server can be operated without a shell, and its policy decisions can be writte
 
 \section{Availability}
 
-Source code, proofs, tests and measurement data are available under the MIT licence at \url{https://github.com/tommac/adamant}. The command \texttt{lake build} checks the Lean theorems. The script \path{verify_adamant_paper.py} checks the theorem counts, the policy functions, the reachability audit, and the medians and failure counts in Table~\ref{tab:measure}. BAIFAI is described in a separate paper \cite{certxiv_2612_00132v1}.
+Source code, proofs, tests and measurement data are available under the MIT licence at \url{https://github.com/tommac/adamant}. The command \texttt{lake build} checks the Lean theorems. The script \path{verify_adamant_paper.py} checks the theorem counts, the policy functions, the reachability audit, and every number in Table~\ref{tab:measure}, which it computes again from the single trials. BAIFAI is described in a separate paper \cite{certxiv_2612_00132v1}.
 
 \bibliographystyle{plain}
 \bibliography{references}

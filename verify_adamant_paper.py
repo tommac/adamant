@@ -32,6 +32,7 @@ import json
 from pathlib import Path
 import random
 import re
+import statistics
 import struct
 import sys
 
@@ -272,7 +273,7 @@ def spec_tcp_tx_window_step(total_len: int, sent_off: int, in_flight: int, peer_
 
 
 # Numbers of the record that the paper does not quote.
-PAPER_OMITS = {"BridgeTheorems", "ExecutableBytes", "TrustedBytes", "ProvenPercent"}
+PAPER_OMITS = {"TrustedBytes"}
 
 SPECS = {
     "mmu_pte_attr": spec_mmu_pte_attr,
@@ -302,6 +303,28 @@ REQUIRED_OUTCOMES = {
     "app_admit_module": {200, 400, 401, 422},
     "beacon_host_redirect": {0, 1},
 }
+
+
+def measurement_rows(report: dict) -> list[str]:
+    """The rows of the paper's table, computed again from every single trial that cloud/aws/measure.py kept."""
+
+    def stats(xs: list[float], digits: int) -> list[str]:
+        s = sorted(xs)
+        p99 = s[-(-99 * len(s) // 100) - 1]
+        return [f"${v:.{digits}f}$" for v in (statistics.median(s), s[0], p99, s[-1])]
+
+    names = {"tcp_connect_only": "TCP connection only (ms)", "acp_state_vec": "Binary protocol, status (ms)", "mcp_adamant_status": "JSON tool call, status (ms)"}
+    rows = []
+    for kind, name in names.items():
+        runs = [m["latency"][kind] for m in report["machines"]]
+        samples, failed = [s for r in runs for s in r["samples_ms"]], sum(len(r["failures"]) for r in runs)
+        rows.append(" & ".join([name, *stats([sum(s) for s in samples], 2), f"${len(samples)}$", f"${failed}$"]))
+        if kind != "tcp_connect_only":
+            rows += [" & ".join([f"\\quad {step}", *stats([s[i] for s in samples], 2), "", ""]) for i, step in enumerate(("TCP connection", "TLS handshake", "request and answer"))]
+    trials = [t for m in report["machines"] for t in m["reboot"]["trials_seconds"]]
+    failed = sum(len(m["reboot"]["failures"]) for m in report["machines"])
+    rows.append(" & ".join(["Reboot to authenticated reply (s)", *stats(trials, 2), f"${len(trials)}$", f"${failed}$"]))
+    return [row + r" \\" for row in rows]
 
 
 # Parse decoded AArch64 `machineProc<offset>` procedures from `Arm64Verified.lean`
@@ -649,13 +672,9 @@ def main() -> None:
     check(qual["hardware_mmu_and_smp"]["mmu_ptes_verified"] == 41005)
 
     # 5. Recompute the measurement table and the list of functions the image never calls
-    meas = json.loads((ROOT / "cloud/aws/measurements.json").read_text())
+    meas = json.loads((ROOT / "cloud/aws/measurements_v1.2.0.json").read_text())
     boots = meas["reboot_recovery_seconds"]
-    check(boots["n"] == len(boots["trials"]) == 9 and len(boots["failures"]) == 1)
-    check(sorted(boots["trials"])[4] == 3.237 and (min(boots["trials"]), max(boots["trials"])) == (1.711, 5.304))
-    lat = meas["latency_ms"]
-    check([round(lat[k]["median"], 1) for k in ("tcp_connect_only", "acp_state_vec", "mcp_adamant_status")] == [13.0, 46.8, 47.1])
-    check([len(lat[k]["failures"]) for k in ("tcp_connect_only", "acp_state_vec", "mcp_adamant_status")] == [3, 2, 1])
+    check(meas["efi_sha256"] == RECORD["efi_sha256"], "the measurements are of another image than the one the paper describes")
     reach = audit_reachability.audit()
     check((reach["functions"], reach["called_directly"], reach["reachable"]) == tuple(RECORD[k] for k in ("functions", "functions_called_from_assembly", "functions_reachable")), reach)
     check(reach["never_called"] == RECORD["functions_never_called"], reach["never_called"])
@@ -667,7 +686,12 @@ def main() -> None:
     check(not wrong, "; ".join(wrong))
     unused = [name for name in claims.TEX if f"\\num{name}{{}}" not in paper and name not in PAPER_OMITS]
     check(not unused, f"the paper no longer states: {', '.join(unused)}")
+    absent = [row for row in measurement_rows(meas) if row not in paper]
+    check(not absent, "the table of measurements differs from the trials: " + "; ".join(absent))
     check("\\numNeverCalledList" in paper, "the paper no longer lists the functions that are never called")
+    declared = sum(len(re.findall(r"^(?:private )?theorem ", p.read_text(), re.M)) for p in (ROOT / "AdamantProof").glob("*.lean"))
+    helpers = declared - arm64_audits - os_audits - bridge_audits
+    check(f"The files contain ${helpers}$ more" in paper, f"the paper does not say that {helpers} further theorems are not counted")
     compared = re.findall(r"A script compares \$(\d+)\$ of the compiled functions", paper)
     check(compared == [str(len(cross_checked))], f"the paper says {compared} functions are compared with a Python copy, this script compared {len(cross_checked)}")
 

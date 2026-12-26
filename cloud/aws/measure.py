@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
-"""Measure reboot recovery and request latency on a temporary Adamant Graviton instance.
+"""Measure the latency and the reboot time of an Adamant image on temporary Graviton instances.
 
-Launches one instance from --ami-id, runs the trials, writes the report and
-terminates the instance. Every trial is kept, including failures. Latency is
-measured from the calling machine over the public internet with a new TCP and
-TLS 1.3 connection per request, so it includes network round trips.
+Starts a small Linux instance as the client and, in the same subnet, one Adamant instance after the other from --ami-id.
+The client runs measure_client.py, so neither the public internet nor the load of the operator's computer is in the
+numbers. Every trial is kept, including failures. In the end the instances and the security groups made here are removed.
 """
 from __future__ import annotations
 
 import argparse
 from datetime import datetime, timezone
+import io
 import json
+import os
 from pathlib import Path
-import socket
 import statistics
-import struct
 import sys
+import tarfile
 import tempfile
 import time
 
@@ -23,9 +23,15 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "cloud/aws")]
 import deploy_ec2 as d  # noqa: E402
 
+CLIENT_NAME, TARGET_NAME = "adamant-measure-client-temporary", "adamant-measure-temporary"
+CLIENT_IMAGE = "resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64"
+STEPS = ("connect", "handshake", "reply")
+
 
 def summary(xs: list[float]) -> dict:
     s = sorted(xs)
+    if not s:
+        return {"n": 0}
     return {
         "n": len(s),
         "median": round(statistics.median(s), 4),
@@ -33,112 +39,161 @@ def summary(xs: list[float]) -> dict:
         "stdev": round(statistics.stdev(s), 4) if len(s) > 1 else None,
         "min": round(s[0], 4),
         "p95": round(s[max(0, -(-95 * len(s) // 100) - 1)], 4),
+        "p99": round(s[max(0, -(-99 * len(s) // 100) - 1)], 4),
         "max": round(s[-1], 4),
     }
 
 
-def main() -> None:
+def summarize(runs: list[dict]) -> dict:
+    """All runs together. measure_client.py describes the samples."""
+    latency = {}
+    for kind in runs[0]["latency"]:
+        samples = [s for r in runs for s in r["latency"][kind]["samples_ms"]]
+        steps = {STEPS[i]: summary([s[i] for s in samples]) for i in range(len(samples[0]))} if samples else {}
+        latency[kind] = {
+            **summary([sum(s) for s in samples]),
+            "steps": steps,
+            "median_of_each_machine": [summary([sum(s) for s in r["latency"][kind]["samples_ms"]]).get("median") for r in runs],
+            "failures": [[m, *f] for m, r in enumerate(runs) for f in r["latency"][kind]["failures"]],
+        }
+    reboot = {
+        **summary([t for r in runs for t in r["reboot"]["trials_seconds"]]),
+        "median_of_each_machine": [summary(r["reboot"]["trials_seconds"]).get("median") for r in runs],
+        "failures": [[m, *f] for m, r in enumerate(runs) for f in r["reboot"]["failures"]],
+    }
+    return {"latency_ms": latency, "reboot_recovery_seconds": reboot}
+
+
+class Client:
+    """A temporary Amazon Linux instance that only the operator's networks reach, and only by SSH."""
+
+    def __init__(self, region: str, vpc_id: str, subnet_id: str, networks: list[str], instance_type: str, folder: Path):
+        self.region, self.folder, self.id, self.key = region, folder, "", folder / "key"
+        name = f"{CLIENT_NAME}-{os.urandom(4).hex()}"
+        self.group = d.ensure_group(region, vpc_id, name, {("tcp", 22, 22, n) for n in networks}, "Adamant measurements: SSH to the temporary client")
+        try:
+            tags = {"Name": CLIENT_NAME, "Project": d.policy.PROJECT_TAG, "ManagedBy": d.policy.MANAGED_BY}
+            self.id = d.aws_json(
+                ["ec2", "run-instances", "--image-id", CLIENT_IMAGE, "--instance-type", instance_type, "--count", "1", "--subnet-id", subnet_id,
+                 "--security-group-ids", self.group, "--associate-public-ip-address", "--metadata-options", "HttpTokens=required,HttpEndpoint=enabled",
+                 "--tag-specifications", d._tag_spec("instance", tags)], region
+            )["Instances"][0]["InstanceId"]
+            inst = d.wait_instance_running(region, self.id)
+            self.ip, self.private_ip, self.image = inst["PublicIpAddress"], inst["PrivateIpAddress"], inst["ImageId"]
+            d.safe_run.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(self.key)], timeout=60)
+        except BaseException:
+            self.remove()
+            remove_group(region, self.group)
+            raise
+
+    def run(self, command: str, data: bytes = b"", timeout: float = 120.0) -> bytes:
+        """One command by SSH. EC2 Instance Connect accepts the key for a minute, so it is sent before each command."""
+        d.aws_json(["ec2-instance-connect", "send-ssh-public-key", "--instance-id", self.id, "--instance-os-user", "ec2-user",
+                    "--ssh-public-key", f"file://{self.key}.pub"], self.region)
+        r = d.safe_run.run(
+            ["ssh", "-i", str(self.key), "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes", "-o", "ConnectTimeout=20", "-o", "ServerAliveInterval=15",
+             "-o", "StrictHostKeyChecking=accept-new", "-o", f"UserKnownHostsFile={self.folder / 'known_hosts'}", f"ec2-user@{self.ip}", command],
+            input=data, timeout=timeout, max_output=64 << 20)
+        if r.returncode != 0:
+            raise RuntimeError(f"{command.split()[0]} on the client ended with {r.returncode}: {r.stderr.decode(errors='replace').strip()[-600:]}")
+        return r.stdout
+
+    def prepare(self) -> None:
+        deadline = time.monotonic() + 180
+        while True:
+            try:
+                self.run("true")
+                break
+            except RuntimeError:
+                if time.monotonic() > deadline:
+                    raise
+                time.sleep(5)
+        pack = io.BytesIO()
+        with tarfile.open(fileobj=pack, mode="w:gz") as tar:
+            for path in (*sorted((ROOT / "tools").glob("*.py")), ROOT / "cloud/aws/measure_client.py"):
+                tar.add(path, path.name)
+        self.run("tar xz", pack.getvalue())
+        self.run("python3 -c 'import measure_client'")
+
+    def remove(self) -> None:
+        if self.id:
+            d.terminate(self.region, self.id)
+
+
+def remove_group(region: str, group: str, timeout_sec: float = 420.0) -> bool:
+    """AWS refuses to delete a group until the instances in it are gone."""
+    deadline = time.monotonic() + timeout_sec
+    while True:
+        try:
+            d.aws_json(["ec2", "delete-security-group", "--group-id", group], region)
+            return True
+        except RuntimeError as exc:
+            if "DependencyViolation" not in str(exc) or time.monotonic() > deadline:
+                print(f"[MEASURE] security group {group} REMAINS: {exc}", file=sys.stderr)
+                return False
+            time.sleep(10)
+
+
+def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--region", type=d.policy.region, default="us-east-1")
     ap.add_argument("--ami-id", required=True)
     ap.add_argument("--efi-sha256", required=True, help="the image the AMI must be made of")
-    ap.add_argument("--admin-cidr", action="append", required=True, metavar="CIDR", help="the network this machine measures from")
+    ap.add_argument("--admin-cidr", action="append", required=True, metavar="CIDR", help="the network this machine reaches AWS from")
     ap.add_argument("--vpc-id", required=True)
     ap.add_argument("--subnet-id", required=True)
-    ap.add_argument("--reboots", type=int, default=10)
-    ap.add_argument("--requests", type=int, default=100)
-    ap.add_argument("--out", type=Path, default=d.OUT / "measurements.json", help="cloud/aws/measurements.json is the record the paper cites")
+    ap.add_argument("--machines", type=int, default=3, help="Adamant instances, one after the other")
+    ap.add_argument("--requests", type=int, default=500, help="of each kind, on each machine")
+    ap.add_argument("--reboots", type=int, default=10, help="on each machine")
+    ap.add_argument("--client-type", default="t4g.small")
+    ap.add_argument("--out", type=Path, default=d.OUT / "measurements.json")
     a = ap.parse_args()
 
-    tmp = tempfile.TemporaryDirectory()
-    inst = d.launch_instance(
-        a.region, admin_cidrs=a.admin_cidr, vpc_id=a.vpc_id, subnet_id=a.subnet_id, ami_id=a.ami_id, efi_sha256=a.efi_sha256,
-        name="adamant-measure-temporary", token_out=Path(tmp.name) / "owner",
-    )
-    iid, ip = inst["instance_id"], inst["public_ip"]
-    owner = Path(inst["owner_token_file"]).read_text().strip()
-    # Every request is a new connection, and every connection is checked against the machine's key.
-    cli = d.adamantctl.AdamantAgentClient(f"https://{ip}", token=owner, timeout=5.0, pin=inst["pin"])
-
-    def req(method: str, path: str, body: bytes = b"", timeout: float = 5.0) -> tuple[int, bytes]:
-        cli.timeout = timeout
-        status, _, reply = cli._request(method, path, body)
-        return status, reply
-
-    try:
-        acp = struct.pack("<QIIQQQQQQ", 0x504341544E4D4441, 1, 0, 0, 0, 0, 0, 0, 0)
-        mcp = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "adamant_status", "arguments": {}}}).encode()
-
-        def tcp() -> None:
-            socket.create_connection((ip, 443), timeout=5).close()
-
-        def call(method: str, path: str, body: bytes) -> None:
-            st, _ = req(method, path, body)
-            if st != 200:
-                raise RuntimeError(f"{path} returned {st}")
-
-        kinds = {
-            "tcp_connect_only": tcp,
-            "acp_state_vec": lambda: call("POST", "/_acp", acp),
-            "mcp_adamant_status": lambda: call("POST", "/mcp", mcp),
-        }
-        lat: dict[str, list[float]] = {k: [] for k in kinds}
-        fails: dict[str, list[str]] = {k: [] for k in kinds}
-        for _ in range(a.requests):  # interleaved, so network drift affects each kind alike
-            for k, f in kinds.items():
-                t = time.perf_counter()
+    networks = d.policy.admin_networks(a.admin_cidr)
+    d.check_network(a.region, a.vpc_id, a.subnet_id)
+    runs, groups, removed = [], [], []
+    with tempfile.TemporaryDirectory() as tmp:
+        client = Client(a.region, a.vpc_id, a.subnet_id, networks, a.client_type, Path(tmp))
+        groups.append(client.group)
+        try:
+            client.prepare()
+            # The group of the machines names the client's address, so no other run has it.
+            admins = d.policy.admin_networks([*networks, f"{client.private_ip}/32"])
+            groups.append(d.ensure_admin_group(a.region, a.vpc_id, admins))
+            for n in range(a.machines):
+                inst = d.launch_instance(a.region, admin_cidrs=admins, vpc_id=a.vpc_id, subnet_id=a.subnet_id, ami_id=a.ami_id, efi_sha256=a.efi_sha256,
+                                         name=TARGET_NAME, token_out=Path(tmp) / f"owner{n}")
                 try:
-                    f()
-                    lat[k].append((time.perf_counter() - t) * 1000)
-                except Exception as e:
-                    fails[k].append(type(e).__name__)
-
-        def handshakes(timeout: float) -> int:
-            _, raw = req("POST", "/mcp", mcp, timeout=timeout)
-            return json.loads(json.loads(raw)["result"]["content"][0]["text"])["tls13_handshakes"]
-
-        boots, boot_fail = [], []
-        body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "adamant_system_power", "arguments": {"action": "reboot"}}}).encode()
-        for _ in range(a.reboots):
-            # The handshake counter restarts at boot. A reply counts as recovery only
-            # if the counter went down, so a reply sent before the reset is rejected.
-            try:
-                before = max(handshakes(5) for _ in range(6))
-                st, _ = req("POST", "/mcp", body)
-            except Exception as e:
-                boot_fail.append(f"before reboot: {type(e).__name__}")
-                continue
-            t = time.perf_counter()
-            if st != 200:
-                boot_fail.append(f"power call returned {st}")
-                continue
-            while time.perf_counter() - t < 60:
-                try:
-                    if handshakes(0.5) < before:
-                        boots.append(time.perf_counter() - t)
-                        break
-                except Exception:
-                    pass
-                time.sleep(0.05)
-            else:
-                boot_fail.append("no recovery in 60 s")
-        rep = {
-            "measured_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "platform": "AWS EC2 Graviton t4g.nano, " + a.region,
-            "ami_id": a.ami_id,
-            "efi_sha256": inst["efi_sha256"],
-            "method": "client over public internet, new TCP and TLS 1.3 connection per request, sequential, interleaved; reboot time runs from the accepted power call to the first authenticated MCP status reply whose handshake counter has restarted",
-            "latency_ms": {k: {**summary(v), "failures": fails[k]} for k, v in lat.items()},
-            "reboot_recovery_seconds": {**summary(boots), "trials": [round(x, 3) for x in boots], "failures": boot_fail},
-        }
-        d._atomic_write_bytes(a.out, (json.dumps(rep, indent=2) + "\n").encode())
-        print(json.dumps(rep, indent=2))
-    finally:
-        d.terminate(a.region, iid)
-        d.forget_address(ip)
-        tmp.cleanup()
-        print("temporary instance terminated", file=sys.stderr)
+                    target = d.wait_instance_running(a.region, inst["instance_id"])["PrivateIpAddress"]
+                    job = {"ip": target, "pin": inst["pin"], "token": Path(inst["owner_token_file"]).read_text().strip(), "requests": a.requests, "reboots": a.reboots}
+                    print(f"[MEASURE] machine {n + 1} of {a.machines}: {a.requests} requests of each kind, {a.reboots} reboots", file=sys.stderr)
+                    runs.append(json.loads(client.run("python3 measure_client.py", json.dumps(job).encode(), timeout=1800)))
+                finally:
+                    d.terminate(a.region, inst["instance_id"])
+                    d.forget_address(inst["public_ip"])
+        except BaseException as exc:
+            print(f"[MEASURE] {type(exc).__name__}: {exc}\n[MEASURE] removing the instances and groups of this run", file=sys.stderr)
+            raise
+        finally:
+            client.remove()
+            removed = [remove_group(a.region, g) for g in groups]
+    report = {
+        "measured_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "platform": f"AWS EC2 Graviton t4g.nano, {a.region}",
+        "ami_id": a.ami_id,
+        "efi_sha256": a.efi_sha256,
+        "client": {"instance_type": a.client_type, "image": client.image, "place": "the subnet of the machine, private addresses", **runs[0]["client"]},
+        "method": "each request on a new TCP and TLS 1.3 connection, sequential, the kinds in rotation; a sample is [connect, handshake, reply] in milliseconds; "
+                  "reboot time runs from the accepted power call to the first authenticated MCP status reply whose handshake counter has restarted, "
+                  "with a new connection tried every 0.02 s",
+        **summarize(runs),
+        "machines": [{k: r[k] for k in ("machine_before", "machine_after", "latency", "reboot")} for r in runs],
+    }
+    a.out.parent.mkdir(parents=True, exist_ok=True)
+    d._atomic_write_bytes(a.out, (json.dumps(report, separators=(",", ":")) + "\n").encode())
+    print(json.dumps({k: report[k] for k in ("measured_at_utc", "client", "latency_ms", "reboot_recovery_seconds")}, indent=2))
+    return 0 if all(removed) else 1
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

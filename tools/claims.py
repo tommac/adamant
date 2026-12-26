@@ -69,6 +69,7 @@ def values(r: dict) -> dict[str, str]:
         "words": r["instruction_words"],
         "max_stack_bytes": r["max_stack_bytes"],
         "theorems_machine_code": r["theorems_machine_code"],
+        "model_lemmas": r["theorems_machine_code"] - r["functions"] - 1,  # the rest: one theorem for each function, and the linked program
         "theorems_policy": r["theorems_os_invariants"],
         "theorems_bridge": r["theorems_bridge"],
         "theorems_total": r["theorems_machine_code"] + r["theorems_os_invariants"] + r["theorems_bridge"],
@@ -103,7 +104,7 @@ TEX = {
     "PolicyFunctions": "policy_functions", "Modules": "modules", "AssemblyFiles": "assembly_files", "Words": "words", "CodeBytes": "code_bytes",
     "MachineTheorems": "theorems_machine_code", "PolicyTheorems": "theorems_policy", "BridgeTheorems": "theorems_bridge",
     "AllTheorems": "theorems_total", "Tests": "tests", "EfiBytes": "efi_bytes", "ExecutableBytes": "executable_bytes",
-    "TrustedBytes": "trusted_bytes", "ProvenPercent": "proven_percent",
+    "TrustedBytes": "trusted_bytes", "ProvenPercent": "proven_percent", "ModelLemmas": "model_lemmas", "MaxStackBytes": "max_stack_bytes",
 }
 
 

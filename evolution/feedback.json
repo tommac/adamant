@@ -266,6 +266,15 @@
       "observation": "Parley's source names no processor and no system. Since BAIFAI's C backend is gone, the program exists for macOS on ARM64 only, because that is what the backend and the runtime write. An agent on a Linux server cannot run Parley. The module of the guest compiler is the same byte for byte as before; only the last step is missing.",
       "proposal": "Give the backend and the runtime a target argument, first `linux-arm64`: the same ARM64 code, an ELF file instead of Mach-O, and Linux system calls in the runtime. The module stays the same for every target, and a target that lacks an effect the module uses is refused when the program is built.",
       "acceptance_test": "From one `parley.bf` the backend writes a program for macOS and one for Linux on ARM64, without a C compiler, assembler or linker. `make parley-check` passes on both with all 22 groups, and 1,000 recorded requests get the same answers from both apart from time and random values."
+    },
+    {
+      "iteration": 23,
+      "id": "BFC-PROVER-ABI-034",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "Defining the machine model for version 3 of the paper showed what its theorems do not say. A compiled function also has to keep the stack pointer aligned, stay within its stack and leave X19 to X29 alone. Only the Python decoder checks this. The Lean model has no registers beyond the operands and no bound on the stack, so an error in that check would not be noticed by the proof.",
+      "proposal": "Extend the prover's model by the full register file and the stack pointer's low bits and depth, and state three more results for each linked program: registers a callee must preserve are unchanged, the stack pointer is a multiple of 16 at every access, and the frames below the entry need at most the recorded number of bytes.",
+      "acceptance_test": "Lean proves the three results for all 215 functions of the release image. A decoded function changed to write X19, to use a frame of 24 bytes, or to call one level deeper than recorded no longer passes `lake build`, although the decoder is told to accept it."
     }
   ],
   "baifai_evolution_receipt_id": "8c5474942e0c8eaf73aba38ead1445227b0b9bd18dc1212affa79a3071519fab",

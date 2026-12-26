@@ -36,6 +36,7 @@ SHA-256 `4542965b0d9f24e64b836ee3ffa89f052a994f8381b8c882ae52fd8ca6906fe0`).
 | 20 | `BFC-OWNED-STATE-030` | State whose items have an owner, so that touching the item of another principal needs a proof of the right | Unsigned proposal. Observed: every operation asked the authorization table, and still a commit published the unfinished work of others, because the table knows trees and rights, not whose a change is. Version 1.2.0 gives every draft an author (R-25 to R-27). Retained failures are listed below |
 | 22 | `BFC-REPLY-ORDER-032` | An answer leaves the process before a later request changes the disk, in every flush mode | Unsigned proposal. Observed: with `BAIFAI_FS_FLUSH=os` a killed process had two commits on the disk that nobody had been told about; all 8 crash groups of Parley failed. With the full flush all 150 faults pass. Changed in BAIFAI `e6d6356`, on its `main`; the pinned 2.0.0 doesn't have it. The acceptance test passes with it |
 | 22 | `BFC-NATIVE-TARGETS-033` | A target argument for BAIFAI's backend and runtime, first Linux on ARM64 | Unsigned proposal. Observed: without the C backend Parley can be built for macOS on ARM64 only |
+| 23 | `BFC-PROVER-ABI-034` | Prove register preservation, stack alignment and stack depth in Lean instead of checking them in Python | Unsigned proposal. Observed while defining the machine model for the paper |
 
 ## Iteration 22: Parley without C
 
