@@ -9,6 +9,7 @@ The variants are made from the sources, one change each:
   - a caller that names operation 7 to the action;
   - a caller that does not compare a name with the path that limits the seal, compares it for
     the wrong tree, or for the owner;
+  - a caller that ends a task without asking whether it governs that one, or makes a task that the kernel did not admit;
   - a promise of authz, az or az_if that is not kept;
   - in a router, each arm alone, reached with operation 7.
 Each router arm is also proven unchanged, so a refusal is not an effect of cutting it out.
@@ -161,6 +162,19 @@ def variants(src: gate.Source, names: list[str]) -> list[tuple[str, str, str, se
             out += [(f"{name} does not compare the name", name, whole(put(t, p, lambda _: "true")), used),
                     (f"{name} compares the name for another tree", name, whole(put(t, (*p, 3), lambda x: "2" if x == "1" else "1")), used),
                     (f"{name} compares the name for the owner", name, whole(put(t, (*p, 2), lambda _: OWNER)), used)]
+        for p in places(t, call({"@governs"})):
+            if p[0] < body:
+                continue
+            out += [(f"{name} does not ask who made the task", name, whole(put(t, p, lambda _: "true")), used),
+                    (f"{name} asks who made another task", name, whole(put(t, (*p, 3), lambda _: "16")), used),
+                    (f"{name} asks who made the task for the owner", name, whole(put(t, (*p, 2), lambda _: OWNER)), used)]
+        for p in places(t, call({"@admits"})):
+            if p[0] < body:
+                continue
+            out += [(f"{name} does not ask whether the task is admitted", name, whole(put(t, p, lambda _: "200")), used),
+                    (f"{name} asks about a task without rights", name, whole(put(t, (*p, 3), lambda _: "0")), used),
+                    (f"{name} asks about a task that never ends", name, whole(put(t, (*p, 4), lambda _: "0")), used),
+                    (f"{name} asks whether the owner's task is admitted", name, whole(put(t, (*p, 5), lambda _: OWNER)), used)]
         for p in places(t, call({"@" + a for a in used})):
             if p[0] < body:
                 continue

@@ -266,6 +266,33 @@
       "observation": "Parley's source names no processor and no system. Since BAIFAI's C backend is gone, the program exists for macOS on ARM64 only, because that is what the backend and the runtime write. An agent on a Linux server cannot run Parley. The module of the guest compiler is the same byte for byte as before; only the last step is missing.",
       "proposal": "Give the backend and the runtime a target argument, first `linux-arm64`: the same ARM64 code, an ELF file instead of Mach-O, and Linux system calls in the runtime. The module stays the same for every target, and a target that lacks an effect the module uses is refused when the program is built.",
       "acceptance_test": "From one `parley.bf` the backend writes a program for macOS and one for Linux on ARM64, without a C compiler, assembler or linker. `make parley-check` passes on both with all 22 groups, and 1,000 recorded requests get the same answers from both apart from time and random values."
+    },
+    {
+      "iteration": 23,
+      "id": "BFC-GATE-CASES-034",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "The strict gate gives up on promises that are true and small. It does not prove `fn task_root(I I I)->I ! (if (== $0 1) (== $ret $2) (== $ret $1)):(if (== $0 1) $2 $1)`, where the promise repeats the body. Seven of nine rules of kernel/tasks.bfc written with nested `sel` stayed unproven, the same rules with `if` and named predicates were proven. A caller that met its callee's precondition word for word was refused, because the ten conditions before the call were too many cases; moving them into a function of their own was enough. Each refusal only said that a deductive proof is required, not which promise, which path or which limit.",
+      "proposal": "Prove a promise by the path that the body takes: under each condition of the body, simplify the promise with that condition and compare. Treat `sel` like `if`. A precondition that is literally among the facts of a path is met without looking at the other facts. When the gate gives up, name the clause, the path and the limit that was reached.",
+      "acceptance_test": "task_root with the promise above, and the first version of kernel/tasks.bfc with nested `sel`, pass `build-total`. A function with ten independent conditions before a guarded call passes when its own precondition is the callee's. A wrong promise is still refused, with the clause and the path in the message."
+    },
+    {
+      "iteration": 23,
+      "id": "BFC-GATE-BITS-035",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "Rights are sets of bits, and what matters is that one set is inside another. The gate does not follow from `(== (band (bxor $0 -1) (band $1 M)) 0)` that a right absent in $0 is absent in $1, nor that `inside` is transitive. So the kernel proves that a task has no more rights than its maker, but not that it has no more than the owner of the whole chain. That last step is only tested.",
+      "proposal": "A decision procedure for `band`, `bor`, `bxor` and constant shifts bit by bit: such a claim holds for 64-bit words when it holds for every single bit, which is a finite check.",
+      "acceptance_test": "`fn inside_chain(I I I)->B ? (& (@task_within $0 $1) (@task_within $1 $2)) ! $ret:(@task_within $0 $2)` passes `build-total`. The same with $0 and $2 exchanged in the body is refused with a counterexample."
+    },
+    {
+      "iteration": 23,
+      "id": "BFC-BRACKETS-036",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "22 declarations written for this change had one closing bracket too many at their end, and every program with one failed to build. The compiler reports the first one and stops, so without a checker of its own each of them costs a build.",
+      "proposal": "Let the parser close a declaration at the next line that starts one, and report every declaration with surplus or missing brackets in one answer, with the place and the text that repairs it. A flag applies the repairs that only remove brackets after a declaration that is already complete.",
+      "acceptance_test": "A file with one surplus bracket in each of ten functions gives ten diagnostics in one build. With the flag it builds, and the result is the same module as from the file without them."
     }
   ],
   "baifai_evolution_receipt_id": "8c5474942e0c8eaf73aba38ead1445227b0b9bd18dc1212affa79a3071519fab",

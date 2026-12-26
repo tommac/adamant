@@ -37,6 +37,44 @@ SHA-256 `4542965b0d9f24e64b836ee3ffa89f052a994f8381b8c882ae52fd8ca6906fe0`).
 | 22 | `BFC-REPLY-ORDER-032` | An answer leaves the process before a later request changes the disk, in every flush mode | Unsigned proposal. Observed: with `BAIFAI_FS_FLUSH=os` a killed process had two commits on the disk that nobody had been told about; all 8 crash groups of Parley failed. With the full flush all 150 faults pass |
 | 22 | `BFC-NATIVE-TARGETS-033` | A target argument for BAIFAI's backend and runtime, first Linux on ARM64 | Unsigned proposal. Observed: without the C backend Parley can be built for macOS on ARM64 only |
 
+## Iteration 23: who made which seal
+
+The first part of [the goal](../docs/AGENT_OS_GOAL.md). The machine keeps a table of tasks, one for each seal, with maker and root. A seal
+acts only while its whole way up to the owner is live. `list_caps` and `revoke_cap` are new in `adamant_factotum`. Rules in
+`kernel/tasks.bfc`, table in `wasm/lineage.bfc`; Parley stores the table in its record, format `PARLEY02`. The ARM64 image is unchanged.
+
+- **The rules are proven for every input**, and `wasm/gate.py` proves that minting, ending and listing are reached only with the kernel's
+  decision. Its test refuses every variant that skips or changes the new questions.
+- **Four runs of 100 random steps** agree with a model that knows nothing of the table. Each step loads the machine from the disk.
+- **Five breaks made on purpose** in the lineage code: each is noticed by at least one test.
+- **The browser build still answers like the ARM64 image** where both have the operation: 12 recorded scenarios about seals and keys, 2,658
+  exchanges, no difference. The image ran in an emulator.
+- **A state directory made by 1.2.0** keeps its data. Its seals end, because nobody wrote down who made them.
+
+| Median on a busy MacBook, both programs in turn | 1.2.0 | Now |
+|---|---:|---:|
+| `adamant_kv_get`, 63rd of 63 live seals | 0.41 ms | 0.39 ms |
+| `adamant_factotum`, `mint_cap` | 11.4 ms | 12.1 ms |
+| `adamant_put_file` with commit | 13.5 ms | 14.5 ms |
+| Start and one read | 34 ms | 37 ms |
+| `adamant_factotum`, `revoke_cap` | not there | 11.1 ms |
+
+The fastest tenth of each differs by less than 3 ms.
+
+Attempts that failed, kept here:
+
+- **The first form of the rules was not proven.** Seven of nine, written with nested `sel`. See `BFC-GATE-CASES-034`.
+- **The authority gate refused `task_add` and `task_end`.** Its stand-in for a called function changed the machine state in its call to itself,
+  and the new conditions read that state. It now changes an argument that the conditions do not name, and `mint_cap` first works out what
+  is asked for in a function without authority.
+- **A full table was reported as a damaged record.** The check of its length allowed 63 tasks, not 64. The test of the bound found it.
+- **The first five breaks went unnoticed**, because they were made in the program and the tests carry their own copy of its sources. After
+  that was repaired, one still was: no operation makes a seal whose maker is missing. Tables made by hand now test it.
+- **The tests of the rules first lay in `tests/`**, from where the ARM64 build takes every BAIFAI test. It failed, because the image does not
+  have these rules. They are now in `wasm/tests/tasks.bfc`.
+- **One security test ran into the new bound.** `test_h09_tools_list_shows_what_the_seal_can_use` puts about 70 seals without an end into one
+  machine and then asks for another. It now asks for that one first; what it checks is the same.
+
 ## Iteration 22: Parley without C
 
 BAIFAI removed its C backend. Parley is now built by BAIFAI's own backend and runs on BAIFAI's own runtime. Its sources changed in two texts

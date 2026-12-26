@@ -1,0 +1,35 @@
+; ============================================================================
+; Adamant OS — Task lineage. A task is the holder of a seal: its number is the principal that acts, its maker the principal
+; that minted it, and its root the first seal on the way up to the owner. Only the owner makes a root.
+; The table of tasks is not a part of the volume, so a rollback or a restored snapshot does not bring an ended task back.
+; The strict gate proves the promises (!) for every input: `make tasks`, and wasm/gate.py for every program with this module.
+; ============================================================================
+
+; Are the rights and namespaces of word $1 all in word $0? (bits 0..15 and 24..31, cap_pack)
+fn task_within(I I)->B:(== (band (bxor $0 -1) (band $1 4278255615)) 0)
+; Does something with expiry $1 end no later than its maker with expiry $0? 0 = never ends.
+fn task_ends(I I)->B:(if (== $0 0) true (if (== $1 0) false (<= $1 $0)))
+; A word that a task can have: an agent session (kind 9), upper scope byte 0, valid.
+fn task_word(I)->B:(if (== (bits $0 16 8) 9) (if (== (bits $0 32 8) 0) (== (bits $0 56 1) 1) false) false)
+; A maker that is limited to a path makes nothing: its path would have to go along. $0 = its word, $1 = its number (owner 1)
+fn task_maker(I I)->B:(if (== $1 1) true (== (bits $0 57 1) 0))
+; Numbers of seals start at 16 and grow. $0 = maker's number, $1 = the new one
+fn task_new(I I)->B:(if (> $1 15) (if (<= $1 4294967295) (if (>= $0 1) (< $0 $1) false) false) false)
+
+; May this task come into being? Whoever writes it into the table has to have this answer, whatever cut its word down before.
+; $0 = maker's word (owner: all ones), $1 = its word, $2 = maker's expiry, $3 = its expiry,
+; $4 = maker's number (owner 1), $5 = its number, $6 = maker's depth (owner 0), $7 = tasks that have to stay in the table
+; Returns: 200 = YES, 403 = MORE_THAN_ITS_MAKER, 409 = NUMBER_NOT_NEW, 422 = TOO_DEEP, 507 = TABLE_FULL
+fn task_admit(I I I I I I I I)->I
+  ! (if (== $ret 200) (& (@task_within $0 $1) (@task_ends $2 $3) (@task_word $1) (@task_maker $0 $4) (@task_new $4 $5) (>= $6 0) (< $6 16) (>= $7 0) (< $7 64)) true):
+  (if (@task_within $0 $1) (if (@task_ends $2 $3) (if (@task_word $1) (if (@task_maker $0 $4) (if (@task_new $4 $5)
+    (if (>= $6 0) (if (< $6 16) (if (>= $7 0) (if (< $7 64) 200 507) 507) 422) 422) 409) 403) 403) 403) 403)
+
+; Root of a task: $0 = maker's number, $1 = maker's root, $2 = its own number. The owner's tasks are their own roots.
+fn task_root(I I I)->I:(if (== $0 1) $2 $1)
+
+; One step from a task to its maker: $0 = its number, $1 = maker's number, $2 = 1 when the maker is a live task
+; Returns: 1 = MADE_BY_OWNER, 2 = GO_ON_WITH_THE_MAKER, 0 = BROKEN. Numbers only fall on the way up, so the way ends.
+fn task_step(I I I)->I
+  ! (if (== $ret 2) (& (< $1 $0) (> $1 15) (== $2 1)) (if (== $ret 1) (== $1 1) (== $ret 0))):
+  (if (== $1 1) 1 (if (== $2 1) (if (> $1 15) (if (< $1 $0) 2 0) 0) 0))

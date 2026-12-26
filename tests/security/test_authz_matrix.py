@@ -443,6 +443,7 @@ def test_h09_tools_list_shows_what_the_seal_can_use():
     m = prepare()
     full = listed(m, token=m.token)
     check(len(full) == 25 and set(full) == usable(ALL_RIGHTS, ALL_NS), f"the owner sees {full}")
+    seal = m.seal(ALL_NS, ALL_RIGHTS)  # first, because a machine with a table of tasks makes no more while 64 are live
     pairs = {(0, 0), (0, ALL_NS), (ALL_RIGHTS, 0), (ALL_RIGHTS, ALL_NS)}
     pairs |= {(1 << r, ALL_NS) for r in range(9)} | {(ALL_RIGHTS & ~(1 << r), ALL_NS) for r in range(9)}
     pairs |= {(ALL_RIGHTS, 1 << n) for n in range(8)} | {(ALL_RIGHTS, ALL_NS & ~(1 << n)) for n in range(8)}
@@ -459,7 +460,6 @@ def test_h09_tools_list_shows_what_the_seal_can_use():
     check(not m.mcp("kv_put", {"key": "other", "value": "1"}, token=m.token).error, "staging a record")
     check(m.mcp("commit", token=committer).status == 403 and listed(m, token=committer) == before and "commit" in before, "the list follows what is staged")
     # No seal: the public tools, also for one that is over
-    seal = m.seal(ALL_NS, ALL_RIGHTS)
     check(len(listed(m, token=seal)) == 25, "a seal with everything")
     check(not m.mcp("factotum", {"op": "revoke_all"}, token=m.token).error, "revoke_all")
     for cred in ({}, {"token": seal}):

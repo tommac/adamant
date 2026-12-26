@@ -74,9 +74,13 @@ fn h_audit()->Bytes:
   (let ((s1 (@snap_create (@audit (@hnew) "a" 200) 13 (@own_grant))) (n (@r (.0 s1) 128)) (o1 (@deny_n (@audit (.0 s1) "b" 200) 100)) (rr (@snap_restore o1 0 14 (@own_grant))) (o2 (.0 rr)) (g (.7 o2)))
     (if (& (& (== (.1 rr) 1) (== (@r o2 128) (w+ n 1))) (& (@ring_ok (@rb o2 1104 32) (.1 o2) (@r o2 128) (@rb o2 1200 32)) (& (== (@ld64 g 64) 100) (== (@ld64 g (w+ 72 (w* 3 128))) 100)))) (@hdig o2) b""))
 ; Called by the Python tests: a seal over any word, with the machine's own key, and the check of a seal. The last argument is the
-; path that limits it, or empty.
+; path that limits it, or empty. It goes into the table of tasks as one that the owner made, without asking the kernel.
+fn x_task(Os I I Bytes)->Os:
+  (let ((n (@r $0 16)))
+    (@wregs $0 (@j (list Bytes (@sl (.0 $0) 0 2160) (@lin_room (@lin $0) 0 (@uptime $0)) (@st64 n) (@st64 1) (@st64 n) (@st64 $1) (@st64 $2) (@st64 1) (@st64 (@uptime $0))
+      (@st64 (bytes_len $3)) (@fit $3 48) (@st64 1) (@st64 0)))))
 fn x_mint(Bytes I I Bytes)->Bytes:
-  (let ((o (@bump (@unpack $0) 16)) (ext (bor (shl (@r o 16) 32) $2)))
+  (let ((o (@x_task (@bump (@unpack $0) 16) $1 $2 $3)) (ext (bor (shl (@r o 16) 32) $2)))
     (@j (list Bytes (@st32 (w+ 69 (bytes_len $3))) (@seal_new o $1 ext $3) (@pack o))))
 fn x_accept(Bytes I I Bytes Bytes)->I:(.1 (@seal_accept (@unpack $0) $1 $2 $3 $4))
 ; Called by tests/port.py with a packed state: the verdict on a volume, a commit and a snapshot (result, state), a snapshot

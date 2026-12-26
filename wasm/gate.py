@@ -63,7 +63,13 @@ ACTIONS = {
     "attest": ["(@allowed 33 $2 $3)"],
     "t_p256": ["(@allowed 34 $2 $3)"],
     "t_mint": ["(@allowed 35 $2 $3)"],
+    "t_task": ["(@allowed 35 $4 $5)"],
     "t_revoke": ["(@allowed 36 $1 $2)"],
+    "task_add": ["(@allowed 35 $4 $5)", "(== (@admits $0 $1 $2 $5) 200)"],
+    "task_end": ["(@allowed 35 $3 $4)", "(@governs $4 $1 (@lin $0))"],
+    "tasks_end": ["(@allowed 36 $1 $2)"],
+    "t_revoke_cap": ["(@allowed 35 $2 $3)"],
+    "t_caps": ["(@allowed 35 $1 $2)"],
 }
 # The rules themselves. The last ones accept one of several operations; the number behind one of `drafts` is what else has to hold.
 OPERATIONS = {"commits": (11, 13, 14, 32, 37), "publishes": (11, 32), "runs": (24, 51, 52)}
@@ -75,6 +81,8 @@ RULES = {
     "allowed": "(& (== $1 $0) (== (@may $1 $2) 200))",
     "owns": "(== (@may_if 55 (!= $0 (.2 $1)) $1) 200)",
     "reaches": "(if (== (.3 $0) 0) true (@within $0 $1 $2))",
+    "governs": "(@lin_under $2 $1 (.2 $0))",
+    "admits": "(@task_admit (.0 $3) $1 (@r $0 968) $2 (.2 $3) (w+ (@r $0 16) 1) (@lin_of $0 (.2 $3) 40) (@lin_live (@lin $0) 0 (@uptime $0) 0))",
     "drafts": "(case $1 " + " ".join(f"({n} (& (== $0 {removes}) (== (@may $1 $2) 200)))" for n, removes in DRAFTS.items()) + " (_ false))",
 } | {name: "(case $0 " + " ".join(f"({n} (== (@may $0 $1) 200))" for n in ops) + " (_ false))" for name, ops in OPERATIONS.items()}
 # Functions that write what the actions protect or say who is calling, and the only ones that may call each.
@@ -91,6 +99,7 @@ ONLY = {
     "on_disk": {"commit_bank", "reserve"},
     "reserve": {"kv_tx"},
     "wcert": {"t_cert", "restore_certs"},
+    "wlin": {"task_add", "task_end", "tasks_end", "start", "fresh"},
     "auth_mode": {"rotate", "unseal", "auth_init"},
     "app_exec_node": {"svc_result", "evaluate"},
     "svc_result": {"svc_run"},
@@ -99,8 +108,8 @@ ONLY = {
 }
 # Where a caller value may come from. own_grant is a constant, so its promise is proven from the kernel's matrix.
 CALLER, GRANT = "asker", "own_grant"
-# The decision itself is an unknown number.
-UNKNOWN = {"decision", "may"}
+# The decision itself is an unknown number, and so is the answer about a new task.
+UNKNOWN = {"decision", "may", "admits"}
 # Its result says which operation is asked for.
 KEPT = {"svc_call_op"}
 
@@ -300,7 +309,11 @@ class Writer:
             leaf, inner = zeroed(parts[k], f"(.{k} {path})")
             return leaf, "(tup " + " ".join(inner if j == k else f"(.{j} {path})" for j in range(len(parts))) + ")"
 
-        n = next(n for n, t in enumerate(shapes) if "I" in t)
+        # The call to itself has to meet the precondition too, so the number that changes is, if possible, in an argument that the
+        # conditions do not name. Otherwise that call is not proven, and the build stops.
+        said = {int(k) for k in re.findall(r"\$(\d+)", pre + post)}
+        numbers = [n for n, t in enumerate(shapes) if "I" in t]
+        n = next((n for n in numbers if n not in said), numbers[0])
         leaf, reset = zeroed(shapes[n], f"${n}")
         again = " ".join(reset if j == n else f"${j}" for j in range(len(args)))
         need = f" ? {self.code(pre)}" if pre else ""

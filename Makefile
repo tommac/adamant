@@ -7,7 +7,7 @@ DEPLOY = "$$PYTHON" cloud/aws/deploy_ec2.py --region "$$REGION"
 WHERE = --admin-cidr "$${ADMIN_CIDR:?set ADMIN_CIDR to the network you connect from}" --vpc-id "$${VPC_ID:?set VPC_ID}" --subnet-id "$${SUBNET_ID:?set SUBNET_ID}"
 LOCAL = $${LOCAL_BUILD:+--allow-local-build}
 
-.PHONY: all build disk emulate security verify units proofs paper marketplace-check aws-ami aws-launch aws-qualify parley parley-check clean
+.PHONY: all build disk emulate security verify units proofs paper marketplace-check aws-ami aws-launch aws-qualify parley parley-check tasks clean
 
 all: build disk emulate marketplace-check
 
@@ -58,11 +58,19 @@ PARLEY_RUNTIME = $(BAIFAI_ROOT)/target/dripstone/native_rt.bf
 # The new program takes the name in one step: processes that still run the old one keep it.
 PARLEY_LINK = $(PARLEY_NATIVE) $(1) $< $(PARLEY_RUNTIME) $@.new && chmod +x $@.new && mv $@.new $@
 # control_plane.bfc refers to functions of the router module; the backend leaves out what nothing reaches.
-PARLEY_SRC := $(addsuffix .bfc,kernel/core kernel/capabilities kernel/supervisor kernel/plan9_ns fs/merkle_cow fs/snapshots db/kv_store \
+PARLEY_SRC := $(addsuffix .bfc,kernel/core kernel/capabilities kernel/tasks kernel/supervisor kernel/plan9_ns fs/merkle_cow fs/snapshots db/kv_store \
   crypto/sha2 crypto/x25519_ed25519 crypto/chacha20_poly1305 crypto/tls13 net/firewall services/beacon/server services/runtime/app_vm \
-  services/mcp/control_plane wasm/lib wasm/crypto wasm/x509 wasm/text wasm/authority wasm/hal wasm/ledger wasm/json wasm/tools parley/parley)
+  services/mcp/control_plane wasm/lib wasm/crypto wasm/x509 wasm/text wasm/authority wasm/hal wasm/ledger wasm/json wasm/tools wasm/lineage parley/parley)
 
 parley: $(PARLEY)/parley
+
+# The strict gate proves the promises of kernel/tasks.bfc for every input and runs its tests.
+TASKS_SRC := kernel/plan9_ns.bfc kernel/capabilities.bfc kernel/tasks.bfc wasm/tests/tasks.bfc
+tasks: target/tasks/tasks.bf
+target/tasks/tasks.bf: $(TASKS_SRC) toolchain/rebuilt.bf
+	mkdir -p $(@D)
+	{ echo '!bf2 tasks'; cat $(TASKS_SRC); } > $@c
+	BAIFAI_COMPILER=$(CURDIR)/toolchain/rebuilt.bf $(BAIFAI_ROOT)/target/release/baifai --json build-total --no-cache $@c $@ > $@.json || { cat $@.json; exit 1; }
 
 # Every test of it, written in BAIFAI too. Takes about 15 seconds.
 parley-check: $(PARLEY)/parley $(PARLEY)/fault $(PARLEY)/check
@@ -93,4 +101,4 @@ aws-qualify:
 	$(DEPLOY) verify-live $(WHERE)
 
 clean:
-	rm -rf target/adamant target/parley target/adamant-os-arm64.raw target/adamant-os-arm64.dev.raw
+	rm -rf target/adamant target/parley target/tasks target/adamant-os-arm64.raw target/adamant-os-arm64.dev.raw

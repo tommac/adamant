@@ -374,6 +374,158 @@ A > {'jsonrpc':'2.0','id':1,'method':'initialize'}|It does not run now
 B new
 B get_file {'path':'/a'}|'content':'two'"
 
+; ---- tasks: who made which seal ----
+fn TASKS()->S:"A new
+A kv_put {'key':'n','value':'1','commit':true}|'committed':true
+A snapshot_create {}|'isError':false
+A factotum {'op':'list_caps'}|'live':0,'of':64,'caps':[]
+A factotum {'op':'mint_cap','rights':75,'ns_mask':11}|'id':16
+B seal
+B factotum {'op':'mint_cap','rights':511,'ns_mask':255}|'ns_mask':11,'rights':75
+C seal
+C factotum {'op':'mint_cap','rights':67,'ns_mask':10,'ttl_s':3600}|'id':18
+D seal
+A factotum {'op':'mint_cap','rights':11,'ns_mask':2}|'id':19
+E seal
+D kv_get {'key':'n'}|'value':'1'
+E factotum {'op':'list_caps'}|'isError':true
+E factotum {'op':'revoke_cap','principal':19}|'isError':true
+A factotum {'op':'list_caps'}|{'principal':18,'maker':17,'root':16,
+A factotum {'op':'list_caps'}|{'principal':19,'maker':1,'root':19,
+C factotum {'op':'list_caps'}|'principal':18
+C factotum {'op':'list_caps'}|!'principal':16
+C factotum {'op':'list_caps'}|!'principal':19
+C factotum {'op':'revoke_cap','principal':16}|no_such_task
+C factotum {'op':'revoke_cap','principal':19}|no_such_task
+C factotum {'op':'revoke_cap','principal':1}|no_such_task
+C factotum {'op':'revoke_cap','principal':99}|no_such_task
+C factotum {'op':'revoke_cap'}|'isError':true
+C factotum {'op':'revoke_cap','principal':'18'}|'isError':true
+C factotum {'op':'revoke_cap','principal':18,'all':true}|unknown_argument
+C factotum {'op':'revoke_all'}|'isError':true
+D kv_get {'key':'n'}|'value':'1'
+D kv_put {'key':'d','value':'4'}|'committed':false
+B factotum {'op':'revoke_cap','principal':17}|'revoked':17,'ended':2
+C kv_get {'key':'n'}|unauthorized
+D kv_get {'key':'n'}|unauthorized
+D commit {}|unauthorized
+D factotum {'op':'mint_cap','rights':1,'ns_mask':2}|unauthorized
+B kv_get {'key':'n'}|'value':'1'
+E kv_get {'key':'n'}|'value':'1'
+B factotum {'op':'revoke_cap','principal':18}|no_such_task
+A snapshot_restore {'slot':0}|'isError':false
+C kv_get {'key':'n'}|unauthorized
+D kv_get {'key':'n'}|unauthorized
+E kv_get {'key':'n'}|'value':'1'
+A rollback {}|'isError':false
+C kv_get {'key':'n'}|unauthorized
+A system_power {'action':'reboot'}|'power_scheduled':true
+D kv_get {'key':'n'}|unauthorized
+A factotum {'op':'list_caps'}|'principal':17,'maker':16,'root':16,'rights':75,'ns_mask':11,'expires_uptime_s':0,'live':false
+B factotum {'op':'list_caps'}|!'principal':17
+A factotum {'op':'revoke_cap','principal':99}|no_such_task
+A audit_logs {}|denied:factotum:revoke_cap 99
+B factotum {'op':'mint_cap','rights':75,'ns_mask':11}|'id':20
+F seal
+F factotum {'op':'revoke_cap','principal':20}|'ended':1
+F kv_get {'key':'n'}|unauthorized
+A factotum {'op':'mint_cap','path':'/kv/n','rights':1}|'id':21
+P seal
+P kv_get {'key':'n'}|'value':'1'
+A factotum {'op':'list_caps'}|'path':'/kv/n'
+A factotum {'op':'revoke_cap','principal':19}|'ended':1
+A audit_logs {}|factotum:revoke_cap 19
+E kv_get {'key':'n'}|unauthorized
+A factotum {'op':'revoke_all'}|'isError':false
+B kv_get {'key':'n'}|unauthorized
+P kv_get {'key':'n'}|unauthorized
+A factotum {'op':'list_caps'}|'live':0"
+
+; Random makers, wishes, endings and restored snapshots, against a model that knows nothing of the table. Every call is made by a
+; machine that was just started from the disk. Node k of the model has number 16 + k: maker (1 = owner), rights, trees, seal, live.
+type Nd = (* I I I Bytes B)
+fn nd([Nd] I)->Nd:(if (< $1 16) (tup 0 511 255 b"" (== $1 1)) (get_or $0 (- $1 16) (tup 0 0 0 b"30" false)))
+fn m_under([Nd] I I)->B ~ (clamp $1 0 100000):(if (== $1 $2) true (if (< $1 16) false (@m_under $0 (.0 (@nd $0 $1)) $2)))
+fn m_depth([Nd] I)->I ~ (clamp $1 0 100000):(if (< $1 16) 0 (+ 1 (@m_depth $0 (.0 (@nd $0 $1)))))
+fn m_root([Nd] I)->I ~ (clamp $1 0 100000):(if (< (.0 (@nd $0 $1)) 16) $1 (@m_root $0 (.0 (@nd $0 $1))))
+fn m_end([Nd] I I [Nd])->(* [Nd] I) ~ (clamp (- (+ 1 (list_len $0)) (list_len $3)) 0 100000):
+  (match (list_get $0 (list_len $3))
+    ((_) (tup $3 $2))
+    ((x) (let ((hit (& (.4 x) (@m_under $0 (+ 16 (list_len $3)) $1))))
+           (@m_end $0 $1 (+ $2 (if hit 1 0)) (list_push $3 (tup (.0 x) (.1 x) (.2 x) (.3 x) (& (.4 x) (! hit))))))))
+fn l_ask(S Nd S S)->Bytes eff(fs.read fs.write net clock):
+  (@flat (.1 (@line (@open (@s $0) (tup (> (bytes_len (.3 $1)) 0) (.3 $1))) (@call_line (@s $2) (@s $3)))))
+fn l_must(Bytes S S)->(+ S I):(if (>= (@find $0 (@s $1) 0) 0) (ok 1) (err (@cat5 $2 ": expected " $1 "\n   got " (@txt (@sl $0 0 (if (> (bytes_len $0) 600) 600 (bytes_len $0)))))))
+; Does the machine know this seal exactly when the model says that it lives?
+fn l_sees(S [Nd] I)->(+ S I) eff(fs.read fs.write net clock):
+  (let ((x (@nd $1 $2)) (f (@l_ask $0 x "kv_get" "{'key':'n'}")) (no (>= (@find f (@s "unauthorized") 0) 0)))
+    (if (== no (.4 x)) (err (@cat5 "seal " (@i2 $2) (if no " is dead and should live" " lives and should be dead") "\n   got " (@txt f))) (ok 1)))
+fn l_mint(S [Nd] I I I)->(+ S [Nd]) eff(fs.read fs.write net clock):
+  (let ((x (@nd $1 $2)) (n (+ 16 (list_len $1))) (r (band (.1 x) $3)) (t (band (.2 x) $4)) (lv (.1 (@m_end $1 1 0 (list_new Nd))))
+        (good (& (& (.4 x) (& (== (band (.1 x) 64) 64) (== (band (.2 x) 8) 8))) (& (< (@m_depth $1 $2) 16) (< lv 64))))
+        (f (@l_ask $0 x "factotum" (@cat5 "{'op':'mint_cap','rights':" (@i2 $3) ",'ns_mask':" (@i2 $4) "}"))) (at1 (@cat3 (@i2 $2) " makes " (@i2 n))))
+    (if good
+      (let ((_a (@l_must f (@cat5 "'ns_mask':" (@i2 t) ",'rights':" (@i2 r) ",") at1)?) (_b (@l_must f (@cat3 "'id':" (@i2 n) ",") at1)?))
+        (ok (list_push $1 (tup $2 r t (@minted b"" f) true))))
+      (let ((_a (@l_must f "'isError':true" at1)?)) (ok $1))))
+fn l_end(S [Nd] I I)->(+ S [Nd]) eff(fs.read fs.write net clock):
+  (let ((x (@nd $1 $2)) (e (@m_end $1 $3 0 (list_new Nd))) (at1 (@cat3 (@i2 $2) " ends " (@i2 $3)))
+        (good (& (& (.4 x) (& (== (band (.1 x) 64) 64) (== (band (.2 x) 8) 8))) (& (.4 (@nd $1 $3)) (@m_under $1 $3 $2))))
+        (f (@l_ask $0 x "factotum" (@cat3 "{'op':'revoke_cap','principal':" (@i2 $3) "}"))))
+    (if good (let ((_a (@l_must f (@cat3 "'ended':" (@i2 (.1 e)) "}") at1)?)) (ok (.0 e)))
+      (let ((_a (@l_must f "'isError':true" at1)?)) (ok $1))))
+; $2 = seed, $3 = step. One in four actors is the owner, one wish in four leaves out what a maker needs.
+fn l_step(S [Nd] I I)->(+ S [Nd]) eff(fs.read fs.write net clock):
+  (let ((n (list_len $1)) (pick (+ 16 (@rnd_i $2 $3 1 n))) (who (if (| (== n 0) (== (@rnd_i $2 $3 2 4) 0)) 1 pick)) (more (if (== (@rnd_i $2 $3 3 4) 0) 0 1)) (op (@rnd_i $2 $3 4 20)))
+    (if (< op 13) (@l_mint $0 $1 who (bor (@rnd_i $2 $3 5 512) (* more 65)) (bor (@rnd_i $2 $3 6 256) (* more 10)))
+      (if (< op 18) (let ((to (+ 16 (@rnd_i $2 $3 7 (+ n 1))))) (@l_end $0 $1 (if (== (@rnd_i $2 $3 9 2) 0) (let ((up (.0 (@nd $1 to)))) (if (< up 1) 1 up)) who) to))
+        (let ((_f (@l_must (@l_ask $0 (@nd $1 1) (if (== op 18) "snapshot_restore" "kv_put") (if (== op 18) "{'slot':0}" "{'key':'n','value':'2','commit':true}")) "'isError':false" "owner")?)) (ok $1)))))
+fn l_run(S [Nd] I I I)->(+ S [Nd]) eff(fs.read fs.write net clock) ~ (clamp (- $4 $3) 0 100000):
+  (if (>= $3 $4) (ok $1)
+    (let ((m (@l_step $0 $1 $2 $3)?) (_s (if (== (list_len m) 0) (ok (+ S I) 0) (@l_sees $0 m (+ 16 (@rnd_i $2 $3 8 (list_len m)))))?)) (@l_run $0 m $2 (+ $3 1) $4)))
+; At the end every seal is asked for, and the machine tells maker and root of every live one as the model has them.
+fn l_all(S [Nd] Bytes I I)->(+ S I) eff(fs.read fs.write net clock) ~ (clamp (- (+ 1 (list_len $1)) $3) 0 100000):
+  (if (>= $3 (list_len $1)) (ok $4)
+    (let ((n (+ 16 $3)) (x (@nd $1 n)) (_a (@l_sees $0 $1 n)?)
+          (_b (if (.4 x) (@l_must $2 (@cat5 "{'principal':" (@i2 n) ",'maker':" (@i2 (.0 x)) (@cat3 ",'root':" (@i2 (@m_root $1 n)) ",")) "list") (ok (+ S I) 0))?))
+      (@l_all $0 $1 $2 (+ $3 1) (+ $4 (if (.4 x) 1 0)))))
+fn lineage(Jb)->(+ S S) eff(fs.read fs.write net clock):
+  (let ((_a (@play $0 "A new\nA kv_put {'key':'n','value':'1','commit':true}|'durable':true\nA snapshot_create {}|'isError':false")?) (d (@cat (.1 $0) "/m"))
+        (m (@l_run d (list_new Nd) (.2 $0) 0 100)?) (lv (@l_all d m (@l_ask d (@nd m 1) "factotum" "{'op':'list_caps'}") 0 0)?))
+    (ok (@cat5 "100 random steps, each from a start: " (@i2 (list_len m)) " seals made, " (@i2 lv) " live as the model says")))
+; The table is full at 64 live seals, and has a place again when one ends. A chain has at most 16 steps.
+fn l_fill(S [Nd] I I)->(+ S [Nd]) eff(fs.read fs.write net clock) ~ (clamp (- $3 (list_len $1)) 0 100000):
+  (if (>= (list_len $1) $3) (ok $1) (let ((n (list_len $1)) (m (@l_mint $0 $1 (if (< n $2) (if (== n 0) 1 (+ 15 n)) 1) 511 255)?)) (if (== (list_len m) n) (err (@cat "stopped at " (@i2 n))) (@l_fill $0 m $2 $3))))
+fn full(Jb)->(+ S S) eff(fs.read fs.write net clock):
+  (let ((_a (@play $0 "A new\nA kv_put {'key':'n','value':'1','commit':true}|'durable':true")?) (d (@cat (.1 $0) "/m")) (m (@l_fill d (list_new Nd) 16 64)?) (o (@nd m 1))
+        (_b (@l_must (@l_ask d o "factotum" "{'op':'mint_cap'}") "too_many_seals" "65th")?) (m1 (@l_mint d m 31 511 255)?) (m2 (@l_end d m1 1 79)?) (_c (@l_must (@l_ask d (@nd m2 31) "factotum" "{'op':'mint_cap'}") "lineage_too_deep" "17th step")?)
+        (m3 (@l_mint d m2 1 511 255)?) (_d (@l_must (@l_ask d o "factotum" "{'op':'mint_cap'}") "too_many_seals" "65th again")?)
+        (m4 (@l_end d m3 1 16)?) (lv (@l_all d m4 (@l_ask d o "factotum" "{'op':'list_caps'}") 0 0)?))
+    (if (== lv 48) (ok "64 live seals and no more, 16 steps and no more, a chain ends from its top") (err (@cat "live at the end: " (@i2 lv)))))
+; Tables that no operation makes, by hand: a seal whose way up to the owner is broken is refused whatever its own row says.
+; $0 = number, $1 = maker, $2 = 1 when live
+fn w_row(I I I)->Bytes:(@j (list Bytes (@st64 $0) (@st64 $1) (@st64 16) (@st64 7) (@zeros 8) (@st64 1) (@zeros 64) (@st64 $2) (@zeros 8)))
+fn w_os(Bytes)->Os:(tup (bytes_concat (@zeros 2160) $0) b"" b"" (list_new Bytes) b"" b"" b"" b"")
+fn w_live(Bytes I)->B:(@task_live (@w_os $0) $1 7 0 b"")
+fn w_two(I I I I)->Bytes:(bytes_concat (@w_row 16 $0 $1) (@w_row 17 $2 $3))
+fn way(Jb)->(+ S S) eff(fs.read fs.write net clock):
+  (let ((good (@w_two 1 1 16 1)) (three (bytes_concat good (@w_row 18 17 1))))
+    (if (! (& (& (@w_live good 16) (@w_live good 17)) (@w_live three 18))) (err "a whole way is refused")
+      (if (| (@w_live (@w_two 1 0 16 1) 17) (| (@w_live (@w_row 17 16 1) 17) (@w_live (bytes_concat (@w_two 1 0 16 1) (@w_row 18 17 1)) 18))) (err "a seal lives without its maker")
+        (if (| (@w_live (@w_two 17 1 16 1) 17) (| (@w_live (@w_two 1 1 17 1) 17) (@w_live (@w_two 17 1 1 1) 16))) (err "a seal lives by a maker that is not older")
+          (if (| (@w_live (@w_two 1 1 0 1) 17) (| (@w_live (@w_two 1 1 2 1) 17) (@w_live (@w_two 1 1 -1 1) 17))) (err "a seal lives by a maker that is no seal")
+            (if (| (@w_live good 18) (| (@w_live good 1) (| (@w_live good 0) (@w_live b"" 16)))) (err "a seal lives that is not in the table")
+              (if (| (@task_live (@w_os good) 17 15 0 b"") (| (@task_live (@w_os good) 17 7 9 b"")
+                    (@task_live (@w_os good) 17 7 0 (@s "/kv/n")))) (err "a seal lives that the table describes in another way")
+                (ok "16 tables made by hand: a seal lives only by a whole way of older live makers up to the owner"))))))))
+; A machine of the format before the table: its data and numbers go on, its seals have ended.
+fn old(Jb)->(+ S S) eff(fs.read fs.write net clock):
+  (let ((_a (@play $0 "A new\nA kv_put {'key':'n','value':'1','commit':true}|'durable':true")?) (d (@cat (.1 $0) "/m")) (m (@l_mint d (list_new Nd) 1 75 11)?) (_s (@l_sees d m 16)?)
+        (p (@cat d "/machine/")) (r (@cat p (@one_name (@lines (@s (@env0 (@cat "@dir:" p))) 0 (list_new Bytes)) 0 "disk."))) (b (match (fs_read r) ((_) b"") ((x) x))) (k (match (fs_read (@cat p "key")) ((_) b"") ((x) x)))
+        (h (bytes_concat (@s "PARLEY01") (@sl b 8 64))) (_w (@b_put r (@j (list Bytes h (@rec_mac k h) (@from b (@rec_len b)))))?) (o (@nd m 1)) (e (.0 (@m_end m 1 0 (list_new Nd))))
+        (_v (@l_must (@l_ask d o "kv_get" "{'key':'n'}") "'value':'1'" "old record")?) (_x (@l_sees d e 16)?) (m2 (@l_mint d e 1 75 11)?) (_y (@l_sees d m2 17)?) (_z (@l_sees d m2 16)?))
+    (ok "a record without the table: data and numbers go on, its seals have ended"))
+
 ; ---- several processes ----
 fn px(S Bytes)->(+ S Bytes) eff(net):(net_call (@cat "@proc:" $0) $1)
 ; Answers of a new parley process to $3; $2 = more environment, each with a tab before it.
@@ -429,18 +581,18 @@ fn one_name([Bytes] I S)->S ~ (clamp (- (list_len $0) $1) 0 100000):
 ; Flip bits of the record and of the key, cut the record off: the same machine is read, or none.
 fn flips(Jb S S I I)->(+ S I) eff(fs.read fs.write net clock) ~ (clamp $3 0 1000):
   (if (<= $3 0) (ok $4)
-    (let ((f (if (== (% $3 5) 0) $1 $2)) (b (match (fs_read f) ((_) b"") ((x) x))) (n (bytes_len b)) (o (@rnd_i (.2 $0) $3 2 (if (== (% $3 5) 0) 32 (if (== (% $3 3) 0) 96 n))))
+    (let ((f (if (== (% $3 5) 0) $1 $2)) (b (match (fs_read f) ((_) b"") ((x) x))) (n (bytes_len b)) (top (@rec_len b)) (o (@rnd_i (.2 $0) $3 2 (if (== (% $3 5) 0) 32 (if (!= (% $3 3) 1) top n))))
           (x (if (== (% $3 7) 0) (@sl b 0 o) (@put b o (@b1 (bxor (@at b o) (shl 1 (@rnd_i (.2 $0) $3 3 8)))))))
           (_w (@b_put f x)?) (g (@line (@open (@s (@cat (.1 $0) "/m")) (tup false b"")) (@call_line (@s "kv_put") (@s "{'key':'n','value':'8','cas_mode':2,'commit':true}")))) (a (@flat (.1 g)))
           (same (>= (@find a (@s "cas") 0) 0)) (none (| (>= (@find a (@s "storage_") 0) 0) (>= (@find a (@s "commit_failed") 0) 0)))
           (left (if none (== (match (fs_read f) ((_) b"") ((y) y)) x) true)) (_r (@b_put f b)?))
-      (if (& left (| same none)) (@flips $0 $1 $2 (- $3 1) (+ $4 (if none 1 0))) (err (@cat5 "damage to " f (@cat " at " (@i2 o)) ": " (@txt a))))))
+      (if (& left (if (| (== (% $3 5) 0) (< o top)) none (| same none))) (@flips $0 $1 $2 (- $3 1) (+ $4 (if none 1 0))) (err (@cat5 "damage to " f (@cat " at " (@i2 o)) ": " (@txt a))))))
 fn damage(Jb)->(+ S S) eff(fs.read fs.write net clock):
-  (let ((_a (@play $0 "A new\nA kv_put {'key':'n','value':'7','commit':true}|'durable':true\nA put_file {'path':'/a','content':'text','commit':true}|'durable':true")?) (m (@cat (.1 $0) "/m/machine/"))
-        (d (@cat m (@one_name (@lines (@s (@env0 (@cat "@dir:" m))) 0 (list_new Bytes)) 0 "disk."))) (n (@flips $0 (@cat m "key") d 30 0)?)
+  (let ((_a (@play $0 "A new\nA kv_put {'key':'n','value':'7','commit':true}|'durable':true\nA put_file {'path':'/a','content':'text','commit':true}|'durable':true\nA factotum {'op':'mint_cap'}|cap_\nA factotum {'op':'mint_cap'}|cap_")?) (m (@cat (.1 $0) "/m/machine/"))
+        (d (@cat m (@one_name (@lines (@s (@env0 (@cat "@dir:" m))) 0 (list_new Bytes)) 0 "disk."))) (n (@flips $0 (@cat m "key") d 40 0)?)
         (_b (@play $0 "A new\nA kv_get {'key':'n'}|'value':'7'")?)
         (_c (@px (@cat "/bin/rm\t" d) b"")?) (_d (@play $0 "A new\nA kv_put {'key':'n','value':'8','commit':true}|storage_unavailable\nA > {'jsonrpc':'2.0','id':1,'method':'initialize'}|It does not run now")?))
-    (ok (@cat3 "30 damaged states: " (@i2 n) " refused, the rest harmless; a missing record is refused")))
+    (ok (@cat3 "40 damaged states: " (@i2 n) " refused, the rest harmless; a missing record is refused")))
 
 ; ---- hostile messages ----
 fn mut(I I Bytes I)->Bytes ~ (clamp $3 0 10):
@@ -476,14 +628,14 @@ fn environ(Jb)->(+ S S) eff(fs.read fs.write net clock):
 
 ; ---- runner ----
 fn case1(S Jb)->(+ S S) eff(fs.read fs.write net clock):
-  (case $0 ("messages" (@play $1 (@MESSAGES))) ("resources" (@play $1 (@RESOURCES))) ("sessions" (@play $1 (@SESSIONS))) ("drafts" (@play $1 (@DRAFTS))) ("paths" (@play $1 (@PATHS))) ("seals" (@play $1 (@SEALS))) ("power" (@play $1 (@POWER)))
+  (case $0 ("messages" (@play $1 (@MESSAGES))) ("resources" (@play $1 (@RESOURCES))) ("sessions" (@play $1 (@SESSIONS))) ("drafts" (@play $1 (@DRAFTS))) ("paths" (@play $1 (@PATHS))) ("seals" (@play $1 (@SEALS))) ("power" (@play $1 (@POWER))) ("tasks" (@play $1 (@TASKS))) ("lineage" (@lineage $1)) ("full" (@full $1)) ("old" (@old $1)) ("way" (@way $1))
     ("race" (@race $1)) ("born" (@born $1)) ("crash" (@crash $1)) ("damage" (@damage $1)) ("fuzz" (@fuzz $1)) ("environ" (@environ $1)) (_ (err "no such case")))
 fn dir_of(Bytes I)->S ~ (clamp $1 0 4096):(if (<= $1 0) "" (if (== (@at $0 $1) 47) (@txt (@sl $0 0 $1)) (@dir_of $0 (- $1 1))))
 fn one(S S S)->Bytes eff(fs.read fs.write net clock):
   (let ((b (@s $2)) (e (@find b b"3a" 0)) (n (@txt (@sl b 0 e))) (sd (@u64 (@from b (+ e 1)))) (d (@cat5 $1 "/" n (@i2 sd) "")) (t (clock_now)) (_m (@px (@cat "/bin/mkdir\t-p\t" d) b""))
         (r (@case1 n (tup $0 d sd))) (ms (@cat3 " " (@i2 (- (clock_now) t)) " ms: ")))
     (@s (match r ((x) (@cat5 "FAIL " $2 ms x "\n")) ((x) (@cat5 "ok   " $2 ms x "\n")))))
-fn ALL()->S:"messages:1\nresources:1\nsessions:1\ndrafts:1\npaths:1\nseals:1\npower:1\nrace:1\nborn:1\ndamage:1\ndamage:2\nfuzz:1\nfuzz:2\nenviron:1\ncrash:1\ncrash:2\ncrash:3\ncrash:4\ncrash:5\ncrash:6\ncrash:7\ncrash:8\n"
+fn ALL()->S:"messages:1\nresources:1\nsessions:1\ndrafts:1\npaths:1\nseals:1\npower:1\ntasks:1\nlineage:1\nlineage:2\nlineage:3\nlineage:4\nfull:1\nold:1\nway:1\nrace:1\nborn:1\ndamage:1\ndamage:2\nfuzz:1\nfuzz:2\nenviron:1\ncrash:1\ncrash:2\ncrash:3\ncrash:4\ncrash:5\ncrash:6\ncrash:7\ncrash:8\n"
 fn cli_main([S])->(* I [FW] Bytes Bytes) eff(fs.read fs.write net clock):
   (let ((exe (@env0 "@exe:")) (bin (@dir_of (@s exe) (bytes_len (@s exe)))) (none (list_new FW)))
     (case (get_or $0 1 "")

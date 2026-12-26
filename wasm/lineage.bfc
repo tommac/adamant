@@ -1,0 +1,92 @@
+; ============================================================================
+; The table of tasks (kernel/tasks.bfc): who made which seal. It follows the 2160 bytes of the registers (hal.bfc), 128 bytes
+; a task, oldest first, and holds every seal that can still act, and ended ones until their place is needed.
+;   0 number   8 maker   16 root   24 capability word   32 expiry   40 depth   48 made at (uptime)
+;   56 length of the path that limits it   64 path (48)   112 1 = live, 0 = ended   120 zero
+; A seal that is not in here is refused, whatever its tag says. So ending a task is a change of this table, and it ends what
+; was made from the task too: on the way up from there a maker is missing.
+; ============================================================================
+fn lin(Os)->Bytes:(@from (.0 $0) 2160)
+fn wlin(Os Bytes)->Os:(@wregs $0 (bytes_concat (@sl (.0 $0) 0 2160) $1))
+; Place of the live task $1 in table $0 from $2 on, or -1.
+fn lin_at(Bytes I I)->I ~ (clamp (- (bytes_len $0) $2) 0 8192):
+  (if (>= $2 (bytes_len $0)) -1
+    (if (& (== (@ld64 $0 $2) $1) (== (@ld64 $0 (w+ $2 112)) 1)) $2 (@lin_at $0 $1 (+ $2 128))))
+; Is live task $1 the task $2 or made from it, by whatever steps, and does its way end at the owner (1)? $3 = met $2 already.
+fn lin_way(Bytes I I B)->B ~ (clamp $1 0 4294967296):
+  (let ((o (@lin_at $0 $1 0)) (up (@ld64 $0 (w+ o 8))) (met (| $3 (== $1 $2))))
+    (if (< o 0) false
+      (case (@task_step $1 up (if (>= (@lin_at $0 up 0) 0) 1 0))
+        (1 (| met (== $2 1)))
+        (2 (@lin_way $0 up $2 met))
+        (_ false))))
+fn lin_under(Bytes I I)->B:(@lin_way $0 $1 $2 false)
+; Live tasks from $1 on that have not expired at $2.
+fn lin_live(Bytes I I I)->I ~ (clamp (- (bytes_len $0) $1) 0 8192):
+  (if (>= $1 (bytes_len $0)) $3 (@lin_live $0 (+ $1 128) $2 (+ $3 (if (@lin_dead $0 $1 $2) 0 1))))
+fn lin_dead(Bytes I I)->B:(| (!= (@ld64 $0 (w+ $1 112)) 1) (== (@cap_alive (@ld64 $0 (w+ $1 32)) $2) 0))
+; The table with a place left: without its oldest task that can no longer act, if all 64 are taken. What was made from that one
+; cannot act either, because it ended with it or before it. $1 = from where, $2 = uptime
+fn lin_room(Bytes I I)->Bytes ~ (clamp (- (bytes_len $0) $1) 0 8192):
+  (if (| (< (bytes_len $0) 8192) (>= $1 (bytes_len $0))) $0
+    (if (@lin_dead $0 $1 $2) (bytes_concat (@sl $0 0 $1) (@from $0 (+ $1 128))) (@lin_room $0 (+ $1 128) $2)))
+; Table $0 with $1 and everything made from it ended: (table, how many). $1 = 1 ends all. $2 = the table before, $3 = next place
+fn lin_end(Bytes I Bytes I I)->(* Bytes I) ~ (clamp (- (bytes_len $2) $3) 0 8192):
+  (if (>= $3 (bytes_len $2)) (tup $0 $4)
+    (if (& (== (@ld64 $2 (w+ $3 112)) 1) (@lin_under $2 (@ld64 $2 $3) $1))
+      (@lin_end (@put64 $0 (w+ $3 112) 0) $1 $2 (+ $3 128) (+ $4 1))
+      (@lin_end $0 $1 $2 (+ $3 128) $4)))
+
+; What the table says about the maker $1, 0 for the owner: its field at offset $2.
+fn lin_of(Os I I)->I:(let ((t (@lin $0)) (o (@lin_at t $1 0))) (if (< o 0) 0 (@ld64 t (w+ o $2))))
+; Is seal $1 with word $2, expiry $3 and path $4 a task that can act? The table has to say of it what the seal says.
+fn task_live(Os I I I Bytes)->B:
+  (let ((t (@lin $0)) (o (@lin_at t $1 0)))
+    (if (< o 0) false
+      (& (== (@sl t (w+ o 24) (w+ o 40)) (bytes_concat (@st64 $2) (@st64 $3)))
+        (& (== (@sl t (w+ o 56) (w+ o 112)) (bytes_concat (@st64 (bytes_len $4)) (@fit $4 48))) (@lin_under t $1 1)))))
+; The kernel's answer to the wish of caller $3 for a task with word $1 and expiry $2. Its number is the next one.
+fn admits(Os I I Au)->I:
+  (@task_admit (.0 $3) $1 (@r $0 968) $2 (.2 $3) (w+ (@r $0 16) 1) (@lin_of $0 (.2 $3) 40) (@lin_live (@lin $0) 0 (@uptime $0) 0))
+; Write that task into the table and use up its number. $3 = path that limits it, or empty
+fn task_add(Os I I Bytes I Au)->Os ? (& (@allowed 35 $4 $5) (== (@admits $0 $1 $2 $5) 200)):
+  (let ((n (w+ (@r $0 16) 1)) (up (.2 $5)))
+    (@wlin (@w $0 16 n)
+      (@j (list Bytes (@lin_room (@lin $0) 0 (@uptime $0)) (@st64 n) (@st64 up) (@st64 (@task_root up (@lin_of $0 up 16) n)) (@st64 $1) (@st64 $2)
+            (@st64 (+ (clamp (@lin_of $0 up 40) 0 16) 1)) (@st64 (@uptime $0)) (@st64 (bytes_len $3)) (@fit $3 48) (@st64 1) (@st64 0)))))
+; May caller $0 end task $1 of table $2? Its own, and those made from it; for the owner that is every one.
+fn governs(Au I Bytes)->B:(@lin_under $2 $1 (.2 $0))
+; End task $1 and everything made from it, and audit that as event $2 with its number: (state, how many).
+fn task_end(Os I S I Au)->(* Os I) ? (& (@allowed 35 $3 $4) (@governs $4 $1 (@lin $0))):
+  (let ((e (@lin_end (@lin $0) $1 (@lin $0) 0 0))) (tup (@aud_ring (@wlin $0 (.0 e)) (bytes_concat (@s $2) (@dec $1)) 200) (.1 e)))
+; End all of them.
+fn tasks_end(Os I Au)->Os ? (@allowed 36 $1 $2):(@wlin $0 (.0 (@lin_end (@lin $0) 1 (@lin $0) 0 0)))
+
+; --- the operations of adamant_factotum ---------------------------------------------------------
+fn t_revoke_cap(Os Bytes I Au)->Tr ? (@allowed 35 $2 $3):
+  (let ((p (@ju $1 (@s "\"principal\"") 10)))
+    (if (!= (.0 p) 1) (@args $0)
+      (if (@governs $3 (.1 p) (@lin $0)) (@ended (@task_end $0 (.1 p) "factotum:revoke_cap " $2 $3) (.1 p))
+        (@bad (@refuse $0 (bytes_concat (@s "denied:factotum:revoke_cap ") (@dec (.1 p))) 404)
+          (@s "{\"ok\":false,\"error\":\"no_such_task\",\"hint\":\"principal is the number of a live seal that you made, or that was made from one of yours; op list_caps shows them\"}")))))
+fn ended((* Os I) I)->Tr:
+  (@ok (.0 $0) (@j (list Bytes (@s "{\"ok\":true,\"revoked\":") (@dec $1) (@s ",\"ended\":") (@dec (.1 $0)) (@s "}"))))
+; The tasks that the caller governs, and itself; for the owner all of them, ended ones too.
+fn caps_l(Os Bytes I I Bytes)->Bytes ~ (clamp (- (bytes_len $1) $2) 0 8192):
+  (if (>= $2 (bytes_len $1)) $4
+    (let ((n (@ld64 $1 $2)) (me (@r $0 976)) (dead (@lin_dead $1 $2 (@uptime $0))) (f (w+ $2 24)))
+      (if (if (== me 1) false (if dead true (! (@lin_under $1 n me)))) (@caps_l $0 $1 (+ $2 128) $3 $4)
+        (@caps_l $0 $1 (+ $2 128) (+ $3 1)
+          (@j (list Bytes $4 (@opt (> $3 0) b"2c") (@s "{\"principal\":") (@dec n) (@s ",\"maker\":") (@dec (@ld64 $1 (w+ $2 8))) (@s ",\"root\":") (@dec (@ld64 $1 (w+ $2 16)))
+            (@s ",\"rights\":") (@dec (band (@ld64 $1 f) 511)) (@s ",\"ns_mask\":") (@dec (bits (@ld64 $1 f) 24 8))
+            (@opt (> (@ld64 $1 (w+ $2 56)) 0) (@j (list Bytes (@t_you_path) (@sl $1 (w+ $2 64) (w+ (w+ $2 64) (@ld64 $1 (w+ $2 56)))) b"22")))
+            (@t_fac_mnt6) (@dec (@ld64 $1 (w+ $2 32))) (@s ",\"live\":") (@tf (if dead 0 1)) (@s "}")))))))
+fn t_caps(Os I Au)->Tr ? (@allowed 35 $1 $2):
+  (@ok $0 (@j (list Bytes (@s "{\"ok\":true,\"uptime_s\":") (@dec (@uptime $0)) (@s ",\"live\":") (@dec (@lin_live (@lin $0) 0 (@uptime $0) 0)) (@s ",\"of\":64,\"caps\":[") (@caps_l $0 (@lin $0) 0 0 b"") (@s "]}"))))
+; Why the kernel did not admit a task.
+fn mint_no(Os I)->Tr:
+  (case $1
+    (507 (@bad $0 (@s "{\"ok\":false,\"error\":\"too_many_seals\",\"hint\":\"64 seals are live. End one with op revoke_cap, or give seals a ttl_s\"}")))
+    (422 (@bad $0 (@s "{\"ok\":false,\"error\":\"lineage_too_deep\",\"hint\":\"a seal is at most 16 steps from the owner; ask your maker for one\"}")))
+    (409 (@bad $0 (@t_err_internal)))
+    (_ (@bad $0 (@t_err_cap_403))))

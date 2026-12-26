@@ -51,7 +51,14 @@ counters and the like, use `cas_mode` 1 with `expected_version`.
 
 To give another agent less than you have, mint a seal with `adamant_factotum` (`op: mint_cap`) and start its Parley with the seal in
 `PARLEY_SEAL`. With `path` instead of `ns_mask` the seal is limited to one part of `/web` or `/kv`, for example `/kv/orders/`.
-`revoke_all` ends all seals at once, also in processes that are already running.
+The machine remembers who made which seal, also after a restart: `list_caps` shows the seals made from yours, and `revoke_cap` with
+`principal`, the `id` that `mint_cap` answered, ends one of them and every seal made from it. Others go on. `revoke_all` ends all seals at
+once. All of this counts at once, also in processes that are already running, and no rollback or restored snapshot brings an ended seal
+back. At most 64 seals are live, each at most 16 steps from the owner. This is the first part of [a larger goal](../docs/AGENT_OS_GOAL.md).
+
+**Seals from version 1.2.0 and earlier end with this version.** Their machine did not write down who made them, so they can't be checked.
+Mint new ones. Files, records and everything else are kept. Once this version has written to a state directory, 1.2.0 reports it as damaged
+and changes nothing.
 
 ## State directory
 
@@ -60,7 +67,7 @@ To give another agent less than you have, mint a seal with `adamant_factotum` (`
 | File | Contents |
 |---|---|
 | `key` | 32 random bytes from which every other key is derived, the time of birth and the instance id |
-| `disk.<record>` | the volume in Adamant's format 2, with its rollback floor, seal epoch and an HMAC |
+| `disk.<record>` | the volume in Adamant's format 2, with its rollback floor, seal epoch, the table of who made which seal, and an HMAC |
 | `now.<record>` | empty; its name says which record is in force |
 
 A commit writes a new `disk.` file, flushes it and renames `now.<old>` to `now.<new>`. The rename succeeds for one process only and is the
@@ -71,7 +78,7 @@ moment of the commit.
 | Part | Written in |
 |---|---|
 | Kernel policy, from `kernel/`, `fs/`, `db/`, `crypto/`, `net/` and `services/`, unchanged | BAIFAI |
-| Storage, cryptography, tools, JSON: `../wasm/{lib,crypto,x509,text,authority,hal,ledger,json,tools}.bfc`, shared with the browser build | BAIFAI |
+| Storage, cryptography, tools, JSON: `../wasm/{lib,crypto,x509,text,authority,hal,ledger,json,tools,lineage}.bfc`, shared with the browser build | BAIFAI |
 | MCP over standard input and output, state directory: `parley.bfc`, `main.bfc` | BAIFAI |
 | Tests: `check.bfc` | BAIFAI |
 | Compiler, and the backend that writes the finished and signed program: `toolchain/native.bfc` in the BAIFAI repository | BAIFAI |
@@ -98,7 +105,8 @@ Once per new machine Parley runs `/bin/mkdir -m 700`, because BAIFAI cannot yet 
   programs for macOS.
 - **Only on the same computer.** An agent elsewhere needs a connection that carries standard input and output, such as SSH.
 - Seals expire by the computer's clock. Setting it back makes them last longer.
-- Private-key arithmetic is not constant time. Drafts and audit entries since the last commit are lost when the process ends.
+- Private-key arithmetic is not constant time. Drafts and audit entries since the last commit are lost when the process ends. A seal that
+  was made or ended lasts without a commit, but its audit entry does not.
 - Control characters in key-value records, other than tab and line ends, read back as spaces.
 
 ## Tests
@@ -111,6 +119,8 @@ The tests are written in BAIFAI. They cover:
 
 - the protocol, seals, seals for one path, drafts, search, resources, several sessions at once, and damaged messages
 - processes that race to create a machine, and to raise one counter
+- who made which seal: four runs of 100 random mints, endings and restored snapshots, each step on a machine just loaded from the disk,
+  against a model of what has to be live; a full table; records of the format before; and tables with a broken way to the owner
 - damaged key and volume files
 - a disk that kills the process or fails at any one step of four commits: what is found afterwards is always a whole state, and never
   one older than the last commit that was reported as durable. Each step there is flushed to the disk as in normal use
