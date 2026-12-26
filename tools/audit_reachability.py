@@ -21,7 +21,8 @@ def audit() -> dict:
         for f in sorted((ROOT / d).rglob("*.bfc")):
             text = re.sub(r";.*", "", f.read_text())
             for part in re.split(r"(?m)^fn\s+", text)[1:]:
-                calls[part.split()[0]] = set(re.findall(r"@([A-Za-z0-9_]+)", part))
+                # "fn name 3:" and "fn name(I I)->I": the name ends where its characters do.
+                calls[re.match(r"[A-Za-z0-9_]+", part)[0]] = set(re.findall(r"@([A-Za-z0-9_]+)", part))
     asm = "".join(re.sub(r"//.*", "", f.read_text()) for f in (ROOT / "hal/arm64").glob("*.S"))
     direct = set(re.findall(r"\b(?:invoke\s+|bf_)([A-Za-z0-9_]+)", asm)) & calls.keys()
     seen, todo = set(direct), list(direct)

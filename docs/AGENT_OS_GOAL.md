@@ -11,7 +11,8 @@ Adamant should answer three questions about every effect of an agent, and of eve
 | 3 | **How much?** | A child or branch gets a part of its maker's budget, never a copy. An effect reserves before it runs and settles afterwards. |
 
 All three hang on one object, the **task**, and on one path that no effect can go around. The source is the report *The Top Three Missing
-Operating-System Primitives for AI Agents* (25 December 2026). Its order of work is kept: lineage first, branches of whole sessions late.
+Operating-System Primitives for AI Agents* (25 December 2026). Its order of work is kept: lineage first, branches late. How it is built
+is in [the design](AGENT_OS_DESIGN.md).
 
 ## Milestones
 
@@ -22,8 +23,8 @@ branch that doubles an effect, or one restart that gives back spent budget refut
 |---|---|---|---|
 | **M1** | Lasting task identity, parentage, records of delegation, journal heads, roots only from outside | Random delegations and restarts keep the parentage and make no unauthorized root | Lineage done in Parley and in the browser build's code. Journal heads and the ARM64 image are open. |
 | **M2** | Conditions on arguments, revocation of one subtree, budgets with several dimensions | Changed arguments, old tokens, forks, retry storms and crashes are refused or bounded | Revocation of a subtree done with M1. The rest is open. |
-| **M3** | Remote effects with descriptors, idempotency keys, receipts, and a state for "outcome unknown" | A crash around the submission never repeats an effect silently and never claims a rollback that did not happen | Open |
-| **M4** | Branches of process, model and session state together with files, records and services | Replays are equivalent in what was observed; branches share neither authority nor budget | Open |
+| **M3** | Effects outside as signed orders with a number, a key of the caller, receipts, and a state for "outcome unknown" | A crash around the submission never repeats an effect silently and never claims a rollback that did not happen | Open |
+| **M4** | Branches of files and records that a maker adopts or drops. The report also asks for process and model state; the machine runs no model and has none | Of three branches one is adopted, the others leave only what they spent and their journal; branches share neither authority nor budget | Open |
 | **M5** | Target hardware, fuzzing, measured cost, independent attempts to go around the path | Results on Graviton, not inferred from emulation | Open |
 
 ## Where Adamant stood
@@ -64,16 +65,18 @@ table in [`wasm/lineage.bfc`](../wasm/lineage.bfc).
    it. Only a budget (M2) prevents that.
 4. **The first requester.** A task records its maker, not the person or program that the owner acted for.
 
-## Next: M2
+## Next
 
-In this order, each with its attack before its happy path:
+In this order, each with its attack before its happy path. [The design](AGENT_OS_DESIGN.md) has the details.
 
-1. **Budgets.** Give each task a vector: calls, bytes written, commits, seconds. Making a task moves a part of the maker's vector to it;
-   ending it returns what is left. An operation reserves before it runs. Test: random forks, crashes and retries, and the sum over a
-   subtree never exceeds what its root was given.
-2. **Conditions on arguments.** A seal states what an operation may be called with, such as the keys, the largest value, how often and
-   until when. Test: a request changed after its approval is refused.
-3. **Both in the same table**, so that a revocation, a budget and a condition are read in one step and can't disagree.
+1. **The rest of M1 without the ARM64 image:** a journal that lasts, and `for`, who asked for a task.
+2. **Budgets (M2).** Making a task moves a part of its maker's budget to it, a durable act takes some, ending it returns the rest.
+   Test: random makers, commits, crashes, retries and restored snapshots, and what is left plus what was spent stays what the root got.
+3. **Conditions (M2).** A path below which a task may write, and what an order may say. Test: a request changed after its approval is
+   refused.
+4. **Orders (M3)**, then **branches (M4)**.
+5. **One story as a test:** ask three suppliers, place at most one order below $500, with a crash, a race and a page that lies.
+   After it an agent that has not seen this work tries to go around the rules.
 
 ## What this will not claim
 

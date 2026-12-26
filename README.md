@@ -109,7 +109,7 @@ flowchart LR
 | [`proof/`](proof/) | Independent AArch64 machine-code decoder (`validate.py`) and Lean 4 (`v4.37.1`) equivalence theorem generator (`prove.py`, `Arm64.lean`) |
 | [`tools/`](tools/) | Self-hosted build pipeline (`build.py`), `fsck_msdos`-verified GPT+FAT32+Merkle image builder (`disk.py`), ARM64 emulation + live OpenSSL TLS 1.3 test harness (`check_emulation.py`), and zero-dependency Agent SDK (`adamantctl.py`) |
 | [`cloud/aws/`](cloud/aws/) | AWS EBS Direct 1 GiB sparse AMI builder, launch, claim and live qualification on EC2 Graviton (`deploy_ec2.py`; `live_qualification_v1.2.0.json` and `live_qualification_v1.1.0.json` are the records of these versions, `live_qualification.json` that of an earlier image), and AWS Marketplace CloudFormation & Catalog kit |
-| [`docs/`](docs/) | [`ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`SECURITY.md`](docs/SECURITY.md), [`REVIEW_STATUS.md`](docs/REVIEW_STATUS.md), [`AI_AGENT_PROTOCOL.md`](docs/AI_AGENT_PROTOCOL.md) the design note [`NAMES_AND_CREDENTIALS.md`](docs/NAMES_AND_CREDENTIALS.md) and the goal [`AGENT_OS_GOAL.md`](docs/AGENT_OS_GOAL.md) |
+| [`docs/`](docs/) | [`ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`SECURITY.md`](docs/SECURITY.md), [`REVIEW_STATUS.md`](docs/REVIEW_STATUS.md), [`AI_AGENT_PROTOCOL.md`](docs/AI_AGENT_PROTOCOL.md), the design note [`NAMES_AND_CREDENTIALS.md`](docs/NAMES_AND_CREDENTIALS.md), the goal [`AGENT_OS_GOAL.md`](docs/AGENT_OS_GOAL.md) and its [design](docs/AGENT_OS_DESIGN.md) |
 | [`evolution/`](evolution/) | Unsigned BAIFAI language evolution proposals (`feedback.json`, `ADAMANT_ITERATIONS.md`) |
 
 ---
