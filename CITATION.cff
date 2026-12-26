@@ -8,11 +8,11 @@ authors:
     affiliation: "certXiv Editorial & Verification Lab"
     email: tom@certXiv.org
 repository-code: "https://github.com/tommac/adamant"
-url: "https://certxiv.org/abs/certxiv:2612.00177v2"
+url: "https://certxiv.org/abs/certxiv:2612.00177v3"
 identifiers:
   - type: url
-    value: "https://certxiv.org/abs/certxiv:2612.00177v2"
-    description: "Primary publication record in certXiv, version 2"
+    value: "https://certxiv.org/abs/certxiv:2612.00177v3"
+    description: "Primary publication record in certXiv, version 3"
   - type: doi
     value: "10.5281/zenodo.25647348"
     description: "Zenodo archive of version 2 of the paper"
@@ -32,5 +32,4 @@ preferred-citation:
   issue: 12
   year: 2026
   month: 12
-  url: "https://certxiv.org/abs/certxiv:2612.00177v2"
-  doi: "10.5281/zenodo.25647348"
+  url: "https://certxiv.org/abs/certxiv:2612.00177v3"
