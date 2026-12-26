@@ -2,4 +2,4 @@
 fn cli_main([S])->(* I [FW] Bytes Bytes) eff(fs.read fs.write net clock):
   (if (!= (list_len $0) 2)
     (tup 2 (list_new FW) b"" (@s "usage: parley serve        MCP on standard input and output, one JSON-RPC message a line\n       parley 'MESSAGE'    answer one message\nPARLEY_DIR   state directory, default $HOME/.parley\nPARLEY_SEAL  capability seal that limits this process; without it the process acts as the owner\n"))
-    (let ((r (@serve_line (@serve_init) (get_or $0 1 "")))) (tup 0 (list_new FW) (.2 r) b"")))
+    (let ((r (@serve_line (@serve_init) (@s (get_or $0 1 ""))))) (tup 0 (list_new FW) (.2 r) b"")))
