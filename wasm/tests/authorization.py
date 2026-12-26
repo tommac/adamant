@@ -189,6 +189,12 @@ def with_fn(src: gate.Source, name: str, new: str) -> gate.Source:
     return out
 
 
+def renamed(new: str, name: str, t: str) -> str:
+    """A variant under a name of its own. What it calls is the function it was made from, never itself, so it has no measure."""
+    dec = gate.Fn(name, t).dec
+    return t.replace(f"fn {name}", f"fn {new}", 1).replace(f" ~ {dec}" if dec else "\0", "", 1)
+
+
 def compiles(paths: list[Path], compiler: Path, extra: list[str]) -> None:
     """An ordinary guest build of a program with every variant added under a name of its own."""
     host = os.environ.get("BAIFAI_BIN", build.BAIFAI / "target/release/baifai")
@@ -242,7 +248,7 @@ def main() -> None:
     own_compiler = build.BAIFAI / "target/baifai/rebuilt.bf"
     programs = [(port, gate.sources(), build.ROOT / "toolchain/rebuilt.bf")] + [(parley, gate.parley(), own_compiler)] * own_compiler.exists()
     with ThreadPoolExecutor(gate.jobs()) as pool:
-        built = [pool.submit(compiles, paths, compiler, [t.replace(f"fn {n}", f"fn v{i}_{n}", 1) for i, (s, _, n, t, _) in enumerate(todo) if s is src])
+        built = [pool.submit(compiles, paths, compiler, [renamed(f"v{i}_{n}", n, t) for i, (s, _, n, t, _) in enumerate(todo) if s is src])
                  for src, paths, compiler in programs]
         bad += filter(None, pool.map(judge, todo))
         for b in built:
