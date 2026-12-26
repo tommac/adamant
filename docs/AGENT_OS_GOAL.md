@@ -21,7 +21,7 @@ branch that doubles an effect, or one restart that gives back spent budget refut
 
 | | Target | Acceptance test | State |
 |---|---|---|---|
-| **M1** | Lasting task identity, parentage, records of delegation, journal heads, roots only from outside | Random delegations and restarts keep the parentage and make no unauthorized root | Lineage done in Parley and in the browser build's code. Journal heads and the ARM64 image are open. |
+| **M1** | Lasting task identity, parentage, records of delegation, journal heads, roots only from outside | Random delegations and restarts keep the parentage and make no unauthorized root | Written and tested in Parley; its cost is not measured yet. The browser build has the same code, but its seals and journal end when the page is reloaded. The ARM64 image is open. |
 | **M2** | Conditions on arguments, revocation of one subtree, budgets with several dimensions | Changed arguments, old tokens, forks, retry storms and crashes are refused or bounded | Revocation of a subtree done with M1. The rest is open. |
 | **M3** | Effects outside as signed orders with a number, a key of the caller, receipts, and a state for "outcome unknown" | A crash around the submission never repeats an effect silently and never claims a rollback that did not happen | Open |
 | **M4** | Branches of files and records that a maker adopts or drops. The report also asks for process and model state; the machine runs no model and has none | Of three branches one is adopted, the others leave only what they spent and their journal; branches share neither authority nor budget | Open |
@@ -48,34 +48,39 @@ table in [`wasm/lineage.bfc`](../wasm/lineage.bfc).
 - **Nothing brings a task back.** The table is not part of the volume, so neither a rollback nor a restored snapshot changes it. A process
   that is running takes it over before its next answer, also while it has uncommitted records.
 - **Bounds:** 64 live tasks, 16 steps from the owner. Past them minting is refused.
+- **What lasts is written down.** `journal` shows a task the durable steps of itself and of what was made from it: when, who, what, with
+  which result and at what cost. The entry becomes durable together with its step, so no crash separates them, and no rollback or
+  restored snapshot removes it. The newest 256 stay, chained by HMAC-SHA-256 over all there ever were, with a head for each task.
+  The code is in [`wasm/journal.bfc`](../wasm/journal.bfc).
+- **`for`** says who asked the owner for a task, in up to 48 characters. Only the owner can state it.
 
 | Claim | Evidence |
 |---|---|
 | The kernel admits a task only with no more rights, trees or time than its maker, with a new number, and within the bounds | Proven for every input by BAIFAI's strict gate (`make tasks`) |
 | No call reaches minting, ending or listing without the kernel's decision; no call writes a task that was not admitted, or ends one that the caller does not govern | Proven by [`wasm/gate.py`](../wasm/gate.py), function by function, with the limits that file states |
 | Makers, roots and endings survive restarts, races for the disk and restored snapshots | Tested in Parley against a model: `lineage`, `tasks`, `full` and `old` in [`parley/check.bfc`](../parley/check.bfc) |
+| Every function that makes something last writes a journal entry | Read off the source by `wasm/gate.py`, not proven: it checks that the function calls the journal, not on which of its branches |
+| Each durable step has exactly its entries, and a killed process never loses the entry of a mint or ending that was answered | Tested in Parley: `lineage` compares the count after each of 400 random steps, `mints` kills or fails the disk at every step of three mints and an ending, `journal` and `long` cover who may read what, and more than 256 entries |
 | The machine code of these rules matches their source | **Not shown.** The Lean proofs cover the ARM64 image, which does not contain them. |
 
 ### Still open in M1
 
-1. **A journal for each task.** The machine has one audit chain. An entry names its principal, but making or ending a seal does not make
-   the entry last: until the next commit, a restart loses it. 1.2.0 does the same. The seal itself and its ending do last.
-2. **The ARM64 image.** It still has only `revoke_all`, and it ends every seal at a restart.
-3. **One task can take every place.** A task that may make seals can fill the table, and then nobody else can make one until the owner ends
+1. **The ARM64 image.** It still has only `revoke_all`, and it ends every seal at a restart.
+2. **One task can take every place.** A task that may make seals can fill the table, and then nobody else can make one until the owner ends
    it. Only a budget (M2) prevents that.
-4. **The first requester.** A task records its maker, not the person or program that the owner acted for.
+3. **Refusals are not in the journal.** They are in the audit log, which is part of the volume and loses at a restart what no commit has
+   stored.
 
 ## Next
 
 In this order, each with its attack before its happy path. [The design](AGENT_OS_DESIGN.md) has the details.
 
-1. **The rest of M1 without the ARM64 image:** a journal that lasts, and `for`, who asked for a task.
-2. **Budgets (M2).** Making a task moves a part of its maker's budget to it, a durable act takes some, ending it returns the rest.
+1. **Budgets (M2).** Making a task moves a part of its maker's budget to it, a durable act takes some, ending it returns the rest.
    Test: random makers, commits, crashes, retries and restored snapshots, and what is left plus what was spent stays what the root got.
-3. **Conditions (M2).** A path below which a task may write, and what an order may say. Test: a request changed after its approval is
+2. **Conditions (M2).** A path below which a task may write, and what an order may say. Test: a request changed after its approval is
    refused.
-4. **Orders (M3)**, then **branches (M4)**.
-5. **One story as a test:** ask three suppliers, place at most one order below $500, with a crash, a race and a page that lies.
+3. **Orders (M3)**, then **branches (M4)**.
+4. **One story as a test:** ask three suppliers, place at most one order below $500, with a crash, a race and a page that lies.
    After it an agent that has not seen this work tries to go around the rules.
 
 ## What this will not claim

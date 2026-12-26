@@ -36,6 +36,45 @@ SHA-256 `4542965b0d9f24e64b836ee3ffa89f052a994f8381b8c882ae52fd8ca6906fe0`).
 | 20 | `BFC-OWNED-STATE-030` | State whose items have an owner, so that touching the item of another principal needs a proof of the right | Unsigned proposal. Observed: every operation asked the authorization table, and still a commit published the unfinished work of others, because the table knows trees and rights, not whose a change is. Version 1.2.0 gives every draft an author (R-25 to R-27). Retained failures are listed below |
 | 22 | `BFC-REPLY-ORDER-032` | An answer leaves the process before a later request changes the disk, in every flush mode | Unsigned proposal. Observed: with `BAIFAI_FS_FLUSH=os` a killed process had two commits on the disk that nobody had been told about; all 8 crash groups of Parley failed. With the full flush all 150 faults pass. Changed in BAIFAI `e6d6356`, on its `main`; the pinned 2.0.0 doesn't have it. The acceptance test passes with it |
 | 22 | `BFC-NATIVE-TARGETS-033` | A target argument for BAIFAI's backend and runtime, first Linux on ARM64 | Unsigned proposal. Observed: without the C backend Parley can be built for macOS on ARM64 only |
+| 23 | `BFC-GATE-CASES-034` | Prove a promise by the path that the body takes, and treat `sel` like `if` | Unsigned proposal. Observed: seven of nine rules written with nested `sel` were not proven |
+| 23 | `BFC-GATE-BITS-035` | A decision procedure for `band`, `bor`, `bxor` and constant shifts, bit by bit | Unsigned proposal. Observed: the gate does not follow that a right absent in one set is absent in a set inside it |
+| 23 | `BFC-BRACKETS-036` | Every surplus or missing bracket in one answer, with the repair | Unsigned proposal. Observed: 22 declarations with one bracket too many in iteration 23, 31 in iteration 24 |
+| 24 | `BFC-PROOF-REACH-037` | A proof counts only the values it depends on, and a proof that gives up says so with the limit | Unsigned proposal. Observed: two new fields in the machine's state made the proof of an unchanged function fail that uses neither |
+
+## Iteration 24: a journal that lasts
+
+The rest of milestone M1 without the ARM64 image, by [the design](../docs/AGENT_OS_DESIGN.md). Each step that lasts has an entry in a journal
+beside the volume, chained by HMAC, with a chain for each task (`wasm/journal.bfc`, `op: journal`). `mint_cap` takes `for`, who asked the
+owner. Parley's record is a small head with table and journal, and has the disk image only when the volume has changed.
+
+- **Every step has its entry.** Four runs of 100 random steps count the entries after each step and work out the chain of every task again.
+- **Killed or failed at each disk step** of three mints and one ending, 147 faults: whatever was answered is in the table and the journal.
+  Between 10 and 15 whole steps in each quarter had not been answered. That is allowed, because the caller did not hear of them.
+- **15 breaks made on purpose**, each noticed by at least one test.
+- **The gate proves 84 functions and 29 actions.** That each step writes its entry is read off the source, not proven.
+
+- **The browser build:** page 51 of 51, audit rules 117, former gaps 4, the kernel's security suites 159 passed and none failed, 64 do not
+  apply. Compared with the recorded ARM64 image, 12 scenarios about seals and keys, 2,658 exchanges: no difference. The image ran in an emulator.
+
+**Not finished**, because the work was paused on 26 December 2026 (see [the resume note](../docs/AGENT_OS_RESUME.md)):
+
+- **Speed is not measured**, neither against 1.2.0 nor a seal on a full machine against one on an empty machine. The Mac had a load of 300 to 400.
+- **`make parley-check` has not run as a whole on the last sources.** All its groups passed before the last change, which put the length of a
+  header in the shared code into one constant.
+- **One unit test fails:** `test_coverage.py` counts 215 functions in the image and 223 in the sources. The image in `target/` was copied from
+  a build without `kernel/tasks.bfc`, which has 8. It probably needs a new image; that is not checked.
+
+Attempts that failed, kept here:
+
+- **The gate refused a function that had not changed**, only because the state had grown. See `BFC-PROOF-REACH-037`. `mcp_do` is now split.
+- **The page of the browser build no longer claimed its machine.** `os_reg` read registers behind a header that had become 8 bytes longer.
+  All tests of Parley, the gate and the strict proofs had passed; only the test with a real browser found it. The length is now one
+  constant, `pack_regs`. Three test helpers in JavaScript had it written out too. This is `BFC-LAYOUT-012` once more.
+- **A commit that also reserved record versions counted as two writes.** The random runs found it: 7 entries, not 6. One call is now one
+  write, and the reservation keeps an entry of its own.
+- **The first journal was not valid JSON**, because names had no quotes. The tests now parse the text inside every answer.
+- **The new test group `mints` was missing from the list** that `make parley-check` runs. It had only run by name.
+- **31 declarations had surplus closing brackets**, which `BFC-BRACKETS-036` is about.
 
 ## Iteration 23: who made which seal
 

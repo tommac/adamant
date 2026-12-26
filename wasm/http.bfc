@@ -420,8 +420,14 @@ fn mcp(Os Rq Bytes)->Rp:
     (if (& (!= (.1 z) 200) (== (.3 z) 1)) (@early (.0 z) 403 (@t_err_tls)) (@mcp_do z q (.3 $1) (.4 $1) row a)))
 ; $0 = what authz said about row $4, $1 = request, $2 = HTTP method, $3 = TLS
 fn mcp_do(Vr Mq I I I Au)->Rp ? (== (.1 $0) (@may $4 $5)):
-  (let ((o (.0 $0)) (q $1) (id (.0 q)) (wd (@mcp_route_v2 $2 id (sel (== (.1 $0) 401) 0 1) $3))
-        (open (@j (list Bytes (@t_rpc_open) (.3 q) (@t_rpc_res_key))))
+  (let ((o (.0 $0)) (q $1) (wd (@mcp_route_v2 $2 (.0 q) (sel (== (.1 $0) 401) 0 1) $3)))
+    (if (@mcp_runs wd (.0 q) (.2 q)) (let ((t (@tool_if $0 $4 (.1 q) $5))) (@json (.0 t) wd (@wrap (@j (list Bytes (@t_rpc_open) (.3 q) (@t_rpc_res_key) (@t_mcp_res_open))) t)))
+      (@mcp_say o q wd $2 $3)))
+; Whether route $0 of method $1 with id state $2 runs a tool. Everything else has a fixed answer, which mcp_say gives.
+fn mcp_runs(I I I)->B:
+  (let ((k (bits $0 16 8))) (& (& (& (!= k 19) (!= k 20)) (& (!= k 23) (!= k 24))) (& (!= $2 0) (case $1 (1 false) (2 false) (3 false) (4 false) (28 false) (29 false) (_ true)))))
+fn mcp_say(Os Mq I I I)->Rp:
+  (let ((o $0) (q $1) (id (.0 q)) (wd $2) (open (@j (list Bytes (@t_rpc_open) (.3 q) (@t_rpc_res_key))))
         (uri (if (== id 29) (@jstr (.1 q) (@t_jkey_uri) 96) (tup 0 b""))))
     (case (bits wd 16 8)
       (19 (@bare o wd))
@@ -434,11 +440,10 @@ fn mcp_do(Vr Mq I I I Au)->Rp ? (== (.1 $0) (@may $4 $5)):
             (1 (@json o wd (@j (list Bytes open (@t_mcp_init_res) (@init_you o) (@t_cat_item_p4) (@s "}")))))
             (3 (@json o wd (@j (list Bytes open (@t_empty_obj) (@s "}")))))
             (4 (@json o wd (@j (list Bytes open
-                 (if (== $3 0) (@t_mcp_clear_tools_res) (if (== (@authed o) 1) (@tools_seen o (@t_mcp_tools_res)) (@t_mcp_pub_tools_res))) (@s "}")))))
+                 (if (== $4 0) (@t_mcp_clear_tools_res) (if (== (@authed o) 1) (@tools_seen o (@t_mcp_tools_res)) (@t_mcp_pub_tools_res))) (@s "}")))))
             (28 (@json o wd (@j (list Bytes open (@t_mcp_res_list) (@s "}")))))
-            (29 (if (== (.0 uri) 2) (@json o (@mcp_route_v2 $2 0 1 $3) (@t_rpc_err_400))
-                  (@json o wd (@j (list Bytes open (@res_read (if (== (.0 uri) 0) (@t_res_default_uri) (.1 uri))) (@s "}"))))))
-            (_ (let ((t (@tool_if $0 $4 (.1 q) $5))) (@json (.0 t) wd (@wrap (bytes_concat open (@t_mcp_res_open)) t))))))))))
+            (_ (if (== (.0 uri) 2) (@json o (@mcp_route_v2 $3 0 1 $4) (@t_rpc_err_400))
+                  (@json o wd (@j (list Bytes open (@res_read (if (== (.0 uri) 0) (@t_res_default_uri) (.1 uri))) (@s "}"))))))))))))
 
 ; --- one HTTP exchange -----------------------------------------------------------------------------------
 fn route(Os Rq Bytes)->Rp:
@@ -488,4 +493,4 @@ fn os_disk(Bytes)->Bytes:(@disk_image (@unpack $0))
 ; Generation and MAC of the newest volume on the disk: what the host keeps behind the root key. New whenever the disk is.
 fn os_floor(Bytes)->Bytes:(let ((o (@unpack $0))) (bytes_concat (@rb o 296 8) (@rb o 1552 32)))
 fn os_uart(Bytes)->Bytes:(.5 (@unpack $0))
-fn os_reg(Bytes I)->I:(@ld64 $0 (w+ 80 $1))
+fn os_reg(Bytes I)->I:(@ld64 $0 (w+ (@pack_regs) $1))

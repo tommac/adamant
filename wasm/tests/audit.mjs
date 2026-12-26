@@ -24,8 +24,8 @@ const newest = (list, total, n) => list.length === n && list.every((e, i) => e.s
 
 // Parts of the packed state (pack in hal.bfc): 0 registers, 1 the volume, 2 the drafts of everybody (empty when there are none), 6 refusals.
 function parts(os) {
-  const s = Buffer.from(os.bytes()), out = []; let at = 80;
-  for (let i = 0; i < 18; i++) { const n = s.readUInt32LE(8 + 4 * i); out.push(s.subarray(at, at += n)); }
+  const s = Buffer.from(os.bytes()), out = []; let at = 88;
+  for (let i = 0; i < 20; i++) { const n = s.readUInt32LE(8 + 4 * i); out.push(s.subarray(at, at += n)); }
   return out;
 }
 const volumes = os => parts(os).slice(1, 3);

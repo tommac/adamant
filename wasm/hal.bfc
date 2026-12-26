@@ -11,8 +11,8 @@
 ;   .0 registers   .1 live volume   .2 drafts: files that a principal has changed and not committed, or nothing at all
 ;   .3 disk: ring A, ring B, snapshot banks 0..7, refusal log (ledger.bfc)
 ;   .4 TLS certificate list   .5 UART log   .6 console session (ui.bfc)
-;   .7 refusal log
-type Os = (* Bytes Bytes Bytes [Bytes] Bytes Bytes Bytes Bytes)
+;   .7 refusal log   .8 table of tasks (lineage.bfc)   .9 journal (journal.bfc)
+type Os = (* Bytes Bytes Bytes [Bytes] Bytes Bytes Bytes Bytes Bytes Bytes)
 ;
 ; Registers (8-byte little-endian slots unless noted):
 ;   0 executive state word (x21)   8 seal epoch   16 last seal number   24 auth mode (0 locked,
@@ -37,24 +37,24 @@ type Os = (* Bytes Bytes Bytes [Bytes] Bytes Bytes Bytes Bytes)
 ;   1544 ticks per second   1552 MAC of the volume of generation 296 (32)   ;   Path that limits the caller's seal: 1584 length, 0 = none, 1592 the path (48)
 ;   1640 files that the last commit published
 ;   1648 who wrote record i since the last commit, principal + 1, 0 = it is committed (64 slots)
-;   2160 the table of tasks, 128 bytes for each (lineage.bfc)
+;   2160 last request that made something last, + 1: all that one request makes last is stored in one write
 
 fn r(Os I)->I:(@ld64 (.0 $0) $1)
 fn rb(Os I I)->Bytes:(@sl (.0 $0) $1 (w+ $1 $2))
-fn wregs(Os Bytes)->Os:(tup $1 (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0))
+fn wregs(Os Bytes)->Os:(tup $1 (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0) (.8 $0) (.9 $0))
 fn w(Os I I)->Os:(@wregs $0 (@put64 (.0 $0) $1 $2))
 fn wb(Os I Bytes)->Os:(@wregs $0 (@put (.0 $0) $1 $2))
-fn wlive(Os Bytes)->Os:(tup (.0 $0) $1 (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0))
-fn wdrafts(Os Bytes)->Os:(tup (.0 $0) (.1 $0) $1 (.3 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0))
+fn wlive(Os Bytes)->Os:(tup (.0 $0) $1 (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0) (.8 $0) (.9 $0))
+fn wdrafts(Os Bytes)->Os:(tup (.0 $0) (.1 $0) $1 (.3 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0) (.8 $0) (.9 $0))
 fn wdisk(Os I Bytes)->Os:
   (match (list_set (.3 $0) $1 $2)
     ((_) $0)
-    ((d) (tup (.0 $0) (.1 $0) (.2 $0) d (.4 $0) (.5 $0) (.6 $0) (.7 $0))))
-fn wcert(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) $1 (.5 $0) (.6 $0) (.7 $0))
-fn wsess(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) $1 (.7 $0))
-fn wrlog(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) $1)
+    ((d) (tup (.0 $0) (.1 $0) (.2 $0) d (.4 $0) (.5 $0) (.6 $0) (.7 $0) (.8 $0) (.9 $0))))
+fn wcert(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) $1 (.5 $0) (.6 $0) (.7 $0) (.8 $0) (.9 $0))
+fn wsess(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) $1 (.7 $0) (.8 $0) (.9 $0))
+fn wrlog(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) $1 (.8 $0) (.9 $0))
 fn uart(Os Bytes)->Os:
-  (tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (bytes_concat (bytes_concat (.5 $0) $1) b"0a") (.6 $0) (.7 $0))
+  (tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (bytes_concat (bytes_concat (.5 $0) $1) b"0a") (.6 $0) (.7 $0) (.8 $0) (.9 $0))
 fn disk(Os I)->Bytes:(match (list_get (.3 $0) $1) ((_) b"") ((x) x))
 fn x21(Os)->I:(@r $0 0)
 fn dirty(Os)->Os:(@w $0 0 (putbits (@x21 $0) 56 1 1))
@@ -431,8 +431,14 @@ fn commit_bank(Os Bytes I Au)->(* Os I) ? (@commits $2 $3):
           (let ((o0 (.0 q))
                 (o2 (@wlive (if (== mode 1) (@on_disk o0 v ring) o0) v))
                 (o3 (@w (@w (@w (@w o2 944 (@ld64 v 48)) 288 gen) 112 (@at v 11)) 120 (@ld32 v 44)))
-                (x (@x21 $0)) (x1 (@sys_commit_state x 3 (@at v 10))))
-            (tup (@bump (@w o3 0 (putbits (putbits x1 32 16 (band gen 32767)) 56 1 0)) 200) 1))))))
+                (x (@x21 $0)) (x1 (@sys_commit_state x 3 (@at v 10)))
+                (o4 (@bump (@w o3 0 (putbits (putbits x1 32 16 (band gen 32767)) 56 1 0)) 200)))
+            (tup (if (== mode 1) (@jot (@wrote o4) (.2 $3) $2 gen (@cost 0 (@writes $0) (@lasting (@running $0) v) 0 0) (@last_said $0)) o4) 1))))))
+; Writes that the running request still has to pay for: 1, or 0 when it has made something last already.
+fn writes(Os)->I:(if (== (@r $0 2160) (w+ (@r $0 984) 1)) 0 1)
+fn wrote(Os)->Os:(@w $0 2160 (w+ (@r $0 984) 1))
+; The committed volume that runs, or empty.
+fn running(Os)->Bytes:(let ((at (@r $0 96))) (if (== at 0) b"" (@disk $0 (w- at 1))))
 ; Whatever was uncommitted besides drafts was committed. (svc_all_committed)
 fn all_done(Os)->Os:(@dirt (@w (@wb $0 1648 (@zeros 512)) 1000 0))
 ; Register of the author of the record at $0
@@ -459,7 +465,7 @@ fn reserve(Os)->(* Os I):
             (v0 (@put64 (@put64 (@put64 (@put32 old 36 ring) 24 gen) 48 (@kv_reserve (@r $0 304) (@r $0 944))) 8 meta))
             (v (@sign_vol (@rb $0 1040 32) (@put v0 60160 (@seal_blk (@rb $0 1072 32) (.1 q) s ring gen))))
             (o (@w (@w (@on_disk (.0 q) v ring) 944 (@ld64 v 48)) 288 gen)))
-        (tup (@w (@wlive o (@put (.1 o) 0 (@sl v 0 256))) 0 (putbits (@x21 o) 32 16 (band gen 32767))) 1))))
+        (tup (@jot (@wrote (@w (@wlive o (@put (.1 o) 0 (@sl v 0 256))) 0 (putbits (@x21 o) 32 16 (band gen 32767)))) (@r $0 976) 16 gen (@cost 0 (@writes $0) 0 0 0) (@s "kv:reserve_versions")) 1))))
 ; Versions issued so far are not issued again after a restore.
 fn kv_raise(Os)->Os:(let ((a (@r $0 304)) (b (@r $0 312))) (@w $0 312 (sel (> a b) a b)))
 
@@ -568,7 +574,7 @@ fn snap_restore(Os I I Au)->(* Os I) ? (@allowed 14 $2 $3):
         (if (== (.1 c) 1) (tup (@all_done (@kv_raise (.0 c))) 1) (tup $0 0)))))
 
 ; --- factory volume ----------------------------------------------------------------------
-fn blank()->Os:(tup (@zeros 2160) (@zeros 61696) b"" (list_new Bytes) b"" b"" b"" (@refusals_new))
+fn blank()->Os:(tup (@zeros 2176) (@zeros 61696) b"" (list_new Bytes) b"" b"" b"" (@refusals_new) b"" (@jrn_new))
 fn fac_loop([Bytes] I Bytes)->Bytes ~ (clamp (- (list_len $0) $1) 0 4611686018427387904):
   (match (list_get $0 $1)
     ((_) $2)
@@ -666,7 +672,7 @@ fn boot(Bytes Bytes Bytes I Bytes Bytes)->Os:
   (let ((x0 (putbits (@os_initial) 61 1 0)) (kept (== (bytes_len $4) 72)) (n (bytes_len $2))
         (mine (@has $0 0 (@s "ADMNTDS2"))) (bl (@blank)) (fv (@factory (@site_files)))
         (o0 (@w (@w (@w (@w (@w (@w bl 0 x0) 160 256) 168 256) 208 3145729) 1544 1000000) 264 $3))
-        (o1 (tup (.0 o0) fv b"" (if mine (@cut_l $0 0 11 52 (list_new Bytes)) (@banks 0 (list_new Bytes))) b"" b"" b"" (.7 o0)))
+        (o1 (tup (.0 o0) fv b"" (if mine (@cut_l $0 0 11 52 (list_new Bytes)) (@banks 0 (list_new Bytes))) b"" b"" b"" (.7 o0) (.8 o0) (.9 o0)))
         (oi (@uart (@wb (@restore_rt o1 fv) 1264 (@fit $5 32)) (@s "Adamant OS 1.2 on WebAssembly (kernel and HAL compiled by BAIFAI)")))
         (o2 (if (== (bytes_len $5) 32) (@uart oi (bytes_concat (@s "[IMAGE] sha256=") (@hexb $5))) oi))
         (ok (@post))
@@ -683,30 +689,32 @@ fn boot(Bytes Bytes Bytes I Bytes Bytes)->Os:
     (@uart o9 (@s "[PORTAL] LIVE. Requests enter through os_handle(); no socket is open.")))
 
 ; --- one flat value for the host ----------------------------------------------------------
-; "ADMNTRM2", eighteen u32 lengths, then registers, live, drafts, certificate,
-; UART, session, refusal log and the eleven disk banks. ("ADMNTRAM" had a staged volume in place of the drafts.)
-fn pack_l([Bytes] I Bytes Bytes)->Bytes ~ (clamp (- 18 $1) 0 18):
-  (if (>= $1 18) (bytes_concat $2 $3)
+; "ADMNTRM3", twenty u32 lengths, then registers, live, drafts, certificate, UART, session, refusal log, the eleven disk banks, the
+; table of tasks and the journal. ("ADMNTRM2" had no journal, "ADMNTRAM" a staged volume in place of the drafts.)
+; Where the registers start, which come first.
+fn pack_regs()->I:88
+fn pack_l([Bytes] I Bytes Bytes)->Bytes ~ (clamp (- 20 $1) 0 20):
+  (if (>= $1 20) (bytes_concat $2 $3)
     (let ((x (match (list_get $0 $1) ((_) b"") ((v) v))))
       (@pack_l $0 (+ $1 1) (bytes_concat $2 (@st32 (bytes_len x))) (bytes_concat $3 x))))
 fn pack(Os)->Bytes:
   (@pack_l (list Bytes (.0 $0) (.1 $0) (.2 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0)
       (@disk $0 0) (@disk $0 1) (@disk $0 2) (@disk $0 3) (@disk $0 4) (@disk $0 5)
-      (@disk $0 6) (@disk $0 7) (@disk $0 8) (@disk $0 9) (@disk $0 10))
-    0 (@s "ADMNTRM2") b"")
-fn cut_l(Bytes I I I [Bytes])->[Bytes] ~ (clamp (- $2 $1) 0 18):
+      (@disk $0 6) (@disk $0 7) (@disk $0 8) (@disk $0 9) (@disk $0 10) (.8 $0) (.9 $0))
+    0 (@s "ADMNTRM3") b"")
+fn cut_l(Bytes I I I [Bytes])->[Bytes] ~ (clamp (- $2 $1) 0 20):
   (if (>= $1 $2) $4
     (let ((n (@ld32 $0 (w+ 8 (w* $1 4)))))
       (@cut_l $0 (+ $1 1) $2 (w+ $3 n) (list_push $4 (@sl $0 $3 (w+ $3 n))))))
 fn li_b([Bytes] I)->Bytes:(match (list_get $0 $1) ((_) b"") ((x) x))
 ; A state of another format is not read: what comes out is an empty machine that is switched off.
 fn unpack(Bytes)->Os:
-  (if (! (@has $0 0 (@s "ADMNTRM2"))) (@w (@blank) 256 2)
-  (let ((p (@cut_l $0 0 18 80 (list_new Bytes))))
+  (if (! (@has $0 0 (@s "ADMNTRM3"))) (@w (@blank) 256 2)
+  (let ((p (@cut_l $0 0 20 (@pack_regs) (list_new Bytes))))
     (tup (@li_b p 0) (@li_b p 1) (@li_b p 2)
       (list Bytes (@li_b p 7) (@li_b p 8) (@li_b p 9) (@li_b p 10) (@li_b p 11) (@li_b p 12)
                   (@li_b p 13) (@li_b p 14) (@li_b p 15) (@li_b p 16) (@li_b p 17))
-      (@li_b p 3) (@li_b p 4) (@li_b p 5) (@li_b p 6))))
+      (@li_b p 3) (@li_b p 4) (@li_b p 5) (@li_b p 6) (@li_b p 18) (@li_b p 19))))
 ; Disk image: "ADMNTDS2", eleven u32 lengths, then the banks. ("ADMNTDSK" held ten banks of format 1.)
 fn dsk_l(Os I Bytes Bytes)->Bytes ~ (clamp (- 11 $1) 0 11):
   (if (>= $1 11) (bytes_concat $2 $3)

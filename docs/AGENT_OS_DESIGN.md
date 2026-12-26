@@ -18,7 +18,8 @@
 
 The rules are integer functions in `kernel/tasks.bfc`. The state is two values of the machine beside the volume, in `wasm/lineage.bfc`
 (the table of tasks) and `wasm/journal.bfc` (the journal). Both are outside the volume, so neither a rollback nor a restored snapshot
-changes them. Parley and the browser build share this code. The ARM64 image does not have it, and neither do the machines that run it.
+changes them. Parley and the browser build share this code, but only Parley stores the two: a page that is reloaded starts with no seals
+and an empty journal. The ARM64 image does not have this code, and neither do the machines that run it.
 
 Parley keeps them in its record: `disk.<record>` is a small head with the table and the journal, and after it the disk image, or the
 name of the record that holds the image when only the head has changed. One rename puts a record in force, for the change, its charge
@@ -49,6 +50,9 @@ One entry for each durable step: number, time, task, root, action, what it was a
 the audit log has. Each entry is chained to the one before it with HMAC-SHA-256, and a second time to the one before it of the same
 task. The newest 256 stay. The chain covers all of them, so an entry that is missing or changed is noticed as long as the head is
 right. A task can read the entries of itself and of what was made from it.
+
+One call is one durable step, however many things it makes last: when a commit also has to reserve record versions, the reservation has
+an entry of its own, and only one of the two counts as a write.
 
 The audit log stays as it is. It is part of the volume, has refusals too, and loses at a restart what no commit has stored.
 

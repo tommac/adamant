@@ -63,13 +63,14 @@ ACTIONS = {
     "attest": ["(@allowed 33 $2 $3)"],
     "t_p256": ["(@allowed 34 $2 $3)"],
     "t_mint": ["(@allowed 35 $2 $3)"],
-    "t_task": ["(@allowed 35 $4 $5)"],
+    "t_task": ["(@allowed 35 $5 $6)"],
     "t_revoke": ["(@allowed 36 $1 $2)"],
-    "task_add": ["(@allowed 35 $4 $5)", "(== (@admits $0 $1 $2 $5) 200)"],
+    "task_add": ["(@allowed 35 $5 $6)", "(== (@admits $0 $1 $2 $6) 200)"],
     "task_end": ["(@allowed 35 $3 $4)", "(@governs $4 $1 (@lin $0))"],
     "tasks_end": ["(@allowed 36 $1 $2)"],
     "t_revoke_cap": ["(@allowed 35 $2 $3)"],
     "t_caps": ["(@allowed 35 $1 $2)"],
+    "t_journal": ["(@allowed 35 $2 $3)"],
 }
 # The rules themselves. The last ones accept one of several operations; the number behind one of `drafts` is what else has to hold.
 OPERATIONS = {"commits": (11, 13, 14, 32, 37), "publishes": (11, 32), "runs": (24, 51, 52)}
@@ -99,13 +100,18 @@ ONLY = {
     "on_disk": {"commit_bank", "reserve"},
     "reserve": {"kv_tx"},
     "wcert": {"t_cert", "restore_certs"},
-    "wlin": {"task_add", "task_end", "tasks_end", "start", "fresh"},
+    "wlin": {"task_add", "task_end", "tasks_end", "lin_chain", "with_head", "fresh"},
+    "lin_chain": {"jot"},
+    "wjrn": {"jot", "with_head"},
+    "jot": {"commit_bank", "reserve", "task_add", "task_end", "tasks_end"},
     "auth_mode": {"rotate", "unseal", "auth_init"},
     "app_exec_node": {"svc_result", "evaluate"},
     "svc_result": {"svc_run"},
     "ed_sign": {"attest"},
     "p256_sign": {"t_p256"},
 }
+# Functions that make something last. Each of them writes it down in the journal.
+LASTS = ("commit_bank", "reserve", "task_add", "task_end", "tasks_end")
 # Where a caller value may come from. own_grant is a constant, so its promise is proven from the kernel's matrix.
 CALLER, GRANT = "asker", "own_grant"
 # The decision itself is an unknown number, and so is the answer about a new task.
@@ -349,6 +355,11 @@ def around(src: Source) -> list[str]:
     return [n for n, f in src.fns.items() if any(raw in f.calls and n not in by for raw, by in ONLY.items())]
 
 
+def untold(src: Source) -> list[str]:
+    """Functions that make something last without an entry in the journal."""
+    return [n for n in LASTS if n not in src.fns or "jot" not in src.fns[n].calls]
+
+
 def made_up(src: Source) -> list[str]:
     """Functions that pass a caller value which they neither got as one nor read from the state."""
     def bad(f: Fn) -> bool:
@@ -416,7 +427,7 @@ def jobs() -> int:
 def main() -> dict:
     progs, bad = programs(), []
     for src, _ in progs:
-        bad += [("E_ACTION_UNGUARDED", n) for n in missing(src)] + [("E_GOES_AROUND", n) for n in around(src)] + [("E_CALLER_MADE_UP", n) for n in made_up(src)]
+        bad += [("E_ACTION_UNGUARDED", n) for n in missing(src)] + [("E_GOES_AROUND", n) for n in around(src)] + [("E_NOT_IN_JOURNAL", n) for n in untold(src)] + [("E_CALLER_MADE_UP", n) for n in made_up(src)]
     todo = [(src, n) for src, names in progs for n in names]
     if not bad:
         with ThreadPoolExecutor(jobs()) as pool:

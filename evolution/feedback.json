@@ -293,6 +293,15 @@
       "observation": "22 declarations written for this change had one closing bracket too many at their end, and every program with one failed to build. The compiler reports the first one and stops, so without a checker of its own each of them costs a build.",
       "proposal": "Let the parser close a declaration at the next line that starts one, and report every declaration with surplus or missing brackets in one answer, with the place and the text that repairs it. A flag applies the repairs that only remove brackets after a declaration that is already complete.",
       "acceptance_test": "A file with one surplus bracket in each of ten functions gives ten diagnostics in one build. With the flag it builds, and the result is the same module as from the file without them."
+    },
+    {
+      "iteration": 24,
+      "id": "BFC-PROOF-REACH-037",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "The machine's state got two more fields. A function that uses neither of them, and that had not changed, was no longer proven: E_TOTAL_UNPROVEN, with a sampling pass as its only reason. The same function with the state modelled in 7 and 8 fields was proven, in 9 and 10 it was not, although functions with more arguments were. An agent reads that as a missing check and looks for it. The way out was to move the parts that need no proof into another function.",
+      "proposal": "Prove each obligation over the values it depends on only. A field of a tuple that the function hands on or never reads does not count towards the size of the proof. When the search still ends early, answer with a code of its own, E_PROOF_LIMIT, that names the limit, how far it was passed and the obligation, so that it can't be mistaken for a claim that may be false.",
+      "acceptance_test": "wasm/gate.py's module for mcp_do as it was before iteration 24 is proven with the state in 8, 10 and 20 fields, in about the same time. A function that is too large gives E_PROOF_LIMIT with the limit; one whose precondition is really missing gives a counterexample or E_TOTAL_UNPROVEN, not E_PROOF_LIMIT."
     }
   ],
   "baifai_evolution_receipt_id": "8c5474942e0c8eaf73aba38ead1445227b0b9bd18dc1212affa79a3071519fab",

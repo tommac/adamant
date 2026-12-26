@@ -41,7 +41,7 @@ import harness as H  # noqa: E402
 import scenarios  # noqa: E402
 from fields import FIELDS  # noqa: E402
 
-HDR = 80            # of the packed state, see pack in wasm/hal.bfc
+HDR = 88            # of the packed state, see pack in wasm/hal.bfc
 Q = H.EQU
 EXTRA = {"ST_FLOOR_MAC": (1552, 32), "ST_CALLER_ID": (976, 8), "ST_DRBG_KEY": (1232, 32), "ST_NVME_ACTIVE_RING": (96, 4), "X21": (0, 8)}
 GUID = H.sim_module._guid(cf.VENDOR_GUID)
@@ -251,10 +251,10 @@ class Port(H.Machine):
         if bytes(self.disk) == self.seen:
             return
         s, parts = self.packed, self.parts()
-        old, lens = parts[7:18], list(struct.unpack_from("<18I", s, 8))
+        old, lens = parts[7:18], list(struct.unpack_from("<20I", s, 8))
         lens[7:18] = map(len, self.disk.banks)
         end = old[-1][0] + old[-1][1]
-        self.rpc("load", s[:8] + struct.pack("<18I", *lens) + s[80 : old[0][0]] + b"".join(self.disk.banks) + s[end:])
+        self.rpc("load", s[:8] + struct.pack("<20I", *lens) + s[HDR : old[0][0]] + b"".join(self.disk.banks) + s[end:])
         self.seen = bytes(self.disk)
 
     def reboot(self, power_cut=True) -> str:                # leaving the page is always a power cut
@@ -279,7 +279,7 @@ class Port(H.Machine):
     def parts(self) -> list[tuple[int, int]]:
         """(offset, length) of the registers, Live, the drafts and so on in the packed state."""
         s, at, out = self.packed, HDR, []
-        for n in struct.unpack_from("<18I", s, 8):
+        for n in struct.unpack_from("<20I", s, 8):
             out.append((at, n))
             at += n
         return out
