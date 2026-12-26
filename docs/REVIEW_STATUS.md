@@ -4,8 +4,7 @@ A review of the whole source at commit `7ac7ecf` left 54 open findings: C-01, H-
 F-01 to F-03 had been fixed before it ended. This page says for each one what changed, which tests show it, and what is still open.
 
 The evidence is the build, the Lean proofs, and tests in two emulators: Apple's Hypervisor framework (HVF, a real ARM64 CPU at
-EL1) and Unicorn. Release 1.2.0 has not run on real hardware. The image of 1.1.0 ran on AWS for about two minutes, on one
-`t4g.nano`; see [Real hardware](#real-hardware).
+EL1) and Unicorn. Release 1.2.0 also passed its live qualification on AWS, on one `t4g.nano`; see [Real hardware](#real-hardware).
 
 | | Findings |
 | :-- | :-- |
@@ -39,7 +38,7 @@ Tests named `test_x` are files in `tests/security/`; each test starts with the n
 | H-14 | **Partly.** Tools are pinned by digest. A second front end lowers the sources again and parses the certificates. Every theorem's axioms are checked. The build counts, byte by byte, what is proven. | `test_evidence.py`, `test_build_toolchain.py`, `test_coverage.py`, `test_bridge.py`, `test_reproducible.py` | **Handwritten assembly is measured but not proven**, and it is more than half of the executable bytes (`proof/build_record.json`). clang, rust-lld and the emulators are trusted. |
 | H-15 | One validator checks all extents, counts, paths and overlaps before a volume is used and before each commit. | `test_storage` | |
 | H-16 | Completions must match the one outstanding command. Lengths, offsets and doorbells are checked. After a timeout the device is stopped before its memory is reused. | `test_storage`, `test_network` | Without an IOMMU a malicious device can still write to memory. |
-| H-17 | A release must have the digest written in `deploy_ec2.py`, with or without `kernel.o`. A local build needs its own flag and has to pass the release gate. | `test_deploy_aws.py` | The pin still names v1.0.1, which is refused. A new release has to change tag and digest together. |
+| H-17 | A release must have the digest written in `deploy_ec2.py`, with or without `kernel.o`. A local build needs its own flag and has to pass the release gate. | `test_deploy_aws.py` | The pin names v1.2.0. The next release has to change tag and digest together again. |
 | H-18 | Randomness comes from EFI_RNG and RNDR, is checked, and feeds a ChaCha20 generator. Without a source the image does not boot. Each handshake has its own key. | `test_crypto`, `test_tls` | Graviton2 has no RNDR and depends on EFI_RNG of the EC2 firmware. This image started on one (`t4g.nano`); other types were not tried. |
 
 ## Medium
@@ -206,11 +205,26 @@ These limits are known and not changed:
 
 ## Real hardware
 
-All runs were on temporary `t4g.nano` instances (Graviton2) in `us-east-1` on 24 December 2026. The instances were terminated afterwards.
+All runs were on `t4g.nano` instances (Graviton2) in `us-east-1`. The instances of the test runs were terminated afterwards.
 
-**The image of release 1.1.0** (`aa7423a5c6d7c137…`, commit `53692ce`). [Record](../cloud/aws/live_qualification_v1.1.0.json).
+**Release 1.2.0** (`5d1cc0e9131f915c…`), on 25 December 2026. [Record](../cloud/aws/live_qualification_v1.2.0.json). `deploy_ec2.py`
+downloaded the image from the GitHub release and checked its digest.
 
-- `deploy_ec2.py verify-live` passed the 23 checks it had then (now 25: two of them were split): key and bootstrap token from the serial console, TLS 1.3, attestation, seals, a
+- `deploy_ec2.py verify-live` passed its 26 checks: the 23 of 1.1.0, the owner's commit, a dropped draft and the restored page.
+  The reboot took 2.65 s.
+- What 1.2.0 adds worked: a seal for `/kv/orders/` reads its own record and gets "not found" for another one, a draft is not public, the
+  slower of two drafts of one page gets 409, search finds the published text, and an unknown argument is refused.
+- Then the instance was stopped and started. Key, owner, generation, content hash, page, records, service and snapshot were unchanged, and
+  commits worked. The stop took 268 s, the start 5.6 s. Ports 22, 23 and 8080 did not answer.
+- **Inconclusive there, repeated on a second instance:** that the console prints no new bootstrap token after a stop and start. The first
+  script read the console before it was complete. On the second instance the complete console had none. That instance has served
+  `adamant.baifai.dev` since then.
+- `baifai.dev` runs an image of 1.2.0 with its own pages since 25 December 2026. That image passed the same suites and `verify-live`.
+
+**The image of release 1.1.0** (`aa7423a5c6d7c137…`, commit `53692ce`), on 24 December 2026.
+[Record](../cloud/aws/live_qualification_v1.1.0.json).
+
+- `deploy_ec2.py verify-live` passed the 23 checks it had then: key and bootstrap token from the serial console, TLS 1.3, attestation, seals, a
   service, a snapshot, and key, owner, files, records and audit log after a reboot of 2.83 s.
 - Then the instance was stopped and started. Key, owner, generation, content hash, page, record, service and
   snapshot were unchanged, and commits worked. The stop took 253 s, the start 6.4 s. The console printed no new bootstrap token.
@@ -219,7 +233,7 @@ All runs were on temporary `t4g.nano` instances (Graviton2) in `us-east-1` on 24
 - **Inconclusive:** three further checks were meant to show that the limit on new connections (R-13) holds after a stop and start. They
   used `firewall_drops`, which reads the same with any limit once all 16 connections are taken. R-13 is shown in emulation only.
 
-**An earlier image** (`6a9d33abe6548bc2…`, commit `d5a369a`), with the fixes of the first two passes:
+**An earlier image** (`6a9d33abe6548bc2…`, commit `d5a369a`), with the fixes of the first two passes, on 24 December 2026:
 
 - `deploy_ec2.py verify-live` passed its 25 checks: key and bootstrap token from the serial console, TLS 1.3, attestation, seals, a service,
   a snapshot, and key, owner, files, records and audit log after a reboot of 2.65 s.
@@ -243,7 +257,7 @@ The review asks for more than emulation. These points are open:
    have not been tried on any.
 2. **Existing machines.** Format 1 volumes are not migrated. Export site and records, install the new image, claim it, import, and
    replace the certificate. Treat old snapshots and backups as containing keys.
-3. **Publish**, then change `RELEASE_TAG` and `PINNED_EFI_SHA256` together (H-17).
+3. **Done for v1.2.0:** published, then `RELEASE_TAG` and `PINNED_EFI_SHA256` changed together (H-17).
 4. **CI.** Look at the first run of the job `lean`, enter the digests of the other Linux tools, and require review of `.github/` and `toolchain/` (M-24).
 5. **H-14.** Prove the remaining assembly, or keep saying that it is trusted.
 

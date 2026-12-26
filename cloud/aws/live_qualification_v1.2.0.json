@@ -1,0 +1,344 @@
+{
+  "schema": 2,
+  "qualified": true,
+  "failed": [],
+  "verified_at_utc": "2026-12-25T19:20:38.606026+00:00",
+  "platform": "AWS EC2 Graviton, ARM64 UEFI",
+  "region": "us-east-1",
+  "instance_type": "t4g.nano",
+  "efi_sha256": "5d1cc0e9131f915c27d521b71a565e4ddb9c729ea1969b935cad00341f6b7257",
+  "checks": {
+    "no_ssh_port": {
+      "passed": true,
+      "observed": {
+        "22": "no answer",
+        "80": "open",
+        "443": "open"
+      }
+    },
+    "tls_1_3_with_the_key_from_the_console": {
+      "passed": true,
+      "observed": {
+        "tls_version": "TLSv1.3",
+        "spki_sha256": "5a30f75489c73df36019c198402807c51712e7feac154af4ffc8d19b618abe6f"
+      }
+    },
+    "status_reports_mmu_crypto_and_nvme": {
+      "passed": true,
+      "observed": {
+        "mmu_wx_active": true,
+        "mmu_ptes_verified": 41995,
+        "crypto_post_ok": true,
+        "nvme_ready": true,
+        "smp_cores": 2,
+        "auth_mode": 3
+      }
+    },
+    "hsts_on_https": {
+      "passed": true,
+      "observed": "max-age=31536000"
+    },
+    "no_control_without_a_credential": {
+      "passed": true,
+      "observed": 401
+    },
+    "acp_state": {
+      "passed": true,
+      "observed": 200
+    },
+    "acp_kv_put": {
+      "passed": true,
+      "observed": 201
+    },
+    "owner_commit": {
+      "passed": true,
+      "observed": null
+    },
+    "attestation_signature_verified_by_openssl": {
+      "passed": true,
+      "observed": "ADAMANT-ATTEST-v1"
+    },
+    "private_key_export_refused": {
+      "passed": true,
+      "observed": 403
+    },
+    "web_seal_deploys_files": {
+      "passed": true,
+      "observed": [
+        true,
+        true
+      ]
+    },
+    "web_seal_sees_no_kv_and_no_sys": {
+      "passed": true,
+      "observed": [
+        404,
+        404
+      ]
+    },
+    "revoked_seal_refused": {
+      "passed": true,
+      "observed": 401
+    },
+    "service_deployed_by_code_digest": {
+      "passed": true,
+      "observed": null
+    },
+    "service_debits_500_by_75": {
+      "passed": true,
+      "observed": 425
+    },
+    "snapshot_keeps_the_old_page": {
+      "passed": true,
+      "observed": true
+    },
+    "snapshot_is_read_only": {
+      "passed": true,
+      "observed": 405
+    },
+    "snapshot_restored": {
+      "passed": true,
+      "observed": null
+    },
+    "draft_dropped": {
+      "passed": true,
+      "observed": 1
+    },
+    "restored_page_is_served": {
+      "passed": true,
+      "observed": 200
+    },
+    "metrics_exposed": {
+      "passed": true,
+      "observed": 2
+    },
+    "reboot_with_the_same_key_and_owner": {
+      "passed": true,
+      "observed": {
+        "seconds": 2.65,
+        "handshakes_before": 31,
+        "handshakes_after": 1
+      }
+    },
+    "files_survive_reboot": {
+      "passed": true,
+      "observed": [
+        200,
+        200
+      ]
+    },
+    "kv_and_service_survive_reboot": {
+      "passed": true,
+      "observed": 400
+    },
+    "snapshot_survives_reboot": {
+      "passed": true,
+      "observed": null
+    },
+    "audit_log_survives_reboot": {
+      "passed": true,
+      "observed": 17
+    }
+  },
+  "reboot_recovery_seconds": 2.65,
+  "status_after_reboot": {
+    "os": "Adamant-OS",
+    "version": "1.2.0",
+    "stability": "experimental",
+    "server": "Beacon/2.1",
+    "arch": "arm64",
+    "boot": "uefi-bare-metal",
+    "c_bytes": 0,
+    "rust_bytes": 0,
+    "go_bytes": 0,
+    "gen2_rox_verified": true,
+    "tls13_port": 443,
+    "http_port": 80,
+    "auth_mode": 3,
+    "active_boot_slot": 1,
+    "smp_cores": 2,
+    "mmu_wx_active": true,
+    "mmu_ptes_verified": 41995,
+    "crypto_post_ok": true,
+    "tls13_handshakes": 1,
+    "tls_cert_custom": false,
+    "nvme_ready": true,
+    "durable": true,
+    "storage": "disk",
+    "storage_reason": 0,
+    "rollback_floor_pending": false,
+    "active_ring": 1,
+    "generation": 8,
+    "merkle_root_sha256": "fd8f581330680359f877d461d898dbf4a535ddf33f421295bed5e01ada53256e",
+    "files": 5,
+    "kv_records": 1,
+    "services": 1,
+    "snapshot_mask": 1,
+    "firewall_drops": 0,
+    "fault_isolations": 0,
+    "audit_entries": 17,
+    "audit_chain": "143bf8687aabfb87",
+    "staged_dirty": false,
+    "csp_strict": true,
+    "cache_mode": 0,
+    "nvme_commits": 0,
+    "http_requests": 1,
+    "service_handlers": [
+      "c3f5eb2d55d47bd88e9f81666edb3d52c02aac36457b2cf7bbcdc6e79bf89185",
+      "7e52c7200fd1e75ee1fa13b5da03541901500ced9ed170ac30b01b29550a9c4c",
+      "ffb84fd11114134f354a8daf7eb5532187a80649bea87dd4ae153ebe5a3b48f2",
+      "2d4820146235686eb0d4eb19faac7ae130a2273622ae2298f3ab697e98d76f42",
+      "a26765d16e979c077b7ef6802742ce6a4090f91b366eb58a59ad6a2d91618716",
+      "4178d8d4686cb2898ca983772d586b4a5f9ee6384e00123ed693accca0c5eea2",
+      "8bdadc2bd12faa830e5acd857525c8355fc9795925eb28e25fda5fd2a3ec9275"
+    ],
+    "you": {
+      "principal": 1,
+      "credential": "owner",
+      "rights": 511,
+      "may": [
+        "READ",
+        "WRITE",
+        "EXEC",
+        "COMMIT",
+        "BIND",
+        "CONNECT",
+        "ADMIN",
+        "UPGRADE",
+        "SIGN"
+      ],
+      "ns_mask": 255,
+      "trees": [
+        "/web",
+        "/kv",
+        "/dump",
+        "/factotum",
+        "/net",
+        "/srv",
+        "/plumb",
+        "/sys"
+      ],
+      "expires_uptime_s": 0,
+      "uptime_s": 1,
+      "drafts": 0
+    },
+    "drafts_of_others": 0
+  },
+  "console_excerpt": "UEFI firmware (version  built at 09:00:00 on Nov  1 2018)\n[ADAMANT-UEFI] Booting Adamant OS 1.2 (ARM64 0B-C)\n[ADAMANT-UEFI] ExitBootServices -> Zero-Shell Bare-Metal\nADAMANT-OS/1.2 ARM64 ZERO-SHELL\nS[BOOT] GEN1=OK GEN2=RO+X MMU_WX=1 CRYPTO_POST=OK FACTOTUM=ED25519 (0B C, 0B Rust)\n[IMAGE] sha256=18375d2bf4f9f7733d61d0297efe6aa895d644e89ba72672bf9672f49b5b45f1\n[MERKLE-COW] ring=0 gen=1 wx_ptes=41995\n[BOOTSTRAP] token=<redacted> spki-sha256=5a30f75489c73df36019c198402807c51712e7feac154af4ffc8d19b618abe6f\n[ENA] mac=<redacted>\n[NET] ipv4=<redacted> gw=<redacted> iid=<redacted>\n[PORTAL] LIVE TLS13=:443 HTTP=:80 ACP=/_acp MCP=/mcp SHELL=NONE\n",
+  "temporary_instance_terminated": true,
+  "stop_and_start": {
+    "qualified": true,
+    "failed": [],
+    "stop_seconds": 268,
+    "start_seconds": 5.6,
+    "checks": {
+      "console_names_the_image": {
+        "passed": true,
+        "observed": [
+          "18375d2bf4f9f7733d61d0297efe6aa895d644e89ba72672bf9672f49b5b45f1"
+        ]
+      },
+      "path_seal_sees_its_part_only": {
+        "passed": true,
+        "observed": [
+          true,
+          false,
+          false
+        ]
+      },
+      "a_draft_is_not_public": {
+        "passed": true,
+        "observed": "Open\n"
+      },
+      "the_slower_draft_answers_409": {
+        "passed": true,
+        "observed": [
+          true,
+          409
+        ]
+      },
+      "search_finds_the_published_text": {
+        "passed": true,
+        "observed": "{\"ok\": true, \"source\": \"live\", \"matches\": [{\"path\": \"/news.txt\", \"line\": 1, \"text\": \"Closed\"}], \"count\": 1, \"more\": false, \"_is_error\": false}"
+      },
+      "unknown_argument_refused": {
+        "passed": true,
+        "observed": 400
+      },
+      "everything_committed": {
+        "passed": true,
+        "observed": null
+      },
+      "stop_and_start_keep_key_owner_and_content": {
+        "passed": true,
+        "observed": {
+          "before": {
+            "generation": 12,
+            "merkle_root_sha256": "93f5d65991d72a950bbe96562a8467cbe79d2a76633da8ccf4a6c8ad470858e0",
+            "files": 6,
+            "kv_records": 3,
+            "services": 1,
+            "snapshot_mask": 1,
+            "durable": true
+          },
+          "after": {
+            "generation": 12,
+            "merkle_root_sha256": "93f5d65991d72a950bbe96562a8467cbe79d2a76633da8ccf4a6c8ad470858e0",
+            "files": 6,
+            "kv_records": 3,
+            "services": 1,
+            "snapshot_mask": 1,
+            "durable": true
+          },
+          "stop_seconds": 268,
+          "start_seconds": 5.6
+        }
+      },
+      "records_survive_stop_and_start": {
+        "passed": true,
+        "observed": [
+          "db/inventory",
+          "orders/1",
+          "stock/bolts"
+        ]
+      },
+      "page_survives_stop_and_start": {
+        "passed": true,
+        "observed": "/news.txt"
+      },
+      "commit_works_after_the_start": {
+        "passed": true,
+        "observed": null
+      },
+      "firmware_variables_writable": {
+        "passed": true,
+        "observed": false
+      },
+      "no_new_bootstrap_token": {
+        "passed": null,
+        "observed": {
+          "console_is_new": true,
+          "tokens_in_it": 0
+        }
+      },
+      "nothing_but_the_web_ports": {
+        "passed": true,
+        "observed": "22, 23, 8080 not open"
+      }
+    },
+    "about": "What 1.2.0 adds, then the same instance stopped and started through EC2. Made by a one-off script, not by deploy_ec2.py.",
+    "inconclusive": [
+      "no_new_bootstrap_token"
+    ],
+    "why_inconclusive": "The script read the console of the second start before it was complete: no token was in it, but the [IMAGE] line was not in it yet either. The check was repeated on a second instance."
+  },
+  "second_instance": {
+    "about": "Another t4g.nano from the same AMI, stopped and started the same day, to repeat the inconclusive check with the complete console.",
+    "stop_seconds": 252,
+    "start_seconds": 10.4,
+    "same_key_owner_generation_and_content": true,
+    "console_complete_from_image_line_to_portal_line": true,
+    "no_new_bootstrap_token_once_owned": true,
+    "console_excerpt": "UEFI firmware (version  built at 09:00:00 on Nov  1 2018)\n[ADAMANT-UEFI] Booting Adamant OS 1.2 (ARM64 0B-C)\n[ADAMANT-UEFI] ExitBootServices -> Zero-Shell Bare-Metal\nADAMANT-OS/1.2 ARM64 ZERO-SHELL\nS[BOOT] GEN1=OK GEN2=RO+X MMU_WX=1 CRYPTO_POST=OK FACTOTUM=ED25519 (0B C, 0B Rust)\n[IMAGE] sha256=18375d2bf4f9f7733d61d0297efe6aa895d644e89ba72672bf9672f49b5b45f1\n[MERKLE-COW] ring=1 gen=2 wx_ptes=41995\n[ENA] mac=<redacted>\n[NET] ipv4=<redacted> gw=<redacted> iid=\n[PORTAL] LIVE TLS13=:443 HTTP=:80 ACP=/_acp MCP=/mcp SHELL=NONE\n"
+  }
+}
