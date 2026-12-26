@@ -28,15 +28,15 @@ test authz_unknown_operation:
     (assert (== (@walk_authz_op 9 0) 21)))
 
 test tool_listed_follows_the_matrix:
-  (let ((all (@cap_pack 511 9 255 1)) (none (@cap_pack 0 9 255 1)) (blind (@cap_pack 511 9 0 1)) (web (@cap_pack 1 9 1 1)))
+  (let ((all (@cap_pack 511 9 255 1)) (bare (@cap_pack 0 9 255 1)) (blind (@cap_pack 511 9 0 1)) (web (@cap_pack 1 9 1 1)))
     (do
       ; the owner and a seal with everything see every tool, nobody and a seal without a right only the open ones
       (assert (== (@tool_listed 6 -1 5) 1))
       (assert (== (@tool_listed 6 all 6) 1))
       (assert (== (@tool_listed 6 0 4) 0))
-      (assert (== (@tool_listed 6 none 6) 0))
+      (assert (== (@tool_listed 6 bare 6) 0))
       (assert (== (@tool_listed 6 blind 6) 0))
-      (assert (== (@tool_listed 27 none 6) 1))
+      (assert (== (@tool_listed 27 bare 6) 1))
       (assert (== (@tool_listed 5 0 4) 1))
       ; a reader of /web reads files and walks, and neither writes nor sees records
       (assert (== (@tool_listed 7 web 6) 1))

@@ -60,6 +60,9 @@ def compile_module(name: str, sources: list[Path], out: Path, unsupported_ok: bo
     if not (rep.get("success") and rep.get("cross_checked")) or rep.get("partial"):
         raise SystemExit(f"guest build of {name} failed its cross-check: {json.dumps(rep)[:2000]}")
     cmd = [sys.executable, "-B", BAIFAI / "native/wasm/build.py", bf, "-o", wasm, "--work", out / f"work.{name}"]
+    # Wasm doesn't check contracts. Newer versions of BAIFAI refuse a module that has some, unless told to leave them out.
+    if "--drop-contracts" in (BAIFAI / "native/wasm/build.py").read_text(encoding="utf-8"):
+        cmd.append("--drop-contracts")
     low = json.loads(run(cmd + (["--allow-unsupported"] if unsupported_ok else []), cwd=BAIFAI))
     return {"nodes": rep.get("nodes"), "guest_compiler_sha256": pinned, "cross_checked": True, "lowering": low,
             "bf_sha256": sha(bf), "wasm_sha256": sha(wasm), "wasm_bytes": wasm.stat().st_size}
