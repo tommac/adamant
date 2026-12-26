@@ -4,8 +4,7 @@ A review of the whole source at commit `7ac7ecf` left 54 open findings: C-01, H-
 F-01 to F-03 had been fixed before it ended. This page says for each one what changed, which tests show it, and what is still open.
 
 The evidence is the build, the Lean proofs, and tests in two emulators: Apple's Hypervisor framework (HVF, a real ARM64 CPU at
-EL1) and Unicorn. Release 1.2.0 has not run on real hardware. The image of 1.1.0 ran on AWS for about two minutes, on one
-`t4g.nano`; see [Real hardware](#real-hardware).
+EL1) and Unicorn. Release 1.2.0 also passed its live qualification on AWS, on one `t4g.nano`; see [Real hardware](#real-hardware).
 
 | | Findings |
 | :-- | :-- |
@@ -206,11 +205,26 @@ These limits are known and not changed:
 
 ## Real hardware
 
-All runs were on temporary `t4g.nano` instances (Graviton2) in `us-east-1` on 24 December 2026. The instances were terminated afterwards.
+All runs were on `t4g.nano` instances (Graviton2) in `us-east-1`. The instances of the test runs were terminated afterwards.
 
-**The image of release 1.1.0** (`aa7423a5c6d7c137…`, commit `53692ce`). [Record](../cloud/aws/live_qualification_v1.1.0.json).
+**Release 1.2.0** (`5d1cc0e9131f915c…`), on 25 December 2026. [Record](../cloud/aws/live_qualification_v1.2.0.json). `deploy_ec2.py`
+downloaded the image from the GitHub release and checked its digest.
 
-- `deploy_ec2.py verify-live` passed the 23 checks it had then (now 25: two of them were split): key and bootstrap token from the serial console, TLS 1.3, attestation, seals, a
+- `deploy_ec2.py verify-live` passed its 26 checks: the 23 of 1.1.0, the owner's commit, a dropped draft and the restored page.
+  The reboot took 2.65 s.
+- What 1.2.0 adds worked: a seal for `/kv/orders/` reads its own record and gets "not found" for another one, a draft is not public, the
+  slower of two drafts of one page gets 409, search finds the published text, and an unknown argument is refused.
+- Then the instance was stopped and started. Key, owner, generation, content hash, page, records, service and snapshot were unchanged, and
+  commits worked. The stop took 268 s, the start 5.6 s. Ports 22, 23 and 8080 did not answer.
+- **Inconclusive there, repeated on a second instance:** that the console prints no new bootstrap token after a stop and start. The first
+  script read the console before it was complete. On the second instance the complete console had none. That instance has served
+  `adamant.baifai.dev` since then.
+- `baifai.dev` runs an image of 1.2.0 with its own pages since 25 December 2026. That image passed the same suites and `verify-live`.
+
+**The image of release 1.1.0** (`aa7423a5c6d7c137…`, commit `53692ce`), on 24 December 2026.
+[Record](../cloud/aws/live_qualification_v1.1.0.json).
+
+- `deploy_ec2.py verify-live` passed the 23 checks it had then: key and bootstrap token from the serial console, TLS 1.3, attestation, seals, a
   service, a snapshot, and key, owner, files, records and audit log after a reboot of 2.83 s.
 - Then the instance was stopped and started. Key, owner, generation, content hash, page, record, service and
   snapshot were unchanged, and commits worked. The stop took 253 s, the start 6.4 s. The console printed no new bootstrap token.
@@ -219,7 +233,7 @@ All runs were on temporary `t4g.nano` instances (Graviton2) in `us-east-1` on 24
 - **Inconclusive:** three further checks were meant to show that the limit on new connections (R-13) holds after a stop and start. They
   used `firewall_drops`, which reads the same with any limit once all 16 connections are taken. R-13 is shown in emulation only.
 
-**An earlier image** (`6a9d33abe6548bc2…`, commit `d5a369a`), with the fixes of the first two passes:
+**An earlier image** (`6a9d33abe6548bc2…`, commit `d5a369a`), with the fixes of the first two passes, on 24 December 2026:
 
 - `deploy_ec2.py verify-live` passed its 25 checks: key and bootstrap token from the serial console, TLS 1.3, attestation, seals, a service,
   a snapshot, and key, owner, files, records and audit log after a reboot of 2.65 s.

@@ -39,6 +39,7 @@ re-engineered for machine-to-machine operation:
 | **`factotum` holds the keys** | An Ed25519 key, new at every boot, signs attestations with a fixed prefix. The P-256 TLS key signs handshakes and certificate requests for itself; on disk it is in a block sealed under a key from a firmware variable. X25519 keys live for one handshake. Agents request signatures (`SIGN` right; `/factotum/sign` or `ACP` opcode `5`) and mint seals; no interface returns a private key (`403`). |
 | **Venti + Fossil content-addressed `/dump` & `rcpu`** | Two volume areas on NVMe are authenticated with HMAC-SHA-256. Up to 8 snapshots are browsable live at `/dump/<0..7>/*` (`405` immutable), and `rcpu` evaluates one of seven built-in handlers. |
 
+[`NAMES_AND_CREDENTIALS.md`](NAMES_AND_CREDENTIALS.md) explains names, seals, drafts and snapshots with examples.
 These are adaptations of published ideas, not compatible implementations:
 Adamant does not speak 9P, and its `rfork`, `factotum`, Venti-style `/dump`,
 plumber and `rcpu` features share the originals' intent rather than their
