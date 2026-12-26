@@ -5,7 +5,7 @@
 **Zero-Shell AI-Native Bare-Metal Cloud Operating System & Beacon TLS 1.3 Server**  
 *BAIFAI policy functions + handwritten AArch64 assembly &bull; `0` Bytes C &bull; `0` Bytes Rust &bull; `0` Bytes Go &bull; `0` Bytes Linux*
 
-**[Published in certXiv (`certxiv:2612.00177v2`)](https://certxiv.org/abs/certxiv:2612.00177v2)** &bull; **[Zenodo Archive of version 1 (`10.5281/zenodo.25556956`)](https://doi.org/10.5281/zenodo.25556956)** &bull; **[Project Page (`baifai.dev/adamant`)](https://baifai.dev/adamant/)** &bull; **[Live Graviton Node (`adamant.baifai.dev`)](https://adamant.baifai.dev/)** &bull; **[v1.2.0 Release](https://github.com/tommac/adamant/releases/tag/v1.2.0)** &bull; **[TL;DR (`TLDR.md`)](TLDR.md)** &bull; **[Architecture](docs/ARCHITECTURE.md)** &bull; **[Security & Proofs](docs/SECURITY.md)** &bull; **[AI Agent Protocol (`ACP` & `MCP`)](docs/AI_AGENT_PROTOCOL.md)** &bull; **[AWS CloudFormation](cloud/aws/marketplace/cloudformation.yaml)**
+**[Published in certXiv (`certxiv:2612.00177v2`)](https://certxiv.org/abs/certxiv:2612.00177v2)** &bull; **[Zenodo Archive (`10.5281/zenodo.25647348`)](https://doi.org/10.5281/zenodo.25647348)** &bull; **[Project Page (`baifai.dev/adamant`)](https://baifai.dev/adamant/)** &bull; **[Live Graviton Node (`adamant.baifai.dev`)](https://adamant.baifai.dev/)** &bull; **[v1.2.0 Release](https://github.com/tommac/adamant/releases/tag/v1.2.0)** &bull; **[TL;DR (`TLDR.md`)](TLDR.md)** &bull; **[Architecture](docs/ARCHITECTURE.md)** &bull; **[Security & Proofs](docs/SECURITY.md)** &bull; **[AI Agent Protocol (`ACP` & `MCP`)](docs/AI_AGENT_PROTOCOL.md)** &bull; **[AWS CloudFormation](cloud/aws/marketplace/cloudformation.yaml)**
 
 ---
 
