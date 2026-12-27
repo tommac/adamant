@@ -336,5 +336,5 @@ fn open(Bytes (* B Bytes))->Pl:
 fn serve_init()->Pl eff(fs.read):
   (let ((d (@env "PARLEY_DIR")) (h (@env "HOME")))
     (@open (if (.0 d) (.1 d) (if (> (bytes_len (.1 h)) 0) (bytes_concat (.1 h) (@s "/.parley")) b"")) (@env "PARLEY_SEAL")))
-fn serve_line(Pl S)->(* Pl [FW] Bytes) eff(fs.read fs.write net clock):
-  (let ((r (@line $0 (@s $1)))) (tup (.0 r) (list_new FW) (if (== (bytes_len (.1 r)) 0) b"" (bytes_concat (.1 r) b"0a"))))
+fn serve_line(Pl Bytes)->(* Pl [FW] Bytes) eff(fs.read fs.write net clock):
+  (let ((r (@line $0 $1))) (tup (.0 r) (list_new FW) (if (== (bytes_len (.1 r)) 0) b"" (bytes_concat (.1 r) b"0a"))))

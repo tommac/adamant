@@ -260,12 +260,12 @@ fn api(Os Rq Bytes I)->Rp:
   (let ((q (@svc_query (.2 $1) 0 0 0 0)) (b (if (== (bytes_len $2) 0) (tup 0 0) (if (@json_ok $2) (@ju (@from $2 (@jws $2 0)) (@t_jkey_param) 18) (tup 2 0)))))
     (if (| (| (.5 $1) (== (.0 q) 0)) (| (== (.0 b) 2) (& (== (.0 b) 1) (== (band (.3 q) 1) 1))))
       (@json $0 (@code $3 400) (@t_err_bad_args))
-      (let ((e (@svc_call $0 (.1 $1) (if (== (.0 b) 1) (.1 b) (.1 q)) (.2 q) (@asker $0))) (none (== (bytes_len (.4 e)) 0)))
+      (let ((e (@svc_call $0 (.1 $1) (if (== (.0 b) 1) (.1 b) (.1 q)) (.2 q) (@asker $0))) (empty (== (bytes_len (.4 e)) 0)))
         (if (== (.1 e) 200)
           (@json (.0 e) $3 (@j (list Bytes (@t_svc_ok1) (@esc (.1 $1)) (@t_svc_ok2) (@dec (.2 e)) (@t_svc_ok3) (@dec (.3 e)) (@s "}"))))
-          (if (& none (== (.1 e) 404)) (@not_found (.0 e) $3)
+          (if (& empty (== (.1 e) 404)) (@not_found (.0 e) $3)
             (@json (.0 e) (@code $3 (.1 e))
-              (if none (@j (list Bytes (@t_svc_flt1) (@dec (@r (.0 e) 192)) (@s "}"))) (.4 e))))))))
+              (if empty (@j (list Bytes (@t_svc_flt1) (@dec (@r (.0 e) 192)) (@s "}"))) (.4 e))))))))
 fn disc_kind(Os Bytes)->I:
   (if (| (== $1 (@t_path_wk_adamant)) (== $1 (@t_path_wk_baifai))) 1
     (if (== $1 (@t_path_llms)) (if (< (@ino_find (.1 $0) $1) 0) 2 0)

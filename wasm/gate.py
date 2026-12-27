@@ -154,7 +154,7 @@ class Fn:
         self.calls = set(CALL.findall(text)) - {name}
         short = re.match(r"fn \w+ ([0-8]):", text)
         if short:
-            self.args, self.ret, self.pre, self.post = ["I"] * int(short[1]), "I", "", ""
+            self.args, self.ret, self.pre, self.post, self.dec = ["I"] * int(short[1]), "I", "", "", ""
             return
         head, depth, end = text[text.index("("):], 0, 0
         for end, c in enumerate(head):
@@ -165,7 +165,7 @@ class Fn:
         parts = split(rest)
         self.args, self.ret = split(params[1:]), parts[0]
         clause = dict(zip(parts[1::2], parts[2::2]))
-        self.pre, self.post = clause.get("?", ""), clause.get("!", "")
+        self.pre, self.post, self.dec = clause.get("?", ""), clause.get("!", ""), clause.get("~", "")
 
 
 class Source:
@@ -219,6 +219,16 @@ class Source:
         guarded = {n for n, f in self.fns.items() if f.pre}
         return [n for n, f in self.fns.items() if f.pre or f.post or f.calls & guarded]
 
+    def kept(self, name: str, real: set[str]) -> str:
+        """The function's text, without its measure if it no longer calls itself when only `real` keep their bodies:
+        BAIFAI refuses a measure that nothing compares."""
+        f, back, todo = self.fns[name], set(), [name]
+        while todo:
+            new = (set(CALL.findall(self.fns[todo.pop()].text)) & real) - back
+            back |= new
+            todo += new
+        return f.text if name in back or not f.dec else f.text.replace(f" ~ {f.dec}", "", 1)
+
     def module(self, name: str) -> str:
         """The module that proves one function."""
         used, real, stubs = list(self.fns[name].calls), {name}, set()
@@ -239,7 +249,7 @@ class Source:
         granted = write.granted() if GRANT in real - {name} else ""
         out = [f"type {n} = {self.shape(t)}" for n, t in self.types.items()]
         out += [write.stand_in(*x) for x in OPAQUE_FNS]
-        out += [write.code(f.text) if n in real else granted if n == "may" and granted else write.stand_in(n, f.args, f.ret, f.pre, f.post)
+        out += [write.code(self.kept(n, real)) if n in real else granted if n == "may" and granted else write.stand_in(n, f.args, f.ret, f.pre, f.post)
                 for n, f in self.fns.items() if n in real or n in stubs]
         return "!bf2 adamant_authority\n" + "\n".join(out) + "\n"
 
