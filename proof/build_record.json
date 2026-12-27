@@ -41,11 +41,11 @@
   "assembly_functions_trusted": 448,
   "data_bytes_trusted": 195920,
   "code_sha256": "1594cccc2b63a3af0ac0a537a96c5a10a13629ee316b8606e05c554ab5bf4938",
-  "coverage_sha256": "d00552c6de92a9700f9f08cc719b1d0e38c1d0d8356ee4c09abd4e00897f82c6",
+  "coverage_sha256": "ecadca410cbae5aafc3312242f955a950bc64b4d6b931f5d37545f67ad0e9de6",
   "payload_bytes": 380240,
-  "payload_sha256": "229c5dc45e89083e80bccee755bad31e7d7ebc22a48ba4e68d776732578fae87",
+  "payload_sha256": "51fd21e278ad5566bb3a9e7c304bc1c91cdb6065ad3be74a2bb153bf985a604d",
   "efi_bytes": 385024,
-  "efi_sha256": "5704ca851e53b9cdb75d95d59d07e1ba3bb027581eda53a4d2f482e9c909676e",
+  "efi_sha256": "360ecd44e0f28a41eb00236b26c4cefe99e615ec75c31142e9f55821dbbc4a04",
   "factory_volume_bytes": 69632,
   "factory_volume_root": "73692992a97d3b378adad4d43f9b20ac4d45627b0ce95db365f680bc63c7461b"
 }

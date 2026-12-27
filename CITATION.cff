@@ -17,7 +17,7 @@ identifiers:
     value: "10.5281/zenodo.25667676"
     description: "Zenodo archive of version 3 of the paper"
 license: MIT
-version: "1.2.0"
+version: "1.2.1"
 date-released: "2026-12-25"
 preferred-citation:
   type: article
