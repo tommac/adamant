@@ -2,7 +2,11 @@
 """Public statements about what is proven come from proof/build_record.json, which the build writes and compares.
 
   tools/claims.py --check    fail if a document states another number, or more than the record supports
-  tools/claims.py --write    put the numbers of the record into the documents and into paper/build_numbers.tex
+  tools/claims.py --write    put the numbers of the record into the documents
+
+The paper describes one release, and paper/build_numbers.tex holds the numbers of that release's build. Both are checked
+against the commit the paper describes (tools/paper_tree.py, verify_adamant_paper.py), so neither command changes them; the
+paper's text is still read for claims no build supports. A new version of the paper takes its numbers with tex().
 
 In Markdown a number stands between marks, `<!--n functions-->123<!--/n-->`, and one paragraph with the coverage between
 `<!--coverage-->` and `<!--/coverage-->`. A count of functions, theorems, instruction words or tests outside such marks
@@ -156,8 +160,6 @@ def problems(root: Path = ROOT) -> list[str]:
     for path in _files(root, OTHERS):
         out += lint(path.read_text(), path.relative_to(root).as_posix())
     paper = (root / PAPER).read_text()
-    if not (root / NUMBERS).is_file() or (root / NUMBERS).read_text() != tex(r):
-        out.append(f"{NUMBERS} is of another build: run tools/claims.py --write")
     if not re.search(r"^\\input\{build_numbers\}", paper, re.M):
         out.append(f"{PAPER} does not read build_numbers.tex")
     if re.search(r"\\(?:re)?newcommand\{?\\num|\\def\\num", paper):
@@ -173,10 +175,6 @@ def write(root: Path = ROOT) -> list[str]:
         if new != text:
             path.write_text(new)
             changed.append(path.relative_to(root).as_posix())
-    target = root / NUMBERS
-    if not target.is_file() or target.read_text() != tex(r):
-        target.write_text(tex(r))
-        changed.append(NUMBERS)
     return changed
 
 

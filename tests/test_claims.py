@@ -49,9 +49,11 @@ class Copy(unittest.TestCase):
         record["executable_bytes_proven"] += 4
         path.write_text(json.dumps(record))
         found = self.found()
-        for name in ("README.md", "TLDR.md", claims.NUMBERS):
+        for name in ("README.md", "TLDR.md"):
             self.assertIn(name, found)
-        self.assertEqual(set(claims.write(self.root)), {"README.md", "TLDR.md", claims.NUMBERS})
+        # The paper keeps the numbers of the release it describes.
+        self.assertNotIn(claims.NUMBERS, found)
+        self.assertEqual(set(claims.write(self.root)), {"README.md", "TLDR.md"})
         self.assertEqual(self.found(), "")
 
     def test_a_number_edited_by_hand(self):
@@ -94,8 +96,14 @@ class Copy(unittest.TestCase):
             self.append(claims.PAPER, text)
             self.assertIn(why, self.found())
             (self.root / claims.PAPER).write_text(before)
+
+    def test_the_paper_keeps_the_numbers_of_the_release_it_describes(self):
+        """Neither command writes them: they are checked against the paper's commit (tests/test_paper_tree.py)."""
+        before = (self.root / claims.NUMBERS).read_text()
         self.append(claims.NUMBERS, "\\renewcommand{\\numFunctions}{999}\n")
-        self.assertIn("build_numbers.tex is of another build", self.found())
+        changed = claims.write(self.root)
+        self.assertNotIn(claims.NUMBERS, changed)
+        self.assertNotEqual((self.root / claims.NUMBERS).read_text(), before)
 
 
 if __name__ == "__main__":

@@ -23,7 +23,10 @@ Runs offline on Python 3.10+ with zero external PyPI packages (< 3 seconds):
        - `app_admit_module` (admission of a service from the results of checks)
   4. Audits the 64-byte `ADMNTACP` binary protocol invariants and physical AWS
      EC2 Graviton (`t4g.nano`) qualification evidence (`0` B C/Rust/Go, `0` SSH).
-  5. Requires the paper's text to take every number of the build from the record.
+  5. Recomputes which functions the image never calls.
+  6. Checks the paper against the tree of the commit it describes (tools/paper_tree.py): paper/ has to be that commit's,
+     byte for byte, and that commit's own checks of the paper (its numbers, its table of AWS measurements and the image
+     they were taken of) have to pass in a copy of its tree. Parts 1 to 5 check this tree.
 """
 from __future__ import annotations
 
@@ -32,22 +35,23 @@ import json
 from pathlib import Path
 import random
 import re
-import statistics
 import struct
+import subprocess
 import sys
+import tempfile
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "tools"))
 import audit_reachability  # noqa: E402
 import build  # noqa: E402
-import claims  # noqa: E402
 import default_fs  # noqa: E402
+import paper_tree  # noqa: E402
 
 MASK64 = (1 << 64) - 1
 SIGN64 = 1 << 63
 
 # Every number the build decides comes from this record. tools/build.py writes it with --update-proof and compares it in
-# each release build; the paper takes the same numbers from paper/build_numbers.tex (tools/claims.py).
+# each release build. The paper has the numbers of the build it describes, and is checked there (part 6).
 RECORD = json.loads((ROOT / "proof/build_record.json").read_text())
 EXPECTED_MODULES = build.MODULES
 
@@ -272,9 +276,6 @@ def spec_tcp_tx_window_step(total_len: int, sent_off: int, in_flight: int, peer_
     return (chunk & 65535) | ((is_fin & MASK64) << 16)
 
 
-# Numbers of the record that the paper does not quote.
-PAPER_OMITS = {"TrustedBytes"}
-
 SPECS = {
     "mmu_pte_attr": spec_mmu_pte_attr,
     "mmu_wx_valid": spec_mmu_wx_valid,
@@ -303,28 +304,6 @@ REQUIRED_OUTCOMES = {
     "app_admit_module": {200, 400, 401, 422},
     "beacon_host_redirect": {0, 1},
 }
-
-
-def measurement_rows(report: dict) -> list[str]:
-    """The rows of the paper's table, computed again from every single trial that cloud/aws/measure.py kept."""
-
-    def stats(xs: list[float], digits: int) -> list[str]:
-        s = sorted(xs)
-        p99 = s[-(-99 * len(s) // 100) - 1]
-        return [f"${v:.{digits}f}$" for v in (statistics.median(s), s[0], p99, s[-1])]
-
-    names = {"tcp_connect_only": "TCP connection only (ms)", "acp_state_vec": "Binary protocol, status (ms)", "mcp_adamant_status": "JSON tool call, status (ms)"}
-    rows = []
-    for kind, name in names.items():
-        runs = [m["latency"][kind] for m in report["machines"]]
-        samples, failed = [s for r in runs for s in r["samples_ms"]], sum(len(r["failures"]) for r in runs)
-        rows.append(" & ".join([name, *stats([sum(s) for s in samples], 2), f"${len(samples)}$", f"${failed}$"]))
-        if kind != "tcp_connect_only":
-            rows += [" & ".join([f"\\quad {step}", *stats([s[i] for s in samples], 2), "", ""]) for i, step in enumerate(("TCP connection", "TLS handshake", "request and answer"))]
-    trials = [t for m in report["machines"] for t in m["reboot"]["trials_seconds"]]
-    failed = sum(len(m["reboot"]["failures"]) for m in report["machines"])
-    rows.append(" & ".join(["Reboot to authenticated reply (s)", *stats(trials, 2), f"${len(trials)}$", f"${failed}$"]))
-    return [row + r" \\" for row in rows]
 
 
 # Parse decoded AArch64 `machineProc<offset>` procedures from `Arm64Verified.lean`
@@ -671,29 +650,22 @@ def main() -> None:
     check(qual["arm_psci_hardware_reboot"]["round_trip_recovery_seconds"] == 2.71)
     check(qual["hardware_mmu_and_smp"]["mmu_ptes_verified"] == 41005)
 
-    # 5. Recompute the measurement table and the list of functions the image never calls
-    meas = json.loads((ROOT / "cloud/aws/measurements_v1.2.0.json").read_text())
-    boots = meas["reboot_recovery_seconds"]
-    check(meas["efi_sha256"] == RECORD["efi_sha256"], "the measurements are of another image than the one the paper describes")
+    # 5. The functions the image never calls
     reach = audit_reachability.audit()
     check((reach["functions"], reach["called_directly"], reach["reachable"]) == tuple(RECORD[k] for k in ("functions", "functions_called_from_assembly", "functions_reachable")), reach)
     check(reach["never_called"] == RECORD["functions_never_called"], reach["never_called"])
     check({"cap_attenuate", "cap_egress_allowed"} <= set(reach["never_called"]))
 
-    # 6. The text of the paper. Its numbers are macros of paper/build_numbers.tex; none may be typed in by hand.
-    paper = (ROOT / claims.PAPER).read_text()
-    wrong = [p for p in claims.problems(ROOT) if p.startswith("paper/")]
-    check(not wrong, "; ".join(wrong))
-    unused = [name for name in claims.TEX if f"\\num{name}{{}}" not in paper and name not in PAPER_OMITS]
-    check(not unused, f"the paper no longer states: {', '.join(unused)}")
-    absent = [row for row in measurement_rows(meas) if row not in paper]
-    check(not absent, "the table of measurements differs from the trials: " + "; ".join(absent))
-    check("\\numNeverCalledList" in paper, "the paper no longer lists the functions that are never called")
-    declared = sum(len(re.findall(r"^(?:private )?theorem ", p.read_text(), re.M)) for p in (ROOT / "AdamantProof").glob("*.lean"))
-    helpers = declared - arm64_audits - os_audits - bridge_audits
-    check(f"The files contain ${helpers}$ more" in paper, f"the paper does not say that {helpers} further theorems are not counted")
-    compared = re.findall(r"A script compares \$(\d+)\$ of the compiled functions", paper)
-    check(compared == [str(len(cross_checked))], f"the paper says {compared} functions are compared with a Python copy, this script compared {len(cross_checked)}")
+    # 6. The paper, against the tree of the commit it describes
+    differ = paper_tree.changed()
+    check(not differ, f"paper/ is not that of {paper_tree.COMMIT[:7]}, the commit it describes: {', '.join(differ)}. "
+          "A new version of the paper names its commit in tools/paper_tree.py")
+    with tempfile.TemporaryDirectory(prefix="paper-") as tmp:
+        paper_tree.tree(Path(tmp))
+        for args in paper_tree.CHECKS:
+            run = subprocess.run([sys.executable, "-B", *args], cwd=tmp, capture_output=True, text=True, timeout=600)
+            check(run.returncode == 0, f"at {paper_tree.COMMIT[:7]}, {' '.join(args)} fails: {(run.stderr or run.stdout).strip()[-600:]}")
+    described = json.loads(run.stdout)
 
     summary = {
         "status": "verified",
@@ -706,8 +678,8 @@ def main() -> None:
         "aarch64_cross_check_vectors": sum(vectors[name] for name in cross_checked),
         "factory_merkle_root_sha256": cow_blob[0x80:0xA0].hex(),
         "functions_never_called_by_image": reach["never_called"],
-        "graviton_reboot_median_seconds": boots["median"],
         "graviton_psci_reboot_seconds": qual["arm_psci_hardware_reboot"]["round_trip_recovery_seconds"],
+        "paper": {"release": paper_tree.RELEASE, "commit": paper_tree.COMMIT, "checks": described},
     }
     print(json.dumps(summary, indent=2))
 

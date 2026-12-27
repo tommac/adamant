@@ -45,6 +45,8 @@ jobs:
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
+          # The paper is checked against the commit it describes (tools/paper_tree.py).
+          fetch-depth: 0
           persist-credentials: false
       - run: python3 -B -c "import ast, pathlib; [ast.parse(p.read_text(), str(p)) for p in pathlib.Path('.').rglob('*.py')]"
       - run: python3 -B -c "import shutil, ssl; assert ssl.HAS_TLSv1_3 and shutil.which('openssl')"
@@ -70,6 +72,8 @@ jobs:
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
+          # The paper is checked against the commit it describes (tools/paper_tree.py).
+          fetch-depth: 0
           persist-credentials: false
       - run: python3 -B tools/ci_check.py pins image
       - run: python3 -B tools/ci_check.py fetch lean lean.tar.zst && mkdir -p ~/.elan/toolchains/leanprover--lean4---v4.37.1
