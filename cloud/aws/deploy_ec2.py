@@ -36,8 +36,8 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "target/adamant"
 # The release this checkout deploys. Both lines change together, in a reviewed commit.
-RELEASE_TAG = "v1.2.0"
-PINNED_EFI_SHA256 = "5d1cc0e9131f915c27d521b71a565e4ddb9c729ea1969b935cad00341f6b7257"
+RELEASE_TAG = "v1.2.1"
+PINNED_EFI_SHA256 = "360ecd44e0f28a41eb00236b26c4cefe99e615ec75c31142e9f55821dbbc4a04"
 RELEASE_BASE = f"https://github.com/tommac/adamant/releases/download/{RELEASE_TAG}"
 MAX_DOWNLOAD = 16 << 20
 sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "cloud/aws")]

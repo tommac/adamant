@@ -181,7 +181,9 @@ All of this has been tested in emulation, on Unicorn and on a real EL1 virtual
 CPU. Version 1.2.0 also passed its live qualification on one EC2 instance, a
 `t4g.nano` ([`live_qualification_v1.2.0.json`](../cloud/aws/live_qualification_v1.2.0.json)).
 There the firmware offered random numbers, kept its variables over a reboot and
-over a stop and start, and could write them at run time. Not shown:
+over a stop and start, and could write them at run time. Version 1.2.1 passed
+the same 26 checks of `verify-live` on another `t4g.nano`, without a stop and start
+([`live_qualification_v1.2.1.json`](../cloud/aws/live_qualification_v1.2.1.json)). Not shown:
 
 - that it runs for days on EC2, or that other instance types behave the same;
 - that EBS honours Flush as assumed when the power fails;

@@ -38,7 +38,7 @@ Tests named `test_x` are files in `tests/security/`; each test starts with the n
 | H-14 | **Partly.** Tools are pinned by digest. A second front end lowers the sources again and parses the certificates. Every theorem's axioms are checked. The build counts, byte by byte, what is proven. | `test_evidence.py`, `test_build_toolchain.py`, `test_coverage.py`, `test_bridge.py`, `test_reproducible.py` | **Handwritten assembly is measured but not proven**, and it is more than half of the executable bytes (`proof/build_record.json`). clang, rust-lld and the emulators are trusted. |
 | H-15 | One validator checks all extents, counts, paths and overlaps before a volume is used and before each commit. | `test_storage` | |
 | H-16 | Completions must match the one outstanding command. Lengths, offsets and doorbells are checked. After a timeout the device is stopped before its memory is reused. | `test_storage`, `test_network` | Without an IOMMU a malicious device can still write to memory. |
-| H-17 | A release must have the digest written in `deploy_ec2.py`, with or without `kernel.o`. A local build needs its own flag and has to pass the release gate. | `test_deploy_aws.py` | The pin names v1.2.0, which has run on AWS. v1.2.1 has not yet; tag and digest move to it together after its first run there. |
+| H-17 | A release must have the digest written in `deploy_ec2.py`, with or without `kernel.o`. A local build needs its own flag and has to pass the release gate. | `test_deploy_aws.py` | The pin names v1.2.1, since its first run on AWS. The next release has to change tag and digest together again. |
 | H-18 | Randomness comes from EFI_RNG and RNDR, is checked, and feeds a ChaCha20 generator. Without a source the image does not boot. Each handshake has its own key. | `test_crypto`, `test_tls` | Graviton2 has no RNDR and depends on EFI_RNG of the EC2 firmware. This image started on one (`t4g.nano`); other types were not tried. |
 
 ## Medium
@@ -220,6 +220,13 @@ These limits are known and not changed:
 
 All runs were on `t4g.nano` instances (Graviton2) in `us-east-1`. The instances of the test runs were terminated afterwards.
 
+**Release 1.2.1** (`360ecd44e0f28a41…`), on 27 December 2026. [Record](../cloud/aws/live_qualification_v1.2.1.json). The AMI was made from
+the release build of this checkout (`--allow-local-build`), whose digest is that of the file in the GitHub release.
+
+- `deploy_ec2.py verify-live` passed its 26 checks, the same as for 1.2.0. After the reboot, which took at most 2.88 s, the instance
+  answered as 1.2.1, and the console named the image of the release.
+- Not repeated for 1.2.1: the stop and start, and the checks of what 1.2.0 added.
+
 **Release 1.2.0** (`5d1cc0e9131f915c…`), on 25 December 2026. [Record](../cloud/aws/live_qualification_v1.2.0.json). `deploy_ec2.py`
 downloaded the image from the GitHub release and checked its digest.
 
@@ -271,8 +278,7 @@ The review asks for more than emulation. These points are open:
    have not been tried on any.
 2. **Existing machines.** Format 1 volumes are not migrated. Export site and records, install the new image, claim it, import, and
    replace the certificate. Treat old snapshots and backups as containing keys.
-3. **Done for v1.2.0:** published, then `RELEASE_TAG` and `PINNED_EFI_SHA256` changed together (H-17). v1.2.1 is published and not pinned yet,
-   because it has not run on AWS.
+3. **Done for v1.2.0 and v1.2.1:** published, run on AWS, then `RELEASE_TAG` and `PINNED_EFI_SHA256` changed together (H-17).
 4. **CI.** Require a review of `.github/` and `toolchain/` before a merge (M-24). Since 1.2.1 the image is built there, with checked digests.
 5. **H-14.** Prove the remaining assembly, or keep saying that it is trusted.
 

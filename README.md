@@ -108,7 +108,7 @@ flowchart LR
 | [`parley/`](parley/) | MCP server without a web server, in BAIFAI, with its tests; shares the storage and tool modules of [`wasm/`](wasm/) |
 | [`proof/`](proof/) | Independent AArch64 machine-code decoder (`validate.py`) and Lean 4 (`v4.37.1`) equivalence theorem generator (`prove.py`, `Arm64.lean`) |
 | [`tools/`](tools/) | Self-hosted build pipeline (`build.py`), `fsck_msdos`-verified GPT and FAT32 image builder (`disk.py`), ARM64 emulation + live OpenSSL TLS 1.3 test harness (`check_emulation.py`), and zero-dependency Agent SDK (`adamantctl.py`) |
-| [`cloud/aws/`](cloud/aws/) | AWS EBS Direct 1 GiB sparse AMI builder, launch, claim and live qualification on EC2 Graviton (`deploy_ec2.py`; `live_qualification_v1.2.0.json` and `live_qualification_v1.1.0.json` are the records of these versions, `live_qualification.json` that of an earlier image), and AWS Marketplace CloudFormation & Catalog kit |
+| [`cloud/aws/`](cloud/aws/) | AWS EBS Direct 1 GiB sparse AMI builder, launch, claim and live qualification on EC2 Graviton (`deploy_ec2.py`; `live_qualification_v1.2.1.json`, `live_qualification_v1.2.0.json` and `live_qualification_v1.1.0.json` are the records of these versions, `live_qualification.json` that of an earlier image), and AWS Marketplace CloudFormation & Catalog kit |
 | [`docs/`](docs/) | [`ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`SECURITY.md`](docs/SECURITY.md), [`REVIEW_STATUS.md`](docs/REVIEW_STATUS.md), [`AI_AGENT_PROTOCOL.md`](docs/AI_AGENT_PROTOCOL.md) and the design note [`NAMES_AND_CREDENTIALS.md`](docs/NAMES_AND_CREDENTIALS.md) |
 | [`evolution/`](evolution/) | Unsigned BAIFAI language evolution proposals (`feedback.json`, `ADAMANT_ITERATIONS.md`) |
 
@@ -152,7 +152,7 @@ You need **Python 3.10+**, the `openssl` program and the **AWS CLI v2** with per
 
 `deploy_ec2.py` uses one of two images and never decides between them by itself:
 
-- **The pinned release.** Its SHA-256 is written in `deploy_ec2.py`, not fetched. It applies to a downloaded file and to one already in `target/adamant` alike. The release pinned today is [`v1.2.0`](https://github.com/tommac/adamant/releases/tag/v1.2.0) (`5d1cc0e9131f915c27d521b71a565e4ddb9c729ea1969b935cad00341f6b7257`), which has run on AWS ([record](cloud/aws/live_qualification_v1.2.0.json)). [`v1.2.1`](https://github.com/tommac/adamant/releases/tag/v1.2.1) is newer and has not run on AWS yet; it is pinned once it has. `register-ami` refuses `v1.0.1` and earlier: they take the instance id as root token and cannot be claimed as described below.
+- **The pinned release.** Its SHA-256 is written in `deploy_ec2.py`, not fetched. It applies to a downloaded file and to one already in `target/adamant` alike. The release pinned today is [`v1.2.1`](https://github.com/tommac/adamant/releases/tag/v1.2.1) (`360ecd44e0f28a41eb00236b26c4cefe99e615ec75c31142e9f55821dbbc4a04`), which has run on AWS ([record](cloud/aws/live_qualification_v1.2.1.json)). `register-ami` refuses `v1.0.1` and earlier: they take the instance id as root token and cannot be claimed as described below.
 - **An image you built**, with `--allow-local-build`. It has to pass `tools/release_gate.py`, which recomputes the evidence and runs both test suites again. For an image built with `ADAMANT_SITE_DIR`, `tools/check_baifai_site_emulation.py` takes the place of `tools/check_emulation.py`.
 
 A development build (`--skip-lean`, `--unpinned-tools`) is refused in both cases.
