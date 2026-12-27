@@ -9,7 +9,7 @@ EL1) and Unicorn. Release 1.2.0 also passed its live qualification on AWS, on on
 | | Findings |
 | :-- | :-- |
 | Fixed | 52 |
-| Partly fixed | 2: H-14, the handwritten assembly is not proven; M-24, continuous integration does not build the image yet |
+| Partly fixed | 2: H-14, the handwritten assembly is not proven; M-24, nothing on GitHub requires a review before a change to `.github/` or `toolchain/` is merged |
 
 "Fixed" means that the attack in the review fails and a test keeps it that way. Several fixes have a remaining limit. It is in
 the last column, and the ones that need a decision or hardware are listed again at the end.
@@ -38,7 +38,7 @@ Tests named `test_x` are files in `tests/security/`; each test starts with the n
 | H-14 | **Partly.** Tools are pinned by digest. A second front end lowers the sources again and parses the certificates. Every theorem's axioms are checked. The build counts, byte by byte, what is proven. | `test_evidence.py`, `test_build_toolchain.py`, `test_coverage.py`, `test_bridge.py`, `test_reproducible.py` | **Handwritten assembly is measured but not proven**, and it is more than half of the executable bytes (`proof/build_record.json`). clang, rust-lld and the emulators are trusted. |
 | H-15 | One validator checks all extents, counts, paths and overlaps before a volume is used and before each commit. | `test_storage` | |
 | H-16 | Completions must match the one outstanding command. Lengths, offsets and doorbells are checked. After a timeout the device is stopped before its memory is reused. | `test_storage`, `test_network` | Without an IOMMU a malicious device can still write to memory. |
-| H-17 | A release must have the digest written in `deploy_ec2.py`, with or without `kernel.o`. A local build needs its own flag and has to pass the release gate. | `test_deploy_aws.py` | The pin names v1.2.0. The next release has to change tag and digest together again. |
+| H-17 | A release must have the digest written in `deploy_ec2.py`, with or without `kernel.o`. A local build needs its own flag and has to pass the release gate. | `test_deploy_aws.py` | The pin names v1.2.0, which has run on AWS. v1.2.1 has not yet; tag and digest move to it together after its first run there. |
 | H-18 | Randomness comes from EFI_RNG and RNDR, is checked, and feeds a ChaCha20 generator. Without a source the image does not boot. Each handshake has its own key. | `test_crypto`, `test_tls` | Graviton2 has no RNDR and depends on EFI_RNG of the EC2 firmware. This image started on one (`t4g.nano`); other types were not tried. |
 
 ## Medium
@@ -68,7 +68,7 @@ Tests named `test_x` are files in `tests/security/`; each test starts with the n
 | M-21 | A build without proofs is marked as a development build and refused by every release tool. Missing or empty test lists fail. | `test_release_gate.py`, `test_build_toolchain.py` | |
 | M-22 | Links, devices, races and names beyond the limits are refused. | `test_site_files.py`, `test_build_inputs.py` | |
 | M-23 | CIDR, VPC and subnet are required. Groups are compared rule by rule. The machine is claimed before it is opened to the public. | `test_deploy_aws.py`, `test_marketplace.py` | Tested against a fake AWS account. |
-| M-24 | **Partly.** Actions by commit, read-only token, digests taken from the base branch. | `test_repo_config.py` | **The image is not built there yet:** the job `image` fails on purpose until digests of BAIFAI, clang, rust-lld, rust-objcopy and Unicorn for Linux are entered. Lean is pinned since 24 December 2026: archive, program and libraries. The job `lean` has not run with these digests yet; its steps up to the start of Lean were tried on a Mac. The workflow first ran on `c5ff56a`: `sources` and `python` passed, `lean` and `image` failed as intended. |
+| M-24 | **Partly.** Actions by commit, read-only token, digests taken from the base branch. | `test_repo_config.py` | Since 1.2.1 the job `image` builds the image with the Linux tools of `toolchain/lock.json`, each with a checked digest, and fails unless it is the one `proof/build_record.json` names; on `cfb1515` all four jobs passed. **Open:** `sources` names every change of the lock and the workflow, but `main` is not protected, so nothing stops a merge without a review. |
 | M-25 | Tokens come from files or stdin. Snapshot and AMI carry the image digest and are compared block by block. | `test_deploy_aws.py`, `test_marketplace.py` | Tags are not signatures. |
 | M-26 | A handler stops after 1,024 instructions. A failed page-table allocation stops the boot. | `test_arch` | One CPU only. Several CPUs would need state per CPU first. |
 
@@ -271,8 +271,9 @@ The review asks for more than emulation. These points are open:
    have not been tried on any.
 2. **Existing machines.** Format 1 volumes are not migrated. Export site and records, install the new image, claim it, import, and
    replace the certificate. Treat old snapshots and backups as containing keys.
-3. **Done for v1.2.0:** published, then `RELEASE_TAG` and `PINNED_EFI_SHA256` changed together (H-17).
-4. **CI.** Look at the first run of the job `lean`, enter the digests of the other Linux tools, and require review of `.github/` and `toolchain/` (M-24).
+3. **Done for v1.2.0:** published, then `RELEASE_TAG` and `PINNED_EFI_SHA256` changed together (H-17). v1.2.1 is published and not pinned yet,
+   because it has not run on AWS.
+4. **CI.** Require a review of `.github/` and `toolchain/` before a merge (M-24). Since 1.2.1 the image is built there, with checked digests.
 5. **H-14.** Prove the remaining assembly, or keep saying that it is trusted.
 
 Timing measurements on Graviton, and a review of the cryptography by somebody who did not write it, have not been done.

@@ -18,7 +18,7 @@ identifiers:
     description: "Zenodo archive of version 3 of the paper"
 license: MIT
 version: "1.2.1"
-date-released: "2026-12-25"
+date-released: "2026-12-27"
 preferred-citation:
   type: article
   authors:
