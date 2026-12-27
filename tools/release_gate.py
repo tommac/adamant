@@ -174,8 +174,10 @@ def _recompute(root: Path, out: Path, manifest: dict, efi: bytes) -> list[str]:
         _need(manifest.get("development_reasons") == [], "the manifest gives reasons for a development build")
 
     def module() -> dict:
-        guest = toolchain.load_lock(root / "toolchain/lock.json")["baifai_guest_compiler"]["sha256"]
-        ir, record = evidence.check(have["sources"], (out / "adamant.total.bf").read_bytes(), (out / "proof.json").read_bytes(), guest_compiler_sha256=guest)
+        lock = toolchain.load_lock(root / "toolchain/lock.json")
+        cacheless = toolchain.keeps_no_proof_cache((manifest.get("host_toolchain") or {}).get("baifai"), lock)
+        ir, record = evidence.check(have["sources"], (out / "adamant.total.bf").read_bytes(), (out / "proof.json").read_bytes(),
+                                    guest_compiler_sha256=lock["baifai_guest_compiler"]["sha256"], cacheless=cacheless)
         _same("evidence", manifest.get("evidence"), record)
         _same("program_id", manifest.get("program_id"), record["program_id"])
         _same("baifai_functions", manifest.get("baifai_functions"), record["functions"])

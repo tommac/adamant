@@ -139,9 +139,9 @@ class Evidence(unittest.TestCase):
         self.m = Module()
         self.report = self.m.report()
 
-    def check(self, source: str = SOURCE, data: bytes | None = None, report: object = None):
+    def check(self, source: str = SOURCE, data: bytes | None = None, report: object = None, cacheless: bool = False):
         raw = report if isinstance(report, (str, bytes)) else json.dumps(self.report if report is None else report)
-        return evidence.check(source, self.m.encode() if data is None else data, raw, guest_compiler_sha256=COMPILER)
+        return evidence.check(source, self.m.encode() if data is None else data, raw, guest_compiler_sha256=COMPILER, cacheless=cacheless)
 
     def refused(self, why: str, **kw) -> None:
         with self.assertRaisesRegex(evidence.EvidenceError, why):
@@ -246,6 +246,14 @@ class Evidence(unittest.TestCase):
         self.refused("came from a cache")
         del self.report["cache"]
         self.refused("came from a cache")
+
+    def test_a_host_without_a_proof_cache_states_none(self):
+        """Only a listed host that keeps no cache may leave it out; a cache that is stated must still be empty."""
+        del self.report["cache"]
+        self.check(cacheless=True)
+        self.report["cache"] = {"hits": 1, "invalidated": 0, "misses": 2}
+        with self.assertRaisesRegex(evidence.EvidenceError, "came from a cache"):
+            self.check(cacheless=True)
 
     def test_booleans_are_not_enough(self):
         for path, value, why in (

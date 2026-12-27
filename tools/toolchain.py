@@ -163,6 +163,18 @@ def is_pinned(name: str, entry: object, lock: dict | None = None) -> bool:
     return False
 
 
+def keeps_no_proof_cache(entry: object, lock: dict | None = None) -> bool:
+    """Whether a recorded BAIFAI is a listed program whose entry says it keeps no proof cache, so that its report states none."""
+    lock = load_lock() if lock is None else lock
+    if not is_pinned("baifai", entry, lock):
+        return False
+    for tools in lock.get("host_tools", {}).values():
+        pins = tools.get("baifai") if isinstance(tools, dict) else None
+        if pins and entry.get("sha256") in pins.get("sha256", []) and entry.get("version") == pins.get("version"):  # type: ignore[union-attr]
+            return pins.get("proof_cache") == "none"
+    return False
+
+
 if __name__ == "__main__":
     # The entry for this machine, to be reviewed and copied into toolchain/lock.json by hand.
     entry = {}

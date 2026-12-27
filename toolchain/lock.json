@@ -15,7 +15,7 @@
     "sha256": "18380f840a47e2172317d2ec380657c3295f43af0e05a87ef6c1672dc26b83ac"
   },
   "host_tools": {
-    "note": "Programs that built and proved the reviewed image. tools/build.py uses a tool only if its digest is listed. Add an entry by hand after `python3 tools/toolchain.py`. linux-x86_64 is what the image job of .github/workflows/verify.yml runs: the programs in the files of ci_downloads, whose digests were computed on a Mac. Run in a Linux container there, clang, rust-lld and rust-objcopy turned the assembly of the 1.2.1 build into the same object files, ELF and payload as the darwin-arm64 tools, and BAIFAI 2.2.0 built the same module and image as 2.0.0. llvm-mc is not used: clang assembles.",
+    "note": "Programs that built and proved the reviewed image. tools/build.py uses a tool only if its digest is listed. Add an entry by hand after `python3 tools/toolchain.py`. linux-x86_64 is what the image job of .github/workflows/verify.yml runs: the programs in the files of ci_downloads, whose digests were computed on a Mac. Run in a Linux container there, clang, rust-lld and rust-objcopy turned the assembly of the 1.2.1 build into the same object files, ELF and payload as the darwin-arm64 tools, and BAIFAI 2.2.0 built the same module and image as 2.0.0. llvm-mc is not used: clang assembles. proof_cache none: the program keeps no proof cache, so its report states none. For BAIFAI 2.2.0 its usage says \"--cache and --no-cache have no effect: every run checks everything itself\", and build-total in an empty directory left no cache file there.",
     "darwin-arm64": {
       "baifai": {
         "version": "baifai 2.0.0",
@@ -54,7 +54,8 @@
         "version": "baifai 2.2.0",
         "sha256": [
           "29efe0a966295bb17fbcb2b462dca61ca5e01b22cd3c2bf35e3d2ccb82e4d8e9"
-        ]
+        ],
+        "proof_cache": "none"
       },
       "clang": {
         "version": "clang version 21.1.8 (https://github.com/llvm/llvm-project 2078da43e25a4623cab2d0d60decddf709aaea28)",

@@ -70,10 +70,12 @@ class Tools(unittest.TestCase):
                 self.find("clang", self.good, lock=lock)
 
     def test_a_platform_that_lists_only_lean_builds_nothing(self) -> None:
+        lock = toolchain.load_lock()
+        lock["host_tools"]["linux-x86_64"] = {"lean": lock["host_tools"]["linux-x86_64"]["lean"]}
         with mock.patch.object(toolchain, "host", return_value="linux-x86_64"):
             for name in set(toolchain.TOOLS) - {"lean"}:
                 with self.subTest(name=name), self.assertRaisesRegex(toolchain.ToolchainError, "none is listed for this platform"):
-                    toolchain.find(name)
+                    toolchain.find(name, lock=lock)
 
     def test_the_flag_marks_the_tool(self):
         other = self.program("other", "2.0")
@@ -123,12 +125,20 @@ class Tools(unittest.TestCase):
         for junk in (None, True, {}, [], "pinned"):
             self.assertFalse(toolchain.is_pinned("clang", junk, self.lock))
 
+    def test_only_a_listed_baifai_that_says_so_keeps_no_proof_cache(self):
+        lock = toolchain.load_lock()
+        linux, mac = (lock["host_tools"][h]["baifai"] for h in ("linux-x86_64", "darwin-arm64"))
+        self.assertTrue(toolchain.keeps_no_proof_cache({"version": linux["version"], "sha256": linux["sha256"][0]}, lock))
+        self.assertFalse(toolchain.keeps_no_proof_cache({"version": mac["version"], "sha256": mac["sha256"][0]}, lock))
+        for junk in (None, {}, {"version": linux["version"], "sha256": "0" * 64}, {"version": "baifai 9", "sha256": linux["sha256"][0]}):
+            self.assertFalse(toolchain.keeps_no_proof_cache(junk, lock))
+
     def test_the_committed_lock_lists_every_tool_with_a_full_digest(self):
         for host, tools in toolchain.load_lock()["host_tools"].items():
             if host == "note":
                 continue
-            # One platform only checks the committed proofs, in CI. Any other lists every tool, so that no half of one builds an image.
-            self.assertEqual(set(tools), {"lean"} if host == "linux-x86_64" else set(toolchain.TOOLS), host)
+            # Every platform lists every tool, so that no half of one builds an image.
+            self.assertEqual(set(tools), set(toolchain.TOOLS), host)
             for name, pin in tools.items():
                 self.assertTrue(pin["version"] and pin["sha256"], name)
                 for digest in [*pin["sha256"], *([pin["libraries_sha256"]] if name == "lean" else [])]:

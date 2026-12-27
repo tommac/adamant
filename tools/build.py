@@ -230,7 +230,8 @@ def build_all(skip_lean: bool = False, update_proof: bool = False, unpinned_tool
     (out / "adamant.bfc").write_text(source)
     fresh = kind == artifacts.RELEASE
     module_bytes, report = compile_total(tools["baifai"].path, out / "adamant.bfc", out, fresh=fresh)
-    module, evidence_record = evidence.check(source, module_bytes, report, guest_compiler_sha256=guest_sha, fresh=fresh)
+    cacheless = toolchain.keeps_no_proof_cache({"version": tools["baifai"].version, "sha256": tools["baifai"].sha256})
+    module, evidence_record = evidence.check(source, module_bytes, report, guest_compiler_sha256=guest_sha, fresh=fresh, cacheless=cacheless)
     (out / "adamant.bf2.json").write_text(json.dumps(module, indent=2) + "\n")
     tests = run_baifai_tests(tools["baifai"].path, out, required)
 

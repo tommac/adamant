@@ -332,8 +332,11 @@ def _same_program(compiled: dict[str, dict], extra: dict[str, str], source: str)
         require(json.dumps(want, sort_keys=True) == json.dumps(got, sort_keys=True), f"{name}: the compiled function is not what the source text says")
 
 
-def check_report(report: dict, module: dict, *, fresh: bool = True) -> None:
-    """The host's JSON must describe exactly this module, and must not rest on its cache."""
+def check_report(report: dict, module: dict, *, fresh: bool = True, cacheless: bool = False) -> None:
+    """The host's JSON must describe exactly this module, and must not rest on its cache.
+
+    `cacheless`: the host is a listed program that keeps no proof cache (`proof_cache` in toolchain/lock.json), so a report
+    without a cache is fresh. A cache that a report states must still have proven every function in this build."""
     guest = report.get("guest")
     require(isinstance(guest, dict), "the report has no guest build")
     for obj, key in ((report, "success"), (report, "total_proven"), (guest, "success"), (guest, "cross_checked")):
@@ -350,7 +353,7 @@ def check_report(report: dict, module: dict, *, fresh: bool = True) -> None:
         (guest.get("bf_bytes"), module["guest_bytes"], "guest module size"),
     ):
         require(value == want and type(value) is type(want), f"the report's {what} is not the module's")
-    if fresh:
+    if fresh and not (cacheless and "cache" not in report):
         cache = report.get("cache")
         require(
             isinstance(cache, dict) and cache.get("hits") == 0 and cache.get("misses") == n and type(cache.get("misses")) is int,
@@ -369,7 +372,8 @@ def check_report(report: dict, module: dict, *, fresh: bool = True) -> None:
         require(row["certificate"] == module["certificates"].get(ident), f"{row['alias']}: the report and the module carry different certificates")
 
 
-def check(source: str, module_bytes: bytes, report_raw: bytes | str, *, guest_compiler_sha256: str, fresh: bool = True) -> tuple[dict, dict]:
+def check(source: str, module_bytes: bytes, report_raw: bytes | str, *, guest_compiler_sha256: str, fresh: bool = True,
+          cacheless: bool = False) -> tuple[dict, dict]:
     """(IR module for the lowering, evidence record). Raises EvidenceError unless everything agrees.
 
     `fresh=False` (development builds only) lets the host answer from its proof cache."""
@@ -388,7 +392,7 @@ def check(source: str, module_bytes: bytes, report_raw: bytes | str, *, guest_co
         ready = {i for i, targets in calls.items() if i not in done and targets <= done}
         require(ready, "the call graph has a cycle, so termination is not established")
         done |= ready
-    check_report(report, module, fresh=fresh)
+    check_report(report, module, fresh=fresh, cacheless=cacheless)
     compiled, extra = declarations(module)
     _same_program(compiled, extra, source)
     ir = {"ir_version": 2, "name": module["name"], "declarations": [compiled[n] for n in _order(module, compiled)], "aliases": extra}
