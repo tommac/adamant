@@ -36,7 +36,6 @@ from pathlib import Path
 import random
 import re
 import struct
-import subprocess
 import sys
 import tempfile
 
@@ -46,6 +45,7 @@ import audit_reachability  # noqa: E402
 import build  # noqa: E402
 import default_fs  # noqa: E402
 import paper_tree  # noqa: E402
+import safe_run  # noqa: E402
 
 MASK64 = (1 << 64) - 1
 SIGN64 = 1 << 63
@@ -663,7 +663,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory(prefix="paper-") as tmp:
         paper_tree.tree(Path(tmp))
         for args in paper_tree.CHECKS:
-            run = subprocess.run([sys.executable, "-B", *args], cwd=tmp, capture_output=True, text=True, timeout=600)
+            run = safe_run.run([sys.executable, "-B", *args], cwd=tmp, text=True, timeout=600)
             check(run.returncode == 0, f"at {paper_tree.COMMIT[:7]}, {' '.join(args)} fails: {(run.stderr or run.stdout).strip()[-600:]}")
     described = json.loads(run.stdout)
 

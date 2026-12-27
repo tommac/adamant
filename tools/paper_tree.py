@@ -10,8 +10,9 @@ from __future__ import annotations
 
 import io
 from pathlib import Path
-import subprocess
 import tarfile
+
+import safe_run
 
 ROOT = Path(__file__).resolve().parents[1]
 COMMIT = "5cd50b0a42bcbe2cb4dc57cf46ab504a54f3df2c"
@@ -26,7 +27,8 @@ class PaperError(RuntimeError):
 
 
 def _git(root: Path, *args: str) -> bytes:
-    r = subprocess.run(["git", "-C", str(root), *args], capture_output=True, timeout=120)
+    # The archive of the whole tree is the largest answer: some tens of MB.
+    r = safe_run.run(["git", "-C", str(root), *args], timeout=120, max_output=1 << 30)
     if r.returncode != 0:
         why = r.stderr.decode(errors="replace").strip()[:300]
         raise PaperError(f"git {args[0]}: {why}; the commit the paper describes has to be in this clone (fetch-depth: 0)")

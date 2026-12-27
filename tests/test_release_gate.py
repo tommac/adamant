@@ -355,7 +355,8 @@ class TamperedBuild(unittest.TestCase):
             return run
 
         self.edited("target/adamant/proof.json", edit(lambda r: r["verification"].pop()), "one certificate per function")
-        self.edited("target/adamant/proof.json", edit(lambda r: r["cache"].update(hits=1)), "came from a cache")
+        # Also from a host that keeps no cache (toolchain/lock.json): a cache that a report states has to be empty.
+        self.edited("target/adamant/proof.json", edit(lambda r: r.update(cache={"hits": 1, "invalidated": 0, "misses": r["nodes"] - 1})), "came from a cache")
         self.edited("target/adamant/proof.json", edit(lambda r: r["guest"].update(compiler_sha256="0" * 64)), "another guest compiler")
 
         def swap(r):
