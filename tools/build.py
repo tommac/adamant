@@ -81,6 +81,9 @@ RESULTS = (
     *(f"{suite}_report.{cpu}.json" for suite in ("emulation", "site_emulation", "security") for cpu in ("hvf", "unicorn")), "adamant.total.bf", "adamant.elf", "adamant.bin",
 )
 TOOL_TIMEOUT = 300.0
+# Proving the whole kernel takes 11 to 13 GiB, and with BAIFAI 2.2.0 three and a half minutes on an Apple M-series core.
+# BAIFAI 2.2.0 and later stop at 8 GiB unless BAIFAI_MAX_MEMORY says otherwise; older hosts ignore the variable.
+TOTAL_MEMORY_MIB, TOTAL_TIMEOUT = "14336", 1800.0
 
 
 def sha256(data: bytes) -> str:
@@ -140,12 +143,23 @@ def pinned_inputs(root: Path = ROOT) -> tuple[dict, str]:
     return lock, lock["baifai_guest_compiler"]["sha256"]
 
 
+def run_baifai(baifai: str, args: list[str], env: dict[str, str], timeout: float = TOOL_TIMEOUT) -> str:
+    """The JSON reply of one BAIFAI command, whole. BAIFAI 2.2.0 and later leave rows out of a long reply unless asked with
+    --full; 2.0.0 knows no --full and is asked again without."""
+    try:
+        return run_checked([baifai, "--json", "--full", *args], env=env, timeout=timeout)
+    except RuntimeError as exc:
+        if "unexpected argument '--full'" not in str(exc):
+            raise
+        return run_checked([baifai, "--json", *args], env=env, timeout=timeout)
+
+
 def compile_total(baifai: str, source: Path, out: Path, *, fresh: bool) -> tuple[bytes, str]:
     """(module, the host's report). A fresh proof runs in an empty directory: the host keeps its cache beside the output."""
-    env = {"BAIFAI_COMPILER": str(ROOT / "toolchain/rebuilt.bf")}
+    env = {"BAIFAI_COMPILER": str(ROOT / "toolchain/rebuilt.bf"), "BAIFAI_MAX_MEMORY": TOTAL_MEMORY_MIB}
     with tempfile.TemporaryDirectory(prefix="total-", dir=out) as tmp:
         target = (Path(tmp) if fresh else out) / "adamant.total.bf"
-        report = run_checked([baifai, "--json", "build-total", str(source), str(target)], env=env)
+        report = run_baifai(baifai, ["build-total", str(source), str(target)], env, TOTAL_TIMEOUT)
         module = target.read_bytes()
     (out / "adamant.total.bf").write_bytes(module)
     (out / "proof.json").write_text(report)
@@ -159,11 +173,11 @@ def run_baifai_tests(baifai: str, out: Path, required: list[str]) -> list[str]:
     path, module = out / "adamant_tests_full.bfc", out / "adamant_tests.bf"
     path.write_text(text)
     built = json.loads(
-        run_checked([baifai, "--json", "self-build", "--compiler", str(ROOT / "toolchain/rebuilt.bf"), "--cross-check", str(path), str(module)], env=env)
+        run_baifai(baifai, ["self-build", "--compiler", str(ROOT / "toolchain/rebuilt.bf"), "--cross-check", str(path), str(module)], env)
     )
     if not (built.get("success") is True and built.get("cross_checked") is True and built.get("partial") is False):
         raise RuntimeError("Guest test compilation failed cross-check")
-    names = require_all_tests_ran(text, json.loads(run_checked([baifai, "--json", "run", str(module)], env=env)), required)
+    names = require_all_tests_ran(text, json.loads(run_baifai(baifai, ["run", str(module)], env)), required)
     second = sorted(bfc.run_tests(*bfc.lower(text)))
     if second != names:
         raise RuntimeError("the second evaluator did not run the same BAIFAI tests")
