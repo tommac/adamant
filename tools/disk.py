@@ -305,12 +305,13 @@ def build_disk() -> dict:
 
     esp_check_path = ROOT / "target/adamant/esp_fat32.img"
     esp_check_path.write_bytes(esp_img)
-    fsck = shutil.which("fsck_msdos") or "/sbin/fsck_msdos"
+    # macOS has fsck_msdos, Linux the fsck.fat of dosfstools. With -n both only read and report.
+    fsck = shutil.which("fsck_msdos") or ("/sbin/fsck_msdos" if Path("/sbin/fsck_msdos").exists() else shutil.which("fsck.fat"))
     fsck_ok = False
-    if Path(fsck).exists():
+    if fsck:
         r = safe_run.run([fsck, "-n", str(esp_check_path)], text=True, timeout=120)
         if r.returncode != 0:
-            raise RuntimeError(f"fsck_msdos failed on FAT32 ESP:\n{r.stdout}\n{r.stderr}")
+            raise RuntimeError(f"{Path(fsck).name} failed on FAT32 ESP:\n{r.stdout}\n{r.stderr}")
         fsck_ok = True
 
     factory_cow = default_fs.build_factory_cow_bytes()

@@ -74,7 +74,8 @@ class Workflow(unittest.TestCase):
                 missing = ci_check.missing_pins(what)
             here, tools = lock["host_tools"].get("linux-x86_64", {}), ("lean",) if what == "lean" else ("baifai", "clang", "lean", "rust-lld", "rust-objcopy")
             wanted = {f"host_tools.linux-x86_64.{n}" for n in tools if n not in here}
-            wanted |= {f"ci_downloads.{n}" for n in (("lean",) if what == "lean" else ("lean", "unicorn")) if not lock["ci_downloads"][n]["sha256"]}
+            wanted |= {f"ci_downloads.{n}" for n in (("lean",) if what == "lean" else ("lean", "baifai", "llvm", "rust", "unicorn"))
+                       if not (lock["ci_downloads"].get(n) or {}).get("sha256")}
             self.assertEqual(set(missing), wanted)
             job = re.search(rf"^  {what}:\n(.*?)(?=^  \w|\Z)", WORKFLOW, re.M | re.S)[1]
             steps = re.findall(r"- run: (.*)", job)
@@ -85,7 +86,10 @@ class Workflow(unittest.TestCase):
             (Path(tmp) / "toolchain").mkdir()
             lock, to = Path(tmp) / "toolchain/lock.json", Path(tmp) / "file"
             reply = mock.MagicMock()
-            reply.__enter__.return_value.read.return_value = b"data"
+            # A file of four bytes, read in pieces: every new answer starts with them, then the end.
+            pieces: list[bytes] = []
+            reply.__enter__.side_effect = lambda: pieces.extend([b"data", b""]) or reply.__enter__.return_value
+            reply.__enter__.return_value.read.side_effect = lambda n=-1: pieces.pop(0)
             with mock.patch.object(ci_check, "ROOT", Path(tmp)), mock.patch.object(ci_check.urllib.request, "urlopen", return_value=reply) as opened:
                 for url, digest, calls in (("https://x/y", None, 0), ("http://x/y", "0" * 64, 0), ("https://x/y", "0" * 64, 1)):
                     lock.write_text(json.dumps({"ci_downloads": {"lean": {"url": url, "sha256": digest}}}))

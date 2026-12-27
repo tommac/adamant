@@ -31,7 +31,9 @@ PIN_KEYS = (*PINNED, "host_tools", "ci_downloads", "target_purity_policy")
 OTHER_LANGUAGES = {".c", ".h", ".cc", ".cpp", ".cxx", ".hpp", ".m", ".mm", ".rs", ".go", ".zig", ".swift", ".a", ".o", ".so", ".dylib"}
 TEST_ONLY = {"tests/hvf/hvrun.c"}  # drives the hypervisor on a Mac; the linker never sees it
 NOT_SOURCES = {".git", "target"}
-MAX_DOWNLOAD = 1 << 30
+MAX_DOWNLOAD = 4 << 30
+# What each job fetches. The image job needs the programs that build the image on linux-x86_64, and Unicorn for the suites.
+DOWNLOADS = {"lean": ("lean",), "image": ("lean", "baifai", "llvm", "rust", "unicorn")}
 
 ACTION = re.compile(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}")
 EXPRESSIONS = {"github.event.pull_request.base.sha || github.sha"}
@@ -123,19 +125,28 @@ def missing_pins(what: str) -> list[str]:
     here = lock["host_tools"].get(toolchain.host(), {})
     names = ("lean",) if what == "lean" else toolchain.TOOLS
     missing = [f"host_tools.{toolchain.host()}.{n}" for n in names if not here.get(n, {}).get("sha256")]
-    downloads = ("lean",) if what == "lean" else ("lean", "unicorn")
-    return missing + [f"ci_downloads.{n}" for n in downloads if not lock["ci_downloads"][n]["sha256"]]
+    return missing + [f"ci_downloads.{n}" for n in DOWNLOADS[what] if not (lock["ci_downloads"].get(n) or {}).get("sha256")]
 
 
 def fetch(name: str, to: Path) -> None:
     entry = json.loads((ROOT / "toolchain/lock.json").read_text())["ci_downloads"][name]
     if not re.fullmatch(r"[0-9a-f]{64}", entry["sha256"] or "") or not entry["url"].startswith("https://"):
         raise RuntimeError(f"ci_downloads.{name} has no digest; nothing is downloaded")
-    with urllib.request.urlopen(entry["url"], timeout=60) as reply:
-        data = reply.read(MAX_DOWNLOAD + 1)
-    if hashlib.sha256(data).hexdigest() != entry["sha256"]:
-        raise RuntimeError(f"{entry['url']} is not the file the lock names")
-    to.write_bytes(data)
+    # The file is read in pieces, since LLVM's is 2 GB, and gets its name only once its digest is the one the lock names.
+    digest, size, part = hashlib.sha256(), 0, to.with_name(to.name + ".part")
+    try:
+        with urllib.request.urlopen(entry["url"], timeout=60) as reply, open(part, "wb") as out:
+            while block := reply.read(1 << 20):
+                size += len(block)
+                if size > MAX_DOWNLOAD:
+                    raise RuntimeError(f"{entry['url']} is larger than {MAX_DOWNLOAD} bytes")
+                digest.update(block)
+                out.write(block)
+        if digest.hexdigest() != entry["sha256"]:
+            raise RuntimeError(f"{entry['url']} is not the file the lock names")
+        part.rename(to)
+    finally:
+        part.unlink(missing_ok=True)
 
 
 def main() -> int:

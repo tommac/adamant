@@ -15,7 +15,7 @@
     "sha256": "18380f840a47e2172317d2ec380657c3295f43af0e05a87ef6c1672dc26b83ac"
   },
   "host_tools": {
-    "note": "Programs that built and proved the reviewed image. tools/build.py uses a tool only if its digest is listed. Add an entry by hand after `python3 tools/toolchain.py`; no other platform has built it. linux-x86_64 lists only the Lean that checks the committed proofs in CI: the program and libraries of the archive in ci_downloads, whose digests were computed on a Mac without running it. llvm-mc is not used: clang assembles.",
+    "note": "Programs that built and proved the reviewed image. tools/build.py uses a tool only if its digest is listed. Add an entry by hand after `python3 tools/toolchain.py`. linux-x86_64 is what the image job of .github/workflows/verify.yml runs: the programs in the files of ci_downloads, whose digests were computed on a Mac. Run in a Linux container there, clang, rust-lld and rust-objcopy turned the assembly of the 1.2.1 build into the same object files, ELF and payload as the darwin-arm64 tools, and BAIFAI 2.2.0 built the same module and image as 2.0.0. llvm-mc is not used: clang assembles.",
     "darwin-arm64": {
       "baifai": {
         "version": "baifai 2.0.0",
@@ -50,6 +50,30 @@
       }
     },
     "linux-x86_64": {
+      "baifai": {
+        "version": "baifai 2.2.0",
+        "sha256": [
+          "29efe0a966295bb17fbcb2b462dca61ca5e01b22cd3c2bf35e3d2ccb82e4d8e9"
+        ]
+      },
+      "clang": {
+        "version": "clang version 21.1.8 (https://github.com/llvm/llvm-project 2078da43e25a4623cab2d0d60decddf709aaea28)",
+        "sha256": [
+          "d85d72c5c33bedce519504c4646b1356bf5205188ec60e4f753d1c4197cb0687"
+        ]
+      },
+      "rust-lld": {
+        "version": "LLD 19.1.5 (/checkout/src/llvm-project/llvm 1268e87bdbaed0693a9d782ccd5a21e2cab2de33) (compatible with GNU linkers)",
+        "sha256": [
+          "cacbfb27c79b3f1baf1ffa0fb1e2f4cc6d5a008508d2508f62e58cd754c78095"
+        ]
+      },
+      "rust-objcopy": {
+        "version": "llvm-objcopy, compatible with GNU objcopy",
+        "sha256": [
+          "261aa2982ff7586eec4f28730877ca7bf9d2a19efd9608dce5b04c96904f6efe"
+        ]
+      },
       "lean": {
         "version": "Lean (version 4.37.1, x86_64-unknown-linux-gnu, commit 6be762c4573d467cf3159beda61a8e74cc269a36, Release)",
         "sha256": [
@@ -60,14 +84,26 @@
     }
   },
   "ci_downloads": {
-    "note": "What .github/workflows/verify.yml fetches. A null digest was not established: the job that needs it fails. The digest of Lean is the one GitHub states for the release file, and that of the file downloaded on 24 December 2026.",
+    "note": "What .github/workflows/verify.yml fetches. A null digest was not established: the job that needs it fails. Lean, BAIFAI and LLVM: the digest that GitHub states for the release file, equal to that of the file downloaded; LLVM's and BAIFAI's build attestations verified with `gh attestation verify`. Rust: the xz_hash of rustc for x86_64-unknown-linux-gnu in channel-rust-1.84.1.toml, whose signature by the Rust release key 108F66205EAEB0AAA8DD5E1C85AB96E6FA1BE5FE was verified. Unicorn: the digest that PyPI states for the file. Checked on 27 December 2026.",
     "lean": {
       "url": "https://github.com/leanprover/lean4/releases/download/v4.37.1/lean-4.37.1-linux.tar.zst",
       "sha256": "dd354d8f12414de3ca9c53290c70c38f4272bd6d6c9b659da24fd3438873bea1"
     },
+    "baifai": {
+      "url": "https://github.com/tommac/baifai/releases/download/v2.2.0/baifai-Linux-x86_64.tar.gz",
+      "sha256": "84c4f640be675d0632b11df88658347788d521e820d72a3637fc6df506b3b414"
+    },
+    "llvm": {
+      "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-21.1.8/LLVM-21.1.8-Linux-X64.tar.xz",
+      "sha256": "b3b7f2801d15d50736acea3c73982994d025b01c2f035b91ae3b49d1b575732b"
+    },
+    "rust": {
+      "url": "https://static.rust-lang.org/dist/2025-01-30/rustc-1.84.1-x86_64-unknown-linux-gnu.tar.xz",
+      "sha256": "ae9e4c996707a7152443639bd09de49afdcc37830ff8561872e718b0600a4fcf"
+    },
     "unicorn": {
-      "url": null,
-      "sha256": null
+      "url": "https://files.pythonhosted.org/packages/e7/df/ded5e3684c2d7600b30cc8a7530277b8cb36644a1a9d34cade7ebb45604c/unicorn-2.1.4-cp37-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      "sha256": "9d6e6dea140560de4ebd8446661f7ef84a357d428c14a3ef09dacd306ec8c239"
     }
   },
   "boot_self_reassembler": {

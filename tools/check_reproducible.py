@@ -56,7 +56,9 @@ def main() -> int:
     ap.add_argument("--skip-lean", action="store_true")
     args = ap.parse_args()
     (ROOT / "target").mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="reproduce-") as tmp, ThreadPoolExecutor(2) as pool:
+    # Each build's proof of the kernel takes up to 13 GiB: on a machine with less than 32 GiB the two run one after the other.
+    memory = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+    with tempfile.TemporaryDirectory(prefix="reproduce-") as tmp, ThreadPoolExecutor(2 if memory >= 32 << 30 else 1) as pool:
         got = dict(zip((v[0] for v in VARIANTS), pool.map(lambda v: build_copy(Path(tmp), v, args.skip_lean), VARIANTS)))
     if not args.skip_lean:
         try:
