@@ -1,7 +1,8 @@
 # Design: tasks, budgets, orders and branches
 
 *26 December 2026. It adjusts the proposal "Adamant Agent-Task Kernel Design and Milestone Plan" to the machine as it is. The
-[goal](AGENT_OS_GOAL.md) has the milestones and what is reached. A part below that is not reached yet is marked "planned".*
+[goal](AGENT_OS_GOAL.md) has the milestones and what is reached. A part below that is not reached yet is marked "planned".
+"Trying a branch" was added on 28 December 2026.*
 
 ## Principles
 
@@ -108,6 +109,26 @@ This works for services that check orders. For all others the machine can't prom
 A branch is a task whose changes to files and records are drafts of its own, also after a restart. Its maker sees them, and adopts all of
 them in one commit or ends the task, which drops them. A commit checks that nobody else changed the same names meanwhile, as it does
 now. A branch has no orders unless its maker gave it some of its own, so two branches can't double one.
+
+### Trying a branch (planned)
+
+A branch can be used before it is adopted. A tool call or a request for a page names the branch by its number, beside the caller's seal,
+and is answered as if the branch had been adopted: what it changed as it is in the branch, what it deleted as missing, and everything
+else as published at that moment.
+
+- **Who may.** The branch itself and the tasks above it, up to the owner. Anybody else, and a request without a seal, gets the answer
+  for a number that never existed. No link, cookie or setting leads a visitor into a branch.
+- **With which rights.** Those of the branch, also when its maker asks. A trial never shows or does more than the branch could. A
+  service that needs a record which the branch can't reach is refused in the trial, even if it would run for a visitor.
+- **What a service writes.** Only drafts of the branch, and the branch pays for them. They are changes like any other: the maker sees
+  them before it adopts, and one alone can be dropped. What nobody drops is published with the branch.
+- **What can't be tried.** A new service or a setting. They have no drafts, so a trial uses the ones in force.
+- **What the answer adds.** The number of the branch, its version after the trial, and the generation of the published state. No cache
+  may keep the answer.
+- **From trial to adoption.** A trial holds for the state it ran on. The maker can name that version and generation when it adopts, and
+  the commit is refused if either has changed. Without them it adopts what is there, as now.
+
+A trial shows what the tried requests did. It does not show that the branch is right.
 
 ## What the proposal had and this has not
 
