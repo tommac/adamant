@@ -68,6 +68,13 @@ vec_el0_sync:
     mov  x1, #1
     and  x2, x9, #0xffff
     ldr  w3, [x19, #CPU_MODE]
+#ifdef ADAMANT_PROGRAM
+    cmp  w3, #CPU_M_PROGRAM
+    b.ne 11f
+    mov  x1, x2
+    b    prog_left
+11:
+#endif
     invoke exc_classify
     cmp  x0, #3
     b.ne 1f

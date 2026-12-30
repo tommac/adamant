@@ -6,14 +6,17 @@
 ;   5 -> ms since 1970   6 address, length: random bytes   7 block, address, length: reads the disk   8 the same: writes it   9 flushes it
 ;   10 trap, what the collector did: ends this run, the image is entered again with that number   11 the state is lost: entered again with 0
 ;   12 trap: the message that was taken gets no other answer   13 -> blocks of the disk   14 status: the program has ended
-;   16 address, length: the rollback floor, which the supervisor keeps apart from the disk
+;   16 address, length: the rollback floor, which the supervisor keeps apart from the disk   17 block, address, length: is this what the disk has there?
 ;   15 address and length of a name, address and room for its value -> length of the value: what the supervisor says about this run, as "@env:" elsewhere
 ; A block has 4096 bytes; a length that isn't divisible by that is filled up with zeros when it is written.
 ;
-; Memory: 4 MiB for numbers and constants, two halves of the heap, and as much as both for the collector's table. Its size is what the supervisor gives
-; and never changes. A program that needs more gets E_HEAP_LIMIT; its state is that before the message, and the next message is answered.
+; Memory: 4 MiB for numbers and constants, two halves of the heap, 5/16 of the rest each, and what is left for the collector's table. Its size is what the supervisor gives
+; and never changes. When there isn't enough of it for a message that hasn't written the disk, the program takes that message once more, from the state before it,
+; and collects much more often: what one function makes between two looks counts less then. A program that needs more gets E_HEAP_LIMIT; its state is that before the
+; message, and the next message is answered.
 ; More numbers at raw.base: + 200 size of a half, 208 top of the heap when a trap came, 216 the collector is at 1 the state, 2 the frames, 0 rest,
 ; 224 1 = tidying up after a trap, 232 bytes alive after the last collection, 240 collections, 248 most bytes alive, 256 traps survived,
+; 272 1 = this message is taken a second time,
 ; 264 1 = this message has written the disk itself ("@disk:"): after a trap the state in memory may be older than the disk, so it is lost.
 fn half(I)->I:(@G (wadd 0x400000 (if (== $0 0) 0 (@g 200))))
 fn gc()->I:
@@ -21,13 +24,22 @@ fn gc()->I:
         (_a (@sg 80 a)) (_b (@sg 88 top)) (_c (@sg 64 f)) (_d (@sg 72 (wadd f n))) (_e (@sg 0 b)) (_f (@raw.sethp b)) (_g (@sg 120 (wadd b z))) (_s (@sg 216 1))
         (_h (@sg 8 (@gcv (@g 16) (@g 8)))) (_t (@sg 216 2)) (_i (@frames (@raw.fp))) (_u (@sg 216 0)) (l (wsub (@raw.hp) b))
         (_v (@sg 232 l)) (_w (@sg 240 (wadd (@g 240) 1))) (_x (if (> l (@g 248)) (@sg 248 l) 0)))
-    (if (> l (wsub z (ushr z 2))) (@trap 11) (@raw.setlim (wadd b (@soon l)))))
+    (if (> l (wsub z (ushr z 3))) (@trap 11) (@raw.setlim (wadd b (@soon l)))))
+; As in the base, but for how much room a new one gets.
+fn cat(I I)->I:
+  (let ((a (@len $0)) (b (@len $1)) (n (wadd a b)))
+    (if (== b 0) $0
+      (if (> n 268435456) (@trap 12)
+        (if (@fits $0 a n)
+          (let ((_a (@raw.st4 (wsub (@at $0) 8) n)) (_b (@raw.copy (wadd (@at $0) a) (@at $1) b))) (@seq 1 n (@at $0)))
+          (let ((p (@buf (@roomy n) n 1)) (_a (@raw.copy p (@at $0) a)) (_b (@raw.copy (wadd p a) (@at $1) b)))
+            (@seq 1 n p))))))
 ; Sequence $3 of elements of $0 bytes, as in the base, but the table has an end.
 fn gco(I I I I I)->I ~ 0:
   (let ((p $4) (own (ushr $3 63)) (key (if (== own 1) (bor (shl 1 63) (band $3 0x3ffffffff)) $3)) (h (@chain (@raw.ld8 (@fwd p)) key)))
     (if (!= h 0) (@seq own (@len $3) h)
-      (let ((n (if (== own 1) (@used $3) (@len $3))) (r (if (== own 1) (@room $3) 0)) (r2 (if (<= r (wmul n 2)) r (if (< n 8) 8 n)))
-            (q (if (== own 1) (@buf r2 n $0) (@alloc (wmul n $0)))) (e (@g 72)) (_o (if (> (wadd e 24) (@G (wadd 0x400000 (wmul (@g 200) 4)))) (@trap 11) 0)) (_a (@sg 72 (wadd e 24)))
+      (let ((n (if (== own 1) (@used $3) (@len $3))) (r (if (== own 1) (@room $3) 0)) (r2 (if (>= n 65536) n (if (<= r (@roomy n)) r (if (< n 8) 8 n))))
+            (q (if (== own 1) (@buf r2 n $0) (@alloc (wmul n $0)))) (e (@g 72)) (_o (if (> (wadd e 24) (@G (@g 32))) (@trap 11) 0)) (_a (@sg 72 (wadd e 24)))
             (_b (@raw.st8 e key)) (_c (@raw.st8 (wadd e 8) q)) (_d (@raw.st8 (wadd e 16) (@raw.ld8 (@fwd p)))) (_e (@raw.st8 (@fwd p) e))
             (_f (@raw.copy q p (wmul n $0))) (_g (if (| (== $0 1) (& (@nump $1) (@nump $2))) 0 (@gcl $1 $2 q (ushr (wmul n $0) 3)))))
         (@seq own (@len $3) q))))
@@ -72,23 +84,27 @@ fn remove(S)->SO:
 ; There are no other programs. Directories need not be made.
 fn net(S Bytes)->SB:(if (@pre (@by $0) "@proc:/bin/mkdir\t") (ok SB b"") (err SB "E_CAPABILITY: unsupported endpoint"))
 ; new
-; How much may be on the heap before the next collection, when $0 bytes are alive: a quarter always stays for what is made between two looks
-fn soon(I)->I:(let ((q (ushr (@g 200) 2))) (@min (wmul q 3) (wadd $0 (if (< $0 q) q $0))))
+; Room for a sequence of $0 bytes that may go on growing. The base doubles it. A volume has megabytes and hardly ever grows where it is: an eighth has to do.
+fn roomy(I)->I:(if (< $0 32) 64 (if (< $0 65536) (wmul $0 2) (wadd $0 (ushr $0 3))))
+; How much may be on the heap before the next collection, when $0 bytes are alive: a quarter stays for what is made between two looks, and when more than half
+; of it is alive, half of what is left. The second time a sixteenth is enough.
+fn soon(I)->I:(let ((z (@g 200)) (q (ushr z 2))) (if (== (@g 272) 1) (wadd $0 (@min (ushr z 4) (ushr (wsub z $0) 1))) (if (> $0 (wmul q 2)) (wadd $0 (ushr (wsub z $0) 1)) (wadd $0 (if (< $0 q) q $0)))))
 fn wipe(I I)->I ~ 0:
   (if (>= $0 $1) 0
     (let ((_a (@raw.st8 $0 0)) (_b (@raw.st8 (wadd $0 8) 0)) (_c (@raw.st8 (wadd $0 16) 0)) (_d (@raw.st8 (wadd $0 24) 0)) (_e (@raw.st8 (wadd $0 32) 0)) (_f (@raw.st8 (wadd $0 40) 0))
           (_g (@raw.st8 (wadd $0 48) 0)) (_h (@raw.st8 (wadd $0 56) 0))) (@wipe (wadd $0 64) $1)))
-; The first start. A half is a quarter of the arena behind the first 4 MiB.
+; The first start
 fn first()->I:
-  (let ((z (band (ushr (wsub (@g 32) 0x400000) 2) -4096)) (_a (@wipe (@G 128) (@G 2048))) (_b (@sg 64 0)) (_c (@sg 200 z)) (_d (@sg 0 (@half 0))) (_e (@raw.sethp (@half 0)))
+  (let ((z (band (wmul (ushr (wsub (@g 32) 0x400000) 4) 5) -4096)) (_a (@wipe (@G 128) (@G 2048))) (_b (@sg 64 0)) (_c (@sg 200 z)) (_d (@sg 0 (@half 0))) (_e (@raw.sethp (@half 0)))
         (_f (@sg 120 (wadd (@half 0) z))) (_g (@raw.setlim (wadd (@half 0) (@soon 0)))) (_i (@raw.init)))
     (@turns))
 ; After a trap: the heap as it was, of which only the state is kept
 fn resume(I)->I:
   (if (| (| (== (@g 216) 1) (== (@g 224) 1)) (== (@g 264) 1)) (@raw.svc 11 $0 0 0 0 0)
-    (let ((_a (@raw.sethp (@g 208))) (_b (@sg 120 (wadd (@g 0) (@g 200)))) (_c (@sg 224 1)) (_d (@gc)) (_e (@sg 224 0)) (_f (@sg 256 (wadd (@g 256) 1))) (_g (@raw.svc 12 $0 0 0 0 0)))
+    (let ((more (if (== $0 11) (== (@g 272) 0) false)) (_m (@sg 272 (if more 1 0)))
+          (_a (@raw.sethp (@g 208))) (_b (@sg 120 (wadd (@g 0) (@g 200)))) (_c (@sg 224 1)) (_d (@gc)) (_e (@sg 224 0)) (_f (@sg 256 (wadd (@g 256) 1))) (_g (if more 0 (@raw.svc 12 $0 0 0 0 0))))
       (@turns)))
-fn turns()->I ~ 0:(let ((n (@raw.svc 1 0 0 0 0 0))) (if (< n 0) 0 (let ((_c (@sg 264 0)) (_x (@turn (@raw.bw (@take n))))) (@turns))))
+fn turns()->I ~ 0:(let ((n (@raw.svc 1 0 0 0 0 0))) (if (< n 0) 0 (let ((_c (@sg 264 0)) (_x (@turn (@raw.bw (@take n)))) (_y (@sg 272 0))) (@turns))))
 fn take(I)->I:(let ((p (@buf (wadd $0 1) $0 1)) (_a (@raw.svc 2 p $0 0 0 0))) (@seq 1 $0 p))
 fn turn(Bytes)->I:(@tell (.1 (@raw.line (@raw.sw (@raw.wb $0)))))
 fn tell(Bytes)->I:(@raw.svc 3 (@raw.at $0) (bytes_len $0) 0 0 0)
@@ -96,9 +112,9 @@ fn tell(Bytes)->I:(@raw.svc 3 (@raw.at $0) (bytes_len $0) 0 0 0)
 ; Value of the name of $1 bytes that stands 5 bytes after $0, or -1
 fn bk.env(I I)->I:(let ((p (@buf 1024 0 1)) (k (@raw.svc 15 (wadd $0 5) $1 p 1024 0))) (if (< k 0) -1 (let ((_a (@raw.st4 (wsub p 8) k))) (@seq 1 k p))))
 
-; "@disk:BLOCK" writes there, "@flush" waits until all that was written lasts, "@floor" raises the rollback floor.
+; "@disk:BLOCK" writes there, "@check:BLOCK" compares, "@flush" waits until all that was written lasts, "@floor" raises the rollback floor.
 fn bk.raw(S Bytes Bytes)->SO:
-  (let ((r (if (@pre $1 "@disk:") (let ((_c (@sg 264 1))) (@raw.svc 8 (.1 (@bk.num $1 6 0)) (@raw.at $2) (bytes_len $2) 0 0)) (if (== $0 "@flush") (@raw.svc 9 0 0 0 0 0) (if (== $0 "@floor") (@raw.svc 16 (@raw.at $2) (bytes_len $2) 0 0 0) -2)))))
+  (let ((r (if (@pre $1 "@disk:") (let ((_c (@sg 264 1))) (@raw.svc 8 (.1 (@bk.num $1 6 0)) (@raw.at $2) (bytes_len $2) 0 0)) (if (@pre $1 "@check:") (@raw.svc 17 (.1 (@bk.num $1 7 0)) (@raw.at $2) (bytes_len $2) 0 0) (if (== $0 "@flush") (@raw.svc 9 0 0 0 0 0) (if (== $0 "@floor") (@raw.svc 16 (@raw.at $2) (bytes_len $2) 0 0 0) -2))))))
     (if (== r -2) (@bad "E_PATH" "not a writable path" 0) (if (< r 0) (@bad "E_IO" "the disk" r) (ok SO true))))
 ; Decimal number at $1 of $0, after $2: (where it ends, number)
 fn bk.num(Bytes I I)->(* I I) ~ 0:
@@ -158,7 +174,8 @@ fn bk.same(B Bytes Bytes)->B:(| $0 (== $1 $2))
 ; Adamant's own byte helpers (wasm/lib.bfc), in the same words: a program's function with that content runs the tuned one of the same name below. tests/bare/tuned.bfc is built
 ; both ways, and every call has to give the same. tests/bare/tuned.py also stops when one of them no longer is what wasm/lib.bfc says.
 ; The heap is tidied when a function of the program is entered, never in here, and a quarter of a half is what may be made in between. So only what makes a few bytes
-; is here: `put` on a text of a megabyte, four times in a row, would use that up.
+; is here, and what makes less than the plain function: a list of pieces is joined with one copy of each. `put` on a text of a megabyte, four times in a row, would
+; use the room up.
 fn ref.w_b1(I)->Bytes:
   (let ((i (band $0 255)))
     (match (bytes_slice b"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff" i (+ i 1))
@@ -176,7 +193,23 @@ fn ref.w_st64(I)->Bytes:(bytes_concat (@ref.w_st32 $0) (@ref.w_st32 (ushr $0 32)
 fn ref.w_sb16(I)->Bytes:(bytes_concat (@ref.w_b1 (ushr $0 8)) (@ref.w_b1 $0))
 fn ref.w_sb32(I)->Bytes:(bytes_concat (@ref.w_sb16 (ushr $0 16)) (@ref.w_sb16 $0))
 fn ref.w_sb64(I)->Bytes:(bytes_concat (@ref.w_sb32 (ushr $0 32)) (@ref.w_sb32 $0))
+fn ref.w_cats([Bytes] I Bytes)->Bytes ~ (clamp (- (list_len $0) $1) 0 4611686018427387904):
+  (match (list_get $0 $1)
+    ((_) $2)
+    ((x) (@ref.w_cats $0 (+ $1 1) (bytes_concat $2 x))))
 fn tuned.sl(I I I)->I:(@k.cut $0 $1 $2)
+; Bytes of the elements at $0 up to $1, and $2; and the same elements one after another at $2
+fn k.sum(I I I)->I ~ 0:(if (>= $0 $1) $2 (@k.sum (wadd $0 8) $1 (wadd $2 (@len (@raw.ld8 $0)))))
+fn k.cats(I I I)->I ~ 0:(if (>= $0 $1) $2 (let ((s (@raw.ld8 $0)) (_a (@raw.copy $2 (@at s) (@len s)))) (@k.cats (wadd $0 8) $1 (wadd $2 (@len s)))))
+; In place where there is room, else all of it is copied once.
+fn tuned.w_cats(I I I)->I:
+  (let ((n (@len $0)) (a (@len $2)))
+    (if (| (< $1 0) (>= $1 n)) $2
+      (let ((e (@els $0)) (from (wadd e (wmul $1 8))) (to (wadd e (wmul n 8))) (t (@k.sum from to a)))
+        (if (== t a) $2
+          (if (> t 268435456) (@trap 12)
+            (if (@fits $2 a t) (let ((p (@at $2)) (_a (@raw.st4 (wsub p 8) t)) (_b (@k.cats from to (wadd p a)))) (@seq 1 t p))
+              (let ((p (@buf (@roomy t) t 1)) (_a (@raw.copy p (@at $2) a)) (_b (@k.cats from to (wadd p a)))) (@seq 1 t p))))))))
 fn tuned.w_b1(I)->I:(bor (shl 1 34) (wadd (band (@raw.wb (@ref.lut)) 0x3ffffffff) (band $0 255)))
 fn tuned.w_ld16(I I)->I:(band (@rd $0 $1) 0xffff)
 fn tuned.w_ld32(I I)->I:(band (@rd $0 $1) 0xffffffff)

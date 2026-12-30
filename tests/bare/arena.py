@@ -40,15 +40,17 @@ def exhaust(image: bytes) -> None:
     assert data(m.ask(call("kv_put", key="kept", value="committed", commit=True)))["durable"]
     assert data(m.ask(call("put_file", path="/draft", content="not committed")))["ok"]
     assert data(m.ask(call("kv_put", key="loose", value="not committed either")))["ok"]
-    big, ended, seen, alive = "y" * 190000, 0, 0, []
+    big, ended, again, seen, alive = "y" * 190000, 0, 0, 0, []
     for i in range(400):
         n = len(m.traps)
         a = m.ask(call("put_file", path="/big%d" % i, content=big))
-        if len(m.traps) == n:
-            assert data(a).get("ok") is not None, a[:200]
+        assert m.lost == 0
+        if a:                       # also after a trap: the message was taken once more, with more collections, and that was enough
+            assert data(a).get("ok") is not None and len(m.traps) - n < 2, a[:200]
+            again += len(m.traps) > n
             continue
+        assert len(m.traps) - n == 2, m.traps[n:]
         ended += 1
-        assert a == b"" and m.lost == 0
         assert data(m.ask(call("kv_get", key="kept")))["value"] == "committed"
         assert data(m.ask(call("kv_get", key="loose")))["value"] == "not committed either"
         d = data(m.ask(call("get_file", path="/draft", source="staged")))
@@ -57,9 +59,9 @@ def exhaust(image: bytes) -> None:
         alive.append(m.number(232))
         if ended == 12:
             break
-    print(f"{ended} of {i + 1} calls ended with {sorted({TRAPS[t] for t, _ in m.traps})}; the state was whole after each; alive after them {alive[0]} to {alive[-1]}, "
+    print(f"{again} of {i + 1} calls got their answer the second time, {ended} ended with {sorted({TRAPS[t] for t, _ in m.traps})}; the state was whole after each; alive after them {alive[0]} to {alive[-1]}, "
           f"traps survived {m.number(256)}")
-    assert ended == 12 and alive[-1] == max(alive)
+    assert ended == 12 and again > 0 and alive[-1] == max(alive)
     a = data(m.ask(call("rollback")))
     a = data(m.ask(call("kv_put", key="after", value="1", commit=True)))
     print("after them:", a)
@@ -100,7 +102,11 @@ def late(image: bytes) -> None:
         m = Arena(image, disk, size=48 * MB, ms=0)
         assert (got := int(data(m.ask(call("kv_get", key="n")))["value"])) in (kept, i - 1), (got, kept, i)
         kept = got
-        m.ms = 1 + i % 12
+        if i % 12 == 1:             # what a call takes now, on a computer that may have other work to do
+            t = time.time()
+            m.ask(call("kv_put", key="n", value=str(kept), commit=True))
+            one = (time.time() - t) * 1000
+        m.ms = max(1, round(one * (i % 12) / 5))
         try:
             for _ in range(3):
                 m.ask(call("search", text="n"))

@@ -1,0 +1,60 @@
+; ============================================================================
+; Adamant OS — the program at EL0 and the kernel that serves its calls.
+; hal/arm64/program.S does what these functions decide.
+; ============================================================================
+
+; Why the program stopped: $0 = ESR_EL1.EC, 64 = interrupt, $1 = SVC immediate.
+; Returns 1 = it calls (SVC #0x80), 2 = it did something it may not, 3 = an interrupt. Everything unknown is 2.
+fn prog_event 2:
+  (sel (== $0 64) 3
+    (sel (== $0 21) (sel (== $1 128) 1 2) 2))
+
+; May the kernel read or write $1 bytes at $0 for the program? Only inside the $3 bytes from $2 on. Nothing wraps:
+; an address or a length with bit 63 set is negative here.
+fn prog_inside 4:
+  (let ((at (w- $0 $2)))
+    (sel (>= $1 0)
+      (sel (>= $0 $2)
+        (sel (<= at $3)
+          (sel (<= $1 (w- $3 at)) 1 0)
+          0)
+        0)
+      0))
+
+; First 512-byte block of the disk for block $0 of the program (4096 bytes) when $1 bytes from there lie in our
+; partition, else -1. The driver checks every write again (nvme_write_ok).
+fn prog_lba 2:
+  (sel (>= $0 16384)
+    (sel (< $0 49152)
+      (sel (>= $1 0)
+        (sel (<= $1 (w* (w- 49152 $0) 4096)) (w* $0 8) -1)
+        -1)
+      -1)
+    -1)
+
+; What the program is told about its disk: 0 = nothing lasts, 1 = the disk is ours, 2 = ours, but nothing on it
+; counts, 16 + STR_* = it is refused.
+; $0 = cow_boot_plan, $1 = storage_check_layout, which only counts when the plan is to use the disk
+fn prog_disk 2:
+  (sel (== $0 0) 0
+    (sel (> $0 255) (w+ 16 (bits $0 8 8))
+      (sel (== $1 0) (sel (== $0 1) 2 1) (w+ 16 (band $1 255)))))
+
+; EFI_TIME as Unix seconds, 0 = not a time that can be now. $0 = its first 8 bytes (u16 year, u8 month, day, hour,
+; minute, second), $1 = time zone in minutes, 2047 = not given: UTC. No division: exact for the years it accepts.
+fn efi_unix 2:
+  (let ((y (bits $0 0 16)) (m (bits $0 16 8)) (d (bits $0 24 8)) (h (bits $0 32 8)) (mi (bits $0 40 8)) (s (bits $0 48 8))
+        (early (<= m 2))
+        (yy (sel early (w- y 1) y))
+        (mp (sel early (w+ m 9) (w- m 3)))
+        (c (>> (w* yy 5243) 19))
+        (days (w+ (w+ (w- (w+ (w* 365 yy) (>> yy 2)) c) (>> c 2)) (w+ (>> (w+ (w* 979 mp) 18) 5) (w- d 719469))))
+        (zone (sel (== $1 2047) 0 $1))
+        (day_ok (sel (>= y 2026) (sel (<= y 2199) (sel (>= m 1) (sel (<= m 12) (sel (>= d 1) (<= d 31) false) false) false) false) false))
+        (time_ok (sel (<= h 23) (sel (<= mi 59) (<= s 59) false) false))
+        (zone_ok (sel (>= zone -1440) (<= zone 1440) false)))
+    (sel day_ok
+      (sel time_ok
+        (sel zone_ok (w+ (w+ (w* days 86400) (w* h 3600)) (w+ (w* (w+ mi zone) 60) s)) 0)
+        0)
+      0))

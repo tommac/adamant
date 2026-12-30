@@ -75,11 +75,12 @@ _start:
 
 2:  ldr  x25, [sp, #96]         // x25 = 160 MiB Workspace physical base
     mov  x9, x25
-    mov  x11, #WS_SNAP_BANKS_OFF
+    mov  x11, #WS_ZERO_BYTES
     add  x10, x25, x11
 3:  stp  xzr, xzr, [x9], #16
     cmp  x9, x10
     b.lo 3b
+#ifndef ADAMANT_PROGRAM
     // Zero 256B superblock header of each of the 8 snapshot banks
     mov  x12, #0
     mov  x13, #COW_BANK_BYTES
@@ -90,6 +91,7 @@ _start:
     add  x12, x12, #1
     cmp  x12, #8
     b.lo 31b
+#endif
 
     mov  x9, #WS_STATE_OFF
     add  x19, x25, x9
@@ -123,6 +125,9 @@ _start:
     cbz  x0, uefi_abort
     bl   uefi_seal_load
     cbz  x0, uefi_abort
+#ifdef ADAMANT_PROGRAM
+    bl   uefi_read_clock
+#endif
 
     addr x0, u16_uefi_exit
     bl   uefi_puts
@@ -726,6 +731,9 @@ bare_metal_entry:
     addr x9, str_fail_mmu
     cbz  x0, boot_fail
     bl   el0_self_test
+#ifdef ADAMANT_PROGRAM
+    bl   prog_init
+#endif
     mov  x3, #1
     mov  x0, x21
     mov  x1, #2                 // stage 2 = IRQ_GIC
@@ -756,7 +764,11 @@ bare_metal_entry:
     addr x1, image_data_end
     sub  x1, x1, x0
     staddr x2, ST_IMAGE_SHA256
+#ifdef ADAMANT_PROGRAM
+    bl   prog_image_sha256
+#else
     bl   crypto_sha256
+#endif
     addr x0, str_boot_image
     bl   uart_puts
     staddr x0, ST_IMAGE_SHA256
@@ -778,6 +790,16 @@ bare_metal_entry:
     invoke os_boot_advance
     mov  x21, x0
 
+#ifdef ADAMANT_PROGRAM
+    addr x0, str_boot_ptes + 1
+    bl   uart_puts
+    ldr  w0, [x19, #ST_MMU_PTE_CHECKED]
+    bl   uart_put_dec
+    addr x0, str_crlf
+    bl   uart_puts
+    bl   prog_storage
+    bl   prog_boot
+#else
     bl   storage_boot_recover
     addr x0, str_boot_nvme
     bl   uart_puts
@@ -795,6 +817,7 @@ bare_metal_entry:
     bl   uart_puts
 
     bl   auth_boot_init
+#endif
 
     // 7. Bare-Metal AWS Nitro ENA NIC + Dual-Stack IPv4/IPv6 + IMDSv2 Hardware Identity
     bl   ena_init
@@ -814,6 +837,9 @@ bare_metal_entry:
     bl   uart_puts
 
     bl   net_boot_bringup
+#ifdef ADAMANT_PROGRAM
+    bl   prog_tell_id
+#endif
 
     addr x0, str_boot_ip
     bl   uart_puts
@@ -846,10 +872,13 @@ bare_metal_entry:
     addr x0, str_crlf
     bl   uart_puts
 
-5:  addr x0, str_aud_boot
+5:
+#ifndef ADAMANT_PROGRAM
+    addr x0, str_aud_boot
     mov  w1, #17
     mov  w2, #200
     bl   audit_record_event
+#endif
 
     addr x0, str_boot_ready
     bl   uart_puts
@@ -1096,17 +1125,23 @@ uart_put_mac:
 
 #include "el0.S"
 
+#ifndef ADAMANT_PROGRAM
 #include "svc_runtime.S"
+#endif
 .section .text.boot,"ax"
 #include "ena.S"
 .section .text.boot,"ax"
 #include "net_dual.S"
 .section .text.boot,"ax"
+#ifdef ADAMANT_PROGRAM
+#include "program.S"
+#else
 #include "auth.S"
 .section .text.boot,"ax"
 #include "drafts.S"
 
 #include "services_http_mcp.S"
+#endif
 
 .section .rodata.boot,"a"
 .balign 8

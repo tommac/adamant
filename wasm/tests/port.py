@@ -158,7 +158,7 @@ class Sim:
             return struct.unpack_from("<Q", r)[0]
         if name == "cow_read_bank":
             bank = {v: k for k, v in cf.BANK_LBA.items()}[args[0]]
-            return int(self.m.rpc("call", "x_bank", self.m.rpc("state"), bytes(cf.read_bank(self.m.disk, bank)), str(args[2])))
+            return int(self.m.rpc("call", "x_bank", self.m.rpc("state"), bytes(cf.read_bank(self.m.disk, bank, self.m.bank_at(bank))), str(args[2])))
         if name == "cow_snapshot_load":
             vol, at = self.m.rpc("bytes", "x_snapv", self.m.rpc("state"), str(args[0])), 0x7000_0000 + args[0]
             self.scratch[at] = vol.ljust(VOLUME, b"\0")

@@ -6,8 +6,10 @@
 //   x21 = BAIFAI 64-bit Adamant OS Executive State word
 // ============================================================================
 
+#ifndef ADAMANT_PROGRAM
 .equ WS_PAGES,              40960           // 160 MiB (40960 * 4 KiB = 0xA000 pages)
 .equ WS_BYTES,              0x0A000000
+#endif
 .equ WS_GUARD0_OFF,         0x00000000      // 4 KiB UNMAPPED Kernel Stack Guard Page!
 .equ WS_STACK_BASE,         0x00001000      // 252 KiB Kernel Stack (RW+NX)
 .equ WS_STACK_TOP,          0x00040000
@@ -24,6 +26,7 @@
 .equ WS_EL0_STACK_BYTES,    0x1000
 .equ WS_EL0_GUARD_HI,       0x0023F000      // 4 KiB UNMAPPED EL0 Sandbox Upper Guard Page!
 .equ WS_POST_GUARD_OFF,     0x00240000      // Start of post-guard RW+NX kernel data arena
+#ifndef ADAMANT_PROGRAM
 .equ WS_TCP_RX_OFF,         0x00300000      // 16 * 128 KiB = 2 MiB Concurrent TCP (:80/:443) RX Buffers
 .equ WS_TLS_SESS_OFF,       0x00500000      // 512 KiB (16 * 32 KiB) Native TLS 1.3 Session Contexts
 .equ WS_AUDIT_OFF,          0x00580000      // 256 KiB, not used: audit ring and services are in the volume (COW_AUDIT_OFF, COW_SVC_OFF)
@@ -36,6 +39,25 @@
 .equ WS_SNAP_BANKS_OFF,     0x02400000      // 8 * 6 MiB = 48 MiB O(1) CoW In-Memory/NVMe Snapshots
 .equ WS_TCP_TX_OFF,         0x05400000      // 16 * 4 MiB = 64 MiB ACK-Paced Concurrent TCP/TLS TX Buffers
 .equ WS_DRAFT_COW_OFF,      0x09400000      // 6 MiB drafts: files that a principal has changed and not committed (drafts.S)
+.equ WS_ZERO_BYTES,         WS_SNAP_BANKS_OFF
+.equ WS_KERNEL_END,         0x0A000000
+#else
+.equ WS_SCRATCH_OFF,        0x00240000      // 768 KiB: firmware's memory map, heads of the disk, partition table
+.equ WS_STAGE_COW_OFF,      WS_SCRATCH_OFF
+.equ WS_SCRATCH_COW_OFF,    WS_SCRATCH_OFF
+.equ WS_TCP_RX_OFF,         0x00300000      // 16 * 128 KiB requests, one for each connection
+.equ WS_TLS_SESS_OFF,       0x00500000      // 16 * 32 KiB TLS sessions
+.equ WS_HTTP_PLAIN_OFF,     0x00600000      // 4 MiB response before it is sealed
+.equ WS_TCP_TX_OFF,         0x00A00000      // 16 * 4 MiB responses as they are sent
+.equ WS_ZERO_BYTES,         WS_TCP_TX_OFF   // what the start clears
+.equ WS_KERNEL_END,         0x04A00000
+.equ WS_PRG_STACK_OFF,      0x04A10000      // the program's stack, unmapped memory on both sides
+.equ WS_PRG_STACK_BYTES,    0x00800000
+.equ WS_ARENA_OFF,          0x05300000      // the program's memory
+.equ WS_ARENA_BYTES,        0x08000000
+.equ WS_BYTES,              0x0D300000
+.equ WS_PAGES,              WS_BYTES >> 12
+#endif
 
 // One HTTP response, headers included, as beacon_handle_http may build it in its out buffer. On :80 that buffer
 // is the 4 MiB TX slot itself; on :443 the plaintext is sealed into the slot in 8192-byte TLS records
@@ -416,12 +438,44 @@
 .equ CPU_M_WORKER,          1
 .equ CPU_M_FIRMWARE,        2
 .equ CPU_M_PANIC,           3
+.equ CPU_M_PROGRAM,         4
 .equ EL0_FUEL,              1024                    // instructions one handler run may retire
 .equ ST_RT_REGIONS,         0xE000          // 256 * {u64 base | region kind, u64 pages}: firmware runtime memory
 .equ RT_REGIONS_MAX,        256
 .equ ST_EXC_STACK_TOP,      0x10000         // 4 KiB stack for exceptions taken in EL1, whose own stack may be the problem
 
 .equ ST_CRYPTO_PRIV,        0x4000          // 2048B crypto_runtime.S, uefi_entropy.S
+// The program at EL0 and what it asked for (program.S), 0x560 bytes at 0x6000
+.equ ST_PROGRAM,            0x6000
+.equ PRG_X,                 0x000           // 31 * u64 its registers while the kernel runs
+.equ PRG_SP,                0x0F8
+.equ PRG_PC,                0x100
+.equ PRG_PSTATE,            0x108
+.equ PRG_FPCR,              0x110           // u32, then FPSR
+.equ PRG_REGS_BYTES,        0x118
+.equ PRG_ARENA,             0x118           // u64 address of its memory
+.equ PRG_TOP,               0x120           // u64 end of its stack
+.equ PRG_START_STATE,       0x128           // u64 PSTATE that it starts with
+.equ PRG_UNIX_MS,           0x130           // u64 Unix time at ST_BOOT_TICKS, 0 = unknown; +8 the counter when the firmware was asked
+.equ PRG_READY,             0x140           // u32 1 while it waits for a message
+.equ PRG_DONE,              0x144           // u32 what became of the message: 0 nothing yet, 1 answered, 2 no answer
+.equ PRG_TRAPS,             0x148           // u32 traps that it went on from
+.equ PRG_LOST,              0x14C           // u32 times that it had to start again from its disk
+.equ PRG_DISK,              0x150           // u32 bf_prog_disk
+.equ PRG_IID_SENT,          0x154           // u32 length of the instance id that it knows
+.equ PRG_ANSWER,            0x158           // u64 address in its memory, u64 length
+.equ PRG_ANSWER_LEN,        0x160
+.equ PRG_BODY,              0x168           // u64 address of the second part of the message, u64 length
+.equ PRG_BODY_LEN,          0x170
+.equ PRG_HEAD_LEN,          0x178           // u64 length of the first part, which is in PRG_HEAD
+.equ PRG_FACTS,             0x180           // 64B what it last told the drivers
+.equ PRG_SECRET,            0x1C0           // 48B zero but for a moment
+.equ PRG_ROOT,              0x1F0           // 32B root key of the storage keys: it has to get it again when it starts again
+.equ PRG_NEED,              0x210           // 16 * u32 bytes that the request in this slot must have
+.equ PRG_HEAD,              0x250
+.equ PRG_HEAD_BYTES,        0x110
+.equ PRG_V,                 0x360           // 32 * 16B its vector registers
+
 .equ ST_DRAFT_TEXT,         0x4800          // 1 KiB text of the last draft conflict (drafts.S)
 .equ ST_KV_AUTHOR,          0x5000          // 64 * u64: who wrote record i since the last commit, principal + 1; 0 = committed
 

@@ -69,7 +69,8 @@ def main() -> int:
     backend = sim.pick_backend(args.backend)
     env = {**os.environ, "ADAMANT_SIM": backend}
     report_path = artifacts.OUT / suite_records.report_name("security", backend)
-    if not args.patterns:
+    record = not args.patterns and not os.environ.get("ADAMANT_BUILD")        # another build than the one to be released leaves no report
+    if record:
         report_path.unlink(missing_ok=True)
         efi = artifacts.efi_path()[0].read_bytes()
         disk_sha = hashlib.sha256(artifacts.disk_path()[0].read_bytes()).hexdigest()
@@ -97,7 +98,7 @@ def main() -> int:
                 failed.append(name)
                 print("      " + "\n      ".join(out.strip().splitlines()[-25:]), flush=True)
     print(f"{backend}: {len(tests) - len(failed) - len(skipped)} passed, {len(failed)} failed, {len(skipped)} skipped")
-    if not args.patterns:
+    if record:
         report = suite_records.make(ROOT, efi, disk_sha, backend, results)
         if artifacts.efi_path()[0].read_bytes() != efi:
             print("the image changed while the tests ran", file=sys.stderr)

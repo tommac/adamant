@@ -32,6 +32,8 @@ class Box:
     """One machine: a disk, a floor kept apart from it, and the program. `start` is what the supervisor does when the processor starts."""
 
     ip = 0x0A000001             # who asks
+    kind = 1                    # what the supervisor says about the disk
+    root = ROOT
 
     def __init__(self, blocks: int = 50176, data: bytes = b"", floor: bytes = bytes(40), wall: int = WALL):
         self.disk, self.floor, self.wall, self.up, self.k = Disk(blocks, data), floor, wall, 0, None
@@ -49,7 +51,7 @@ class Box:
         return self.boot()
 
     def boot(self) -> str:
-        self.uart = self.k.ask(boot_message(self.up, self.wall, bytes(32), ROOT, self.k.floor, b"i-disk")).decode()
+        self.uart = self.k.ask(boot_message(self.up, self.wall, bytes(32), self.root, self.k.floor, b"i-disk", self.kind)).decode()
         if self.k.traps:
             raise Broken(f"trap {self.k.traps} {self.k.where}")
         return self.uart
@@ -252,7 +254,7 @@ def damage() -> str:
     n = struct.unpack_from("<Q", good[0], HEADS[now] * BLOCK + 16)[0]
     places = {"magic": 0, "number": 8, "length": 16, "clock": 24, "birth": 32, "zeros": 40, "MAC": 96, "head of the record": 128 + 20, "rows": 128 + 400, "last byte": 128 + n - 1}
     for what, at in places.items():
-        refused(again(with_byte(HEADS[now] * BLOCK + at)), f"the newest head, {what}", 2)
+        refused(again(with_byte(HEADS[now] * BLOCK + at)), f"the newest head, {what}", 1)
         b = again(with_byte(HEADS[1 - now] * BLOCK + min(at, 500)))
         assert storage(b) == ("disk", 0) and b("kv_get", key="a")["value"] == "new", f"the older head, {what}"
         assert b("kv_put", key="a", value="newer", commit=True)["durable"] and min(heads(b)) > 0
@@ -274,10 +276,16 @@ def damage() -> str:
     assert b("kv_get", key="a")["value"] == "new"
     b.close()
     # without its key a disk opens nothing
-    global ROOT
-    mine, ROOT = ROOT, bytes(32)
-    refused(again(good), "another machine's disk", 2)
-    ROOT = mine
+    mine, Box.root = Box.root, bytes(range(32, 64))
+    refused(again(good), "another machine's disk", 1)
+    # with a floor of 0 this machine never had a commit: nothing on the disk is its own, so it starts as a new one and opens nothing of it
+    b = again((good[0], bytes(40), good[2]))
+    assert storage(b) == ("disk", 0) and "[BOOTSTRAP] token" in b.uart, (storage(b), b.uart)
+    assert b("kv_get", token=OWNER, key="a").get("status") == 401
+    b.claim()
+    assert b("kv_get", key="a").get("value") is None
+    b.close()
+    Box.root = mine
     return f"4 rollbacks, {len(places)} places of each head, 4 of each volume and a snapshot; reasons for volumes {sorted(seen)}"
 
 
@@ -362,7 +370,90 @@ def full() -> str:
     return f"answered {r.get('error', r.get('status'))}"
 
 
-TESTS = {f.__name__: f for f in (lasts, empty, damage, upgrade, full, cuts)}
+def facts(*seen: int) -> bytes:
+    return struct.pack("<8Q", *seen)
+
+
+def messages() -> str:
+    """What the supervisor asks and tells: a request in pieces, facts for the status, the TLS identity, an instance id that comes later"""
+    b = Box().claim()
+    ask = lambda rq, flags=7, told=facts(*range(11, 19)): b.k.ask(b"H" + bytes([flags]) + struct.pack("<qI", b.up, b.ip) + told + rq)  # noqa: E731
+    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "adamant_kv_put", "arguments": {"key": "p", "value": "1"}}}).encode()
+    head = f"POST /mcp HTTP/1.1\r\nHost: a\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nContent-Length: {len(body)}\r\nAuthorization: Bearer {OWNER}\r\n\r\n".encode()
+    whole, pieces, at = head + body, 0, 1
+    while True:
+        out = ask(whole[:at])
+        need = struct.unpack_from("<Q", out, 48)[0]
+        if len(out) > 64:
+            break
+        assert need == (at + 1 if at < len(head) else len(whole)), (at, need)
+        at, pieces = need, pieces + 1
+        assert b("kv_get", key="p").get("value") is None, "a part of a request was carried out"
+    assert at == len(whole) and need == 0 and b" 200 " in out[64:90] and b("kv_get", key="p")["value"] == "1", (at, need, out[64:200])
+    for wrong, status in ((b"GET / HTTP/1.1\n", b" 400 "), (b"GET / HTTP/1.1\r\nX: " + b"a" * 17000, b" 431 ")):
+        assert status in ask(wrong)[64:90], (wrong[:30], ask(wrong)[:200])
+    assert b" 403 " in ask(head, 6)[64:90], "a credential in clear text has to be refused before the rest of it comes"
+    s = json.loads(ask(f"GET /_adamant/status HTTP/1.1\r\nHost: a\r\nAuthorization: Bearer {OWNER}\r\n\r\n".encode(), 15)[64:].partition(b"\r\n\r\n")[2])
+    seen = [s[k] for k in ("mmu_wx", "wx_ptes", "smp_cores", "tls_handshakes", "fw_drops", "fault_isolations", "floor_pending") if k in s]
+    old, tls = b.k.ask(b"T"), lambda t: (t[64:96], *struct.unpack_from("<IIQ", t, 96), t[112:])  # noqa: E731
+    key, n, own, size, chain = tls(old)
+    assert any(key) and (n, own, size, chain) == (0, 0, 0, b""), (n, own, size)
+    assert struct.unpack_from("<Q", ask(whole), 40)[0] == 0
+    b.k.ask(b"Ii-0123456789")
+    assert b("status", full=True)["instance_id"] == "i-0123456789", b("status", full=True)
+    b.start()
+    assert tls(b.k.ask(b"T"))[0] == key, "the TLS key has to last"
+    b.close()
+    return f"{pieces} pieces, status {seen}"
+
+
+def fresh() -> str:
+    """A new machine on the disk of another one, with a power cut at every step until it has a commit; and disks that the supervisor refuses"""
+    old = Box().claim()
+    seals = work(old)
+    assert seals
+    saved = old.copy()[0]
+    old.close()
+    tried, k = 0, 0
+    while True:
+        k += 1
+        b = Box.__new__(Box)
+        b.disk, b.floor, b.wall, b.up, b.k, b.kind = Disk(data=saved), bytes(40), WALL, 0, None, 2
+        b.root = bytes(range(32, 64))
+        b.disk.plan[k] = "cut"
+        done = False
+        try:
+            b.start()
+            done = True
+            b.claim()
+        except Cut:
+            b.disk.power()
+        else:
+            b.close()
+            break
+        b.kind = 1          # the firmware had stored the key before the first start touched the disk
+        b.start()
+        assert storage(b)[0] == "disk", (k, storage(b))
+        if "[BOOTSTRAP] token" in b.uart:
+            b.claim()
+        assert b("kv_get", key="a").get("value") is None, "a record of the other machine"
+        assert b("kv_put", key="a", value="1", commit=True)["durable"], k
+        b.kind = 1
+        b.start()
+        assert b("kv_get", key="a")["value"] == "1", k
+        b.close()
+        tried += 1
+    for why in (5, 6):
+        b = Box.__new__(Box)
+        b.disk, b.floor, b.wall, b.up, b.k, b.kind = Disk(data=saved), bytes(40), WALL, 0, None, 16 + why
+        b.start()
+        assert storage(b) == ("rejected", why) and "token=" not in b.uart, (storage(b), b.uart)
+        assert bytes(b.disk.data) == saved, "a refused disk was written"
+        b.close()
+    return f"{tried} cuts"
+
+
+TESTS = {f.__name__: f for f in (lasts, empty, damage, upgrade, full, cuts, messages, fresh)}
 
 if __name__ == "__main__":
     IMAGE = Path(sys.argv[1]).read_bytes()

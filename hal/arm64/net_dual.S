@@ -2152,6 +2152,10 @@ tcp_open_slot:
     stp  xzr, xzr, [x25, #16]
     stp  xzr, xzr, [x25, #32]
     stp  xzr, xzr, [x25, #48]
+#ifdef ADAMANT_PROGRAM
+    staddr x9, (ST_PROGRAM + PRG_NEED)
+    str  wzr, [x9, x26, lsl #2]
+#endif
     add  x9, x24, #TCX_SINCE
     stp  xzr, xzr, [x9, #0]
     stp  xzr, xzr, [x9, #16]
@@ -2460,6 +2464,9 @@ imds_advance:
     mov  x21, x0
     ldr  w9, [x19, #ST_IMDS_SETTLED]
     cbz  w9, 41f
+#ifdef ADAMANT_PROGRAM
+    bl   prog_tell_id
+#endif
     addr x0, str_net_late       // the [NET] line of this start was printed without it
     bl   uart_puts
     addr x0, str_boot_iid

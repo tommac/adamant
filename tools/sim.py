@@ -58,7 +58,7 @@ UEFI_STACK_TOP = 0x300F0000
 RT_CODE = UEFI_MEM_BASE + 0x80000    # one page of runtime services code, one of its data
 RT_DATA = UEFI_MEM_BASE + 0x81000
 WS_ALLOC_BASE = 0x20000000
-WS_ALLOC_SIZE = 0x0A000000  # 160 MiB
+WS_ALLOC_SIZE = 0x10000000  # what is there to allocate; the image takes less
 
 UART_MMIO = 0x09000000
 NVME_MMIO = 0x50000000
@@ -233,6 +233,7 @@ class AdamantGravitonSimulator:
         el: int = 1,
         runtime: str = "good",
         ena: dict | None = None,
+        clock=time.time,
     ):
         self.efi_bytes = efi_bytes
         self.syms = elf_syms
@@ -254,6 +255,7 @@ class AdamantGravitonSimulator:
         self.nvram_faults: dict[str, int] = {}      # "get"/"set" -> EFI status to return
         self.nvram_writes: list[tuple[str, int, bytes]] = []
         self.runtime = runtime                      # good | no-mat | error | fault: SetVariable after ExitBootServices
+        self.clock = clock                          # Unix seconds, or a function that says them; None: the firmware has no clock
         self.rng = rng                              # good | absent | error | constant
         self.rng_bytes_served = 0
         self.block_io = block_io
@@ -396,6 +398,7 @@ class AdamantGravitonSimulator:
             delta = RT_DATA - base
             cpu.mem_write(base, struct.pack("<III", 0x10000009 | (delta & 3) << 29 | (delta >> 2 & 0x7FFFF) << 5, 0xF940012A, 0xF900012A))
             make_tramp(name, base + 12)
+        t_get_time = make_tramp("RT.GetTime")
         t_rng = make_tramp("Rng.GetRNG")
         t_blk_read = make_tramp("BlockIo.ReadBlocks")
 
@@ -428,8 +431,9 @@ class AdamantGravitonSimulator:
         cpu.mem_write(boot_svc + 0x140, struct.pack("<Q", t_locate_proto))
         cpu.mem_write(boot_svc + 0x48, struct.pack("<Q", t_free_pool))
 
-        # Runtime services: only the variable services.
+        # Runtime services: the clock and the variable services.
         rt_svc = UEFI_MEM_BASE + 0x2800
+        cpu.mem_write(rt_svc + 0x18, struct.pack("<Q", t_get_time))
         cpu.mem_write(rt_svc + 0x48, struct.pack("<Q", t_get_var))
         cpu.mem_write(rt_svc + 0x58, struct.pack("<Q", t_set_var))
         cpu.mem_write(sys_tab + 0x58, struct.pack("<Q", rt_svc))
@@ -603,7 +607,14 @@ class AdamantGravitonSimulator:
             if el0:
                 user[va - WS_ALLOC_BASE] = el0
         rx, rw = UC_PROT_READ | UC_PROT_EXEC, UC_PROT_READ | UC_PROT_WRITE
-        require(user == {0x201000: rx, 0x202000: rx, 0x204000: rw}, f"EL0 can reach more or less than its code and stack: {user}")
+        want = {0x201000: rx, 0x202000: rx, 0x204000: rw}
+        if "program_begin" in self.syms:                # the program: its pages in the image, its stack, its arena
+            sy, image = self.syms, EFI_LOAD_BASE - WS_ALLOC_BASE
+            want |= {image + a: rx for a in range(sy["program_begin"], sy["program_end"], 4096)}
+            for what in ("WS_PRG_STACK", "WS_ARENA"):
+                want |= {sy[what + "_OFF"] + a: rw for a in range(0, sy[what + "_BYTES"], 4096)}
+                require(WS_ALLOC_BASE + sy[what + "_OFF"] - 4096 not in pages and WS_ALLOC_BASE + sy[what + "_OFF"] + sy[what + "_BYTES"] not in pages, "the program's memory has no guards")
+        require(user == want, f"EL0 can reach more or less than its code and stack: {sorted(set(user.items()) ^ set(want.items()))[:8]}")
         for off, what in ((0, "kernel stack guard"), (0x040000, "Gen1 code"), (0x200000, "EL0 lower guard"), (0x203000, "EL0 code/stack guard"),
                           (0x205000, "EL0 stack guard"), (0x23F000, "EL0 upper guard")):
             require(WS_ALLOC_BASE + off not in pages, f"the {what} page is mapped")
@@ -717,6 +728,11 @@ class AdamantGravitonSimulator:
             cpu.mem_write(x3, b"\x00" * x2 if self.rng == "constant" else secrets.token_bytes(x2))
             self.rng_bytes_served += x2
             cpu.reg_write(UC_ARM64_REG_X0, 0)
+        elif name == "RT.GetTime":
+            t = self.clock and time.gmtime(self.clock() if callable(self.clock) else self.clock)
+            if t:                                       # EFI_TIME, UTC
+                cpu.mem_write(x0, struct.pack("<HBBBBBBIhBB", t.tm_year, t.tm_mon, t.tm_mday, t.tm_hour, t.tm_min, t.tm_sec, 0, 0, 0, 0, 0))
+            cpu.reg_write(UC_ARM64_REG_X0, 0 if t else EFI_DEVICE_ERROR)
         elif name == "RT.GetVariable":
             # (Name*, Guid*, Attributes*, DataSize*, Data*)
             status, key = self._var_key("get", x0, x1)

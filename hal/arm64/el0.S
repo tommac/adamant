@@ -172,7 +172,7 @@ el0_tests:
     .hword el0_stub_load - el0_stubs,   1 ; .word WS_STAGE2_OFF
     .hword el0_stub_load - el0_stubs,   0 ; .word WS_EL0_STACK_OFF
     .hword el0_stub_store - el0_stubs,  1 ; .word WS_EL0_CODE_OFF
-    .hword el0_stub_store - el0_stubs,  1 ; .word WS_LIVE_COW_OFF
+    .hword el0_stub_store - el0_stubs,  1 ; .word WS_TCP_RX_OFF
     .hword el0_stub_sysreg - el0_stubs, 1 ; .word 0
     .hword el0_stub_fp - el0_stubs,     1 ; .word 0
     .hword el0_stub_spin - el0_stubs,   2 ; .word 0

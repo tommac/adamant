@@ -49,12 +49,28 @@ def newest(m: Machine) -> int:
 
 
 def ring(m: Machine, bank: int) -> bytearray:
-    return cf.read_bank(m.disk, bank)
+    return cf.read_bank(m.disk, bank, m.bank_at(bank))
 
 
 def put_bank(m: Machine, bank: int, vol: bytes) -> None:
-    at = cf.BANK_LBA[bank] * 512
+    at = m.bank_at(bank)
     m.disk[at : at + len(vol)] = vol
+    m.adopted = False
+
+
+def adopt(m: Machine, bank: int, vol: bytes) -> None:
+    """Put it there as if this machine had written it, which needs its root key: so that only what stands in the volume can speak against it."""
+    put_bank(m, bank, vol)
+    m.adopted = True
+    if hasattr(m, "name_volume"):
+        m.name_volume(vol)
+
+
+def floor_names_newest(m: Machine) -> bool:
+    """Does the rollback floor name what was committed last? The head of the newest volume, or the volume itself on a machine without heads"""
+    h = cf.parse_header(ring(m, newest(m)))
+    want = m.floor_named() if hasattr(m, "floor_named") else struct.pack("<Q", h["generation"]) + h["mac"]
+    return m.nvram[FLOOR][1] == want and m.state("ST_COW_GEN64", 8) == h["generation"]
 
 
 def page(m: Machine) -> bytes:
@@ -71,6 +87,8 @@ def mode(m: Machine) -> tuple[int, int]:
 
 def expect_refused(m: Machine, *reasons: int) -> None:
     """The volume was refused: factory content, no credential, no commit, and the disk is left alone."""
+    if hasattr(m, "name_volume") and not getattr(m, "adopted", True) and {cf.BAD_MAC, cf.ROLLBACK} & set(reasons):
+        reasons += (cf.BAD_DIGEST,)     # the head in force names one volume by its MAC: nobody even looks into another one
     check(m.state("ST_STORAGE_MODE") == 2, f"the volume was not refused: mode/reason {mode(m)}")
     check(m.state("ST_STORAGE_REASON") in reasons, f"refused as {cf.REASONS[m.state('ST_STORAGE_REASON')]}, expected {[cf.REASONS[r] for r in reasons]}")
     check(page(m) != PAGE, "content of the refused volume is served")
@@ -85,7 +103,7 @@ def expect_refused(m: Machine, *reasons: int) -> None:
 
 def machine_verdict(m: Machine, vol: bytes, bank: int) -> int:
     """What the machine itself says about these bytes in this bank (floor and registry aside)."""
-    at = cf.BANK_LBA[bank] * 512
+    at = m.bank_at(bank)
     size = max(len(vol), 4096)
     keep = bytes(m.disk[at : at + size])
     m.disk[at : at + len(vol)] = vol
@@ -323,8 +341,8 @@ def test_h01_sealed_block_is_bound_to_ring_and_generation():
     bank = newest(m)                                    # the other ring's block, signed with the right key: only the AEAD is left
     vol, other = ring(m, bank), ring(m, 3 - bank)
     vol[cf.SEAL_OFF : cf.SEAL_OFF + cf.SEAL_BYTES] = other[cf.SEAL_OFF : cf.SEAL_OFF + cf.SEAL_BYTES]
-    put_bank(m, bank, cf.resign(vol, k))
-    m.nvram[FLOOR] = (7, m.nvram[FLOOR][1][:8] + cf.parse_header(vol)["mac"])   # and the floor does not stand in the way
+    m.nvram[FLOOR] = (7, m.nvram[FLOOR][1][:8] + cf.parse_header(cf.resign(vol, k))["mac"])     # and the floor does not stand in the way
+    adopt(m, bank, vol)
     m.reboot()
     expect_refused(m, cf.BAD_MAC)
 
@@ -367,11 +385,16 @@ def test_h02_a_changed_payload_is_refused():
 
 def test_h02_replayed_old_rings_are_refused():
     m = owned()
-    old = {b: ring(m, b) for b in RINGS}
+    old, before = {b: ring(m, b) for b in RINGS}, bytes(m.disk)
     check(not m.mcp("configure", {"rotate_token": "the-second-token-0001", "rotate_token_confirm": "the-second-token-0001"}, token=OWNER).error, "rotation")
     check(not m.mcp("commit", token="the-second-token-0001").error, "commit")
-    now = {b: ring(m, b) for b in RINGS}
-    for b in RINGS:                                     # both rings as they were before the rotation
+    now, after = {b: ring(m, b) for b in RINGS}, bytes(m.disk)
+    m.disk[:] = before                                  # the whole disk as it was before the rotation
+    m.adopted = True
+    m.reboot()
+    expect_refused(m, cf.ROLLBACK)
+    m.disk[:] = after
+    for b in RINGS:                                     # or only both rings
         put_bank(m, b, old[b])
     m.reboot()
     expect_refused(m, cf.ROLLBACK)
@@ -403,9 +426,13 @@ def test_h02_ring_a_copied_to_ring_b_is_refused():
     put_bank(m, cf.BANK_RING_B, a)
     m.reboot()
     check(mode(m) == (1, 0) and newest(m) == cf.BANK_RING_A, "the genuine ring A is enough")
+    before = world(m)
     put_bank(m, cf.BANK_RING_A, bytes(4096))
     m.reboot()
-    expect_refused(m, cf.BAD_MAC)
+    if hasattr(m, "name_volume"):                       # the volume in force is known by its MAC, wherever it lies: what comes back is what was committed last
+        check(mode(m) == (1, 0) and world(m) == before and page(m) == PAGE, "the copy is another volume")
+    else:
+        expect_refused(m, cf.BAD_MAC)
 
 
 def test_h02_snapshots_cannot_be_exchanged_or_replayed():
@@ -441,7 +468,7 @@ def test_h02_no_generation_after_the_last_one():
     h = cf.parse_header(vol)
     vol[8:16] = struct.pack("<Q", cf.root_pack(last, h["meta"] >> 16 & 255, h["meta"] >> 24 & 255, 0, h["meta"] >> 40 & 7))
     vol[cf.SEAL_OFF : cf.SEAL_OFF + cf.SEAL_BYTES] = cf.seal(cf.unseal(ring(m, bank), k), b"\7" * 32, bank, last, k)
-    put_bank(m, bank, cf.resign(vol, k))
+    adopt(m, bank, cf.resign(vol, k))
     m.reboot()
     check(mode(m) == (1, 0) and m.state("ST_COW_GEN64", 8) == last, f"the last generation: {mode(m)}")
     before = world(m)
@@ -452,19 +479,18 @@ def test_h02_no_generation_after_the_last_one():
 
 
 def test_h02_the_floor_follows_every_commit():
-    m = owned()
+    m, before = owned(), b""
     for _ in range(3):
         check(commit(m), "commit")
-        floor = struct.unpack_from("<Q", m.nvram[FLOOR][1])[0]
-        check(floor == m.state("ST_COW_GEN64", 8) == cf.parse_header(ring(m, newest(m)))["generation"], f"floor {floor}")
-        check(m.nvram[FLOOR][1][8:] == cf.parse_header(ring(m, newest(m)))["mac"], "the floor names another volume")
+        check(m.nvram[FLOOR][1] != before and floor_names_newest(m), f"the floor names something else: {m.nvram[FLOOR][1].hex()}")
+        before = m.nvram[FLOOR][1]
         check(m.state("ST_FLOOR_PENDING") == 0, "still pending")
     check(m.nvram[FLOOR][0] == 7 and m.nvram[SEAL][0] == 3, "attributes of the variables")
 
 
 def test_r4_a_failed_commit_cannot_come_back_under_the_number_of_a_later_one():
     m = owned()
-    target, failed, flushes = 3 - newest(m), [], [0]
+    target, failed, whole, flushes = 3 - newest(m), [], [], [0]
 
     def fault(op, lba, blocks):
         if op == 0:
@@ -472,6 +498,7 @@ def test_r4_a_failed_commit_cannot_come_back_under_the_number_of_a_later_one():
             if flushes[0] == 2:             # the superblock is on the disk, and the device says that it is not
                 m.sim._nvme_flush(list(m.sim.nvme_cache))
                 failed.append(bytes(ring(m, target)))
+                whole.append(bytes(m.disk))
                 return 0x06
         return 0
 
@@ -481,10 +508,15 @@ def test_r4_a_failed_commit_cannot_come_back_under_the_number_of_a_later_one():
     m.sim.nvme_io_fault = None
     m.mcp("put_file", {"path": "/index.html", "content": "good"}, token=OWNER)
     check(commit(m), "the next commit")
-    good = bytes(ring(m, target))
+    good, last = bytes(ring(m, target)), bytes(m.disk)
     check(cf.parse_header(failed[0])["generation"] == cf.parse_header(good)["generation"], "the two volumes have different numbers: nothing is tested")
     cf.check(failed[0], target, keys(m))    # sound in itself
     other = bytes(ring(m, 3 - target))
+    m.disk[:] = whole[0]                    # all that was on the disk when the first one failed
+    m.adopted = True
+    m.reboot()
+    expect_refused(m, cf.ROLLBACK)
+    m.disk[:] = last
     put_bank(m, target, failed[0])
     m.reboot()
     check(page(m) != b"withdrawn", "a commit that failed replaced the one that succeeded")
@@ -501,7 +533,7 @@ def _floor_without_runtime_services(runtime: str) -> None:
     check(m.state("ST_FLOOR_PENDING") == 1 and struct.unpack_from("<Q", m.nvram[FLOOR][1])[0] == 0, "the floor cannot have moved")
     gen = m.state("ST_COW_GEN64", 8)
     m.reboot()
-    check(mode(m) == (1, 0) and struct.unpack_from("<Q", m.nvram[FLOOR][1])[0] == gen, "the next boot did not raise the floor")
+    check(mode(m) == (1, 0) and m.state("ST_COW_GEN64", 8) == gen and floor_names_newest(m), "the next boot did not raise the floor")
     for b in RINGS:
         put_bank(m, b, old[b])
     m.reboot()
@@ -643,7 +675,7 @@ def test_h15_a_malformed_volume_is_never_restored():
     bank, k = newest(m), keys(m)
     good = ring(m, bank)
     for what in ("file extent wraps 32 bits", "two files share bytes", "service handler 8"):
-        put_bank(m, bank, cf.resign(malformed(good, True)[what], k))
+        adopt(m, bank, cf.resign(malformed(good, True)[what], k))
         m.reboot()
         expect_refused(m, cf.BAD_STRUCTURE)
 
@@ -737,8 +769,8 @@ def test_h16_a_late_completion_is_not_the_next_answer():
             return []
         return None
 
-    m.sim.nvme_cqe_fault = swallow
     before = world(m)
+    m.sim.nvme_cqe_fault = swallow
     check(not commit(m) and lost, "a command without an answer counted as done")
     m.sim.nvme_cqe_fault = None
     m.sim.nvme_post("io", **lost[0])                    # the answer arrives after the restart, where the next one is expected
@@ -906,7 +938,7 @@ def test_m15_a_failed_flush_fails_the_commit():
 def test_m15_a_write_the_device_dropped_is_noticed():
     m = owned()
     before = world(m)
-    target = cf.BANK_LBA[3 - newest(m)]                 # contents, sealed block, superblock: sectors that will differ
+    target = m.bank_at(3 - newest(m)) // 512            # contents, sealed block, superblock: sectors that will differ
     sectors = (ring(m, newest(m)).index(PAGE) // 512, cf.SEAL_OFF // 512, 0)
 
     class Lossy(dict):
@@ -963,11 +995,12 @@ def _fail_each_command(prepare, action_name: str) -> None:
     while total is None or nth < total:
         nth += step
         before, staged = world(m), m.state("ST_COW_GEN64", 8)
-        n = 0
+        n, hit = 0, None
 
         def fault(op, lba, blocks):
-            nonlocal n
+            nonlocal n, hit
             n += 1
+            hit = op if n == nth else hit
             return 0x281 if n == nth else 0
 
         m.sim.nvme_io_fault = fault
@@ -977,6 +1010,14 @@ def _fail_each_command(prepare, action_name: str) -> None:
         if n < nth:
             check(not failed, f"{action_name} failed without a fault")
             break
+        if hit == 2 and not failed:                     # a read is asked once more, and that one was answered: nothing is missing
+            check(mode(m) == (1, 0) and m.state("ST_COW_GEN64", 8) == staged + 1, f"read {nth} of {action_name} was repeated, and nothing was done")
+            now = world(m)
+            m.reboot()
+            # a reservation commits nothing: what was not committed is gone, the volume with the higher limit is there
+            check(mode(m) == (1, 0) and (m.state("ST_COW_GEN64", 8) == staged + 1 if action_name == "reserve" else world(m) == now), f"read {nth} of {action_name} was repeated, and it did not last")
+            m = prepare()
+            continue
         check(failed, f"command {nth} of {action_name} failed and it reported success")
         check(world(m) == before and m.state("ST_COW_GEN64", 8) == staged, f"command {nth} of {action_name} failed and left a change")
         disk = {b: bytes(m.disk[cf.BANK_LBA[b] * 512 : cf.BANK_LBA[b] * 512 + 0x20000]) for b in cf.BANK_LBA}
@@ -1200,8 +1241,15 @@ def test_r2_more_versions_are_not_reserved_on_top_of_another_volume():
         other = bytes(ring(m, 3 - bank))
         _use_up_versions(m)
         r = kv(m, value="x")
+        if hasattr(m, "name_volume"):       # what is signed again is the volume in memory: it never comes from the disk
+            check(not r.error and newest(m) == 3 - bank, f"{what}: {r}")
+            m.reboot()
+            check(mode(m) == (1, 0) and page(m) == b"third" and not m.mcp("kv_get", {"key": "n"}, token=OWNER).data["found"], f"{what} was signed again")
+            check(commit(m) and newest(m) == bank, "commit")
+            continue
         check(r.error and r.status == 507 and bytes(ring(m, 3 - bank)) == other, f"{what} was signed again: {r}")
-    put_bank(m, bank, now)
+    if not hasattr(m, "name_volume"):
+        put_bank(m, bank, now)
     check(not kv(m, value="x").error, "the real volume is refused")
     m.reboot()
     check(page(m) == b"third" and mode(m) == (1, 0), "the page is lost")
@@ -1310,7 +1358,8 @@ def test_m20_the_factory_volume_is_what_the_format_says():
     h = cf.parse_header(vol)
     check(h["magic"] == b"ADMNTCOW" and h["bank"] == 0 and h["schema"] == 2 and h["generation"] == 1, f"factory superblock {h}")
     cf.check_structure(vol, cf.BANK_FACTORY)
-    check(machine_verdict(m, vol, cf.BANK_RING_A) == 7, "the untouched factory volume is not recognised")
+    # 7 = the factory volume. The program knows none: without a floor whatever it didn't sign isn't there, and with one it is refused.
+    check(machine_verdict(m, vol, cf.BANK_RING_A) == (cf.BAD_MAC if hasattr(m, "name_volume") else 7), "the untouched factory volume is not recognised")
     check(m.state("ST_COW_GEN64", 8) == 1 and m.state("ST_NVME_ACTIVE_RING") == 0, "the first boot runs from the image")
     for at in (0x68, 0x5C, 0x200, cf.DATA_OFF + 100):   # changed, and with a new SHA-256: not the factory volume any more
         bad = bytearray(vol)
@@ -1319,10 +1368,11 @@ def test_m20_the_factory_volume_is_what_the_format_says():
 
 
 def test_c01_the_image_names_itself_in_every_volume():
-    record = json.loads((ROOT / "proof/build_record.json").read_text())
+    own = BUILD / "build_record.json"         # a development image has its own
+    record = json.loads((own if own.exists() else ROOT / "proof/build_record.json").read_text())
     m = owned()
     image = m.state_bytes("ST_IMAGE_SHA256", 32)
-    payload = bytearray(artifacts.efi_path()[0].read_bytes()[0x1000 : 0x1000 + record["payload_bytes"]])
+    payload = bytearray(artifacts.efi_path(BUILD)[0].read_bytes()[0x1000 : 0x1000 + record["payload_bytes"]])
     check(hashlib.sha256(payload).hexdigest() == record["payload_sha256"], "the build record names another image")
     # HVF stops at the simulator's hooks through instructions it writes over the image: the kernel hashes those too. Unicorn
     # writes none, so there the machine's digest has to be the one in the build record.

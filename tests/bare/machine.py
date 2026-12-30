@@ -265,12 +265,14 @@ class Arena:
         if op == 6:
             cpu.write(a[0], os.urandom(a[1]))
             return 0
-        if op in (7, 8):
+        if op in (7, 8, 17):
             if not (self.inside if op == 7 else self.shown)(a[1], a[2]) or a[0] * BLOCK + a[2] > len(self.disk.data):
                 return -14
             if op == 7:
                 cpu.write(a[1], self.disk.read(a[0], a[2]))
                 return 0
+            if op == 17:
+                return 0 if self.disk.read(a[0], a[2])[:a[2]] == bytes(cpu.read(a[1], a[2])) else -5
             return self.disk.write(a[0], bytes(cpu.read(a[1], a[2])))
         if op == 9:
             return self.disk.flush()

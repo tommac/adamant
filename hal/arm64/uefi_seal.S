@@ -39,7 +39,7 @@ uefi_seal_load:
     cmp  x9, #1                 // version 1, reserved 0
     b.ne 80f
     add  x0, sp, #72
-    bl   seal_derive_keys
+    bl   seal_keep_root
     addr x0, u16_floor_name
     mov  w1, #7
     mov  x2, #FLOOR_BYTES
@@ -85,7 +85,7 @@ uefi_seal_load:
     mov  x1, #32
     bl   crypto_random
     add  x0, sp, #72
-    bl   seal_derive_keys
+    bl   seal_keep_root
     addr x0, u16_seal_name
     mov  w2, #3
     mov  x3, #40
@@ -114,7 +114,7 @@ uefi_seal_load:
     mov  x1, #32
     bl   crypto_random
     add  x0, sp, #72
-    bl   seal_derive_keys
+    bl   seal_keep_root
     str  wzr, [x19, #ST_SEAL_MODE]
 70: mov  x27, #1
     b    90f
@@ -183,6 +183,17 @@ uefi_set_from_frame:
     ldp  x29, x30, [sp], #16
     ret
 
+// The root key at x0 is the one that this machine uses.
+seal_keep_root:
+#ifdef ADAMANT_PROGRAM
+    ldp  x9, x10, [x0]
+    ldp  x11, x12, [x0, #16]
+    staddr x13, (ST_PROGRAM + PRG_ROOT)
+    stp  x9, x10, [x13]
+    stp  x11, x12, [x13, #16]
+    ret
+#endif
+#ifndef ADAMANT_PROGRAM
 // ST_SEAL_KMAC, KENC and KAUD from the 32B root key at x0: HMAC-SHA-256(root, 16-byte label)
 seal_derive_keys:
     stp  x29, x30, [sp, #-32]!
@@ -203,6 +214,68 @@ seal_derive_keys:
     ldp  x26, x27, [sp, #16]
     ldp  x29, x30, [sp], #32
     ret
+#endif
+
+#ifdef ADAMANT_PROGRAM
+// A head of the disk as bare/store.bfc writes it: number at 8, HMAC at 96 over what is before it and the 168 bytes from 128 on
+.equ HEAD_A_LBA,            (20480 * 8)
+.equ HEAD_B_LBA,            (28672 * 8)
+.equ HEAD_MAC,              96
+
+// Is the page at x0 a head that this machine wrote? x0 = its number with bit 62 set, as the floor has it, or 0. Uses 1 KiB behind the page.
+seal_head_ok:
+    stp  x29, x30, [sp, #-64]!
+    str  x22, [sp, #16]
+    mov  x22, x0
+    ldr  x9, [x22]
+    movz x10, #0x4441           // "ADMNTHD1"
+    movk x10, #0x4e4d, lsl #16
+    movk x10, #0x4854, lsl #32
+    movk x10, #0x3144, lsl #48
+    mov  x0, #0
+    cmp  x9, x10
+    b.ne 9f
+    staddr x0, (ST_PROGRAM + PRG_ROOT)
+    mov  x1, #32
+    addr x2, seal_label_rec
+    mov  x3, #16
+    add  x4, sp, #32
+    bl   crypto_hmac_sha256
+    add  x0, x22, #4096
+    addr x1, seal_label_head
+    mov  x2, #13
+    bl   mem_copy_bytes
+    add  x0, x22, #4096
+    add  x0, x0, #13
+    mov  x1, x22
+    mov  x2, #HEAD_MAC
+    bl   mem_copy_bytes
+    add  x0, x22, #4096
+    add  x0, x0, #(13 + HEAD_MAC)
+    add  x1, x22, #128
+    mov  x2, #168
+    bl   mem_copy_bytes
+    add  x0, sp, #32
+    mov  x1, #32
+    add  x2, x22, #4096
+    mov  x3, #(13 + HEAD_MAC + 168)
+    add  x4, sp, #32
+    bl   crypto_hmac_sha256
+    add  x0, sp, #32
+    add  x1, x22, #HEAD_MAC
+    bl   crypto_eq32
+    cbz  x0, 9f
+    ldr  x9, [x22, #8]
+    mov  x0, #0
+    lsr  x10, x9, #62
+    cbnz x10, 9f
+    orr  x0, x9, #(1 << 62)
+9:  stp  xzr, xzr, [sp, #32]
+    stp  xzr, xzr, [sp, #48]
+    ldr  x22, [sp, #16]
+    ldp  x29, x30, [sp], #64
+    ret
+#endif
 
 // Firmware without SetVariable at run time leaves the floor behind the last commit. Catch up here, where the
 // boot services can still write it: the newest authentic superblock on any disk is one this instance completed,
@@ -256,14 +329,29 @@ seal_floor_from_disk:
 2:  ldr  x0, [sp, #64]
     ldr  x10, [x0, #8]
     ldr  w1, [x10]              // MediaId
+#ifdef ADAMANT_PROGRAM
+    mov32 x2, HEAD_A_LBA
+    mov  x9, #(HEAD_B_LBA - HEAD_A_LBA)
+#else
     mov  x2, #NVME_RING_A_LBA
     mov  x9, #(NVME_RING_B_LBA - NVME_RING_A_LBA)
+#endif
     madd x2, x28, x9, x2
     mov  x3, #4096
     mov  x4, x25
     ldr  x9, [x0, #24]          // ReadBlocks
     blr  x9
     cbnz x0, 3f
+#ifdef ADAMANT_PROGRAM
+    mov  x0, x25
+    bl   seal_head_ok
+    cbz  x0, 3f
+    cmp  x0, x26
+    b.ls 3f
+    mov  x26, x0
+    ldp  x9, x10, [x25, #HEAD_MAC]
+    ldp  x11, x12, [x25, #(HEAD_MAC + 16)]
+#else
     mov  x0, x25
     add  w1, w28, #COW_BANK_RING_A
     bl   cow_superblock_ok
@@ -274,6 +362,7 @@ seal_floor_from_disk:
     mov  x26, x9
     ldp  x9, x10, [x25, #COWH_MAC]
     ldp  x11, x12, [x25, #(COWH_MAC + 16)]
+#endif
     stp  x9, x10, [sp, #80]
     stp  x11, x12, [sp, #96]
 3:  add  x28, x28, #1
@@ -323,9 +412,15 @@ storage_raise_floor:
     // [sp + 16 .. 55]: the variable
     ldr  w9, [x19, #ST_SEAL_MODE]
     cbz  w9, 9f
+#ifdef ADAMANT_PROGRAM
+    ldr  x10, [x0]              // x0 = the variable's 40 bytes
+    ldp  x11, x12, [x0, #8]
+    ldp  x13, x14, [x0, #24]
+#else
     ldr  x10, [x0, #COWH_GEN]
     ldp  x11, x12, [x0, #COWH_MAC]
     ldp  x13, x14, [x0, #(COWH_MAC + 16)]
+#endif
     staddr x9, ST_SEAL_FLOOR
     ldr  x15, [x9]
     cmp  x10, x15
@@ -362,6 +457,7 @@ storage_raise_floor:
 9:  ldp  x29, x30, [sp], #64
     ret
 
+#ifndef ADAMANT_PROGRAM
 // Is the verified ring volume x0 as new as the rollback floor demands? x0 = 1/0
 storage_is_fresh:
     staddr x9, ST_SEAL_FLOOR
@@ -377,11 +473,16 @@ storage_is_fresh:
     ret
 2:  mov  x0, #0
     ret
+#endif
 
 .section .rodata.boot,"a"
 .balign 16
 seal_labels:
     .ascii "ADAMANT-KEY-MAC\0ADAMANT-KEY-ENC\0ADAMANT-KEY-AUD\0"
+seal_label_rec:
+    .ascii "ADAMANT-KEY-REC\0"
+seal_label_head:
+    .ascii "ADAMANT-HEAD\0"
 seal_guid:                      // ad4a0003-2027-4a49-8003-000000000003
     .byte 0x03,0x00,0x4a,0xad, 0x27,0x20, 0x49,0x4a, 0x80,0x03, 0x00,0x00,0x00,0x00,0x00,0x03
 guid_block_io:                  // 964e5b21-6459-11d2-8e39-00a0c969723b

@@ -138,7 +138,11 @@ mmu_ws_map:
     .word WS_PTABLES_OFF >> 12,    (WS_EL0_GUARD_LO - WS_PTABLES_OFF) >> 12,      2
     .word WS_EL0_CODE_OFF >> 12,   WS_EL0_CODE_BYTES >> 12,                       5
     .word WS_EL0_STACK_OFF >> 12,  WS_EL0_STACK_BYTES >> 12,                      6
-    .word WS_POST_GUARD_OFF >> 12, (WS_BYTES - WS_POST_GUARD_OFF) >> 12,          3
+    .word WS_POST_GUARD_OFF >> 12, (WS_KERNEL_END - WS_POST_GUARD_OFF) >> 12,     3
+#ifdef ADAMANT_PROGRAM
+    .word WS_PRG_STACK_OFF >> 12,  WS_PRG_STACK_BYTES >> 12,                      6
+    .word WS_ARENA_OFF >> 12,      WS_ARENA_BYTES >> 12,                          6
+#endif
 mmu_ws_map_end:
 .popsection
 
@@ -158,10 +162,33 @@ mmu_init_strict_wx:
     ldr  x23, [x19, #ST_WS_BASE]
 
     ldr  x1, [x19, #ST_EFI_IMAGE_BASE]
-    ldr  x2, [x19, #ST_EFI_IMAGE_SIZE]
+#ifdef ADAMANT_PROGRAM
+    addr x2, program_begin
+    sub  x2, x2, x1
     mov  w3, #1
     bl   mmu_map_range_checked
     cbz  x0, 9f
+    mov  x0, x22
+    addr x1, program_begin
+    addr x2, program_end
+    sub  x2, x2, x1
+    mov  w3, #5                 // the program: EL0 may read and execute it, EL1 executes nothing of it
+    bl   mmu_map_range_checked
+    cbz  x0, 9f
+    mov  x0, x22
+    addr x1, program_end
+    ldr  x9, [x19, #ST_EFI_IMAGE_BASE]
+    ldr  x10, [x19, #ST_EFI_IMAGE_SIZE]
+    add  x2, x9, x10
+    subs x2, x2, x1
+    b.eq 11f
+#else
+    ldr  x2, [x19, #ST_EFI_IMAGE_SIZE]
+#endif
+    mov  w3, #1
+    bl   mmu_map_range_checked
+    cbz  x0, 9f
+11:
 
     addr x24, mmu_ws_map
     addr x25, mmu_ws_map_end
@@ -209,7 +236,7 @@ mmu_init_strict_wx:
     // Everything written so far, the EL0 code included, has to be visible to table walks, instruction fetches and
     // devices, whatever memory type is used for it next.
     mov  x0, x23
-    mov  x1, #WS_SNAP_BANKS_OFF
+    mov  x1, #WS_ZERO_BYTES
     bl   mmu_clean_range
     ldr  x0, [x19, #ST_EFI_IMAGE_BASE]
     ldr  x1, [x19, #ST_EFI_IMAGE_SIZE]
@@ -382,7 +409,7 @@ mmu_map_runtime:
     bic  x1, x1, #7
     lsl  x2, x2, #12
     ldr  x9, [x19, #ST_WS_BASE]  // never inside the workspace: its unmapped pages are guards
-    mov  x10, #WS_BYTES
+    mov32 x10, WS_BYTES
     add  x10, x9, x10
     cmp  x1, x10
     b.hs 2f

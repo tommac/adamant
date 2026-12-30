@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import struct
@@ -16,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 
 import artifacts  # noqa: E402
+import cow_format  # noqa: E402
 import sim as sim_module  # noqa: E402
 from sim import *  # noqa: E402,F401,F403
 from sim import AdamantGravitonSimulator, UC_ARM64_REG_X19, OUT  # noqa: E402
@@ -47,12 +49,16 @@ def equates() -> dict[str, int]:
 EQU = equates()
 
 
+BUILD = Path(os.environ.get("ADAMANT_BUILD") or OUT)        # another build directory, for a development image
+
+
 def image() -> tuple[bytes, dict[str, int]]:
-    return artifacts.efi_path()[0].read_bytes(), parse_elf_symbols((OUT / "adamant.elf").read_bytes())
+    return artifacts.efi_path(BUILD)[0].read_bytes(), parse_elf_symbols((BUILD / "adamant.elf").read_bytes())
 
 
 def factory_disk() -> bytearray:
-    return bytearray(artifacts.disk_path()[0].read_bytes())
+    path = BUILD / "disk.raw"
+    return bytearray((path if path.exists() else artifacts.disk_path()[0]).read_bytes())
 
 
 class Machine:
@@ -185,6 +191,10 @@ class Machine:
             return st, None, None, b"", body
         _, status, rlen, ex, res = struct.unpack_from("<QIIQQ", body)
         return status, ex, res, body[32:64], body[64 : 64 + rlen]
+
+    def bank_at(self, bank: int) -> int:
+        """Where the disk has this volume, in bytes."""
+        return cow_format.BANK_LBA[bank] * 512
 
     # --- memory
     def state(self, name: str, size: int = 4) -> int:
@@ -363,3 +373,15 @@ class Tcp:
                 return None
             got = self.send(0x10)
         return None
+
+
+def _has_program() -> bool:
+    elf = BUILD / "adamant.elf"
+    return "port" not in sys.modules and elf.exists() and b"\0program_begin\0" in elf.read_bytes()
+
+
+if _has_program():              # its volumes lie in the program's own memory: addresses that no machine has stand for them
+    EQU.update(WS_LIVE_COW_OFF=0x1000000000, WS_STAGE_COW_OFF=0x1001000000, WS_DRAFT_COW_OFF=0x1002000000, WS_SNAP_BANKS_OFF=0x1010000000)
+    import program  # noqa: E402
+
+    Machine = program.Machine  # type: ignore[misc]

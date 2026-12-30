@@ -52,6 +52,7 @@ MODULES = [
     "kernel/capabilities.bfc",
     "kernel/scheduler.bfc",
     "kernel/supervisor.bfc",
+    "kernel/program.bfc",
     "kernel/plan9_ns.bfc",
     "fs/merkle_cow.bfc",
     "fs/snapshots.bfc",

@@ -209,13 +209,13 @@ fn answer(Tr I)->Rp:(@json (.0 $0) (if (== (.1 $0) 200) $1 (@code $1 (.1 $0))) (
 fn fits(I)->B:(== (@http_reply_fits $0 65536 4128768) 1)
 
 fn metrics(Os)->Bytes:
-  (let ((x (@x21 $0)) (z (@s "0")))
+  (let ((x (@x21 $0)))
     (@j (list Bytes
-      (@t_met_hdr) (@dec (@r $0 176)) (@t_met_tls_hs) z (@t_met_tls_rx) z (@t_met_tls_tx) z
-      (@t_met_fw_drops) (@dec (@r $0 184)) (@t_met_mmu_ptes) z (@t_met_faults) (@dec (@r $0 192))
+      (@t_met_hdr) (@dec (@r $0 176)) (@t_met_tls_hs) (@dec (@r $0 2208)) (@t_met_tls_rx) (@dec (@r $0 2216)) (@t_met_tls_tx) (@dec (@r $0 2224))
+      (@t_met_fw_drops) (@dec (w+ (@r $0 184) (@r $0 2232))) (@t_met_mmu_ptes) (@dec (@r $0 2192)) (@t_met_faults) (@dec (w+ (@r $0 192) (@r $0 2240)))
       (@t_met_commits) (@dec (@r $0 200)) (@t_met_gen) (@dec (@r $0 288)) (@t_met_files) (@dec (bits x 48 8))
       (@t_met_kv) (@dec (@r $0 112)) (@t_met_svc) (@dec (@r $0 120)) (@t_met_snaps) (@dec (@r $0 104))
-      (@t_met_audit) (@dec (@r $0 128)) (@t_met_ipv6) z b"0a")))
+      (@t_met_audit) (@dec (@r $0 128)) (@t_met_ipv6) (@dec (@r $0 2248)) b"0a")))
 
 ; --- public routes ------------------------------------------------------------------------
 fn not_found(Os I)->Rp:
@@ -493,7 +493,10 @@ fn out(Rp)->Bytes:
   (let ((st (@pack (.0 $0)))) (@j (list Bytes (@st32 (bytes_len st)) st (.1 $0))))
 ; What the host says about this call: $1 bit 0 = trusted channel, bit 1 = the last state could not be stored and
 ; commits must fail; $2 = ticks since boot.
-fn told(Os I I)->Os:(@w (@w $0 264 $2) 272 (bits $1 1 1))
+fn told(Os I I)->Os:(let ((f (bits $1 1 1))) (@w (@w (if (== f 1) (@stirred $0) $0) 264 $2) 272 f))
+; State $0, whose last successor could not be stored. Part of it may be on the disk all the same: what is random from here on must not be what it was there,
+; or the same salt would seal other credentials.
+fn stirred(Os)->Os:(@wb $0 1232 (@hmac (@rb $0 1232 32) (@s "failed")))
 ; $0 disk image or empty, $1 entropy, $2 instance id, $3 ticks since boot, $4 root key and rollback floor, $5 SHA-256 of the
 ; module -> state
 fn os_boot(Bytes Bytes Bytes I Bytes Bytes)->Bytes:(@pack (@boot $0 $1 $2 $3 $4 $5))

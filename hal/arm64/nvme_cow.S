@@ -604,6 +604,15 @@ storage_check_layout:
     ldp  x29, x30, [sp], #64
     ret
 
+.pushsection .rodata.boot,"a"
+.balign 8
+cow_part_guids:                 // type 0fc63daf-8483-4772-8e79-3d69d8477de4, partition ad4a0002-2027-4a49-8002-000000000002
+    .byte 0xaf,0x3d,0xc6,0x0f, 0x83,0x84, 0x72,0x47, 0x8e,0x79, 0x3d,0x69,0xd8,0x47,0x7d,0xe4
+    .byte 0x02,0x00,0x4a,0xad, 0x27,0x20, 0x49,0x4a, 0x80,0x02, 0x00,0x00,0x00,0x00,0x00,0x02
+.popsection
+.balign 4
+
+#ifndef ADAMANT_PROGRAM
 // ============================================================================
 // Volumes: superblock, digest, structure
 // ============================================================================
@@ -2867,9 +2876,6 @@ cow_magic:
     .ascii "ADMNTCOWADMNCTOW"
 seal_secrets_label:
     .ascii "ADAMANT-SECRETS\0"
-cow_part_guids:                 // type 0fc63daf-8483-4772-8e79-3d69d8477de4, partition ad4a0002-2027-4a49-8002-000000000002
-    .byte 0xaf,0x3d,0xc6,0x0f, 0x83,0x84, 0x72,0x47, 0x8e,0x79, 0x3d,0x69,0xd8,0x47,0x7d,0xe4
-    .byte 0x02,0x00,0x4a,0xad, 0x27,0x20, 0x49,0x4a, 0x80,0x02, 0x00,0x00,0x00,0x00,0x00,0x02
 .section .text.boot,"ax"
 
 // ============================================================================
@@ -2884,3 +2890,4 @@ cow_part_guids:                 // type 0fc63daf-8483-4772-8e79-3d69d8477de4, pa
 //   +0x18: u32 kv_key_len (optional bound KV counter/state key)
 //   +0x20 .. +0x5F: 64B route_path
 //   +0x60 .. +0x9F: 64B kv_key
+#endif

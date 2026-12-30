@@ -17,7 +17,8 @@ fn word(I I)->I:(let ((x (@rn $0 $1))) (case (band x 3) (0 (ushr x 56)) (1 (- (@
 fn shown(I)->Bytes:(str_to_bytes (str_concat (i64_to_str $0) ";"))
 ; A result, two values made of it, and the result again: nobody else's bytes may change when something is put behind it
 fn kept(Bytes)->Bytes:
-  (let ((a (bytes_concat $0 b"4121")) (b (bytes_concat $0 b"42"))) (@j (list Bytes (@shown (bytes_len $0)) $0 a b $0)))
+  (let ((a (bytes_concat $0 b"4121")) (b (bytes_concat $0 b"42")) (c (@cats_loop (list Bytes b $0 a b"" b) 1 a)) (d (@cats_loop (list Bytes a c) 0 a)))
+    (@j (list Bytes (@shown (bytes_len $0)) $0 a b $0 c d a (@cats_loop (list Bytes a) (bytes_len $0) b) (@cats_loop (list Bytes a) -1 b))))
 fn one(I)->Bytes:
   (let ((t (@text $0 1)) (n (bytes_len t)) (o (@place $0 2 n)) (u (@text $0 3)) (v (@word $0 4)) (e (@place $0 5 n)) (m (@place $0 6 n))
         (r (case (band $0 15)

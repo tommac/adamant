@@ -22,6 +22,7 @@ SECTIONS
     *(.rodata.tools)
     *(.rodata.mcpdocs)
     *(.rodata.site)
+    *(.rodata.program)
   } :rodata
 
   image_data_end = .;           /* the last byte of the payload that tools/pe_efi.py packages */

@@ -345,9 +345,9 @@ def build_portable(spec: Spec, bank: int = BANK_FACTORY, keys: Keys | None = Non
     return bytes(vol)
 
 
-def read_bank(disk: bytes, bank: int) -> bytearray:
-    """The bytes the machine would read for `bank` from a raw disk image (one page when it holds no volume)."""
-    off = BANK_LBA[bank] * SECTOR
+def read_bank(disk: bytes, bank: int, off: int | None = None) -> bytearray:
+    """The bytes the machine would read for `bank` from a raw disk image (one page when it holds no volume). `off`: where it lies, if not at its own place."""
+    off = BANK_LBA[bank] * SECTOR if off is None else off
     page = disk[off : off + 4096]
     arena = struct.unpack_from("<Q", page, 0x10)[0]
     if page[:8] != MAGIC or arena > ARENA_CAP:

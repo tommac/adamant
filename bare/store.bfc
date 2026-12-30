@@ -10,11 +10,14 @@
 ; 128 bytes: "ADMNTHD1", number, length of the record, time of the machine in microseconds, Unix time at its birth in ms or 0, number that the kernel gives
 ; the ring volume, zeros, and an HMAC over these 96 bytes and the head of the record, which has the HMAC over the rest.
 ;
-; Everything that lasts is one step: volumes that changed go to places that the head in force doesn't name, flush; then the next head goes over the older one,
-; flush; then the floor is raised. One request can make the kernel commit twice, into both volumes of its ring; only the last one is written, at the place
+; Everything that lasts is one step: volumes that changed go to places that the head in force doesn't name, flush, and are compared with what is there; then the
+; next head goes over the older one, flush, compared too; then the floor is raised. One request can make the kernel commit twice, into both volumes of its ring; only the last one is written, at the place
 ; that the head in force doesn't name, whatever its number is. Whoever is answered has the third step. A power cut leaves the head before or the head after, each with its volume, tasks,
 ; journal, orders and papers. The floor is number and HMAC of the newest head, kept by the supervisor apart from the disk, so that an older disk is refused.
-; Bit 62 tells it from the floor of version 1.2.1, which names a volume: such a disk is taken over, and never again after the first head.
+; Bit 62 tells it from the floor of version 1.2.1, which names a volume: such a disk is taken over, and never again after the first head. A machine whose floor
+; is still 0 has never had a commit: heads and volumes that it can't authenticate are somebody else's, and it starts as a new one.
+;
+; In memory are the ring volume in force and of each snapshot 256 bytes (a stub). A request that needs a snapshot says so, and runs again with it.
 ; ============================================================================
 
 ; State, number of the head in force (0: none), microseconds between the start of the processor and the birth of the machine, its birth in Unix ms or 0,
@@ -25,7 +28,10 @@ type Km = (* Os I I I Bytes I Bytes)
 ; Block of volume $0 in the list of the state: 0 and 1 are the ring, 2 to 9 the snapshots, 10 and 11 the refusal logs of the ring, 12 and 13 the heads
 fn st_block(I)->I:(if (< $0 2) (+ 16384 (* $0 8192)) (if (< $0 10) (+ 32768 (* (- $0 2) 2048)) (if (< $0 12) (+ 17920 (* (- $0 10) 8192)) (+ 20480 (* (- $0 12) 8192)))))
 fn st_read(I I)->(+ () Bytes) eff(fs.read):(fs_read (str_concat "@disk:" (str_concat (@txt (@dec (@st_block $0))) (str_concat ":" (@txt (@dec $1))))))
-fn st_write(I Bytes)->B eff(fs.write):(match (fs_write (str_concat "@disk:" (@txt (@dec (@st_block $0)))) $1 true) ((_) false) ((b) b))
+fn st_name(S I)->S:(str_concat $0 (@txt (@dec (@st_block $1))))
+fn st_write(I Bytes)->B eff(fs.write):(@st_do (@st_name "@disk:" $0) $1)
+; Is this what the disk has there?
+fn st_sure(I Bytes)->B eff(fs.write):(@st_do (@st_name "@check:" $0) $1)
 fn st_do(S Bytes)->B eff(fs.write):(match (fs_write $0 $1 true) ((_) false) ((b) b))
 fn st_none(Bytes)->B:(== $0 (@zeros (bytes_len $0)))
 
@@ -35,28 +41,47 @@ fn st_volume(I)->Bytes eff(fs.read):
     ((_) b"3f")
     ((p) (let ((n (@ld64 p 16)))
       (if (@st_none p) b"" (if (& (@has p 0 (@s "ADMNTCOW")) (& (>= n 0) (<= n 6160384))) (match (@st_read $0 (+ 61696 n)) ((_) b"3f") ((v) v)) p)))))
-fn st_volumes([Bytes] I)->[Bytes] eff(fs.read) ~ (clamp (- 10 $1) 0 10):(if (>= $1 10) $0 (@st_volumes (list_push $0 (@st_volume $1)) (+ $1 1)))
+; What stands for volume $0 as long as nobody needs it; nothing when nobody wrote there, "?" when it can't be read
+fn st_stub(I)->Bytes eff(fs.read):(match (@st_read $0 4096) ((_) b"3f") ((p) (if (@st_none p) b"" (@sl p 0 256))))
+; The list of the state after its ring volumes: a snapshot whose first block can't be read now may be readable when somebody needs it.
+fn st_stubs([Bytes] I)->[Bytes] eff(fs.read) ~ (clamp (- 10 $1) 0 10):
+  (if (>= $1 10) $0 (let ((b (@st_stub $1))) (@st_stubs (list_push $0 (if (== b b"3f") (@zeros 256) b)) (+ $1 1))))
+; State $0 without what is not needed in memory, from volume $1 of its list on
+fn st_slim(Os I)->Os ~ (clamp (- 10 $1) 0 10):
+  (if (>= $1 10) (if (== (@r $0 2264) 0) $0 (@w $0 2264 0))
+    (let ((b (@disk $0 $1)) (a (@r $0 96)) (keep (if (< $1 2) (| (== a 0) (== a (+ $1 1))) (<= (bytes_len b) 256))))
+      (@st_slim (if (| keep (== (bytes_len b) 0)) $0 (@wdisk $0 $1 (if (< $1 2) b"" (@sl b 0 256)))) (+ $1 1))))
+; Volumes of format 1 (up to version 1.0) hold the owner's verifier, the instance id and the TLS key in the clear. A new machine has no use for them, so those
+; bytes are cleared in all ten places. The files and records stay where an operator can still recover them.
+fn st_scrub(I)->B eff(fs.read fs.write) ~ (clamp (- 10 $0) 0 10):
+  (if (>= $0 10) true
+    (match (@st_read $0 4096)
+      ((_) false)
+      ((p) (let ((old (if (@has p 0 (@s "ADMNCTOW")) true (if (@has p 0 (@s "ADMNTCOW")) (!= (@ld32 p 32) 2) false))))
+        (if (if old (if (@st_write $0 (@put (@put p 24 (@zeros 64)) 160 (@zeros 96))) (@st_do "@flush" b"") false) true) (@st_scrub (+ $0 1)) false)))))
 ; The refusal log that belongs to ring volume $0
 fn st_log(I)->Bytes eff(fs.read):(match (@st_read (+ 10 $0) 2160) ((_) b"") ((b) (if (@st_none b) b"" b)))
 
-; Made from the root key, which nothing keeps after the start.
+; Made from the root key, which the supervisor keeps and gives to nothing but this program, when it starts
 fn hd_key(Bytes)->Bytes:(@hmac $0 (bytes_concat (@s "ADAMANT-KEY-REC") b"00"))
 fn hd_mac(Bytes Bytes)->Bytes:(@hmac $0 (@j (list Bytes (@s "ADAMANT-HEAD") b"00" (@sl $1 0 96) (@sl $1 128 296))))
-; Head $1 with key $0 for heads and $2 for rows: (1 it is right, 0 nobody wrote there, -1 it is not right or can't be read; number; head and record)
+; Head $1 with key $0 for heads and $2 for rows: (1 it is right, 0 nobody wrote there, -1 it is not right, -2 it can't be read; number; head and record)
 fn hd_read(Bytes I Bytes)->(* I I Bytes) eff(fs.read):
   (match (@st_read (+ 12 $1) 4096)
-    ((_) (tup -1 0 b""))
+    ((_) (tup -2 0 b""))
     ((p) (let ((n (@ld64 p 16)))
       (if (@st_none p) (tup 0 0 b"")
         (if (! (& (@has p 0 (@s "ADMNTHD1")) (& (& (>= n 168) (<= n 8507600)) (== (band (@ld64 p 8) 1) $1)))) (tup -1 0 b"")
           (match (@st_read (+ 12 $1) (+ 128 n))
-            ((_) (tup -1 0 b""))
+            ((_) (tup -2 0 b""))
             ((h) (if (if (== (@sl h 96 128) (@hd_mac $0 h)) (if (== (@rec_len (@from h 128)) n) (@rec_ok $0 (@from h 128) (@blank) $2) false) false) (tup 1 (@ld64 h 8) h) (tup -1 0 b"")))))))))
-; What the disk is: the head in force, or why it is refused (STORAGE_REASON), or neither: a disk without heads. $0 = key of the heads, $1 = floor, $2 = key of the rows
+; What the disk is: the head in force, or why it is refused (STORAGE_REASON), or neither: no head of ours, and the floor names none. $0 = key of the heads,
+; $1 = floor, $2 = key of the rows. Refused, a head that isn't right says "bad-mac"; with only right ones, or none, the disk is older than the floor.
 fn hd_pick(Bytes Bytes Bytes)->(* I Bytes) eff(fs.read):
-  (let ((a (@hd_read $0 0 $2)) (b (@hd_read $0 1 $2)) (h (if (& (== (.0 a) 1) (| (!= (.0 b) 1) (> (.1 a) (.1 b)))) a b)) (f (@ld64 $1 0)) (new (== (bits f 62 1) 1)) (n (bits f 0 62)))
-    (if (!= (.0 h) 1) (if (& (& (== (.0 a) 0) (== (.0 b) 0)) (! new)) (tup 0 b"") (tup (if new 2 1) b""))
-      (if (if new (if (< (.1 h) n) true (if (== (.1 h) n) (!= (@sl (.2 h) 96 128) (@sl $1 8 40)) false)) false) (tup 2 b"") (tup 0 (.2 h)))))
+  (let ((a (@hd_read $0 0 $2)) (b (@hd_read $0 1 $2)) (h (if (& (== (.0 a) 1) (| (!= (.0 b) 1) (> (.1 a) (.1 b)))) a b)) (f (@ld64 $1 0)) (new (== (bits f 62 1) 1)) (n (bits f 0 62))
+        (io (| (== (.0 a) -2) (== (.0 b) -2))) (why (if io 6 (if (| (== (.0 a) -1) (== (.0 b) -1)) 1 2))))
+    (if (!= (.0 h) 1) (tup (if new why (if io 6 0)) b"")
+      (if (if new (if (< (.1 h) n) true (if (== (.1 h) n) (!= (@sl (.2 h) 96 128) (@sl $1 8 40)) false)) false) (tup why b"") (tup 0 (.2 h)))))
 fn hd_floor(Bytes)->Bytes:(bytes_concat (@st64 (bor (@ld64 $0 8) (shl 1 62))) (@sl $0 96 128))
 ; Number $1 for the record of state $2, at time $3 of the machine born at $4
 fn hd_make(Bytes I Os I I)->Bytes:
@@ -68,9 +93,8 @@ fn st_at([Bytes] I Bytes)->[Bytes]:(match (list_set $0 $1 $2) ((_) $0) ((l) l))
 ; Place of the ring volume that head $1 names, or -1. Another one was written for a step that never happened.
 fn st_place([Bytes] Bytes)->I:
   (let ((d (@sl $1 144 176))) (if (== (@sl (@li_b $0 0) 224 256) d) 0 (if (== (@sl (@li_b $0 1) 224 256) d) 1 -1)))
-; The volumes as the kernel numbers them: of the ring only that one
-fn st_ring([Bytes] Bytes I)->[Bytes]:
-  (let ((v (if (< $2 0) b"" (@li_b $0 $2))) (n (band (@ld64 $1 40) 1))) (@st_at (@st_at $0 n v) (- 1 n) b""))
+; The ring as the kernel numbers it: volume $1, which head $0 names, and nothing in the other place
+fn st_ring(Bytes Bytes)->[Bytes]:(if (== (band (@ld64 $0 40) 1) 0) (list Bytes $1 b"") (list Bytes b"" $1))
 fn with_disk(Os [Bytes])->Os:(tup (.0 $0) (.1 $0) (.2 $0) $1 (.4 $0) (.5 $0) (.6 $0) (.7 $0) (.8 $0) (.9 $0) (.10 $0) (.11 $0))
 fn st_image([Bytes] Bytes)->Bytes:(@disk_image (@with_disk (@blank) (list_push $0 $1)))
 
@@ -88,14 +112,18 @@ fn st_live(Km Os)->(* B I) eff(fs.write):
 fn st_put(Os Os I B)->B eff(fs.write) ~ (clamp (- 10 $2) 0 10):
   (if (>= $2 10) true
     (let ((v (@disk $1 $2))) (if (if (== v (@disk $0 $2)) true (@st_vol $2 v $3)) (@st_put $0 $1 (+ $2 1) $3) false)))
+; Is on the disk what st_live and st_put wrote? $2 = first volume, $3 = place of the ring volume, or -1 when it was not written
+fn st_there(Os Os I I)->B eff(fs.write) ~ (clamp (- 11 $2) 0 11):
+  (if (>= $2 10) (if (< $3 0) true (if (@st_sure $3 (@disk $1 (@st_active $1))) (@st_sure (+ 10 $3) (@disk $1 10)) false))
+    (let ((v (@disk $1 $2))) (if (if (== v (@disk $0 $2)) true (@st_sure $2 v)) (@st_there $0 $1 (+ $2 1) $3) false)))
 ; Make state $1 the one that lasts, after that of $0: (0, state) it does; (1, state before) it doesn't, and never will; (2, state) nobody can say.
 ; $2 = time of the machine
 fn st_keep(Km Os I)->(* I Km) eff(fs.read fs.write):
   (if (| (@same (.0 $0) $1) (!= (@r $1 32) 1)) (tup 0 (tup $1 (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0)))
     (let ((o (@rec_sealed $1)) (n (+ (.1 $0) 1)) (at (+ 12 (band n 1)))
           (h (@hd_make (.4 $0) n o $2 (.3 $0))) (w (@st_live $0 $1)) (nx (tup o n (.2 $0) (.3 $0) (.4 $0) (.1 w) (.6 $0))))
-      (if (if (.0 w) (if (@st_put (.0 $0) $1 2 (== (.1 $0) 0)) (if (== (.1 w) (.5 $0)) true (@st_do "@flush" b"")) false) false)
-        (if (if (@st_write at h) (@st_do "@flush" b"") false) (let ((_f (@st_do "@floor" (@hd_floor h)))) (tup 0 nx))
+      (if (if (.0 w) (if (@st_put (.0 $0) $1 2 (== (.1 $0) 0)) (if (== (.1 w) (.5 $0)) true (if (@st_do "@flush" b"") (@st_there (.0 $0) $1 2 (.1 w)) false)) false) false)
+        (if (if (if (@st_write at h) (@st_do "@flush" b"") false) (@st_sure at h) false) (let ((_f (@st_do "@floor" (@hd_floor h)))) (tup 0 nx))
           ; The head may be there. It must not come into force later under a number that somebody else gets.
           (if (if (@st_write at (@zeros 4096)) (@st_do "@flush" b"") false) (tup 1 $0) (tup 2 nx)))
         (tup 1 $0))))

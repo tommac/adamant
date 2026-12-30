@@ -30,7 +30,7 @@ class Kernel(Arena):
         super().__init__(image, disk, **kw)
 
     def call(self, op: int, a: list[int]) -> int | None:
-        if self.broken and op in (7, 8, 9):
+        if self.broken and op in (7, 8, 9, 17):
             return -5
         if op == FLOOR:
             if not self.shown(a[0], a[1]) or a[1] != 40:
@@ -40,8 +40,8 @@ class Kernel(Arena):
         return super().call(op, a)
 
 
-def boot_message(up: int, wall: int, sha: bytes, root: bytes | None, floor: bytes, iid: bytes) -> bytes:
-    return b"B" + struct.pack("<qq", up, wall) + os.urandom(48) + sha + (b"\1" + root + floor if root else bytes(73)) + iid
+def boot_message(up: int, wall: int, sha: bytes, root: bytes | None, floor: bytes, iid: bytes, disk: int = 1) -> bytes:
+    return b"B" + struct.pack("<qq", up, wall) + os.urandom(48) + sha + (bytes([disk]) + root + floor if root else bytes(73)) + iid
 
 
 class Rpc:

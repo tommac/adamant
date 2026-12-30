@@ -4,11 +4,16 @@
 ; The supervisor has the drivers, TCP, TLS and the page tables, and hands over
 ; one message at a time.
 ;
-;   'B' uptime in us (8), Unix time in ms or 0 (8), fresh random bytes (48), SHA-256 of the image or zeros (32), 1 when the next two last (1),
-;       root key (32), rollback floor (40), instance id        -> lines for the console
-;   'H' 1 = it came over TLS (1), uptime in us (8), IPv4 address of the sender (4), HTTP request  -> 64 bytes for the supervisor, HTTP response
-; The 64 bytes: executive state word, power operation that was asked for, blocked address and mask, limit of new connections, number of the certificate
-; list, and two that are 0.
+;   'B' uptime in us (8), Unix time in ms or 0 (8), fresh random bytes (48), SHA-256 of the image or zeros (32), what the disk is (1): 0 nothing lasts, 1 ours,
+;       2 ours, but this machine is new and nothing on it counts, 16 + STORAGE_REASON it is refused; then root key (32), rollback floor (40), instance id
+;       -> lines for the console
+;   'H' flags (1), uptime in us (8), IPv4 address of the sender (4), with flag 4 the facts (64), HTTP request  -> the 64 bytes, HTTP response
+;       flags: 1 it came over TLS, 2 more of it can come, 4 facts follow, 8 the firmware's rollback floor is behind
+;       facts: page descriptors checked, cores, TLS handshakes, records received, records sent, packets dropped, times that the program was lost, IPv6 packets
+;   'T' -> the 64 bytes, P-256 key of TLS (32), number of certificates (4), 1 = they are the owner's (4), length of their list (8), the list
+;   'I' instance id, when it came later
+; The 64 bytes tell the supervisor: executive state word, power operation that was asked for, blocked address and mask, limit of new connections, 1 = the TLS
+; identity is another one: ask for it, bytes that the request must have before it can be answered (then there is no response), and one that is 0.
 ; ============================================================================
 
 ; Orders are in the head, so none is lost or numbered twice.
@@ -23,15 +28,21 @@ fn maxi(I I)->I:(if (> $0 $1) $0 $1)
 ; Elsewhere it stays the random one of this start, for a number could be given twice.
 fn km_seals(Os Bytes)->Os:(if (== (@r $0 32) 1) (@wb $0 1136 (@hmac $1 (bytes_concat (@s "ADAMANT-KEY-CAP") b"00"))) $0)
 ; Without a clock the time that the machine was off does not count.
+; $1 = volumes of the ring as the disk has them, $0 = why there is nothing to start from, or 0. Refused, or an image as boot takes it
+fn km_image(I [Bytes] Bytes)->Bytes eff(fs.read):(if (!= $0 0) (bytes_concat (@s "ADMNTBAD") (@b1 $0)) (@st_image (@st_stubs $1 2) $2))
 fn km_start(Bytes)->(* Km Bytes) eff(fs.read fs.write):
-  (let ((up (@ld64 $0 1)) (wall (@ld64 $0 9)) (sha (@sl $0 65 97)) (kept (== (@at $0 97) 1)) (root (@sl $0 98 130)) (fl (@sl $0 130 170))
-        (key (@hd_key root)) (p (if kept (@hd_pick key fl (@aud_key root)) (tup 0 b""))) (h (.1 p)) (has (> (bytes_len h) 0)) (rec (@from h 128)) (birth (if has (@ld64 h 32) wall)) (last (if has (@ld64 h 24) 0))
+  (let ((up (@ld64 $0 1)) (wall (@ld64 $0 9)) (sha (@sl $0 65 97)) (d (@at $0 97)) (kept (> d 0)) (root (@sl $0 98 130)) (fl (@sl $0 130 170))
+        (key (@hd_key root)) (q (if (== d 1) (@hd_pick key fl (@aud_key root)) (tup (if (> d 2) (- d 16) 0) b""))) (h (.1 q)) (has (> (bytes_len h) 0))
+        (new (if (| has (!= (.0 q) 0)) false (if (== d 2) true (& (== d 1) (== (@ld64 fl 0) 0))))) (p0 (if (if new (@st_scrub 0) true) (.0 q) 6))
+        (rec (@from h 128)) (birth (if has (@ld64 h 32) wall)) (last (if has (@ld64 h 24) 0))
         (now (@maxi last (if (& (> wall 0) (> birth 0)) (* (@clampi (- wall birth) 0 4000000000000) 1000) 0)))
-        (vs (if (& kept (== (.0 p) 0)) (@st_volumes (list_new Bytes) 0) (list_new Bytes))) (in (@st_place vs h)) (vr (if has (@st_ring vs h in) vs))
-        (im (if (!= (.0 p) 0) (bytes_concat (@s "ADMNTBAD") (@b1 (.0 p))) (if (! kept) b"" (if (& (== (list_len vr) 10) (! (fold vr false @st_bad))) (@st_image vr (if has (@st_log (@maxi in 0)) (@st_logs vr))) (bytes_concat (@s "ADMNTBAD") b"06")))))
-        (o0 (@boot im (@sl $0 17 65) (@from $0 170) now (if kept (bytes_concat root (if has (@sl h 136 176) (if (== (.0 p) 0) fl (@zeros 40)))) b"") (if (== sha (@zeros 32)) b"" sha)))
+        (use (& (== d 1) (== p0 0))) (ab (if use (if has (list Bytes (@st_stub 0) (@st_stub 1)) (list Bytes (@st_volume 0) (@st_volume 1))) (list_new Bytes)))
+        (in (if (& use has) (@st_place ab h) -1)) (v (if (< in 0) b"" (@st_volume in))) (lost (if (< in 0) (fold ab false @st_bad) (== v b"3f")))
+        (p (if (! use) p0 (if lost 6 (if (& has (< in 0)) 3 0))))
+        (im (if (& (== p 0) (! use)) b"" (@km_image p (if has (@st_ring h v) ab) (if (!= p 0) b"" (if has (@st_log in) (@st_logs ab))))))
+        (o0 (@boot im (@sl $0 17 65) (@from $0 170) now (if kept (bytes_concat root (if has (@sl h 136 176) (if (== p 0) fl (@zeros 40)))) b"") (if (== sha (@zeros 32)) b"" sha)))
         (o1 (@km_seals (if (& has (== (@r o0 32) 1)) (@with_head o0 rec) o0) root)) (o (@w o1 2184 (/ birth 1000)))
-        (km (tup (@wuart o b"") (if has (@ld64 h 8) 0) (- now up) birth key (if has (@maxi in 0) (@st_active o)) b""))
+        (km (tup (@st_slim (@wuart o b"") 0) (if has (@ld64 h 8) 0) (- now up) birth key (if has (@maxi in 0) (@st_active o)) b""))
         (_f (if (& has (!= (@hd_floor h) fl)) (@st_do "@floor" (@hd_floor h)) true)))
     (tup km (.5 o)))
 fn clampi(I I I)->I:(if (< $0 $1) $1 (if (> $0 $2) $2 $0))
@@ -40,8 +51,9 @@ fn st_bad(B Bytes)->B:(| $0 (== $1 b"3f"))
 fn st_logs([Bytes])->Bytes eff(fs.read):(@st_log (if (> (@ld64 (@li_b $0 1) 24) (@ld64 (@li_b $0 0) 24)) 1 0))
 fn wuart(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) $1 (.6 $0) (.7 $0) (.8 $0) (.9 $0) (.10 $0) (.11 $0))
 
-fn km_facts(Os)->Bytes:
-  (@j (list Bytes (@st64 (@x21 $0)) (@st64 (@r $0 256)) (@st64 (@r $0 144)) (@st64 (@r $0 152)) (@st64 (@r $0 168)) (@st64 (@r $0 240)) (@zeros 16)))
+; $1 = the TLS identity is another one, $2 = bytes that the request must have
+fn km_facts(Os I I)->Bytes:
+  (@j (list Bytes (@st64 (@x21 $0)) (@st64 (@r $0 256)) (@st64 (@r $0 144)) (@st64 (@r $0 152)) (@st64 (@r $0 168)) (@st64 $1) (@st64 $2) (@zeros 8)))
 ; Ten wrong credentials for each address, one more every four seconds. The machine counts for the one that asks now (1520, 1528), and the rows are here.
 ; Place of the row of address $1, else of a new one, else of the one counted longest ago. $2 = place looked at, $3 = that of the oldest so far
 fn pe_row(Bytes I I I)->I ~ (clamp (- (bytes_len $0) $2) 0 4611686018427387904):
@@ -55,17 +67,37 @@ fn pe_out(Bytes Os I I)->Bytes:
   (if (== (@r $1 1528) 0) $0
     (@j (list Bytes (@sl $0 0 $3) (@st64 $2) (@st64 (@r $1 1520)) (@st64 (@r $1 1528)) (if (> (bytes_len $0) (+ $3 24)) (@from $0 (+ $3 24)) b""))))
 fn km_ask(Km Bytes)->(* Km Bytes) eff(fs.read fs.write):
-  (let ((ip (@ld32 $1 10)) (at (@pe_row (.6 $0) ip 0 0)) (r (@km_does (@km_os $0 (@pe_in (.0 $0) (.6 $0) ip at)) (band (@at $1 1) 1) (@km_now $0 (@ld64 $1 2)) (@from $1 14))) (k (.0 r)))
-    (tup (tup (.0 k) (.1 k) (.2 k) (.3 k) (.4 k) (.5 k) (@pe_out (.6 k) (.0 k) ip at)) (.1 r)))
+  (let ((f (@at $1 1)) (told (== (band f 4) 4)) (rq (@from $1 (if told 78 14))) (n (if (== (band f 2) 2) (@km_need rq (band f 1)) 0)))
+    (if (> n 0) (tup $0 (@km_facts (.0 $0) 0 n))
+      (let ((ip (@ld32 $1 10)) (at (@pe_row (.6 $0) ip 0 0)) (o (if told (@w (@wb (.0 $0) 2192 (@sl $1 14 78)) 2256 (bits f 3 1)) (.0 $0)))
+            (r (@km_does (@km_os $0 (@pe_in o (.6 $0) ip at)) (band f 1) (@km_now $0 (@ld64 $1 2)) rq)) (k (.0 r)))
+        (tup (tup (.0 k) (.1 k) (.2 k) (.3 k) (.4 k) (.5 k) (@pe_out (.6 k) (.0 k) ip at)) (.1 r)))))
+; Bytes that request $0 must have before it can be answered, 0 when it can. $1 = TLS. What is refused is refused at once.
+fn km_need(Bytes I)->I:
+  (let ((n (bytes_len $0)) (h (@head $0)))
+    (if (!= (.0 h) 200) (if (if (< n 16384) (== (@head_end $0 0 n 0) -1) false) (+ n 1) 0)
+      (if (== (@http_cleartext_refused (@tls_path (@sl $0 (.4 h) (w+ (.4 h) (.5 h)))) (bits (.11 h) 16 8) $1) 1) 0
+        (if (== (@http_body_state (.2 h) (w- n (.1 h))) 0) (w+ (.1 h) (.2 h)) 0))))
+fn km_tls(Os)->Bytes:
+  (@j (list Bytes (@km_facts $0 0 0) (@rb $0 448 32) (@st32 (@r $0 240)) (@st32 (@r $0 232)) (@st64 (bytes_len (.4 $0))) (.4 $0)))
+fn km_same_tls(Os Os)->B:(& (== (.4 $0) (.4 $1)) (== (@rb $0 448 32) (@rb $1 448 32)))
+fn km_id(Km Bytes)->Km:(let ((n (bytes_len $1)) (k (sel (> n 38) 38 n))) (@km_os $0 (@wb (@w (.0 $0) 48 k) 56 (@fit $1 38))))
 ; One request: the machine after it, and the answer. When it can't be stored it is asked again with commits that fail, so that the answer says so.
 ; $1 = TLS, $2 = time of the machine, $3 = request
 fn km_does(Km I I Bytes)->(* Km Bytes) eff(fs.read fs.write):
-  (let ((tls $1) (now $2) (rq $3) (a (@exchange (@told (.0 $0) tls now) rq tls)) (k (@st_keep $0 (.0 a) now)))
+  (let ((a (@exchange (@told (.0 $0) $1 $2) $3 $1)) (w (@r (.0 a) 2264)))
+    (if (== w 0) (@km_keep $0 $1 $2 $3 a)
+      ; It needs snapshot w - 1, of which only a stub is in memory.
+      (let ((k (@km_os $0 (@wdisk (.0 $0) (+ w 1) (@st_volume (+ w 1)))))) (@km_keep k $1 $2 $3 (@exchange (@told (.0 k) $1 $2) $3 $1)))))
+; $4 = state and answer
+fn km_keep(Km I I Bytes (* Os Bytes))->(* Km Bytes) eff(fs.read fs.write):
+  (let ((tls $1) (now $2) (rq $3) (a $4) (k (@st_keep $0 (.0 a) now)))
     (case (.0 k)
-      (0 (@km_said (.1 k) (.1 a)))
+      (0 (@km_said (.1 k) (.1 a) (.0 $0)))
       (1 (let ((b (@exchange (@told (.0 $0) (+ tls 2) now) rq tls)))
-           (if (@same (.0 (.1 k)) (.0 b)) (@km_said (@km_os $0 (.0 b)) (.1 b)) (@km_507 $0 "{\"ok\":false,\"error\":\"commit_failed\",\"hint\":\"The disk could not be written. Nothing of this call was kept.\"}"))))
+           (if (@same (.0 (.1 k)) (.0 b)) (@km_said (@km_os $0 (.0 b)) (.1 b) (.0 $0)) (@km_507 (@km_os $0 (@stirred (.0 $0))) "{\"ok\":false,\"error\":\"commit_failed\",\"hint\":\"The disk could not be written. Nothing of this call was kept.\"}"))))
       (_ (@km_507 (.1 k) "{\"ok\":false,\"error\":\"commit_unconfirmed\",\"hint\":\"The change is in place, but the disk did not confirm it: a power failure may undo it.\"}"))))
 fn km_os(Km Os)->Km:(tup $1 (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0))
-fn km_507(Km S)->(* Km Bytes):(let ((e (@early (.0 $0) 507 (@s $1)))) (@km_said (@km_os $0 (@nobody (.0 e))) (.1 e)))
-fn km_said(Km Bytes)->(* Km Bytes):(tup (@km_os $0 (@wuart (.0 $0) b"")) (bytes_concat (@km_facts (.0 $0)) $1))
+fn km_507(Km S)->(* Km Bytes):(let ((e (@early (.0 $0) 507 (@s $1)))) (@km_said (@km_os $0 (@nobody (.0 e))) (.1 e) (.0 $0)))
+; $2 = the state before
+fn km_said(Km Bytes Os)->(* Km Bytes):(tup (@km_os $0 (@st_slim (@wuart (.0 $0) b"") 0)) (bytes_concat (@km_facts (.0 $0) (if (@km_same_tls $2 (.0 $0)) 0 1) 0) $1))
