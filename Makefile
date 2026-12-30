@@ -64,7 +64,7 @@ PARLEY_LINK = { $(PARLEY_NATIVE) $(1) $(PARLEY_MAY) $< $(PARLEY_RUNTIME) $@.new 
 # control_plane.bfc refers to functions of the router module; the backend leaves out what nothing reaches.
 PARLEY_SRC := $(addsuffix .bfc,kernel/core kernel/capabilities kernel/tasks kernel/supervisor kernel/plan9_ns fs/merkle_cow fs/snapshots db/kv_store \
   crypto/sha2 crypto/x25519_ed25519 crypto/chacha20_poly1305 crypto/tls13 net/firewall services/beacon/server services/runtime/app_vm \
-  services/mcp/control_plane wasm/lib wasm/crypto wasm/x509 wasm/text wasm/authority wasm/hal wasm/ledger wasm/journal wasm/json wasm/tools wasm/lineage wasm/orders parley/parley)
+  services/mcp/control_plane wasm/lib wasm/crypto wasm/x509 wasm/text wasm/authority wasm/hal wasm/ledger wasm/journal wasm/json wasm/tools wasm/lineage wasm/orders wasm/papers wasm/branches wasm/handoff parley/parley)
 
 parley: $(PARLEY)/parley
 
@@ -85,6 +85,7 @@ $(PARLEY)/check.bf: parley/check.bfc
 $(PARLEY)/parley.bf $(PARLEY)/check.bf: $(PARLEY)/%.bf: $(PARLEY_SRC) $(PARLEY_GUEST)
 	mkdir -p $(PARLEY)
 	{ echo '!bf2 $*'; for f in $(PARLEY_SRC) $(filter parley/main.bfc parley/check.bfc,$^); do cat "$$f"; echo; done; } > $@c
+	printf '; Which program this is\nfn program_sha()->S:"%s"\n' "$$(shasum -a 256 $@c | cut -c1-64)" >> $@c
 	$(BAIFAI_ROOT)/target/release/baifai self-build $@c $@.new --cross-check --compiler $(PARLEY_GUEST) --json > $(PARLEY)/$*.json || { cat $(PARLEY)/$*.json; exit 1; }
 	mv $@.new $@
 

@@ -44,6 +44,37 @@ SHA-256 `4542965b0d9f24e64b836ee3ffa89f052a994f8381b8c882ae52fd8ca6906fe0`).
 | 27 | `BFC-CONST-CALLS-040` | A call whose arguments are constants is worked out once | Unsigned proposal. Observed: every call of Parley built the whole catalog of tools |
 | 27 | `BFC-PROOF-SPLIT-041` | Split a promise at every condition inside it, and name the case that stays open | Unsigned proposal. Observed: two functions were proven only after parts of their conditions had names of their own |
 | 28 | `BFC-PROOF-UNREACHED-042` | The strict gate names calls of guarded functions that the proof found unreachable | Unsigned proposal. Observed: a constant "no" in one build made every condition behind it look proven |
+| 29 | `BFC-SLICE-TOTAL-043` | A slice whose bounds are proven, and a report of each place where a default can hide a wrong bound | Unsigned proposal. Observed: the reason why a check failed was cut to nothing in every answer shorter than 300 bytes, and 58 groups of checks passed |
+
+## Iteration 29: work that is tried first, and handed on
+
+Milestone M4 and the handoff for Parley, by [the design](../docs/AGENT_OS_DESIGN.md), and both stories of the plan as tests.
+
+- **Branches.** A task can work on its own copy of the published files and records. Its maker tries requests in it, runs the checks of the goal, and
+  adopts exactly the version that was checked, or drops it.
+- **Handoff.** A task gets a new seal for the next agent, and the old one ends in every process. `resume` is the one answer that the next agent needs.
+- **The gate proves 156 functions and 61 actions.** Its test refuses 353 variants and accepts 56 controls.
+- **`make parley-check`:** 66 of 66 groups. `shop`: three agents compete, one is replaced, a commit of the owner moves the base before the adoption, and a fourth agent takes
+  over and can tell what happened. `shops`: 27 disk faults around that adoption; visitors always see page and stock from one state. `spend` and `spends`: three
+  suppliers and one allowance, 144 purchases with a fault; goods are never sent twice, and never more than 499 of 500 USD are held or spent. After 37 of them the end
+  stayed unknown until the owner had asked the supplier.
+- **Deliberate mistakes:** a run of all of them found two that nothing noticed. One now has requests of its own that notice it. The other can't be observed from outside and was
+  taken off the list, with the reason in `parley/breaks.py`. The run of all against the finished checks had not ended when this was committed. Its result is in iteration 30.
+- **Speed was not measured for this iteration:** the machine had a load above 90 all the time. Iteration 30 has it, or says that it is still missing.
+- **The browser build** has the code and refuses branches, because it would forget them: page 51 of 51, audit rules 117, former gaps 4, security suites 159, 64 do not apply.
+
+These are results of the hosted program on one Mac. The suppliers are programs of the test, and agents of other providers have not taken part.
+
+Attempts that failed, kept here:
+
+- **Five of 26 new mistakes were not noticed at first.** A file that a branch had deleted could come back, a branch could work with the rights of whoever
+  asked, and anybody who may commit could adopt any branch: `branches` now asks for all three. The other two change nothing that a request can show. That a branch adopts itself is
+  refused anyway, because on the machine it may not commit. And whoever stands above a branch may write whatever the branch may, because rights only shrink on the way down; this is an argument
+  from the code and not proven. The gate still demands both questions. The first of the two was replaced by another mistake, the second taken off the list.
+- **The matrix of rights had a row without a request** (60, what a seal does about itself). The security suite found it. It now has requests with and without a seal, and as the owner.
+- **The milestone's own test was only half there.** No check ran a service in a branch before `serves`.
+- **A check's answer was shown as empty** when it was shorter than 300 bytes, see `BFC-SLICE-TOTAL-043`.
+- **`breaks.py` could not say which group had failed** when one of them stopped without an answer. Now it names every group that did not say ok.
 
 ## Iteration 28: orders that are signed, not sent
 

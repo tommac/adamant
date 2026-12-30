@@ -1,0 +1,61 @@
+; ============================================================================
+; Papers of tasks: what a task is for, what it has written down for whoever continues it, what its branch has changed, and the receipts of
+; branches that were adopted. They are a value beside the volume (.11 of the state), like the table of tasks, so no rollback and no
+; snapshot changes them, and they are stored in the same step as the entry of the journal that tells of them.
+; One after another, each a multiple of 8 bytes long:
+;   0 its length   8 task   16 kind: 1 goal, 2 checkpoint, 3 branch, 4 receipt   24, 32, 40, 48 four numbers of the kind   56 length of its text
+;   64 its text, filled up with zeros   the last 32 bytes: HMAC over all before them (zero: to be worked out when it is stored)
+;   goal        version, uptime                                        text: JSON, as its maker gave it
+;   checkpoint  number, uptime, entries of the journal then, assignment    text: JSON
+;   branch      generation it was made from, version, uptime               text: what it changes (branches.bfc)
+;   receipt     who adopted it, version, generation before, generation after   text: digests (branches.bfc)
+; A task has at most one of each kind. What belongs to a task goes when the task ends, in the same step; only its receipt stays.
+; ============================================================================
+fn paps(Os)->Bytes:(.11 $0)
+fn wpaps(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0) (.8 $0) (.9 $0) (.10 $0) $1)
+; Where the paper at $1 ends. One that cannot be right ends the rest too.
+fn pap_end(Bytes I)->I:
+  (let ((n (@ld64 $0 $1)) (l (bytes_len $0))) (if (| (< n 96) (| (> n (- l $1)) (!= (band n 7) 0))) l (+ $1 n)))
+; Can these be papers? Each one whole, with a text that fits into it.
+fn paps_fit(Bytes I)->B ~ (clamp (- (bytes_len $0) $1) 0 8388608):
+  (if (== $1 (bytes_len $0)) (<= $1 8388608)
+    (let ((n (@ld64 $0 $1)) (t (@ld64 $0 (w+ $1 56))) (k (@ld64 $0 (w+ $1 16))))
+      (if (| (< n 96) (| (> n (- (bytes_len $0) $1)) (| (| (< t 0) (> t 1048576)) (| (< k 1) (> k 4))))) false
+        (if (!= n (w+ 96 (@al8 t))) false (@paps_fit $0 (+ $1 n))))))
+; Place of paper $2 of task $1, or -1. $3 = from here on
+fn pap_at(Bytes I I I)->I ~ (clamp (- (bytes_len $0) $3) 0 8388608):
+  (if (>= $3 (bytes_len $0)) -1 (if (& (== (@ld64 $0 (w+ $3 8)) $1) (== (@ld64 $0 (w+ $3 16)) $2)) $3 (@pap_at $0 $1 $2 (@pap_end $0 $3))))
+fn pap_text(Bytes I)->Bytes:(@sl $0 (w+ $1 64) (w+ (w+ $1 64) (@ld64 $0 (w+ $1 56))))
+fn pap_num(Bytes I I)->I:(if (< $1 0) 0 (@ld64 $0 (w+ (w+ $1 24) (w* $2 8))))
+; Paper $1 of task $0 with the numbers $2 to $5 and the text $6
+fn pap_new(I I I I I I Bytes)->Bytes:
+  (let ((l (@al8 (bytes_len $6)))) (@j (list Bytes (@st64 (w+ 96 l)) (@st64 $0) (@st64 $1) (@st64 $2) (@st64 $3) (@st64 $4) (@st64 $5) (@st64 (bytes_len $6)) (@fit $6 l) (@zeros 32))))
+; Papers $0 without the one at $1 (-1: none)
+fn pap_cut(Bytes I)->Bytes:(if (< $1 0) $0 (bytes_concat (@sl $0 0 $1) (@from $0 (@pap_end $0 $1))))
+; Papers $0 with $1 in place of the one of the same task and kind
+fn pap_put(Bytes Bytes)->Bytes:(bytes_concat (@pap_cut $0 (@pap_at $0 (@ld64 $1 8) (@ld64 $1 16) 0)) $1)
+; Papers $0 after the table of tasks has become $1: those of tasks that ended are gone, receipts stay. $2 = next paper
+fn pap_swept(Bytes Bytes I)->Bytes ~ (clamp (- (bytes_len $0) $2) 0 8388608):
+  (if (>= $2 (bytes_len $0)) $0
+    (if (if (== (@ld64 $0 (w+ $2 16)) 4) true (>= (@lin_at $1 (@ld64 $0 (w+ $2 8)) 0) 0)) (@pap_swept $0 $1 (@pap_end $0 $2))
+      (let ((r (@pap_cut $0 $2))) (if (< (bytes_len r) (bytes_len $0)) (@pap_swept r $1 $2) $0))))
+; How many papers of kind $1 there are. $2 = next one, $3 = so far
+fn pap_count(Bytes I I I)->I ~ (clamp (- (bytes_len $0) $2) 0 8388608):
+  (if (>= $2 (bytes_len $0)) $3 (@pap_count $0 $1 (@pap_end $0 $2) (+ $3 (if (== (@ld64 $0 (w+ $2 16)) $1) 1 0))))
+; Papers $0 with room for one more receipt: the newest 64 stay, and the oldest is the first.
+fn pap_fewer(Bytes)->Bytes:(if (< (@pap_count $0 4 0 0) 64) $0 (@pap_cut $0 (@pap_kind $0 4 0)))
+fn pap_kind(Bytes I I)->I ~ (clamp (- (bytes_len $0) $2) 0 8388608):
+  (if (>= $2 (bytes_len $0)) -1 (if (== (@ld64 $0 (w+ $2 16)) $1) $2 (@pap_kind $0 $1 (@pap_end $0 $2))))
+; --- their MACs, for the record that stores them ---------------------------------------------------
+fn pap_mac(Bytes Bytes I)->Bytes:(@hmac $0 (bytes_concat (@s "ADAMANT-PAPER") (@sl $1 $2 (- (@pap_end $1 $2) 32))))
+fn paps_sealed(Bytes Bytes I)->Bytes ~ (clamp (- (bytes_len $1) $2) 0 8388608):
+  (let ((e (@pap_end $1 $2)))
+    (if (>= $2 (bytes_len $1)) $1
+      (@paps_sealed $0 (if (== (@sl $1 (- e 32) e) (@zeros 32)) (@put $1 (- e 32) (@pap_mac $0 $1 $2)) $1) e)))
+; Do papers $1 have their MACs? One that the known papers $2 have too is not worked out again.
+fn paps_ok(Bytes Bytes Bytes I)->B ~ (clamp (- (bytes_len $1) $3) 0 8388608):
+  (if (>= $3 (bytes_len $1)) true
+    (let ((e (@pap_end $1 $3)) (x (@sl $1 $3 e)) (k (@pap_at $2 (@ld64 x 8) (@ld64 x 16) 0)))
+      (if (if (if (< k 0) false (== x (@sl $2 k (@pap_end $2 k)))) true (== (@sl $1 (- e 32) e) (@pap_mac $0 $1 $3))) (@paps_ok $0 $1 $2 e) false)))
+fn pap_macs(Bytes I Bytes)->Bytes ~ (clamp (- (bytes_len $0) $1) 0 8388608):
+  (let ((e (@pap_end $0 $1))) (if (>= $1 (bytes_len $0)) $2 (@pap_macs $0 e (bytes_concat $2 (@sl $0 (- e 32) e)))))

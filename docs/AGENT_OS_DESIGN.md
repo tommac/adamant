@@ -1,8 +1,8 @@
 # Design: tasks, budgets, orders and branches
 
 *26 December 2026. It adjusts the proposal "Adamant Agent-Task Kernel Design and Milestone Plan" to the machine as it is. The
-[goal](AGENT_OS_GOAL.md) has the milestones and what is reached. A part below that is not reached yet is marked "planned".
-"Trying a branch" was added on 28 December 2026. Budgets, conditions and orders are as built on 30 December 2026.*
+[goal](AGENT_OS_GOAL.md) has the milestones and what is reached.
+Everything is as built on 30 December 2026.*
 
 ## Principles
 
@@ -17,13 +17,13 @@
 
 ## Where it lives
 
-The rules are integer functions in `kernel/tasks.bfc`. The state is three values of the machine beside the volume, in `wasm/lineage.bfc`
-(the table of tasks), `wasm/journal.bfc` (the journal) and `wasm/orders.bfc` (the orders). They are outside the volume, so neither a
+The rules are integer functions in `kernel/tasks.bfc`. The state is four values of the machine beside the volume, in `wasm/lineage.bfc`
+(the table of tasks), `wasm/journal.bfc` (the journal), `wasm/orders.bfc` (the orders) and `wasm/papers.bfc` (goals, checkpoints, branches, receipts). They are outside the volume, so neither a
 rollback nor a restored snapshot changes them. Parley and the browser build share this code, but only Parley stores them: a page that is
-reloaded starts with no seals and an empty journal, and it places no orders at all, because it would forget them. The ARM64 image does not have this code, and neither do the machines that run it.
+reloaded starts with no seals and an empty journal, and it has no orders, goals or branches at all, because it would forget them. The ARM64 image does not have this code, and neither do the machines that run it.
 
-Parley keeps them in its record: `disk.<record>` is a small head with the table, the journal and the orders, and after it the disk image,
-or the name of the record that holds the image when only the head has changed. Each row of the table and of the orders ends in its own
+Parley keeps them in its record: `disk.<record>` is a small head with the table, the journal, the orders and the papers, and after it the disk image,
+or the name of the record that holds the image when only the head has changed. Each row of the table and of the orders, and each paper, ends in its own
 MAC, and the head has one over the sizes and all of them, so a step works out only what it changed. One rename puts a record in force, for the change, its charge
 and its entry together. That is why an effect inside the machine needs no states such as "prepared" or "executing": there is no moment
 in which one of them exists without the others.
@@ -123,31 +123,63 @@ twice while anybody could still ask about it. With 64 unknown orders the next on
 This works for services that check orders. For all others the machine can't promise "at most once", and does not: the order stays unknown,
 what it holds stays held, and nobody but the owner can say how it ended.
 
-## Branches (planned)
+## Branches
 
-A branch is a task whose changes to files and records are drafts of its own, also after a restart. Its maker sees them, and adopts all of
-them in one commit or ends the task, which drops them. A commit checks that nobody else changed the same names meanwhile, as it does
-now. A branch has no orders unless its maker gave it some of its own, so two branches can't double one.
+`mint_cap` with `branch` makes a task whose work nobody else sees until its maker adopts it. It works on a copy of the machine that has the last
+published volume with its own changes in it, and no disk ([`wasm/branches.bfc`](../wasm/branches.bfc)). Of what a tool does there, one
+thing is taken over: the difference between that volume and the published one, files and records. That is the new state of the branch. So whatever a
+tool does, now or later, nothing of it can last, or reach what others read, in another way. On the machine itself the seal of a branch has no right at all.
 
-### Trying a branch (planned)
+- **Kept at once.** Each change lasts, costs a write and its bytes, and has an entry in the journal. There is no commit in a branch. Its version goes up with each.
+- **One base.** A branch belongs to one generation of the published state. After somebody has committed, its calls answer `base_moved` until
+  `rebase`, so it never reads one part of its base from before and another from after. A name that changed in both is a conflict: the
+  branch drops its change first. Nothing is merged silently.
+- **Refused in a branch:** commit, rollback, snapshots, services and settings, seals, audit logs. An order becomes a plan: it is checked like a real
+  one, against the conditions and the whole budget with all plans, and nothing is reserved, signed or sent. The receipt lists it, and somebody with
+  the right to order places it then, or not.
+- **Who sees it.** The branch, and the tasks above it, with the rights of the branch also when a maker asks (`try`, `changes`, `check`). What a tool
+  writes in `try` stays in the branch, which pays for it. For anybody else its
+  number never existed.
+- **Bounds:** 16 live branches, each 64 changes and 256 KiB.
 
-A branch can be used before it is adopted. A tool call or a request for a page names the branch by its number, beside the caller's seal,
-and is answered as if the branch had been adopted: what it changed as it is in the branch, what it deleted as missing, and everything
-else as published at that moment.
+### Goals and checks
 
-- **Who may.** The branch itself and the tasks above it, up to the owner. Anybody else, and a request without a seal, gets the answer
-  for a number that never existed. No link, cookie or setting leads a visitor into a branch.
-- **With which rights.** Those of the branch, also when its maker asks. A trial never shows or does more than the branch could. A
-  service that needs a record which the branch can't reach is refused in the trial, even if it would run for a visitor.
-- **What a service writes.** Only drafts of the branch, and the branch pays for them. They are changes like any other: the maker sees
-  them before it adopts, and one alone can be dropped. What nobody drops is published with the branch.
-- **What can't be tried.** A new service or a setting. They have no drafts, so a trial uses the ones in force.
-- **What the answer adds.** The number of the branch, its version after the trial, and the generation of the published state. No cache
-  may keep the answer.
-- **From trial to adoption.** A trial holds for the state it ran on. The maker can name that version and generation when it adopts, and
-  the commit is refused if either has changed. Without them it adopts what is there, as now.
+A goal is a JSON object that the maker pins to a task, with a SHA-256 and a version. Only the maker can replace it. `checks` are up to 16
+calls of tools whose answers decide, by status and by what the answer has or lacks. The machine runs them itself, on the copy, and drops what they
+change. `inputs` are names for what the work depends on, with place and, when pinned, hash or version. Two inputs can't have one name. A
+missing input and one that the task may not read look the same.
 
-A trial shows what the tried requests did. It does not show that the branch is right.
+### Adoption
+
+`adopt` names version and generation, as `check` answered them. One commit publishes all changes, ends the task, gives back what it had left, and
+leaves a receipt, or nothing of it happens. The conditions are proven to be asked before it (`adopt_do` in `wasm/gate.py`):
+
+1. the caller stands above the branch, and may commit;
+2. version, generation and the published state are those that were checked;
+3. the caller could write every changed name by itself, so a branch never carries more than its adopter may do;
+4. every pinned input is as the goal says, and every check passes, run again now.
+
+Asked again, `adopt` answers with the same receipt. It has the hashes of the changes, the goal and all that the adoption relied on, and the hash of the
+program's source. The last 64 receipts stay. A restored snapshot is a new generation, so no older check holds for it.
+
+A trial shows what the tried requests did. It does not show that the branch is right, and a goal with weak checks accepts weak work.
+
+## Handing a task on
+
+[`wasm/handoff.bfc`](../wasm/handoff.bfc). An agent can stop after any durable step, and another one, of any maker, continues.
+
+- **`checkpoint`** keeps a note, open questions and references. The machine looks the references up and keeps their hashes. The note is shown as a claim.
+  A text with a seal or a private key is refused.
+- **`handoff`** gives the task a new seal and the next assignment number. The old seal is refused from the next call on, in every process. Number, budget, branch,
+  orders and journal stay with the task. A task can hand itself on, and its makers can do it when its agent is gone.
+- **`resume`** is the one answer that the next agent needs: the task with rights and what is left, goal, inputs as they are now, the last checkpoint with what of
+  its evidence has changed, the branch with its conflicts, orders whose end is unknown, the live tasks that it made and the branches that it adopted, and what to do next, most pressing first.
+- **`events`** lists the durable steps of the task after a number, and what its makers did to it.
+
+Drafts and uncommitted records of the old process are not handed on. Nothing of a conversation is kept: no transcript and no reasoning.
+
+A failure has one form in all of this: what is wrong, which object, what was expected and what is there, whether a retry can help, and the smallest repair
+that the caller may make.
 
 ## What the proposal had and this has not
 
@@ -167,4 +199,5 @@ A trial shows what the tried requests did. It does not show that the branch is r
 - **Whoever can read Parley's state directory is the owner.** On one's own computer this stops an agent that is confused, or that has
   only a seal. It does not stop a program that attacks the user's account. That needs a user account or a machine of its own.
 - An agent that decides badly within its limits.
+- **One thing that siblings can see:** the numbers of journal entries count all tasks. So a task can tell how many durable steps others took, not whose or what.
 - An older copy of the whole state directory put back in its place.

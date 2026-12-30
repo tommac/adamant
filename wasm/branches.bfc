@@ -1,0 +1,258 @@
+; ============================================================================
+; Branches: work of a task that nobody else sees until its maker adopts it. mint_cap with "branch" makes one.
+; On the machine itself the task of a branch has no right at all (br_word): it only has its own affairs, adamant_task. Its other calls run
+; on a copy of the machine that has the last committed volume with the changes of the branch in it, and no disk (br_copy). Of what a call does
+; there one thing is taken over: the difference between that volume and the committed one, files and records, which is the new state of the
+; branch (br_store). So whatever a tool does, now or later, nothing of it can reach what others read, or last, in another way.
+; A branch belongs to one generation of the published state. When somebody commits, its calls are refused until it was rebased, so it never
+; reads one part of its base from before and another from after.
+; Its changes, one after another: 0 length   8 kind: 1 file, 2 record, 3 order that was only proposed   16 flags: 1 = removed, 2 = the base has it
+;   24 length of the name   32 of the content   40 ETag, version or amount   48 zero (16)   64 SHA-256 of what the base has, zeros: nothing (32)
+;   96 name and content, each filled up to 8 bytes
+; Text of the receipt of an adopted branch: SHA-256 of its changes, of its goal, and of all that the adoption relied on (accept_sha), which program
+; that was (64), uptime (8), and the orders that the branch had planned.
+; ============================================================================
+fn br_is(Os I)->B:(if (< $1 16) false (== (@lin_of $0 $1 544) 1))
+; Is this the copy that a branch works on?
+fn in_copy(Os)->B:(== (@r $0 32) 3)
+; What the caller's word is worth here: the one of a branch nothing, except on its copy.
+fn br_word(Os)->I:(let ((w (@r $0 960))) (if (if (@in_copy $0) false (@br_is $0 (@r $0 976))) (band w -4278255616) w))
+
+; --- changes ----------------------------------------------------------------------------------------
+fn it_new(I I Bytes Bytes I Bytes)->Bytes:
+  (let ((a (@al8 (bytes_len $2))) (b (@al8 (bytes_len $3))))
+    (@j (list Bytes (@st64 (w+ 96 (w+ a b))) (@st64 $0) (@st64 $1) (@st64 (bytes_len $2)) (@st64 (bytes_len $3)) (@st64 $4) (@zeros 16) $5 (@fit $2 a) (@fit $3 b))))
+fn it_name(Bytes I)->Bytes:(@sl $0 (w+ $1 96) (w+ (w+ $1 96) (@ld64 $0 (w+ $1 24))))
+fn it_data(Bytes I)->Bytes:(let ((a (w+ (w+ $1 96) (@al8 (@ld64 $0 (w+ $1 24)))))) (@sl $0 a (w+ a (@ld64 $0 (w+ $1 32)))))
+; Change of kind $1 to the name $2, or -1. $3 = from here on
+fn it_at(Bytes I Bytes I)->I ~ (clamp (- (bytes_len $0) $3) 0 1048576):
+  (if (>= $3 (bytes_len $0)) -1 (if (if (== (@ld64 $0 (w+ $3 8)) $1) (== (@it_name $0 $3) $2) false) $3 (@it_at $0 $1 $2 (@pap_end $0 $3))))
+fn it_count(Bytes I I)->I ~ (clamp (- (bytes_len $0) $1) 0 1048576):
+  (if (>= $1 (bytes_len $0)) $2 (@it_count $0 (@pap_end $0 $1) (+ $2 1)))
+; Those of kind $1. $2 = next one, $3 = so far
+fn it_kind(Bytes I I Bytes)->Bytes ~ (clamp (- (bytes_len $0) $2) 0 1048576):
+  (if (>= $2 (bytes_len $0)) $3 (let ((e (@pap_end $0 $2))) (@it_kind $0 $1 e (if (== (@ld64 $0 (w+ $2 8)) $1) (bytes_concat $3 (@sl $0 $2 e)) $3))))
+fn it_plans(Bytes)->Bytes:(@it_kind $0 3 0 b"")
+; Bytes of names and contents in $0 that $1 does not have. $2 = next change, $3 = so far
+fn it_added(Bytes Bytes I I)->I ~ (clamp (- (bytes_len $0) $2) 0 1048576):
+  (if (>= $2 (bytes_len $0)) $3
+    (let ((e (@pap_end $0 $2)) (k (@it_at $1 (@ld64 $0 (w+ $2 8)) (@it_name $0 $2) 0)))
+      (@it_added $0 $1 e (if (if (< k 0) false (== (@sl $0 $2 e) (@sl $1 k (@pap_end $1 k)))) $3 (w+ $3 (w+ (@ld64 $0 (w+ $2 24)) (@ld64 $0 (w+ $2 32))))))))
+; SHA-256 of what volume $0 has under the name $2, a file (1) or a record (2) with its version; zeros: nothing
+fn sha_at(Bytes I Bytes)->Bytes:
+  (let ((i (if (== $1 1) (@ino_find $0 $2) (@kv_find $0 $2))))
+    (if (< i 0) (@zeros 32) (@sha256 (if (== $1 1) (@rec_data $0 i) (bytes_concat (@sl $0 (w+ i 4) (w+ i 8)) (@rec_data $0 i))))))
+; Files of volume $1 that volume $0 has not, or has with other content. $2 = next one
+fn df_files(Bytes Bytes I Bytes)->Bytes ~ (clamp (- 128 $2) 0 128):
+  (if (>= $2 128) $3
+    (let ((o (w+ 256 (w* $2 192))))
+      (@df_files $0 $1 (+ $2 1)
+        (if (== (@ld32 $1 o) 0) $3
+          (let ((n (@rec_name $1 o 24)) (b (@ino_find $0 n)) (d (@rec_data $1 o)))
+            (if (if (< b 0) false (== d (@rec_data $0 b))) $3 (bytes_concat $3 (@it_new 1 (if (< b 0) 0 2) n d (@ld64 $1 (w+ o 16)) (@sha_at $0 1 n)))))))))
+; Files of volume $0 that volume $1 has not
+fn df_gone(Bytes Bytes I Bytes)->Bytes ~ (clamp (- 128 $2) 0 128):
+  (if (>= $2 128) $3
+    (let ((o (w+ 256 (w* $2 192))) (n (@rec_name $0 o 24)))
+      (@df_gone $0 $1 (+ $2 1) (if (if (== (@ld32 $0 o) 0) true (>= (@ino_find $1 n) 0)) $3 (bytes_concat $3 (@it_new 1 3 n b"" 0 (@sha_at $0 1 n)))))))
+; Records of volume $1 with another value than in volume $0
+fn df_recs(Bytes Bytes I Bytes)->Bytes ~ (clamp (- 64 $2) 0 64):
+  (if (>= $2 64) $3
+    (let ((o (w+ 24832 (w* $2 256))))
+      (@df_recs $0 $1 (+ $2 1)
+        (if (== (@ld32 $1 o) 0) $3
+          (let ((n (@rec_name $1 o 16)) (b (@kv_find $0 n)) (d (@rec_data $1 o)))
+            (if (if (< b 0) false (== d (@rec_data $0 b))) $3 (bytes_concat $3 (@it_new 2 (if (< b 0) 0 2) n d (@ld32 $1 (w+ o 4)) (@sha_at $0 2 n)))))))))
+; What makes volume $1 out of volume $0
+fn diff(Bytes Bytes)->Bytes:(@df_recs $0 $1 0 (@df_gone $0 $1 0 (@df_files $0 $1 0 b"")))
+; Volume $0 with the change at $2 of $1, or empty: there is no room. A record gets the version that the change says, or with $3 >= 0 the next one
+; above that number.
+fn it_put(Bytes Bytes I I)->Bytes:
+  (let ((n (@it_name $1 $2)) (d (@it_data $1 $2)))
+    (case (@ld64 $1 (w+ $2 8))
+      (1 (let ((i (@ino_find $0 n)))
+           (if (== (band (@ld64 $1 (w+ $2 16)) 1) 1) (if (< i 0) $0 (@rec_del $0 i 192))
+             (let ((p (@vol_put $0 i n d))) (if (@is2xx (.1 p)) (.0 p) b"")))))
+      (2 (let ((a (@kv_decide $0 n (bytes_len d) 0 0 (if (< $3 0) 0 $3)))) (if (@is2xx (.0 a)) (@kv_store $0 n d (if (< $3 0) (@ld64 $1 (w+ $2 40)) (.1 a))) b"")))
+      (_ $0)))
+fn its_put(Bytes Bytes I I)->Bytes ~ (clamp (- (bytes_len $1) $2) 0 1048576):
+  (if (| (>= $2 (bytes_len $1)) (== (bytes_len $0) 0)) $0 (@its_put (@it_put $0 $1 $2 $3) $1 (@pap_end $1 $2) $3))
+; Names in $1 of which volume $0 has something else than when the change was made, as JSON behind $3. $2 = next one
+fn it_clash(Bytes Bytes I Bytes)->Bytes ~ (clamp (- (bytes_len $1) $2) 0 1048576):
+  (if (>= $2 (bytes_len $1)) $3
+    (let ((k (@ld64 $1 (w+ $2 8))) (n (@it_name $1 $2)) (e (@pap_end $1 $2)))
+      (@it_clash $0 $1 e (if (if (== k 3) true (== (@sha_at $0 k n) (@sl $1 (w+ $2 64) (w+ $2 96)))) $3
+        (@j (list Bytes $3 (@opt (> (bytes_len $3) 0) b"2c") b"22" (@it_place $1 $2) b"22"))))))
+; Its name in the namespace, for JSON
+fn it_place(Bytes I)->Bytes:(bytes_concat (@s (case (@ld64 $0 (w+ $1 8)) (1 "/web") (2 "/kv/") (_ "order:"))) (@esc (@it_name $0 $1)))
+
+; --- the branch of a task ---------------------------------------------------------------------------
+fn br_at(Os I)->I:(@pap_at (@paps $0) $1 3 0)
+fn br_items(Os I)->Bytes:(let ((o (@br_at $0 $1))) (if (< o 0) b"" (@pap_text (@paps $0) o)))
+fn br_gen(Os I)->I:(@pap_num (@paps $0) (@br_at $0 $1) 0)
+fn br_ver(Os I)->I:(@pap_num (@paps $0) (@br_at $0 $1) 1)
+; Is it still of the generation that is published?
+fn br_now(Os I)->B:(== (@br_gen $0 $1) (@r $0 288))
+; May caller $2 work on what task $1 has? The task itself, and those above it up to the owner.
+fn tends(Os I Au)->B:(if (== $1 (.2 $2)) (>= (@lin_at (@lin $0) $1 0) 0) (@governs $2 $1 (@lin $0)))
+; Is task $1 made from the caller $2? Not the task itself.
+fn above(Os I Au)->B:(if (== $1 (.2 $2)) false (@governs $2 $1 (@lin $0)))
+; The machine with task $1 as the caller, with the rights of its seal and no others.
+fn br_as(Os I Au)->Os ? (@tends $0 $1 $2):
+  (let ((t (@lin $0)) (o (@lin_at t $1 0))) (@caller $0 2 (@ld64 t (w+ o 24)) (@ld64 t (w+ o 32)) $1 (@lin_text t (w+ o 56))))
+; A copy of it that works on volume $1 and lasts nowhere: no drafts, no refusals, and none of the counters that tell what others do.
+fn br_copy(Os Bytes)->Os:
+  (@wrlog (@wdrafts (@restore_rt (@wlive (@w (@w (@w (@wb (@wb $0 176 (@zeros 32)) 1648 (@zeros 512)) 32 3) 1000 0) 256 0) $1) $1) b"") (@refusals_new))
+; Such a copy with the drafts of its caller in its volume, as a commit would do it; the volume is empty when there is no room.
+fn br_settle(Os)->Os:
+  (let ((me (@r $0 976)) (d (.2 $0))) (if (| (! (@in_copy $0)) (== (bytes_len d) 0)) $0 (@wdrafts (@wlive $0 (@dr_apply (@dr_apply (.1 $0) d me 1 0) d me 0 0)) b"")))
+; The copy that task $1 works on when its changes are $2, or one with an empty volume: there is no committed volume, or no room.
+fn br_view(Os I Bytes Au)->Os ? (@tends $0 $1 $3):
+  (let ((v (@its_put (@running $0) $2 0 -1))) (if (== (bytes_len v) 0) (@w (@wlive $0 b"") 32 3) (@br_copy (@br_as $0 $1 $3) v)))
+
+; --- calls in a branch ------------------------------------------------------------------------------
+; A refusal that says what was in the way, what was expected and seen, whether the same call can be repeated, and the smallest repair.
+fn flaw(Os I S Bytes Bytes Bytes S S)->Tr:
+  (tup $0 $1 (@j (list Bytes (@s "{\"ok\":false,\"error\":\"") (@s $2) (@s "\",\"object\":\"") (@esc $3) b"22" (@opt (> (bytes_len $4) 0) (@j (list Bytes (@s ",\"expected\":") $4)))
+    (@opt (> (bytes_len $5) 0) (@j (list Bytes (@s ",\"observed\":") $5))) (@s ",\"retry\":\"") (@s $6) (@s "\",\"repair\":\"") (@s $7) (@s "\",\"status\":") (@dec $1) (@s "}"))))
+fn named_task(I)->Bytes:(bytes_concat (@s "task ") (@dec $0))
+fn br_moved(Os I)->Tr:
+  (@flaw $0 409 "base_moved" (@named_task $1) (bytes_concat (@s "{\"generation\":") (bytes_concat (@dec (@br_gen $0 $1)) (@s "}")))
+    (@j (list Bytes (@s "{\"generation\":") (@dec (@r $0 288)) (@s ",\"conflicts\":[") (@it_clash (@running $0) (@br_items $0 $1) 0 b"") (@s "]}")))
+    "after_repair" "adamant_task op rebase. Names under conflicts have changed in both: op drop your change first, then read and write them again")
+fn br_outside(Os I)->Tr:
+  (@flaw $0 409 "not_in_a_branch" (@named_task $1) b"" b"" "never" "Nothing was changed. A branch changes files and records, reads, and runs services on its own copy; each change is kept at once and published when the maker of this seal adopts it with adamant_task op adopt")
+fn br_full(Os I)->Tr:
+  (@flaw $0 507 "branch_full" (@named_task $1) (@s "{\"changes\":64,\"bytes\":262144}") b"" "after_repair" "A branch holds that much at most, and it has to fit into the volume. op drop takes changes back")
+; What can be asked in a branch. $0 = row of the matrix, $1 = arguments
+fn br_row(I Bytes)->B:
+  (if (>= (@jb $1 (@t_jkey_commit)) 1) false
+    (case $0 ((5 6 7 8 9 15 16 19 21 22 23 24 25 39 57) true)
+      (35 (let ((n (.1 (@jstr $1 (@t_jkey_op) 24)))) (| (== n (@s "list_caps")) (== n (@s "journal")))))
+      (_ false)))
+; Can it change something there?
+fn br_writes(I)->B:(case $0 ((8 9 16 23 24 39) true) (_ false))
+; Tool $1 with arguments $2 for the caller of $0, when the matrix allows it
+fn br_tool(Os I Bytes)->Tr:(let ((a (@asker $0)) (z (@authz $0 $1 a))) (@tool_if z $1 $2 a))
+; $0 with a note which branch, version and generation it is about
+fn br_said(Bytes I I I)->Bytes:(@br_kept $0 $1 $2 $3 false)
+; The same, and with $4 that the call has changed the branch, which is stored then
+fn br_kept(Bytes I I I B)->Bytes:
+  (if (! (@has $0 0 (@s "{\""))) $0
+    (@j (list Bytes (@s "{\"branch\":{\"task\":") (@dec $1) (@s ",\"version\":") (@dec $2) (@s ",\"generation\":") (@dec $3) (@opt $4 (@s ",\"kept\":true")) (@s "},") (@from $0 1))))
+; Row $2 with arguments $3 in the branch of task $1. $4 = what the entry of the journal starts with
+fn br_call(Os I I Bytes S Au)->Tr ? (& (@br_is $0 $1) (@tends $0 $1 $5)):
+  (if (! (@br_now $0 $1)) (@br_moved $0 $1)
+    (if (if (== $2 33) (== (.1 (@jstr $3 (@t_jkey_op) 24)) (@s "order")) false) (@br_order $0 $1 $3 $5)
+      (if (! (@br_row $2 $3)) (@br_outside $0 $1)
+        (let ((w (@br_view $0 $1 (@br_items $0 $1) $5)))
+          (if (== (bytes_len (.1 w)) 0) (@br_full $0 $1)
+            (let ((t (@br_tool w $2 $3)))
+              (if (!= (.1 t) 200) (tup $0 (.1 t) (.2 t))
+                (if (! (@br_writes $2)) (tup $0 200 (@br_said (.2 t) $1 (@br_ver $0 $1) (@br_gen $0 $1)))
+                  (@br_keep $0 $1 $2 (.1 w) (@br_settle (.0 t)) (.2 t) $4 $5)))))))))
+; What the call left in its copy $4 is the branch from now on, if that is another volume than $3, which the call began with.
+fn br_keep(Os I I Bytes Os Bytes S Au)->Tr ? (@tends $0 $1 $7):
+  (let ((b (@running $0)) (f (.1 $4)) (new (@diff b f)) (old (@br_items $0 $1)) (all (bytes_concat new (@it_plans old))))
+    (if (== (bytes_len f) 0) (@br_full $0 $1)
+      (if (== new (@diff b $3)) (tup $0 200 (@br_said $5 $1 (@br_ver $0 $1) (@br_gen $0 $1)))
+        (let ((k (@br_try $0 $1 (@br_gen $0 $1) all $2 (bytes_concat (@s $6) (@last_said $4)) $7)))
+          (if (!= (.1 k) 200) k (tup (.0 k) 200 (@br_kept $5 $1 (@br_ver (.0 k) $1) (@br_gen (.0 k) $1) true)))))))
+fn br_cost(Os I Bytes)->Bytes:(@cost 0 (@writes $0) (@it_added $2 (@br_items $0 $1) 0 0) 0 0 0)
+; Make $3 the changes of branch $1, of generation $2, if it has room and its task can pay. $4 = row, $5 = text for the journal
+fn br_try(Os I I Bytes I Bytes Au)->Tr ? (@tends $0 $1 $6):
+  (let ((c (@br_cost $0 $1 $3)))
+    (if (| (> (bytes_len $3) 262144) (> (@it_count $3 0 0) 64)) (@br_full $0 $1)
+      (if (! (@br_is $0 $1)) (@br_outside $0 $1)
+        (if (@pays $0 $1 c) (tup (@br_store $0 $1 $2 $3 $4 c $5 $6) 200 b"")
+          (let ((o (@unpaid $0 $1 c))) (tup o 402 (@t_err_budget o)))))))
+fn br_store(Os I I Bytes I Bytes Bytes Au)->Os ? (& (@tends $0 $1 $7) (& (@br_is $0 $1) (@pays $0 $1 $5))):
+  (let ((v (w+ (@br_ver $0 $1) 1)) (o (@wrote (@jot $0 $1 $4 v $5 $6))))
+    (@wpaps o (@pap_put (@paps o) (@pap_new $1 3 $2 v (@uptime o) 0 $3))))
+; The branch of a task that has just been made: nothing is changed.
+fn br_open(Os I I Au)->Os ? (& (@allowed 35 $2 $3) (@feeds $3 $1 (@lin $0))):
+  (let ((t (@lin $0)) (o (@lin_at t $1 0))) (@wpaps (@wlin $0 (@row_put t o 544 (@st64 1))) (@pap_put (@paps $0) (@pap_new $1 3 (@r $0 288) 0 (@uptime $0) 0 b""))))
+
+; For the task that mint_cap has made in this step, whose maker is the caller
+fn br_first(Os I I Au)->Os ? (@allowed 35 $2 $3):(if (@feeds $3 $1 (@lin $0)) (@br_open $0 $1 $2 $3) $0)
+fn no_papers(Os)->Tr:
+  (@flaw $0 409 "not_kept_here" (@s "branch, goal") b"" b"" "never" "This build forgets its state when it stops, so it keeps no goals, branches and checkpoints. Parley does")
+; Can the caller call tool $1 at all? In a branch only what br_row lets through, and orders as plans.
+fn br_lists(Os I)->B:
+  (if (! (@br_is $0 (@r $0 976))) true (case $1 ((60 27 22) true) (_ (@br_row $1 (@s "{}")))))
+; What the caller reads: its branch when it works in one, else the machine
+fn br_eye(Os)->Os:
+  (let ((a (@asker $0)) (n (.2 a))) (if (& (@br_is $0 n) (@br_now $0 n)) (if (@tends $0 n a) (@br_view $0 n (@br_items $0 n) a) $0) $0))
+; A call of the caller, who works in a branch. Its own affairs do not go into that.
+fn br_asked(Os I Bytes)->Tr ? (@br_is $0 (.2 (@asker $0))):
+  (let ((a (@asker $0)) (n (.2 a)) (no (@args_refused (@row_tool $1) $2)))
+    (if (> (bytes_len no) 0) (@bad $0 no) (if (@tends $0 n a) (@br_call $0 n $1 $2 "branch: " a) (@no_task $0 n))))
+
+; An order in a branch is a plan: it is checked like a real one and written down, and nothing is reserved, signed or sent.
+fn br_plans(Bytes I I)->I ~ (clamp (- (bytes_len $0) $1) 0 1048576):
+  (if (>= $1 (bytes_len $0)) $2 (@br_plans $0 (@pap_end $0 $1) (if (== (@ld64 $0 (w+ $1 8)) 3) (w+ $2 (@ld64 $0 (w+ $1 40))) $2)))
+fn br_order(Os I Bytes Au)->Tr ? (@tends $0 $1 $3):
+  (let ((a (@order_args $2)) (its (@br_items $0 $1)) (w (@br_view $0 $1 its $3)) (u (@asker w)) (rc (@rec_said w (.2 a))) (k (@it_at its 3 (.1 a) 0)) (sum (@plan_cost its a rc)) (st (@plan_status w u a rc)))
+    (if (!= (.0 a) 1) (@args $0)
+      (if (>= k 0) (if (== (@it_data its k) (@plan_text a rc)) (tup $0 200 (@br_said (@plan_say a rc) $1 (@br_ver $0 $1) (@br_gen $0 $1))) (@ord_err $0 409 "id_used" "This branch has another plan with this id. Nothing was changed; op changes shows it. A new plan needs a new id"))
+        (if (if (== (.2 u) $1) (!= st 200) true) (@order_no $0 st)
+          (if (! (@pays $0 $1 sum)) (let ((o (@unpaid $0 $1 sum))) (tup o 402 (@t_err_budget o)))
+            (@br_plan $0 w u $1 a rc $3))))))
+; 200, or why the order $2 = order_args to recipient $3 would not be placed for caller $1 of the view $0
+fn plan_status(Os Au (* I Bytes Bytes I Bytes I) Bytes)->I:(@orders_to $0 $1 (.2 $2) $3 (.3 $2) (@order_until $0 (.5 $2) $1))
+fn plan_text((* I Bytes Bytes I Bytes I) Bytes)->Bytes:
+  (@j (list Bytes (@s "\"to\":\"/kv/") (@esc (.2 $0)) (@s "\",\"recipient\":\"") (@esc $1) (@s "\",\"amount\":") (@dec (.3 $0)) (@s ",\"what\":\"") (@esc (.4 $0)) b"22"))
+fn plan_say((* I Bytes Bytes I Bytes I) Bytes)->Bytes:
+  (@j (list Bytes (@s "{\"ok\":true,\"pending\":true,\"id\":\"") (@esc (.1 $0)) (@s "\",") (@plan_text $0 $1) (@s ",\"hint\":\"Nothing was reserved, signed or sent. Your maker sees this plan with the changes of the branch and can place the order itself\"}")))
+; What all plans of the changes $0 and this one would cost
+fn plan_cost(Bytes (* I Bytes Bytes I Bytes I) Bytes)->Bytes:
+  (@cost 0 1 (w+ (bytes_len (.1 $1)) (bytes_len (@plan_text $1 $2))) (w+ (@it_count (@it_plans $0) 0 0) 1) (w+ (@br_plans $0 0 0) (.3 $1)) 0)
+; Write the plan $4 to recipient $5 down in branch $3. $1 = its view, $2 = who asks there. An order that would be refused can't be planned either.
+fn br_plan(Os Os Au I (* I Bytes Bytes I Bytes I) Bytes Au)->Tr
+  ? (& (@tends $0 $3 $6) (& (& (== (.2 $2) $3) (== (@plan_status $1 $2 $4 $5) 200)) (@pays $0 $3 (@plan_cost (@br_items $0 $3) $4 $5)))):
+  (let ((r (@br_try $0 $3 (@br_gen $0 $3) (bytes_concat (@br_items $0 $3) (@it_new 3 0 (.1 $4) (@plan_text $4 $5) (.3 $4) (@zeros 32))) 33 (@j (list Bytes (@s "branch: plans order ") (.1 $4))) $6)))
+    (if (!= (.1 r) 200) r (tup (.0 r) 200 (@br_kept (@plan_say $4 $5) $3 (@br_ver (.0 r) $3) (@br_gen (.0 r) $3) true))))
+
+; --- the operations of adamant_task on a branch -----------------------------------------------------
+fn no_branch(Os I)->Tr:(@flaw $0 404 "no_such_branch" (@named_task $1) b"" b"" "never" "principal is the number of a live branch that was made from your seal, or yours if you leave it out; adamant_factotum op list_caps shows them")
+fn it_l(Bytes Bytes I Bytes)->Bytes ~ (clamp (- (bytes_len $1) $2) 0 1048576):
+  (if (>= $2 (bytes_len $1)) $3
+    (let ((k (@ld64 $1 (w+ $2 8))) (f (@ld64 $1 (w+ $2 16))))
+      (@it_l $0 $1 (@pap_end $1 $2) (@j (list Bytes $3 (@opt (> (bytes_len $3) 0) b"2c") (@s "{\"at\":\"") (@it_place $1 $2) (@s "\",\"change\":\"") (@s (if (== k 3) "plan" (if (== (band f 1) 1) "delete" (if (== (band f 2) 2) "edit" "add"))))
+        (if (== k 3) (bytes_concat (@s "\",") (@it_data $1 $2))
+          (@j (list Bytes (@s "\",\"size\":") (@dec (@ld64 $1 (w+ $2 32))) (if (== k 1) (@j (list Bytes (@s ",\"etag\":\"") (@hex64 (@ld64 $1 (w+ $2 40))) b"22")) (bytes_concat (@s ",\"version\":") (@dec (@ld64 $1 (w+ $2 40)))))
+            (@s ",\"conflict\":") (@tf (if (== (@sha_at $0 k (@it_name $1 $2)) (@sl $1 (w+ $2 64) (w+ $2 96))) 0 1)))))
+        (@s "}"))))))
+; Which branch, in short: task, version, generation it was made from and the published one, how many changes, and their digest
+fn br_head(Os I)->Bytes:
+  (let ((its (@br_items $0 $1)))
+    (@j (list Bytes (@s "{\"task\":") (@dec $1) (@s ",\"version\":") (@dec (@br_ver $0 $1)) (@s ",\"generation\":") (@dec (@br_gen $0 $1)) (@s ",\"published\":") (@dec (@r $0 288))
+      (@s ",\"changes\":") (@dec (@it_count its 0 0)) (@s ",\"sha256\":\"") (@hexb (@sha256 its)) (@s "\"}"))))
+fn t_changes(Os I Au)->Tr ? (@tends $0 $1 $2):
+  (if (! (@br_is $0 $1)) (@no_branch $0 $1)
+    (@ok $0 (@j (list Bytes (@s "{\"ok\":true,\"branch\":") (@br_head $0 $1) (@s ",\"list\":[") (@it_l (@running $0) (@br_items $0 $1) 0 b"") (@s "]}")))))
+; The branch on the published state of now. Refused while a name has changed in both.
+fn t_rebase(Os I Au)->Tr ? (@tends $0 $1 $2):
+  (let ((b (@running $0)) (its (@br_items $0 $1)) (no (@it_clash b its 0 b"")) (f (@its_put b its 0 (@r $0 312))))
+    (if (! (@br_is $0 $1)) (@no_branch $0 $1)
+      (if (@br_now $0 $1) (@ok $0 (@j (list Bytes (@s "{\"ok\":true,\"rebased\":false,\"branch\":") (@br_head $0 $1) (@s "}"))))
+        (if (> (bytes_len no) 0) (@br_moved $0 $1)
+          (if (== (bytes_len f) 0) (@br_full $0 $1)
+            (let ((k (@br_try $0 $1 (@r $0 288) (bytes_concat (@diff b f) (@it_plans its)) 60 (@s "task:rebase") $2)))
+              (if (!= (.1 k) 200) k (@ok (.0 k) (@j (list Bytes (@s "{\"ok\":true,\"rebased\":true,\"branch\":") (@br_head (.0 k) $1) (@s ",\"hint\":\"What was checked before was checked on another base\"}")))))))))))
+; Place $0 of the namespace as kind and name of a change: (0, empty) = it names none
+fn place(Bytes)->(* I Bytes):
+  (if (@has $0 0 (@s "/web/")) (tup 1 (@from $0 4)) (if (& (@has $0 0 (@s "/kv/")) (> (bytes_len $0) 4)) (tup 2 (@from $0 4)) (if (& (@has $0 0 (@s "order:")) (> (bytes_len $0) 6)) (tup 3 (@from $0 6)) (tup 0 b""))))
+; Take back the change of "at", or all of them.
+fn t_drop(Os I Bytes Au)->Tr ? (@tends $0 $1 $3):
+  (let ((a (@jstr $2 (@s "\"at\"") 140)) (p (@place (.1 a))) (its (@br_items $0 $1)) (k (if (== (.0 a) 0) 0 (@it_at its (.0 p) (.1 p) 0))))
+    (if (! (@br_is $0 $1)) (@no_branch $0 $1)
+      (if (| (== (.0 a) 2) (& (== (.0 a) 1) (== (.0 p) 0))) (@args $0)
+        (if (| (< k 0) (== (bytes_len its) 0)) (@flaw $0 404 "no_such_change" (if (== (.0 a) 1) (.1 a) (@named_task $1)) b"" b"" "never" "adamant_task op changes lists the changes of the branch")
+          (let ((r (@br_try $0 $1 (@br_gen $0 $1) (if (== (.0 a) 0) b"" (@pap_cut its k)) 60 (@s "task:drop") $3)))
+            (if (!= (.1 r) 200) r (@ok (.0 r) (@j (list Bytes (@s "{\"ok\":true,\"branch\":") (@br_head (.0 r) $1) (@s "}"))))))))))
+; A tool as the branch would use it: "tool" and "arguments". What it changes, the branch has changed, and pays for.
+fn t_try(Os I Bytes Au)->Tr ? (@tends $0 $1 $3):
+  (let ((n (@jstr $2 (@s "\"tool\"") 60)) (a (@jobj $2 (@t_jkey_args))) (k (@tool_id (.1 n))))
+    (if (! (@br_is $0 $1)) (@no_branch $0 $1)
+      (if (| (!= (.0 n) 1) (| (== (.0 a) 2) (== k 0))) (@args $0) (@br_call $0 $1 (@tool_row $0 k (.1 a)) (.1 a) "try: " $3))))

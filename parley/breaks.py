@@ -16,7 +16,8 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-# (module, what is wrong, text, text instead)
+# (module, what is wrong, text, text instead). That an adopter could write each name (`barred`) is not here: whoever stands above a branch
+# always may, so no request shows the difference. wasm/gate.py proves that it is asked, and wasm/tests/authorization.py breaks that.
 BREAKS = [
     ('lineage', 'a charge is not taken from what is left', '(@six 0 (@sl t (w+ o 160) (w+ o 208)) $4) (@six 2 (@sl t (w+ o 208) (w+ o 256)) $4)', '(@sl t (w+ o 160) (w+ o 208)) (@six 2 (@sl t (w+ o 208) (w+ o 256)) $4)'),
     ('lineage', 'a charge is not counted as spent', '(@six 2 (@sl t (w+ o 208) (w+ o 256)) $4)', '(@sl t (w+ o 208) (w+ o 256))'),
@@ -51,9 +52,35 @@ BREAKS = [
     ('orders', 'the newest number comes from what is stored', '(if (== (bytes_len (@ods $0)) 0) 0 (@ld64 (@ods $0) 0))', '(/ (bytes_len (@ods $0)) 512)'),
     ('orders', 'the signature goes out for an ended order', '(@opt (== (@ld64 w 24) 1) (@j (list Bytes (@s ",', '(@opt (>= (@ld64 w 24) 1) (@j (list Bytes (@s ",'),
     ('orders', 'a task sees all orders', '(if (== me 1) true (if (== (@ld64 t (w+ $1 8)) me)', '(if (>= me 1) true (if (== (@ld64 t (w+ $1 8)) me)'),
+    ('branches', 'anybody may look into a branch', '(>= (@lin_at (@lin $0) $1 0) 0) (@governs $2 $1 (@lin $0)))', '(>= (@lin_at (@lin $0) $1 0) 0) true)'),
+    ('branches', 'a branch goes on on an old base', 'fn br_now(Os I)->B:(== (@br_gen $0 $1) (@r $0 288))', 'fn br_now(Os I)->B:(<= (@br_gen $0 $1) (@r $0 288))'),
+    ('branches', 'a name that changed in both is no conflict', '(if (if (== k 3) true (== (@sha_at', '(if (if (>= k 1) true (== (@sha_at'),
+    ('branches', 'a file that a branch deleted comes back', '(if (== (band (@ld64 $1 (w+ $2 16)) 1) 1) (if (< i 0) $0 (@rec_del $0 i 192))', '(if (== (band (@ld64 $1 (w+ $2 16)) 1) 1) (if (>= i -1) $0 (@rec_del $0 i 192))'),
+    ('branches', 'plans are lost with the next write', '(all (bytes_concat new (@it_plans old)))', '(all new)'),
+    ('branches', 'plans are lost with a rebase', '(bytes_concat (@diff b f) (@it_plans its))', '(@diff b f)'),
+    ('branches', 'a plan may cost more than there is', '(if (! (@pays $0 $1 sum))', '(if (! (>= $1 0))'),
+    ('branches', 'a plan may name anybody', '(if (if (== (.2 u) $1) (!= st 200) true)', '(if (if (== (.2 u) $1) (< st 200) true)'),
+    ('branches', 'writing in a branch is free', '(let ((c (@br_cost $0 $1 $3)))', '(let ((c (@zeros 48)))'),
+    ('branches', 'a commit is let through', '(if (>= (@jb $1 (@t_jkey_commit)) 1) false', '(if (>= (@jb $1 (@t_jkey_commit)) 3) false'),
+    ('branches', 'a branch works with the rights of whoever asks', '(@br_copy (@br_as $0 $1 $3) v)', '(@br_copy $0 v)'),
+    ('papers', 'what an ended task had written stays', '(if (if (== (@ld64 $0 (w+ $2 16)) 4) true (>=', '(if (if (>= (@ld64 $0 (w+ $2 16)) 1) true (>='),
+    ('branches', 'no service runs in a branch', '((5 6 7 8 9 15 16 19 21 22 23 24 25 39 57) true)', '((5 6 7 8 9 15 16 19 21 22 23 25 39 57) true)'),
+    ('handoff', 'whoever may commit adopts any branch', '(if (@above $0 $1 $4) 1 0)', '1'),
+    ('handoff', 'another version than the checked one is adopted', '(if (== $3 (@br_gen $0 $1)) $2 -1) (@br_ver $0 $1)', '(@br_ver $0 $1) (@br_ver $0 $1)'),
+    ('handoff', 'checks are not asked before an adoption', '(if (if (@tends $0 $1 $5) (@meets $0 $1 $5) false) (@adopt_do', '(if (@tends $0 $1 $5) (@adopt_do'),
+    ('handoff', 'an input that changed does not matter', '(@arr_at g "checks") (== in 0) (if', '(@arr_at g "checks") (>= in 0) (if'),
+    ('handoff', 'what the adopter has not committed goes along', '(if (!= (band (@r $0 1000) 511) 0)', '(if (< (band (@r $0 1000) 511) 0)'),
+    ('handoff', 'the receipt is not kept', '(bytes_concat (@pap_fewer (@paps e)) $2)', '(@pap_fewer (@paps e))'),
+    ('handoff', 'anybody sees a receipt', '(if (< a 16) false (@governs $2 a (@lin $0)))', '(if (< a 16) true (@governs $2 a (@lin $0)))'),
+    ('handoff', 'an adopted branch lives on', '(@lin_after d (.0 (@lin_end (@lin d) $1 (@lin d) 0 0)))', '(@lin_after d (@lin d))'),
+    ('handoff', 'the old seal acts after a handoff', '(@row_put (@row_put t a 120 (@st64 n)) a 536', '(@row_put t a 536'),
+    ('handoff', 'a seal goes into a checkpoint', '(if (| (@secret_in (.1 nt) 0) (@secret_in (@arr_text $1 "questions") 0))', '(if (@secret_in (@arr_text $1 "questions") 0)'),
+    ('handoff', 'evidence that changed is not told', '(> (.2 in) 0) (> (.1 c) 0)', '(> (.2 in) 0) (> (.1 c) 99)'),
+    ('handoff', 'a task is not told what its maker did', '(| (@jrn_seen $0 $1 $2 $3 0) (@about_it $0 $2 $3))', '(@jrn_seen $0 $1 $2 $3 0)'),
+    ('parley', 'goals and branches are not checked when loading', '(@paps_ok k p (.11 $2) 0)', 'true'),
 ]
 GROUPS = ("budgets:1 lineage:1 lineage:2 lineage:3 lineage:4 full:1 damage:1 long:1 mints:1 journal:1 orders:1 receipts:1 "
-          "market:1 market:2 market:3 many:1 rush:1 buys:1").split()
+          "market:1 market:2 market:3 many:1 rush:1 buys:1 branches:1 serves:1 handoff:1 trials:1 trials:2 adopts:1").split()
 
 
 def noticed(entry: tuple[str, str, str, str], baifai: str) -> str:
@@ -70,7 +97,10 @@ def noticed(entry: tuple[str, str, str, str], baifai: str) -> str:
         if r.returncode:
             raise SystemExit(f"{entry[1]}: does not build\n{(r.stdout + r.stderr)[-1500:]}")
         r = subprocess.run([f"{tmp}/target/parley/check", "\n".join(GROUPS)], capture_output=True, text=True)
-        return ", ".join(line.split()[1] for line in r.stdout.split("\n") if line.startswith("FAIL"))
+        # A group that stops without an answer makes the whole output one message: what counts is which groups said ok.
+        said = {tuple(line.removeprefix("FAIL ").split()[:2]) for line in r.stdout.split("\n") if line.strip()}
+        return ", ".join(g if ("FAIL", g) in {tuple(line.split()[:2]) for line in r.stdout.split("\n")} else f"{g} (stopped)"
+                         for g in GROUPS if ("ok", g) not in said)
 
 
 def main() -> None:

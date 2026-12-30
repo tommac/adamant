@@ -13,6 +13,8 @@ The variants are made from the sources, one change each:
   - a caller that writes where the conditions of the seal do not let it, or compares the name for the wrong tree or for the owner;
   - a caller that writes a step down without asking whether the task can pay, asks about a step without cost, or about the owner;
     that gives a task what its maker has not, conditions that do not fit, or more to a task that is not its own;
+  - a caller that looks into a task that is neither its own nor below it, that takes any task for a branch, or that adopts a branch
+    without asking whether it is the version and generation that were checked, whether every name may be written, or whether its checks pass;
   - a promise of authz, az or az_if that is not kept;
   - a function that makes something last and does not write it down in the journal;
   - in a router, each arm alone, reached with operation 7.
@@ -48,7 +50,10 @@ READ, OWNER = "7", '(tup -1 5 0 0 b"")'
 ASKS = {"@authz": '(tup %s 200 b"" 0)', "@az": '(tup %s 200 b"")', "@az_if": '(tup %s 200 b"")'}
 # (function, operation): the plumber's rule that the sender needs the service's rights to its key; the refusal of ACP frames
 # with a limited seal, which only keeps such a seal from reading other keys (what it writes is compared in op_kv).
-NOT_COVERED = {("svc_plumb", "15"), ("svc_plumb", "16"), ("acp_ask", "56")}
+# A question by name only chooses the words of a refusal: br_store asks again whether the task is a branch and goal_set who may give a
+# goal, and a check or a look at a task that is no branch shows the machine as that task may see it.
+NOT_COVERED = {("svc_plumb", "15"), ("svc_plumb", "16"), ("acp_ask", "56"),
+               ("t_rebase", "@br_is"), ("t_drop", "@br_is"), ("t_check", "@br_is"), ("br_eye", "@br_is"), ("t_goal", "@feeds")}
 PROMISES = {
     "authz": ("(@may $1 $2)", "200"),
     "az": ("(@authz $0 $1 $2)", f"(@authz $0 {READ} $2)"),
@@ -210,9 +215,10 @@ def variants(src: gate.Source, names: list[str]) -> list[tuple[str, str, str, se
         for p in places(t, call({"@feeds"})):
             if p[0] < body:
                 continue
-            out += [(f"{name} does not ask who may add to the task", name, whole(put(t, p, lambda _: "true")), used),
-                    (f"{name} asks who may add to another task", name, whole(put(t, (*p, 3), lambda _: "16")), used),
-                    (f"{name} asks who may add to the task for the owner", name, whole(put(t, (*p, 2), lambda _: OWNER)), used)]
+            reached = set() if (name, "@feeds") in NOT_COVERED else used
+            out += [(f"{name} does not ask who may add to the task", name, whole(put(t, p, lambda _: "true")), reached),
+                    (f"{name} asks who may add to another task", name, whole(put(t, (*p, 3), lambda _: "16")), reached),
+                    (f"{name} asks who may add to the task for the owner", name, whole(put(t, (*p, 2), lambda _: OWNER)), reached)]
         for p in places(t, call({"@orders_to"})):
             if p[0] < body:
                 continue
@@ -235,6 +241,47 @@ def variants(src: gate.Source, names: list[str]) -> list[tuple[str, str, str, se
                     (f"{name} asks about another end", name, whole(put(t, (*p, 4), lambda _: "3")), used),
                     (f"{name} asks about an end that costs nothing", name, whole(put(t, (*p, 5), lambda _: "0")), used),
                     (f"{name} asks about somebody else's word", name, whole(put(t, (*p, 6), lambda x: OWNER.replace("5 0", "5 1") if x == "$3" else 'b""')), used)]
+        for p in places(t, call({"@tends"})):
+            if p[0] < body:
+                continue
+            out += [(f"{name} does not ask whose task it is", name, whole(put(t, p, lambda _: "true")), used),
+                    (f"{name} asks whose another task is", name, whole(put(t, (*p, 3), lambda _: "16")), used),
+                    (f"{name} asks whether the task is the owner's to know", name, whole(put(t, (*p, 4), lambda _: OWNER)), used)]
+        for p in places(t, call({"@br_is"})):
+            if p[0] < body:
+                continue
+            reached = set() if (name, "@br_is") in NOT_COVERED else used
+            out += [(f"{name} does not ask whether that is a branch", name, whole(put(t, p, lambda _: "true")), reached),
+                    (f"{name} asks whether another one is a branch", name, whole(put(t, (*p, 3), lambda _: "16")), reached)]
+        for p in places(t, call({"@plan_status"})):
+            if p[0] < body:
+                continue
+            out += [(f"{name} does not ask about the plan", name, whole(put(t, p, lambda _: "200")), used),
+                    (f"{name} asks about a plan in another state", name, whole(put(t, (*p, 2), lambda _: "$0")), used),
+                    (f"{name} asks about a plan of the owner", name, whole(put(t, (*p, 3), lambda _: OWNER)), used),
+                    (f"{name} asks about another plan", name, whole(put(t, (*p, 4), lambda _: '(tup 1 b"" b"" 1 b"" 0)')), used),
+                    (f"{name} asks about a recipient that nobody named", name, whole(put(t, (*p, 5), lambda _: 'b""')), used)]
+        for p in places(t, call({"@adoptable"})):
+            if p[0] < body:
+                continue
+            out += [(f"{name} does not ask whether the branch can be adopted", name, whole(put(t, p, lambda _: "true")), used),
+                    (f"{name} asks whether another branch can be adopted", name, whole(put(t, (*p, 3), lambda _: "16")), used),
+                    (f"{name} asks about another version", name, whole(put(t, (*p, 4), lambda _: "(@br_ver $0 $1)")), used),
+                    (f"{name} asks about another generation", name, whole(put(t, (*p, 5), lambda _: "(@br_gen $0 $1)")), used),
+                    (f"{name} asks whether the owner can adopt", name, whole(put(t, (*p, 6), lambda _: OWNER)), used)]
+        for p in places(t, call({"@barred"})):
+            if p[0] < body:
+                continue
+            out += [(f"{name} does not ask whether every name may be written", name, whole(put(t, p, lambda _: "-1")), used),
+                    (f"{name} asks about no names", name, whole(put(t, (*p, 2), lambda _: 'b""')), used),
+                    (f"{name} asks only about the last names", name, whole(put(t, (*p, 3), lambda _: "96")), used),
+                    (f"{name} asks whether the owner may write every name", name, whole(put(t, (*p, 5), lambda _: OWNER)), used)]
+        for p in places(t, call({"@meets"})):
+            if p[0] < body:
+                continue
+            out += [(f"{name} does not ask whether the checks pass", name, whole(put(t, p, lambda _: "true")), used),
+                    (f"{name} asks whether the checks of another branch pass", name, whole(put(t, (*p, 3), lambda _: "16")), used),
+                    (f"{name} asks whether the checks pass for the owner", name, whole(put(t, (*p, 4), lambda _: OWNER)), used)]
         for p in places(t, call({"@" + a for a in used})):
             if p[0] < body:
                 continue
@@ -274,7 +321,7 @@ def compiles(paths: list[Path], compiler: Path, extra: list[str]) -> None:
     host = os.environ.get("BAIFAI_BIN", build.BAIFAI / "target/release/baifai")
     with tempfile.TemporaryDirectory() as tmp:
         bfc = Path(tmp) / "variants.bfc"
-        bfc.write_text("\n".join(["!bf2 adamant_variants", *(p.read_text(encoding="utf-8") for p in paths), *extra]) + "\n", encoding="utf-8")
+        bfc.write_text("\n".join(["!bf2 adamant_variants", *(p.read_text(encoding="utf-8") for p in paths), build.which_program(b""), *extra]) + "\n", encoding="utf-8")
         rep = json.loads(build.run([host, "--json", "self-build", "--compiler", compiler, "--cross-check", bfc, Path(tmp) / "variants.bf"]))
         if not (rep.get("success") and rep.get("cross_checked")) or rep.get("partial"):
             raise SystemExit(f"the variants do not compile: {json.dumps(rep)[:2000]}")
@@ -325,8 +372,10 @@ def main() -> None:
     own_compiler = build.BAIFAI / "target/baifai/rebuilt.bf"
     programs = [(port, gate.sources(), build.ROOT / "toolchain/rebuilt.bf")] + [(parley, gate.parley(), own_compiler)] * own_compiler.exists()
     with ThreadPoolExecutor(gate.jobs()) as pool:
-        built = [pool.submit(compiles, paths, compiler, [renamed(f"v{i}_{n}", n, t) for i, (s, _, n, t, _) in enumerate(todo) if s is src])
-                 for src, paths, compiler in programs]
+        # At most 200 to a file: with all of them in one, the compiler ran out of the steps that a build may take.
+        texts = {id(src): [renamed(f"v{i}_{n}", n, t) for i, (s, _, n, t, _) in enumerate(todo) if s is src] for src, _, _ in programs}
+        built = [pool.submit(compiles, paths, compiler, texts[id(src)][k:k + 200])
+                 for src, paths, compiler in programs for k in range(0, len(texts[id(src)]), 200)]
         bad += filter(None, pool.map(judge, todo))
         for b in built:
             b.result()

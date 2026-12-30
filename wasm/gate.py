@@ -85,9 +85,31 @@ ACTIONS = {
     "t_place": ["(@allowed 33 $6 $7)"],
     "order_heard": ["(@allowed 33 $6 $7)", "(@receipt_good $0 $1 $2 $3 $4)"],
     "order_said": ["(@allowed 35 $5 $6)", "(@decides $0 $1 $2 $3 $6)"],
+    # What a task has besides its rights is for itself and for those above it. Whoever works in its branch acts with its rights, on a copy.
+    "t_work": ["(@allowed 60 $2 $3)"],
+    "br_as": ["(@tends $0 $1 $2)"],
+    "br_view": ["(@tends $0 $1 $3)"],
+    "br_call": ["(@br_is $0 $1)", "(@tends $0 $1 $5)"],
+    "br_asked": ["(@br_is $0 (.2 (@asker $0)))"],
+    "br_keep": ["(@tends $0 $1 $7)"],
+    "br_store": ["(@tends $0 $1 $7)", "(@br_is $0 $1)", "(@pays $0 $1 $5)"],
+    "br_plan": ["(@tends $0 $3 $6)", "(== (.2 $2) $3)", "(== (@plan_status $1 $2 $4 $5) 200)", "(@pays $0 $3 (@plan_cost (@br_items $0 $3) $4 $5))"],
+    "br_open": ["(@allowed 35 $2 $3)", "(@feeds $3 $1 (@lin $0))"],
+    "t_changes": ["(@tends $0 $1 $2)"],
+    "t_resume": ["(@tends $0 $1 $2)"],
+    "t_events": ["(@tends $0 $1 $3)"],
+    "checked": ["(@tends $0 $1 $2)"],
+    "receipt_of": ["(@tends $0 $1 $3)"],
+    "goal_give": ["(@goals $3 $4)"],
+    "goal_set": ["(@feeds $4 $1 (@lin $0))", "(@pays $0 (.2 $4) (@goal_cost $0 $2))"],
+    "checkpoint_set": ["(@allowed 60 $4 $5)", "(@tends $0 (.2 $5) $5)", "(@pays $0 (.2 $5) $3)"],
+    "task_hand": ["(@allowed 60 $2 $3)", "(@tends $0 $1 $3)", "(> (@next_seal $0 $1) 0)", "(@pays $0 (.2 $3) (@hand_cost $0))"],
+    # Published is exactly what was checked, by somebody above it who could write every name of it, while its checks pass.
+    "adopt_do": ["(@allowed 11 $4 $5)", "(@adoptable $0 $1 $2 $3 $5)", "(== (@barred (@br_items $0 $1) 0 $0 $5) -1)", "(@tends $0 $1 $5)", "(@meets $0 $1 $5)"],
+    "adopt_store": ["(@allowed 11 $4 $5)"],
 }
 # The rules themselves. The last ones accept one of several operations; the number behind one of `drafts` is what else has to hold.
-OPERATIONS = {"commits": (11, 13, 14, 32, 37), "publishes": (11, 32), "runs": (24, 51, 52)}
+OPERATIONS = {"commits": (11, 13, 14, 32, 37), "publishes": (11, 32), "runs": (24, 51, 52), "goals": (35, 60)}
 DRAFTS = {8: 0, 9: 1, 39: 0}
 RULES = {
     "decision": "(@authz_decide (@authz_row $0) (.0 $1) (.1 $1))",
@@ -105,44 +127,55 @@ RULES = {
     "orders_to": "(@order_admit $4 (@lin_of $0 (.2 $1) 464) (@uptime $0) $5 (@lin_of $0 (.2 $1) 32) (if (@recipient $0 (.2 $1) $2 $3) 1 0))",
     "recipient": "(let ((w (@lin_says $0 $1 408))) (if (| (== (bytes_len w) 0) (| (== (bytes_len $3) 0) (> (bytes_len $3) 128))) false "
                  "(if (@in_write w 2 $2) (if (@utf8_ok $3 0) (== (@rec_said $0 $2) $3) false) false)))",
+    "plan_status": "(@orders_to $0 $1 (.2 $2) $3 (.3 $2) (@order_until $0 (.5 $2) $1))",
     "unplaced": "(if (! (@keeps_orders)) false (if (>= (@ord_id (@ods $0) $1 $2 8) 0) false (< (bytes_len (@ord_room (@ods $0) (@lin $0))) 32776)))",
     "ord_open": "(let ((t (@ods $0)) (o (@ord_at t $1 8))) (if (< o 0) false (if (== (@order_next (@ld64 t (w+ o 24)) $2 1) 0) false "
                 "(if (>= (@hold_rest (@ld64 t (w+ o 40)) $3) 0) (| (== $2 2) (== $3 0)) false))))",
     "receipt_good": "(if (@ord_open $0 $1 $2 $3) (let ((t (@ods $0)) (o (@ord_at t $1 8)) (w (@sl t o (w+ o 512)))) "
                     "(@ed_ok (@rcpt_key (@lin_text w 136)) $4 (@rcpt_msg (@rcpt_text (@ord_text $0 w) $2 $3)))) false)",
+    "tends": "(if (== $1 (.2 $2)) (>= (@lin_at (@lin $0) $1 0) 0) (@governs $2 $1 (@lin $0)))",
+    "above": "(if (== $1 (.2 $2)) false (@governs $2 $1 (@lin $0)))",
+    "br_is": "(if (< $1 16) false (== (@lin_of $0 $1 544) 1))",
+    "br_word": "(let ((w (@r $0 960))) (if (if (@in_copy $0) false (@br_is $0 (@r $0 976))) (band w -4278255616) w))",
+    "in_copy": "(== (@r $0 32) 3)",
+    "adoptable": "(== (@adopt_no $0 $1 $2 $3 $4) 200)",
+    "adopt_no": "(@adopt_admit (@br_gen $0 $1) (@r $0 288) (if (== $3 (@br_gen $0 $1)) $2 -1) (@br_ver $0 $1) (if (@above $0 $1 $4) 1 0) (if (@br_is $0 $1) 1 0))",
+    "meets": "(if (@tends $0 $1 $2) (.0 (@checked $0 $1 $2)) false)",
+    "may_write": "(if (== (@may 16 $2) 200) (& (@reaches $2 2 $1) (@writes_to $0 $2 2 $1)) false)",
+    "may_file": "(if (== (@may (if (== $2 1) 9 8) $3) 200) (& (@reaches $3 1 $1) (@writes_to $0 $3 1 $1)) false)",
     "decides": "(if (@ord_open $0 $1 $2 $3) (== (.2 $4) 1) false)",
     "drafts": "(case $1 " + " ".join(f"({n} (& (== $0 {removes}) (== (@may $1 $2) 200)))" for n, removes in DRAFTS.items()) + " (_ false))",
 } | {name: "(case $0 " + " ".join(f"({n} (== (@may $0 $1) 200))" for n in ops) + " (_ false))" for name, ops in OPERATIONS.items()}
 # Functions that write what the actions protect or say who is calling, and the only ones that may call each.
 ONLY = {
     "own_grant": {"first", "svc_keep"},
-    "caller": {"nobody", "seal_accept", "root_text", "seat"},
-    "wdrafts": {"new_drafts", "fresh"},
+    "caller": {"nobody", "seal_accept", "root_text", "seat", "br_as"},
+    "wdrafts": {"new_drafts", "fresh", "br_copy", "br_settle"},
     "new_drafts": {"draft_store", "undraft"},
     "undraft": {"draft_drop", "draft_publish"},
-    "dr_apply": {"draft_publish"},
-    "wlive": {"commit_bank", "reserved", "kv_tx", "svc_deploy", "svc_probe", "live64", "snap_create", "recover", "aud_ring"},
+    "dr_apply": {"draft_publish", "br_settle"},
+    "wlive": {"commit_bank", "reserved", "kv_tx", "svc_deploy", "svc_probe", "live64", "snap_create", "recover", "aud_ring", "br_view", "br_copy", "br_settle", "adopt_put"},
     "live64": {"svc_run", "svc_keep"},
     "wdisk": {"on_disk", "snap_create", "refusals_save"},
     "on_disk": {"commit_bank", "reserved"},
     "reserved": {"reserve"},
     "reserve": {"kv_tx"},
     "wcert": {"t_cert", "restore_certs"},
-    "wlin": {"task_add", "task_give", "lin_after", "lin_book", "lin_gave", "lin_held", "ord_done", "with_head", "fresh", "keep"},
-    "lin_after": {"task_end", "tasks_end", "tasks_over"},
+    "wlin": {"task_add", "task_give", "lin_after", "lin_book", "lin_gave", "lin_held", "ord_done", "with_head", "fresh", "keep", "br_open", "goal_set", "task_hand"},
+    "lin_after": {"task_end", "tasks_end", "tasks_over", "adopt_end"},
     "wods": {"order_place", "ord_done", "lin_after", "with_head", "keep"},
     "ord_done": {"order_heard", "order_said"},
     "lin_let": {"ord_done"},
     "lin_book": {"jot", "jot_end"},
     "lin_held": {"jot_hold"},
     "lin_gave": {"jot_gift", "jot_give"},
-    "lin_end": {"lin_over", "task_end", "tasks_end"},
+    "lin_end": {"lin_over", "task_end", "tasks_end", "adopt_end"},
     "lin_over": {"tasks_over"},
-    "row_put": {"lin_book", "lin_gave", "lin_held", "lin_let", "lin_fold", "task_give"},
+    "row_put": {"lin_book", "lin_gave", "lin_held", "lin_let", "lin_fold", "task_give", "br_open", "goal_set", "task_hand"},
     "wjrn": {"jrn_add", "with_head"},
     "jrn_add": {"jot", "jot_end", "jot_gift", "jot_give", "jot_hold"},
-    "jot": {"commit_bank", "reserve"},
-    "jot_free": {"task_end", "tasks_end", "tasks_over"},
+    "jot": {"commit_bank", "reserve", "br_store", "goal_set", "checkpoint_set", "task_hand"},
+    "jot_free": {"task_end", "tasks_end", "tasks_over", "adopt_end"},
     "jot_end": {"jot_free", "ord_done"},
     "jot_hold": {"order_place"},
     "jot_gift": {"task_add"},
@@ -153,11 +186,22 @@ ONLY = {
     "ed_sign": {"attest", "ord_sign"},
     "ord_sign": {"ord_reply"},
     "p256_sign": {"t_p256"},
+    "goal_set": {"goal_give"},
+    "wpaps": {"br_store", "br_open", "goal_set", "checkpoint_set", "adopt_end", "lin_after", "with_head", "keep"},
+    "br_copy": {"br_view"},
+    "br_as": {"br_view"},
+    "adopt_recs": {"adopt_put"},
+    "adopt_put": {"adopt_do"},
+    "adopt_store": {"adopt_do"},
+    "adopt_end": {"adopt_store"},
+    "adopt_rec": {"adopt_recs"},
+    "seal_new": {"t_made", "t_handoff"},
 }
 # Functions that make something last, and how each of them writes it down in the journal: charged, given away, or free because a task ends.
 LASTS = {"commit_bank": "jot", "reserve": "jot", "task_add": "jot_gift", "task_give": "jot_give",
          "task_end": "jot_free", "tasks_end": "jot_free", "tasks_over": "jot_free",
-         "order_place": "jot_hold", "ord_done": "jot_end"}
+         "order_place": "jot_hold", "ord_done": "jot_end",
+         "br_store": "jot", "goal_set": "jot", "checkpoint_set": "jot", "task_hand": "jot", "adopt_end": "jot_free"}
 # Where a caller value may come from. own_grant is a constant, so its promise is proven from the kernel's matrix.
 CALLER, GRANT = "asker", "own_grant"
 # The decision itself is an unknown number, and so are the answer about a new task and whether this build keeps orders: with the page's
@@ -165,6 +209,8 @@ CALLER, GRANT = "asker", "own_grant"
 UNKNOWN = {"decision", "may", "admits", "keeps_orders"}
 # Its result says which operation is asked for.
 KEPT = {"svc_call_op"}
+# The type of the machine's state
+STATE = "Os"
 
 HEAD = re.compile(r"^(fn|type|adt|packed|test) ([A-Za-z_]\w*)")
 TOKEN = re.compile(r'\s+|;[^\n]*|b?"(?:[^"\\]|\\.)*"|[()\[\]{}]|[^\s()\[\]{}";]+')
@@ -195,6 +241,15 @@ def tree(text: str) -> list:
         else:
             stack[-1].append(t)
     return stack[0]
+
+
+def products(t):
+    """The tuple types in a type."""
+    if not isinstance(t, str):
+        if t[:2] == ["(", "*"]:
+            yield t
+        for x in t:
+            yield from products(x)
 
 
 def split(text: str) -> list[str]:
@@ -313,7 +368,45 @@ class Source:
         out += [write.stand_in(*x) for x in OPAQUE_FNS]
         out += [write.code(self.kept(n, real)) if n in real else granted if n == "may" and granted else write.stand_in(n, f.args, f.ret, f.pre, f.post)
                 for n, f in self.fns.items() if n in real or n in stubs]
-        return "!bf2 adamant_authority\n" + "\n".join(out) + "\n"
+        return "!bf2 adamant_authority\n" + "\n".join(self.slim(out, real | stubs)) + "\n"
+
+    def slim(self, lines: list[str], names: set[str]) -> list[str]:
+        """The proof without the parts of the state from number 8 on that nothing in it reads or changes. Such a part is only copied from
+        one state into the next, so two states that were equal without it came from the same one and are equal with it."""
+        width = len(split(self.types[STATE][2:-1]))
+        others = {t for t in self.types if t != STATE and any(len(x) == width + 2 for x in products(tree(self.types[t])))}
+        others |= {t for t, d in self.types.items() if others & set(re.findall(r"\w+", d))}
+        if any(others & set(re.findall(r"\w+", " ".join([*self.fns[n].args, self.fns[n].ret]))) for n in names):
+            return lines
+        trees, used = [tree(x) for x in lines], set()
+
+        def look(t) -> None:
+            if isinstance(t, str):
+                return
+            if t[:2] == ["(", "tup"] and len(t) == width + 2:
+                used.update(j for j, x in enumerate(t[2:]) if x[:2] not in (["(", f".{j}"], ["(", "@x_lit"]))
+                for j, x in enumerate(t[2:]):
+                    look(x[2] if x[:2] == ["(", f".{j}"] else x)
+                return
+            if len(t) == 3 and re.fullmatch(r"\.\d+", str(t[1])):
+                used.add(int(t[1][1:]))
+            for x in t:
+                look(x)
+        look(["(", *trees])
+        kept = [j for j in range(width) if j < 8 or j in used]
+
+        def cut(t):
+            if isinstance(t, str):
+                return t
+            if len(t) == width + 2 and (t[1] == "tup" or t[1] == "*"):
+                t = t[:2] + [t[2 + j] for j in kept]
+            elif len(t) == 3 and re.fullmatch(r"\.\d+", str(t[1])) and int(t[1][1:]) >= 8:
+                t = [t[0], f".{kept.index(int(t[1][1:]))}", t[2]] if int(t[1][1:]) in kept else t
+            return [cut(x) for x in t]
+
+        def text(t) -> str:
+            return t if isinstance(t, str) else t[0] + " ".join(map(text, t[1:])) + {"(": ")", "[": "]", "{": "}"}[t[0]]
+        return [" ".join(map(text, cut(["(", *t])[1:])) for t in trees]
 
 
 class Writer:
@@ -381,6 +474,12 @@ class Writer:
         leaf, reset = zeroed(shapes[n], f"${n}")
         again = " ".join(reset if j == n else f"${j}" for j in range(len(args)))
         need = f" ? {self.code(pre)}" if pre else ""
+        if pre and not post and n in said:
+            # The conditions name every number there is, so the one that changes is another one, in a function without conditions.
+            all_of = " ".join(f"${j}" for j in range(len(args)))
+            k = len(args)
+            return (f"fn {name}_x({' '.join(shapes)} I)->{ret} ~ (sel (== ${k} 0) 0 1):(if (== ${k} 0) {self.value(ret, name)} (@{name}_x {all_of} 0))\n"
+                    f"fn {name}({' '.join(shapes)})->{ret}{need}:(@{name}_x {all_of} {zeroed(shapes[n], f'${n}')[0]})")
         result = self.value(ret, name)
         if post:
             m = re.fullmatch(r"\(== \(\.(\d) \$ret\) (\(.*\))\)", post)
@@ -475,7 +574,7 @@ def parley() -> list[Path]:
 def programs() -> list[tuple[Source, list[str]]]:
     """Each program and the functions to prove in it. Parley's list leaves out those whose proof is the port's, word for word: a function
     with the same text can call one that differs."""
-    port, own = (Source([p.read_text(encoding="utf-8") for p in ps]) for ps in (sources(), parley()))
+    port, own = (Source([p.read_text(encoding="utf-8") for p in ps] + [build.which_program(b"")]) for ps in (sources(), parley()))
     def proof(src: Source, name: str) -> list[str]:
         return [line for line in src.module(name).split("\n") if not line.startswith("type ") or {line.split()[1]} <= port.types.keys() & own.types.keys()]
     return [(port, port.subjects()), (own, [n for n in own.subjects() if n not in port.fns or proof(port, n) != proof(own, n)])]

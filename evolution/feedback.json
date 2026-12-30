@@ -347,6 +347,15 @@
       "observation": "A function asked `(@keeps_orders)`, which one build defines as the constant false, before it called an action with a precondition. The strict gate accepted the function in that build although all conditions of the action had been removed: the call can't be reached there, so its precondition holds for no input. Nothing in the answer said so. A variant test found it.",
       "proposal": "The report of the strict gate lists every call of a function with a precondition that the proof found unreachable, with the condition that rules it out. A flag makes such a call an error, for modules in which every guarded call is meant to be reached.",
       "acceptance_test": "`fn no()->B:false`, an action `act` with a precondition and `fn f(I)->I:(if (@no) (@act $0) 0)`: the report names the call of act in f and the condition (@no). With the flag the build is refused. With `fn no(I)->B:(== $0 7)` the call is reached and the missing precondition gives E_COUNTEREXAMPLE."
+    },
+    {
+      "iteration": 29,
+      "id": "BFC-SLICE-TOTAL-043",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "The modules cut text with a helper that matches the optional result of bytes_slice and returns empty bytes when a bound lies outside. One caller cut a text to at most 300 bytes with a bound that was too large for shorter ones, so an agent whose check had failed got an empty reason. The program is total, the gate accepted it, and 58 groups of checks passed. It was found by reading an answer.",
+      "proposal": "A slice that returns bytes, not an option, and whose bounds are an obligation of the prover, as with a precondition. Where a default for a wrong bound is meant, the code says so with a second form. The compiler lists each default that the proof can't rule out, so that a review sees the places where a wrong bound would be silent.",
+      "acceptance_test": "`(slice b 0 (min 300 (bytes_len b)))` is accepted without a match. `(slice b 0 300)` is refused with E_COUNTEREXAMPLE and a b shorter than 300 bytes. With the second form both build, and the report names the second one with its line and not the first."
     }
   ],
   "baifai_evolution_receipt_id": "8c5474942e0c8eaf73aba38ead1445227b0b9bd18dc1212affa79a3071519fab",

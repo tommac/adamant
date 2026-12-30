@@ -7,14 +7,15 @@
 ;   160 what is left (48), 208 spent, 256 held, 304 given: six numbers each: seals, writes, bytes, orders, amount, steps; -1 = no limit
 ;   352 `write`: path below which it may write (8 + 48)   408 `order`: path of the recipients of its orders (8 + 48)
 ;   464 its largest order   472 unit (8)   480 `for`: who asked the owner for it (8 + 48)
-;   536 how many seals have acted for it   544 zero (64)   608 MAC of the row, or zero: not worked out yet (parley.bfc: sealed)
+;   536 how many seals have acted for it   544 1 = it works in a branch (branches.bfc)   552 SHA-256 of its goal, or zero (handoff.bfc)
+;   584 zero (24)   608 MAC of the row, or zero: not worked out yet (parley.bfc: sealed)
 ; A seal that no live row names is refused, whatever its tag says. So ending a task is a change of this table, and it ends what was made
 ; from the task too: on the way up from there a maker is missing.
 ; Balance: for a root and each of the six, what is left, spent and held in all rows of the root is what the owner gave it. A place in the
 ; table counts as held by the maker while the task that has it is live.
 ; ============================================================================
 fn lin(Os)->Bytes:(.8 $0)
-fn wlin(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0) $1 (.9 $0) (.10 $0))
+fn wlin(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0) $1 (.9 $0) (.10 $0) (.11 $0))
 ; Can a table have this many bytes?
 fn lin_size(I)->B:(if (| (< $0 0) (> $0 40960)) false (== (% $0 640) 0))
 ; Place of task $1 in table $0 from $2 on, ended or not, or -1. A number is there once at most.
@@ -102,6 +103,7 @@ fn six_some(S Bytes I)->Bytes:(@opt (!= (@sl $1 $2 (w+ $2 48)) (@zeros 48)) (@si
 ; What row $1 of table $0 may do besides its rights, and what of it is left.
 fn row_json(Bytes I)->Bytes:
   (@j (list Bytes (@six_json ",\"left\":{" $0 (w+ $1 160) 1) (@six_some ",\"spent\":{" $0 (w+ $1 208)) (@six_some ",\"held\":{" $0 (w+ $1 256))
+    (@opt (== (@ld64 $0 (w+ $1 544)) 1) (@s ",\"branch\":true")) (@opt (!= (@sl $0 (w+ $1 552) (w+ $1 584)) (@zeros 32)) (@j (list Bytes (@s ",\"goal\":\"") (@hexb (@sl $0 (w+ $1 552) (w+ $1 584))) b"22")))
     (@opt (> (@ld64 $0 (w+ $1 352)) 0) (@j (list Bytes (@s ",\"write\":\"") (@esc (@lin_text $0 (w+ $1 352))) b"22")))
     (@opt (> (@ld64 $0 (w+ $1 408)) 0) (@j (list Bytes (@s ",\"order\":{\"to\":\"") (@esc (@lin_text $0 (w+ $1 408))) (@s "\",\"max\":") (@dec (@ld64 $0 (w+ $1 464))) (@s ",\"unit\":\"") (@coin $0 (w+ $1 472)) (@s "\"}"))))))
 ; Eight characters, filled up with zeros

@@ -9,9 +9,9 @@
 ; The caller: capability word; who | TLS << 2 | namespaces with uncommitted changes << 8, as authz_decide takes it; principal;
 ; the path that limits their seal: its length, 0 = none, and the path.
 type Au = (* I I I I Bytes)
-; Read once for a request, before it changes anything.
+; Read once for a request, before it changes anything. The task of a branch has no rights except on its own copy (branches.bfc).
 fn asker(Os)->Au:
-  (tup (@r $0 960) (bor (bor (@r $0 952) (shl (@r $0 992) 2)) (shl (band (@r $0 1000) 255) 8)) (@r $0 976) (@r $0 1584) (@rb $0 1592 (@r $0 1584)))
+  (tup (@br_word $0) (bor (bor (@r $0 952) (shl (@r $0 992) 2)) (shl (band (@r $0 1000) 255) 8)) (@r $0 976) (@r $0 1584) (@rb $0 1592 (@r $0 1584)))
 ; The kernel's decision about operation $0: status | reason << 16.
 fn decision(I Au)->I:(@authz_decide (@authz_row $0) (.0 $1) (.1 $1))
 ; Its status, 200 = allowed.
@@ -24,6 +24,7 @@ fn allowed(I I Au)->B:(& (== $1 $0) (== (@may $1 $2) 200))
 fn commits(I Au)->B:
   (case $0 (11 (== (@may $0 $1) 200)) (13 (== (@may $0 $1) 200)) (14 (== (@may $0 $1) 200)) (32 (== (@may $0 $1) 200)) (37 (== (@may $0 $1) 200)) (_ false))
 ; Those that publish drafts.
+fn goals(I Au)->B:(case $0 (35 (== (@may $0 $1) 200)) (60 (== (@may $0 $1) 200)) (_ false))
 fn publishes(I Au)->B:(case $0 (11 (== (@may $0 $1) 200)) (32 (== (@may $0 $1) 200)) (_ false))
 ; A run of a deployed service: by the plumber (24), as a private (51) or as a public one (52).
 fn runs(I Au)->B:(case $0 (24 (== (@may $0 $1) 200)) (51 (== (@may $0 $1) 200)) (52 (== (@may $0 $1) 200)) (_ false))

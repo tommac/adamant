@@ -24,7 +24,7 @@ outside review of the cryptography.
 | 408 | `order`: path of the recipients (8 + 48), 464 largest amount, 472 unit (8) |
 | 480 | `for` (8 + 48) |
 | 536 | generation of the assignment, from 1 |
-| 544 | 1 = works in a branch, 552 SHA-256 of its goal: for the next step, zero until then (64) |
+| 544 | 1 = works in a branch, 552 SHA-256 of its goal (32), then zero (24) |
 | 608 | MAC of the row (32); zero = to be worked out |
 
 - **Balance:** for a root and a dimension, the sum of left, spent and held over its live tasks is what it was given (`given` of the root).
@@ -40,7 +40,7 @@ Its text is what the machine signs; `ord_msg` and `rcpt_msg` put a purpose in fr
 
 ## Record of Parley, as built
 
-Head: sizes of table, journal, orders, and the name of the record with the disk image, then its MAC, then the three parts. `keep` writes one record
+Head: sizes of table, journal, orders and papers, and the name of the record with the disk image, then its MAC, then the four parts. `keep` writes one record
 per request; the head names the old image when only the head has changed.
 
 ## Building
@@ -52,8 +52,9 @@ The security suites need Python 3.10 or newer with `unicorn`: `PYTHON=~/code/ada
 
 ## State, 30 December 2026
 
-- **Identity, budgets, write paths and orders: done for Parley.** The browser build has all of it but orders, which it refuses. Iterations 27 and 28 in
-  `evolution/ADAMANT_ITERATIONS.md` have the numbers.
-- **Next:** trials and adoption, handoff (written, in `target/next`, not in git until their checks pass); then the same on ARM64.
-- `parley/breaks.py BAIFAI_ROOT [part of a name]` breaks the code on purpose and expects `parley-check` to notice (17 minutes for all).
+- **Identity, budgets, write paths, orders, trials, adoption, handoff and both demonstrations: done for Parley.** The browser build has all of it but orders and branches,
+  which it refuses. Iterations 27 to 29 in `evolution/ADAMANT_ITERATIONS.md` have the numbers.
+- **Next:** the same on ARM64. `bare/` compiles these sources for a machine without an operating system, with BAIFAI's own backend; `tests/bare/` runs the result.
+  Then its HTTP, MCP, tasks and storage take the place of the assembly in the image.
+- `parley/breaks.py BAIFAI_ROOT [part of a name]` breaks the code on purpose and expects `parley-check` to notice (an hour or more for all).
 - `target/speed/` (not in git) has the harnesses: `speed4.py` compares builds, `mcp.py` drives Parley.

@@ -32,7 +32,7 @@ OUT = ROOT / "target/wasm"
 KERNEL = """kernel/core kernel/capabilities kernel/tasks kernel/supervisor kernel/plan9_ns fs/merkle_cow fs/snapshots
 db/kv_store crypto/sha2 crypto/x25519_ed25519 crypto/chacha20_poly1305 crypto/tls13 net/firewall
 services/beacon/server services/runtime/app_vm services/mcp/control_plane""".split()
-HAL = "lib crypto x509 text tab site authority hal ledger journal json tools lineage orders http ui".split()
+HAL = "lib crypto x509 text tab site authority hal ledger journal json tools lineage orders papers branches handoff http ui".split()
 
 
 def run(cmd: list, **kw) -> str:
@@ -48,6 +48,11 @@ def sha(p: Path) -> str:
     return hashlib.sha256(p.read_bytes()).hexdigest()
 
 
+def which_program(text: bytes) -> str:
+    """The function by which a program knows its own sources: receipts of adopted branches name them."""
+    return f'; Which program this is\nfn program_sha()->S:"{hashlib.sha256(text).hexdigest()}"\n'
+
+
 def compile_module(name: str, sources: list[Path], out: Path, unsupported_ok: bool = False) -> dict:
     """Guest-compile `sources` into out/name.bf and lower that to out/name.wasm."""
     guest = ROOT / "toolchain/rebuilt.bf"
@@ -57,7 +62,8 @@ def compile_module(name: str, sources: list[Path], out: Path, unsupported_ok: bo
     host = os.environ.get("BAIFAI_BIN", BAIFAI / "target/release/baifai")
     out.mkdir(parents=True, exist_ok=True)
     bfc, bf, wasm = (out / f"{name}.{e}" for e in ("bfc", "bf", "wasm"))
-    bfc.write_text("!bf2 adamant_wasm\n" + "\n".join(p.read_text(encoding="utf-8") for p in sources), encoding="utf-8")
+    text = "!bf2 adamant_wasm\n" + "\n".join(p.read_text(encoding="utf-8") for p in sources)
+    bfc.write_text(f"{text}\n{which_program(text.encode())}", encoding="utf-8")
     rep = json.loads(run([host, "--json", "self-build", "--compiler", guest, "--cross-check", bfc, bf]))
     if not (rep.get("success") and rep.get("cross_checked")) or rep.get("partial"):
         raise SystemExit(f"guest build of {name} failed its cross-check: {json.dumps(rep)[:2000]}")

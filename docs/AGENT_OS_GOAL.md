@@ -24,7 +24,7 @@ branch that doubles an effect, or one restart that gives back spent budget refut
 | **M1** | Lasting task identity, parentage, records of delegation, journal heads, roots only from outside | Random delegations and restarts keep the parentage and make no unauthorized root | Written and tested in Parley; its cost is not measured yet. The browser build has the same code, but its seals and journal end when the page is reloaded. The ARM64 image is open. |
 | **M2** | Conditions on arguments, revocation of one subtree, budgets with several dimensions | Changed arguments, old tokens, forks, retry storms and crashes are refused or bounded | Written and tested in Parley. The browser build has the same code. The ARM64 image is open. |
 | **M3** | Effects outside as signed orders with a number, a key of the caller, receipts, and a state for "outcome unknown" | A crash around the submission never repeats an effect silently and never claims a rollback that did not happen | Written and tested in Parley. The browser build refuses orders, because it would forget them. The ARM64 image is open. |
-| **M4** | Branches of files and records that can be tried before a maker adopts or drops them. The report also asks for process and model state; the machine runs no model and has none | Of three branches one is adopted, the others leave only what they spent and their journal; branches share neither authority nor budget. One branch breaks a page, and a record that a service needs: both fail when they are tried in it, while every request outside it gets the published bytes and records, during the trial and after the branch is dropped. A sibling, a stranger and a request without a seal can't tell the branch from a number that never existed. A service tried in a branch changes no published record. An adoption that names the tried state is refused after the branch or the published state has changed | Open |
+| **M4** | Branches of files and records that can be tried before a maker adopts or drops them. The report also asks for process and model state; the machine runs no model and has none | Of three branches one is adopted, the others leave only what they spent and their journal; branches share neither authority nor budget. One branch breaks a page, and a record that a service needs: both fail when they are tried in it, while every request outside it gets the published bytes and records, during the trial and after the branch is dropped. A sibling, a stranger and a request without a seal can't tell the branch from a number that never existed. A service tried in a branch changes no published record. An adoption that names the tried state is refused after the branch or the published state has changed | Written and tested in Parley. The browser build has the code and refuses branches, because it would forget them. The ARM64 image is open. |
 | **M5** | Target hardware, fuzzing, measured cost, independent attempts to go around the path | Results on Graviton, not inferred from emulation | Open |
 
 ## Where Adamant stood
@@ -92,10 +92,33 @@ table in [`wasm/lineage.bfc`](../wasm/lineage.bfc).
    places orders never can.
 3. **`steps` limits nothing yet.** It is for work on other machines.
 
+## M4 and handoff, the parts that exist
+
+- **Branches.** A task works on its own copy of the published files and records. Its maker tries requests in it, runs the checks of the goal and adopts
+  exactly the version that was checked, or drops it.
+- **Handoff.** A task gets a new seal for the next agent, and the old one ends in every process. One answer tells the next agent the goal, the state of
+  its inputs, the last checkpoint, orders whose end is unknown, and what to do next.
+
+| Claim | Evidence |
+|---|---|
+| Nothing is adopted unless the caller stands above the branch and may commit, version and generation are those that were named, the caller could write every changed name itself, the pinned inputs are the same and every check passes | Proven by [`wasm/gate.py`](../wasm/gate.py) that these are asked before the adoption; `wasm/tests/authorization.py` takes each away and the gate refuses it |
+| An adoption is there as a whole with its receipt, or not at all, and asked again it happens once | `adopts` and `shops` in [`parley/check.bfc`](../parley/check.bfc) kill or fail the disk at the steps of an adoption |
+| A sibling and a stranger can't tell a branch from a number that never existed | `branches` asks both with every operation |
+| A branch that breaks a page and the record of a service fails its checks, and everybody outside keeps the published ones, during the trial and after the branch is dropped. A service that runs in a branch changes no published record | `serves` |
+| Branches agree with a model that knows nothing of the machine's tables | `trials`: random steps over several branches, compared after each |
+| The agent can be replaced after a durable step, and the old one can do nothing more | `handoff`, and `shop`, where a fourth agent takes over from three |
+
+### Still open in M4
+
+1. **A commit of anybody moves the base.** So do a reserved version number, a restored snapshot and a restart. A branch then has to `rebase` before it goes
+   on, also when none of its names changed.
+2. **An agent of another provider has not done it yet.** The tests replace the process and its seal, not the model.
+3. **A request without any seal** can't be tried in Parley: there it is the owner. That part of the acceptance test belongs to the ARM64 image.
+
 ## Next
 
-[The design](AGENT_OS_DESIGN.md) has the details: **branches (M4)** that are tried and adopted, **handoff** to another agent, both stories as tests, then
-the ARM64 image. After that an agent that has not seen this work tries to go around the rules.
+The ARM64 image: the same rules in the machine that serves the web, compiled by BAIFAI's own backend. [The work record](AGENT_OS_RESUME.md) has the order.
+After that an agent that has not seen this work tries to go around the rules.
 
 ## What this will not claim
 
