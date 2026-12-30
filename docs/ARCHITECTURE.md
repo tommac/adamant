@@ -2,6 +2,8 @@
 
 > **Experimental.** Adamant OS is research software. Do not use it for production workloads or sensitive data. Interfaces and on-disk formats may change without notice.
 
+The [development plan](../PLAN.md) describes the next experiments. This document describes the existing machine. Judge proposed replacements under the [evolution rules](EVOLUTION.md), including recovery across failed handoffs.
+
 ## 1. Design Premise: An Operating System for Autonomous Agents (2027)
 
 Traditional server operating systems inherit a 1970s human-terminal architecture:
