@@ -25,7 +25,7 @@ type Os = (* Bytes Bytes Bytes [Bytes] Bytes Bytes Bytes Bytes Bytes Bytes Bytes
 ;   208 ab_slot_a   216 ab_slot_b   224 crypto_post_ok   232 tls_custom
 ;   240 tls_count   248 tls_alg   256 pending_power   264 now (ticks since boot)
 ;   272 writes fail (set by the host)   280 disk present   288 generation   296 rollback floor
-;   304 highest KV version issued   312 KV version floor   352 attestation public key (32)
+;   304 highest KV version issued   312 KV version floor   320 the image carries a site with documentation   352 attestation public key (32)
 ;   384 attestation key, expanded (64)   448 p256_priv (32, big-endian)   480 p256_pub (65, padded to 72)
 ;   552 acme_token_len   560 acme_value_len   568 acme_token (120)   688 acme_value (256)
 ;   944 KV versions reserved on disk
@@ -126,21 +126,19 @@ fn shift_tab(Bytes I I I I I)->Bytes ~ (clamp (- $2 $3) 0 4611686018427387904):
         (if (== (@ld32 $0 o) 0) $0
           (if (<= off $4) $0 (@put32 $0 (w+ o 8) (w- off $5))))
         $1 $2 (+ $3 1) $4 $5)))
-; Remove the extent at $1 of $2 aligned bytes and move higher extents down.
-; Offsets shift even when no data moves: an empty file may sit at the end.
-fn excise(Bytes I I)->Bytes:
-  (if (== $2 0) $0
-    (let ((mx (@used $0)) (src (w+ $1 $2)) (at (w+ 61696 $1)))
-      (@j (list Bytes
-        (@sl $0 0 256)
-        (@shift_tab (@sl $0 256 24832) 192 128 0 $1 $2)
-        (@shift_tab (@sl $0 24832 41216) 256 64 0 $1 $2)
-        (@sl $0 41216 at)
-        (if (>= src mx) b"" (@sl $0 (w+ 61696 src) (w+ 61696 mx)))
-        (if (>= src mx) (@from $0 at) (@from $0 (w+ 61696 (w- mx $2))))))))
-; Zero record $1 of $2 bytes and release its extent.
+; Zero record $1 of $2 bytes, release its extent and move higher extents down, in one copy. Offsets shift even when no data moves: an empty file
+; may sit at the end.
 fn rec_del(Bytes I I)->Bytes:
-  (@excise (@put $0 $1 (@zeros $2)) (@ld32 $0 (w+ $1 8)) (@al8 (@ld32 $0 (w+ $1 12))))
+  (let ((h (@put (@sl $0 0 61696) $1 (@zeros $2))) (off (@ld32 $0 (w+ $1 8))) (n (@al8 (@ld32 $0 (w+ $1 12)))) (mx (@used h)) (src (w+ off n)) (at (w+ 61696 off)))
+    (if (== n 0) (@j (list Bytes h (@from $0 61696)))
+      (@j (list Bytes
+        (@sl h 0 256)
+        (@shift_tab (@sl h 256 24832) 192 128 0 off n)
+        (@shift_tab (@sl h 24832 41216) 256 64 0 off n)
+        (@sl h 41216 61696)
+        (@sl $0 61696 at)
+        (if (>= src mx) b"" (@sl $0 (w+ 61696 src) (w+ 61696 mx)))
+        (if (>= src mx) (@from $0 at) (@from $0 (w+ 61696 (w- mx n))))))))
 fn rec_data(Bytes I)->Bytes:
   (let ((a (w+ 61696 (@ld32 $0 (w+ $1 8))))) (@sl $0 a (w+ a (@ld32 $0 (w+ $1 12)))))
 fn rec_name(Bytes I I)->Bytes:
@@ -237,7 +235,7 @@ fn sign_vol(Bytes Bytes)->Bytes:
   (let ((h (@j (list Bytes (@sl $1 0 128) (@vol_digest $1) (@sl $1 160 224)))))
     (@put $1 0 (if (== (bytes_len $0) 0) h (bytes_concat h (@hmac $0 h)))))
 ; Volume $1 as this instance would sign it for bank $2 and generation $3 (cow_finish_volume); empty = refused. $4 = what stands in front of its arena
-; instead of the bytes that it has there. A volume has megabytes: this makes two copies of it and no more.
+; instead of the bytes that it has there. A volume has megabytes: this makes one copy of it. The structure is all in the first 61,696 bytes.
 ; Bytes behind the last extent are not part of it: the rounding is zero.
 fn finish(Os Bytes I I Bytes)->Bytes:
   (let ((v $1) (x (@x21 $0)) (u (@used v)) (ab (band (w+ u 511) -512)) (snap (>= $2 16)))
@@ -249,8 +247,9 @@ fn finish(Os Bytes I I Bytes)->Bytes:
                  (@st32 (if snap 0 (@r $0 128))) (@st32 (@r $0 144)) (@st64 0)
                  (@rb $0 208 16) (@st32 (@r $0 152)) (@st32 (sel (== (@r $0 168) 256) 0 (@r $0 168))) (@zeros 32)
                  (if snap (@zeros 32) (@rb $0 1200 32)) (@zeros 64))))
-            (a (@sl v 61696 (w+ 61696 u))) (n (@j (list Bytes h (@sl v 256 (w- 61696 (bytes_len $4))) $4 a (@zeros (w- ab (bytes_len a)))))))
-        (if (@vol_structure (@rb $0 1104 32) n snap) (@sign_vol (@rb $0 1040 32) n) b""))))
+            (a (@sl v 61696 (w+ 61696 u))) (z (@zeros (w- ab (bytes_len a)))) (t (@j (list Bytes h (@sl v 256 (w- 61696 (bytes_len $4))) $4))))
+        (if (! (@vol_structure (@rb $0 1104 32) t snap)) b""
+          (let ((s (@j (list Bytes (@sl t 0 128) (@sha256_3 (@from t 256) a z) (@sl t 160 224))))) (@j (list Bytes s (@hmac (@rb $0 1040 32) s) (@from t 256) a z)))))))
 
 ; --- sealed credentials --------------------------------------------------------
 ; Owner verifier and P-256 key leave the registers only inside this block (cow_seal).
@@ -689,11 +688,11 @@ fn stm(I)->Bytes:(case $0 (0 (@t_stm_memory)) (1 (@t_stm_disk)) (3 (@s "branch")
 ; $0 = disk image, or "ADMNTBAD" and the reason when the host has refused the disk, $1 = host entropy, $2 = instance id, $3 = ticks since boot, $4 = root key (32) and rollback floor (40:
 ; generation and MAC of the newest committed volume), or empty when the host has nowhere to keep them: then nothing is
 ; durable. $5 = SHA-256 of this module as the host loaded it, or empty: every volume written names it, as the ARM64 image
-; names itself.
+; names itself. $6 = factory volume.
 ; MMU, interrupt and network stages advance with ok = 0: a tab has none of them.
-fn boot(Bytes Bytes Bytes I Bytes Bytes)->Os:
+fn boot(Bytes Bytes Bytes I Bytes Bytes Bytes)->Os:
   (let ((x0 (putbits (@os_initial) 61 1 0)) (kept (== (bytes_len $4) 72)) (n (bytes_len $2))
-        (mine (@has $0 0 (@s "ADMNTDS2"))) (bl (@blank)) (fv (@factory (@site_files)))
+        (mine (@has $0 0 (@s "ADMNTDS2"))) (bl (@blank)) (fv $6)
         (o0 (@w (@w (@w (@w (@w (@w bl 0 x0) 160 256) 168 256) 208 3145729) 1544 1000000) 264 $3))
         (o1 (tup (.0 o0) fv b"" (if mine (@cut_l $0 0 11 52 (list_new Bytes)) (@banks 0 (list_new Bytes))) b"" b"" b"" (.7 o0) (.8 o0) (.9 o0) (.10 o0) (.11 o0)))
         (oi (@uart (@wb (@restore_rt o1 fv) 1264 (@fit $5 32)) (@uart_hello)))

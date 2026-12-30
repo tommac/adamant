@@ -22,12 +22,16 @@
 
 ; State, number of the head in force (0: none), microseconds between the start of the processor and the birth of the machine, its birth in Unix ms or 0,
 ; key of the heads and their records, place of the ring volume in force (0 or 1), wrong credentials by address: at most eight rows of 24 bytes
-; (IPv4 address, tries left, uptime in s at which they were counted)
-type Km = (* Os I I I Bytes I Bytes)
+; (IPv4 address, tries left, uptime in s at which they were counted), index of the documentation (docs.bfc)
+type Km = (* Os I I I Bytes I Bytes Dx)
 
 ; Block of volume $0 in the list of the state: 0 and 1 are the ring, 2 to 9 the snapshots, 10 and 11 the refusal logs of the ring, 12 and 13 the heads
 fn st_block(I)->I:(if (< $0 2) (+ 16384 (* $0 8192)) (if (< $0 10) (+ 32768 (* (- $0 2) 2048)) (if (< $0 12) (+ 17920 (* (- $0 10) 8192)) (+ 20480 (* (- $0 12) 8192)))))
 fn st_read(I I)->(+ () Bytes) eff(fs.read):(fs_read (str_concat "@disk:" (str_concat (@txt (@dec (@st_block $0))) (str_concat ":" (@txt (@dec $1))))))
+; The volume that the image was built with instead of the factory's (tools/default_fs.py), or nothing. The supervisor shows it behind the disk.
+fn st_site()->Bytes eff(fs.read):
+  (match (fs_read "@disk:65536:4096") ((_) b"")
+    ((p) (match (fs_read (str_concat "@disk:65536:" (@txt (@dec (+ 61696 (band (@ld64 p 16) 16777215)))))) ((_) b"") ((v) v))))
 fn st_name(S I)->S:(str_concat $0 (@txt (@dec (@st_block $1))))
 fn st_write(I Bytes)->B eff(fs.write):(@st_do (@st_name "@disk:" $0) $1)
 ; Is this what the disk has there?
@@ -119,9 +123,9 @@ fn st_there(Os Os I I)->B eff(fs.write) ~ (clamp (- 11 $2) 0 11):
 ; Make state $1 the one that lasts, after that of $0: (0, state) it does; (1, state before) it doesn't, and never will; (2, state) nobody can say.
 ; $2 = time of the machine
 fn st_keep(Km Os I)->(* I Km) eff(fs.read fs.write):
-  (if (| (@same (.0 $0) $1) (!= (@r $1 32) 1)) (tup 0 (tup $1 (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0)))
+  (if (| (@same (.0 $0) $1) (!= (@r $1 32) 1)) (tup 0 (tup $1 (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0)))
     (let ((o (@rec_sealed $1)) (n (+ (.1 $0) 1)) (at (+ 12 (band n 1)))
-          (h (@hd_make (.4 $0) n o $2 (.3 $0))) (w (@st_live $0 $1)) (nx (tup o n (.2 $0) (.3 $0) (.4 $0) (.1 w) (.6 $0))))
+          (h (@hd_make (.4 $0) n o $2 (.3 $0))) (w (@st_live $0 $1)) (nx (tup o n (.2 $0) (.3 $0) (.4 $0) (.1 w) (.6 $0) (.7 $0))))
       (if (if (.0 w) (if (@st_put (.0 $0) $1 2 (== (.1 $0) 0)) (if (== (.1 w) (.5 $0)) true (if (@st_do "@flush" b"") (@st_there (.0 $0) $1 2 (.1 w)) false)) false) false)
         (if (if (if (@st_write at h) (@st_do "@flush" b"") false) (@st_sure at h) false) (let ((_f (@st_do "@floor" (@hd_floor h)))) (tup 0 nx))
           ; The head may be there. It must not come into force later under a number that somebody else gets.

@@ -64,6 +64,14 @@ fn sha256(Bytes)->Bytes:
         (h (@sha_blocks h1 tail 0 (ushr (bytes_len tail) 6))))
     (bytes_concat (bytes_concat (@sb64 (.0 h)) (@sb64 (.1 h))) (bytes_concat (@sb64 (.2 h)) (@sb64 (.3 h)))))
 
+; The same of $0, whole blocks, then $1, then $2, which is short, without putting them together
+fn sha256_3(Bytes Bytes Bytes)->Bytes:
+  (let ((full (ushr (bytes_len $1) 6)) (h0 (tup 7640891576010911365 4354685563439150394 5840696474761259148 2270897967128956185))
+        (h1 (@sha_blocks (@sha_blocks h0 $0 0 (ushr (bytes_len $0) 6)) $1 0 full)) (r (bytes_concat (@from $1 (w* full 64)) $2)) (n (bytes_len r))
+        (tail (bytes_concat (@fit (bytes_concat r b"80") (w- (bor (w+ n 8) 63) 7)) (@sb64 (w* (w+ (w+ (bytes_len $0) (bytes_len $1)) (bytes_len $2)) 8))))
+        (h (@sha_blocks h1 tail 0 (ushr (bytes_len tail) 6))))
+    (bytes_concat (bytes_concat (@sb64 (.0 h)) (@sb64 (.1 h))) (bytes_concat (@sb64 (.2 h)) (@sb64 (.3 h)))))
+
 fn xorpad(Bytes I I)->Bytes ~ (clamp (- 8 $1) 0 8):
   (if (>= $1 8) b""
     (bytes_concat (@st64 (bxor (@ld64 $0 (w* $1 8)) $2)) (@xorpad $0 (+ $1 1) $2)))

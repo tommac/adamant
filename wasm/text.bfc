@@ -45,6 +45,7 @@ fn t_hdr_referrer()->Bytes:(@s "Referrer-Policy: strict-origin-when-cross-origin
 fn t_hdr_xfo()->Bytes:(@s "X-Frame-Options: DENY\r\n")
 fn t_hdr_coop()->Bytes:(@s "Cross-Origin-Opener-Policy: same-origin\r\n")
 fn t_hdr_csp()->Bytes:(@s "Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; frame-ancestors 'none'\r\n")
+fn t_hdr_csp_site()->Bytes:(@s "Content-Security-Policy: default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'\r\n")
 fn t_hdr_hsts()->Bytes:(@s "Strict-Transport-Security: max-age=31536000\r\n")
 fn t_hdr_cors()->Bytes:(@s "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, HEAD, POST, PUT, DELETE, OPTIONS\r\nAccess-Control-Allow-Headers: Authorization, Content-Type, If-None-Match, MCP-Protocol-Version\r\n")
 fn t_cc_300()->Bytes:(@s "Cache-Control: public, max-age=300\r\n")

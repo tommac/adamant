@@ -39,7 +39,7 @@ fn hgo(Os S S S)->Rp:(@exchange $0 (@hreq $1 $2 $3 (@s "owner-token-for-unit-tes
 fn hst(Rp)->I:(@u64 (@sl (.1 $0) 9 12))
 fn hkey(Bytes)->Bytes:(bytes_concat b"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f" (@fit $0 40))
 ; $1 = rollback floor: generation and MAC, zeros are added.
-fn hboot(Bytes Bytes)->Os:(@boot $0 (@s "entropy-for-tests-only-0123456789") (@s "i-0test") 5 (@hkey $1) b"")
+fn hboot(Bytes Bytes)->Os:(@boot $0 (@s "entropy-for-tests-only-0123456789") (@s "i-0test") 5 (@hkey $1) b"" (@factory (@site_files)))
 fn hfloor(Os)->Bytes:(@os_floor (@pack $0))
 ; A new machine whose owner token has been set with the token its console shows.
 fn hnew()->Os:

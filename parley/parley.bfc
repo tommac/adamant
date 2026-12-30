@@ -117,7 +117,7 @@ fn ticks(Bytes I)->I:(let ((d (- $1 (@ld64 $0 32)))) (if (< d 0) 0 (* (if (> d 4
 ; Attestation and seal keys come from the root key, so they are the same in every process; nonces do not.
 fn start(Bytes Bytes Bytes Bytes I)->Os:
   (let ((root (@sl $0 0 32)) (rec (> (bytes_len $1) 0)) (fl (if rec (@sl $1 8 48) (@zeros 40)))
-        (o (@boot $2 (@hmac root (@s "PARLEY-KEYS")) (@from $0 40) (@ticks $0 $4) (bytes_concat root fl) b"")) (p (if rec (@with_head o $1) o)))
+        (o (@boot $2 (@hmac root (@s "PARLEY-KEYS")) (@from $0 40) (@ticks $0 $4) (bytes_concat root fl) b"" (@factory (@site_files)))) (p (if rec (@with_head o $1) o)))
     (tup (@put64 (@put (.0 p) 1232 (@hmac root (bytes_concat (@s "PARLEY-NONCES") $3))) 2184 (/ (@ld64 $0 32) 1000)) (.1 p) (.2 p) (.3 p) (.4 p) b"" (.6 p) (.7 p) (.8 p) (.9 p) (.10 p) (.11 p)))
 
 fn set_os(Pl Os)->Pl:(tup (.0 $0) (.1 $0) (.2 $0) $1 (.4 $0) (.5 $0) (.6 $0))

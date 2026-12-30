@@ -20,7 +20,7 @@
 fn keeps_orders()->B:true
 fn uart_hello()->Bytes:(@s "Adamant OS 1.2 on ARM64: storage, credentials, tasks, HTTP and MCP in BAIFAI at EL0")
 fn uart_live()->Bytes:(@s "[PORTAL] LIVE")
-fn km_new()->Km:(tup (@w (@blank) 256 2) 0 0 0 b"" 1 b"")
+fn km_new()->Km:(tup (@w (@blank) 256 2) 0 0 0 b"" 1 b"" (@dx_new 0 0))
 ; Time of the machine $0 at uptime $1
 fn km_now(Km I)->I:(@maxi 0 (+ $1 (.2 $0)))
 fn maxi(I I)->I:(if (> $0 $1) $0 $1)
@@ -32,7 +32,7 @@ fn km_seals(Os Bytes)->Os:(if (== (@r $0 32) 1) (@wb $0 1136 (@hmac $1 (bytes_co
 fn km_image(I [Bytes] Bytes)->Bytes eff(fs.read):(if (!= $0 0) (bytes_concat (@s "ADMNTBAD") (@b1 $0)) (@st_image (@st_stubs $1 2) $2))
 fn km_start(Bytes)->(* Km Bytes) eff(fs.read fs.write):
   (let ((up (@ld64 $0 1)) (wall (@ld64 $0 9)) (sha (@sl $0 65 97)) (d (@at $0 97)) (kept (> d 0)) (root (@sl $0 98 130)) (fl (@sl $0 130 170))
-        (key (@hd_key root)) (q (if (== d 1) (@hd_pick key fl (@aud_key root)) (tup (if (> d 2) (- d 16) 0) b""))) (h (.1 q)) (has (> (bytes_len h) 0))
+        (key (@hd_key root)) (q (if (== d 1) (@hd_pick key fl (@aud_key root)) (tup (if (> d 2) (- d 16) 0) b""))) (h (.1 q)) (has (> (bytes_len h) 0)) (site (@st_site)) (own (> (bytes_len site) 0))
         (new (if (| has (!= (.0 q) 0)) false (if (== d 2) true (& (== d 1) (== (@ld64 fl 0) 0))))) (p0 (if (if new (@st_scrub 0) true) (.0 q) 6))
         (rec (@from h 128)) (birth (if has (@ld64 h 32) wall)) (last (if has (@ld64 h 24) 0))
         (now (@maxi last (if (& (> wall 0) (> birth 0)) (* (@clampi (- wall birth) 0 4000000000000) 1000) 0)))
@@ -40,9 +40,9 @@ fn km_start(Bytes)->(* Km Bytes) eff(fs.read fs.write):
         (in (if (& use has) (@st_place ab h) -1)) (v (if (< in 0) b"" (@st_volume in))) (lost (if (< in 0) (fold ab false @st_bad) (== v b"3f")))
         (p (if (! use) p0 (if lost 6 (if (& has (< in 0)) 3 0))))
         (im (if (& (== p 0) (! use)) b"" (@km_image p (if has (@st_ring h v) ab) (if (!= p 0) b"" (if has (@st_log in) (@st_logs ab))))))
-        (o0 (@boot im (@sl $0 17 65) (@from $0 170) now (if kept (bytes_concat root (if has (@sl h 136 176) (if (== p 0) fl (@zeros 40)))) b"") (if (== sha (@zeros 32)) b"" sha)))
-        (o1 (@km_seals (if (& has (== (@r o0 32) 1)) (@with_head o0 rec) o0) root)) (o (@w o1 2184 (/ birth 1000)))
-        (km (tup (@st_slim (@wuart o b"") 0) (if has (@ld64 h 8) 0) (- now up) birth key (if has (@maxi in 0) (@st_active o)) b""))
+        (o0 (@boot im (@sl $0 17 65) (@from $0 170) now (if kept (bytes_concat root (if has (@sl h 136 176) (if (== p 0) fl (@zeros 40)))) b"") (if (== sha (@zeros 32)) b"" sha) (if own site (@factory (@site_files)))))
+        (o1 (@km_seals (if (& has (== (@r o0 32) 1)) (@with_head o0 rec) o0) root)) (o (@w (@w o1 320 (if (if own (>= (@ino_find site (@dx_path)) 0) false) 1 0)) 2184 (/ birth 1000)))
+        (km (tup (@st_slim (@wuart o b"") 0) (if has (@ld64 h 8) 0) (- now up) birth key (if has (@maxi in 0) (@st_active o)) b"" (@dx_new 0 0)))
         (_f (if (& has (!= (@hd_floor h) fl)) (@st_do "@floor" (@hd_floor h)) true)))
     (tup km (.5 o)))
 fn clampi(I I I)->I:(if (< $0 $1) $1 (if (> $0 $2) $2 $0))
@@ -71,7 +71,7 @@ fn km_ask(Km Bytes)->(* Km Bytes) eff(fs.read fs.write):
     (if (> n 0) (tup $0 (@km_facts (.0 $0) 0 n))
       (let ((ip (@ld32 $1 10)) (at (@pe_row (.6 $0) ip 0 0)) (o (if told (@w (@wb (.0 $0) 2192 (@sl $1 14 78)) 2256 (bits f 3 1)) (.0 $0)))
             (r (@km_does (@km_os $0 (@pe_in o (.6 $0) ip at)) (band f 1) (@km_now $0 (@ld64 $1 2)) rq)) (k (.0 r)))
-        (tup (tup (.0 k) (.1 k) (.2 k) (.3 k) (.4 k) (.5 k) (@pe_out (.6 k) (.0 k) ip at)) (.1 r)))))
+        (tup (tup (.0 k) (.1 k) (.2 k) (.3 k) (.4 k) (.5 k) (@pe_out (.6 k) (.0 k) ip at) (.7 k)) (.1 r)))))
 ; Bytes that request $0 must have before it can be answered, 0 when it can. $1 = TLS. What is refused is refused at once.
 fn km_need(Bytes I)->I:
   (let ((n (bytes_len $0)) (h (@head $0)))
@@ -86,18 +86,22 @@ fn km_id(Km Bytes)->Km:(let ((n (bytes_len $1)) (k (sel (> n 38) 38 n))) (@km_os
 ; $1 = TLS, $2 = time of the machine, $3 = request
 fn km_does(Km I I Bytes)->(* Km Bytes) eff(fs.read fs.write):
   (let ((a (@exchange (@told (.0 $0) $1 $2) $3 $1)) (w (@r (.0 a) 2264)))
-    (if (== w 0) (@km_keep $0 $1 $2 $3 a)
+    (if (== w 0) (if (== (.1 a) (@for_docs)) (@km_docs $0 $1 $2 $3 (.0 a)) (@km_keep $0 $1 $2 $3 a))
       ; It needs snapshot w - 1, of which only a stub is in memory.
       (let ((k (@km_os $0 (@wdisk (.0 $0) (+ w 1) (@st_volume (+ w 1)))))) (@km_keep k $1 $2 $3 (@exchange (@told (.0 k) $1 $2) $3 $1)))))
+; The documentation server answers, for the machine $4. The index of its catalog stays with the machine.
+fn km_docs(Km I I Bytes Os)->(* Km Bytes) eff(fs.read fs.write):
+  (let ((d (@dx_of (.7 $0) (.1 $4)))) (@km_keep (@km_dx $0 d) $1 $2 $3 (@docs_http $4 $3 d $1)))
 ; $4 = state and answer
 fn km_keep(Km I I Bytes (* Os Bytes))->(* Km Bytes) eff(fs.read fs.write):
   (let ((tls $1) (now $2) (rq $3) (a $4) (k (@st_keep $0 (.0 a) now)))
     (case (.0 k)
       (0 (@km_said (.1 k) (.1 a) (.0 $0)))
       (1 (let ((b (@exchange (@told (.0 $0) (+ tls 2) now) rq tls)))
-           (if (@same (.0 (.1 k)) (.0 b)) (@km_said (@km_os $0 (.0 b)) (.1 b) (.0 $0)) (@km_507 (@km_os $0 (@stirred (.0 $0))) "{\"ok\":false,\"error\":\"commit_failed\",\"hint\":\"The disk could not be written. Nothing of this call was kept.\"}"))))
+           (if (@same (.0 (.1 k)) (.0 b)) (@km_said (@km_os $0 (.0 b)) (if (== (.1 b) (@for_docs)) (.1 a) (.1 b)) (.0 $0)) (@km_507 (@km_os $0 (@stirred (.0 $0))) "{\"ok\":false,\"error\":\"commit_failed\",\"hint\":\"The disk could not be written. Nothing of this call was kept.\"}"))))
       (_ (@km_507 (.1 k) "{\"ok\":false,\"error\":\"commit_unconfirmed\",\"hint\":\"The change is in place, but the disk did not confirm it: a power failure may undo it.\"}"))))
-fn km_os(Km Os)->Km:(tup $1 (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0))
+fn km_os(Km Os)->Km:(tup $1 (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0))
+fn km_dx(Km Dx)->Km:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) $1)
 fn km_507(Km S)->(* Km Bytes):(let ((e (@early (.0 $0) 507 (@s $1)))) (@km_said (@km_os $0 (@nobody (.0 e))) (.1 e) (.0 $0)))
 ; $2 = the state before
 fn km_said(Km Bytes Os)->(* Km Bytes):(tup (@km_os $0 (@st_slim (@wuart (.0 $0) b"") 0)) (bytes_concat (@km_facts (.0 $0) (if (@km_same_tls $2 (.0 $0)) 0 1) 0) $1))

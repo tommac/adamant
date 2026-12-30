@@ -119,7 +119,7 @@ $(BARE)/parley.img: $(PARLEY)/parley.bf $(BARE)/native $(BARE)/rt.bf
 	$(BARE)/native $< $(BARE)/rt.bf $@
 
 # The program of the image, and the same with messages for the tests, which also call single functions of it.
-BARE_SRC := $(MACHINE_SRC) $(addsuffix .bfc,wasm/http bare/image bare/tools bare/store bare/machine)
+BARE_SRC := $(MACHINE_SRC) $(addsuffix .bfc,wasm/http bare/docs bare/image bare/tools bare/store bare/machine)
 $(BARE)/tests.bfc: tests/bare/native.py wasm/tests/units.bfc $(BARE_SRC)
 	mkdir -p $(BARE)
 	$(PYTHON) -B tests/bare/native.py --dispatch wasm/tests/units.bfc $(BARE_SRC) > $@.new && mv $@.new $@

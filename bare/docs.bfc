@@ -1,0 +1,170 @@
+; ============================================================================
+; The documentation server of a site: an MCP server that anybody may read, at
+; /mcp of an image that was built with a site which has /agents/catalog.json.
+; It answers whoever shows no credential; with one, /mcp is the machine's own.
+;
+; The catalog is the file of the live volume: a JSON array of sections, each with "id", "title", "url" and "text". The index is made from it when it is
+; first needed and whenever the file is another one, so new documentation needs a new file and no new image. Whether there is such a server is up to
+; the image alone (register 320): a seal that may write files can't turn /mcp into something else.
+; ============================================================================
+
+; Section: where it starts in the file, its length, bytes of its text, terms of its heading
+type Dd = (* I I I [S])
+; Which file it was made from (its inode's tag and length), sections, term -> sections with it (4 bytes each: number | how often << 10),
+; "i" and an id or "u" and a URL -> number of the section
+type Dx = (* I I [Dd] {S Bytes} {S I})
+
+fn dx_new(I I)->Dx:(tup $0 $1 (list_new Dd) (map_new S Bytes) (map_new S I))
+fn dx_path()->Bytes:(@s "/agents/catalog.json")
+; --- terms: runs of letters and digits, in lower case, without the s of a plural -------------------------
+fn d_alnum(I)->B:(| (& (>= $0 48) (<= $0 57)) (& (>= (bor $0 32) 97) (<= (bor $0 32) 122)))
+fn d_from(Bytes I)->I ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
+  (if (>= $1 (bytes_len $0)) $1 (if (@d_alnum (@at $0 $1)) $1 (@d_from $0 (+ $1 1))))
+fn d_to(Bytes I)->I ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
+  (if (>= $1 (bytes_len $0)) $1 (if (@d_alnum (@at $0 $1)) (@d_to $0 (+ $1 1)) $1))
+fn d_term(Bytes)->S:
+  (let ((n0 (bytes_len $0)) (n (if (> n0 64) 64 n0)) (t (@lower (@sl $0 0 n))))
+    (@txt (if (& (> n 4) (& (== (@at t (- n 1)) 115) (!= (@at t (- n 2)) 115))) (@sl t 0 (- n 1)) t)))
+; The terms of $0 from $1 on, after those in $2
+fn d_terms(Bytes I [S])->[S] ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
+  (let ((a (@d_from $0 $1))) (if (>= a (bytes_len $0)) $2 (let ((e (@d_to $0 a))) (if (<= e $1) $2 (@d_terms $0 e (list_push $2 (@d_term (@sl $0 a e))))))))
+fn d_of(Bytes)->[S]:(@d_terms $0 0 (list_new S))
+fn d_stop(S)->B:
+  (case $0 (("a" "an" "and" "are" "can" "do" "does" "for" "how" "i" "in" "is" "of" "on" "the" "to" "what" "where" "with") true) (_ false))
+; Terms that say what a heading or a question is about: "baifai" counts only when there is nothing else.
+fn d_key([S] S)->[S]:(if (| (@d_stop $1) (== $1 "baifai")) $0 (list_push $0 $1))
+fn d_is(B S S)->B:(| $0 (== $1 $2))
+fn d_in([S] S)->B:(fold $0 false @d_is $1)
+fn d_keys([S])->[S]:(let ((k (fold $0 (list_new S) @d_key))) (if (> (list_len k) 0) k (if (@d_in $0 "baifai") (list S "baifai") k)))
+; --- the index ---------------------------------------------------------------------------
+fn dx_count({S I} S I)->{S I}:(map_put $0 $1 (w+ (get_or $0 $1 0) $2))
+fn dx_post({S Bytes} S {S I} I)->{S Bytes}:
+  (let ((c (get_or $2 $1 0)) (n (if (> c 4095) 4095 c))) (map_put $0 $1 (bytes_concat (get_or $0 $1 b"") (@st32 (bor $3 (shl n 10))))))
+fn d_until(Bytes S)->Bytes:(let ((p (@find $0 (@s $1) 0))) (if (< p 0) $0 (@sl $0 0 p)))
+; Section $1, which starts at $2 of the file. One that lacks something is left out.
+fn dx_add(Dx Bytes I)->Dx:
+  (let ((id (@jstr $1 (@s "\"id\"") 512)) (ti (@jstr $1 (@s "\"title\"") 4096)) (ur (@jstr $1 (@s "\"url\"") 512)) (tx (@jstr $1 (@s "\"text\"") 4194304)) (k (list_len (.2 $0))))
+    (if (!= (w+ (w+ (.0 id) (.0 ti)) (w+ (.0 ur) (.0 tx))) 4) $0
+      (if (| (== (.0 id) 2) (| (== (.0 ti) 2) (| (== (.0 ur) 2) (== (.0 tx) 2)))) $0
+        (let ((h (@d_of (@d_until (@d_until (.1 ti) " · ") " — ")))
+              (c (fold (@d_of (.1 id)) (fold h (fold (@d_of (.1 tx)) (map_new S I) @dx_count 1) @dx_count 6) @dx_count 2)))
+          (tup (.0 $0) (.1 $0) (list_push (.2 $0) (tup $2 (bytes_len $1) (bytes_len (.1 tx)) (@d_keys h))) (fold (map_keys c) (.3 $0) @dx_post c k)
+            (map_put (map_put (.4 $0) (str_concat "i" (@txt (.1 id))) k) (str_concat "u" (@txt (.1 ur))) k))))))
+; What follows something that is no section isn't looked at.
+fn dx_l(Bytes I Dx)->Dx ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
+  (if (| (!= (@at $0 $1) 123) (>= (list_len (.2 $2)) 1024)) $2
+    (let ((e (@js $0 $1 0 0 0 (list_new Bytes))))
+      (if (<= e $1) $2
+        (let ((d (@dx_add $2 (@sl $0 $1 e) $1)) (x (@jws $0 e))) (if (& (>= x e) (== (@at $0 x) 44)) (let ((y (@jws $0 (w+ x 1)))) (if (> y $1) (@dx_l $0 y d) d)) d)))))
+fn dx_make(Bytes I)->Dx:
+  (let ((p (@jws $0 0)) (d (@dx_new $1 (bytes_len $0)))) (if (| (!= (@at $0 p) 91) (! (@utf8_ok $0 0))) d (@dx_l $0 (@jws $0 (w+ p 1)) d)))
+; Index of the catalog in volume $1; $0 if it is that already
+fn dx_of(Dx Bytes)->Dx:
+  (let ((o (@ino_find $1 (@dx_path)))) (if (< o 0) (@dx_new 0 0) (let ((t (@ld64 $1 (w+ o 16))) (n (@ld32 $1 (w+ o 12)))) (if (& (== t (.0 $0)) (== n (.1 $0))) $0 (@dx_make (@rec_data $1 o) t)))))
+; --- search ------------------------------------------------------------------------------
+; Bits of log2 behind the point: $0 in [1, 2) as 2^30ths, $1 bits are done
+fn d_log(I I I)->I ~ (clamp (- 20 $1) 0 20):
+  (if (>= $1 20) $2 (let ((q (ushr (w* $0 $0) 30)) (b (ushr q 31))) (@d_log (ushr q b) (+ $1 1) (bor (shl $2 1) b))))
+; Whole part of log2: $0 in 2^30ths, at least 1, $1 is already halved away
+fn d_whole(I I)->I ~ (clamp (- 32 $1) 0 32):(if (| (>= $1 32) (< (ushr $0 $1) (shl 1 31))) $1 (@d_whole $0 (+ $1 1)))
+; 10,000 ln(1 + $1 / $2) * $0 / ($0 + 2): a term that a section has $0 times and $2 of $1 sections have at all
+fn d_score(I I I)->I:
+  (let ((x (sdiv_or (shl (w+ $1 $2) 30) $2 (shl 1 30))) (k (@d_whole x 0)) (l (bor (shl k 20) (@d_log (ushr x k) 0 0))) (s (sdiv_or (sdiv_or (w* (w* l 6931) $0) (w+ $0 2) 0) (shl 1 20) 0))) (if (< s 1) 1 s))
+fn d_hit({I I} I Bytes I)->{I I}:
+  (let ((w (@ld32 $2 (w* $1 4))) (k (band w 1023))) (map_put $0 k (w+ (get_or $0 k 0) (@d_score (ushr w 10) $3 (ushr (bytes_len $2) 2)))))
+fn d_ask({I I} S Dx)->{I I}:(let ((p (get_or (.3 $2) $1 b""))) (fold (range 0 (ushr (bytes_len p) 2)) $0 @d_hit p (list_len (.2 $2))))
+fn d_once([S] S)->[S]:(if (| (@d_in $0 $1) (>= (list_len $0) 60)) $0 (list_push $0 $1))
+fn d_all(B S [S])->B:(& $0 (@d_in $2 $1))
+; Score of section $1 with what its heading adds
+fn d_head({I I} I [Dd] [S])->{I I}:
+  (match (list_get $2 $1) ((_) $0)
+    ((d) (let ((h (.3 d)) (n (list_len h)))
+      (if (== n 0) $0 (map_put $0 $1 (@mcp_doc_heading_bonus (get_or $0 $1 0) (if (fold h true @d_all $3) 1 0) (if (== n (list_len $3)) 1 0)))))))
+fn d_best(I I {I I})->I:(if (> (get_or $2 $1 0) (get_or $2 $0 0)) $1 $0)
+; The eight sections with the highest scores, of equal ones the first
+fn d_top({I I} I [I])->[I] ~ (clamp (- 8 $1) 0 8):
+  (if (>= $1 8) $2 (let ((b (fold (map_keys $0) -1 @d_best $0))) (if (< b 0) $2 (@d_top (map_put $0 b 0) (+ $1 1) (list_push $2 b)))))
+fn d_search(Dx Bytes)->[I]:
+  (let ((q (fold (@d_of $1) (list_new S) @d_once)) (s (fold q (map_new I I) @d_ask $0))) (@d_top (fold (map_keys s) s @d_head (.2 $0) (@d_keys q)) 0 (list_new I)))
+; --- answers -----------------------------------------------------------------------------
+; The string of member $1 of section $0 as it stands in the file
+fn d_raw(Bytes S)->Bytes:(let ((p (@jpos $0 (@s $1)))) (if (< p 0) (@s "\"\"") (@sl $0 p (@str_end $0 (w+ p 1)))))
+fn d_sec(Dx Bytes I)->Bytes:(match (list_get (.2 $0) $2) ((_) b"") ((d) (@sl $1 (.0 d) (w+ (.0 d) (.1 d)))))
+fn d_cite(Bytes)->Bytes:(@j (list Bytes (@s "{\"id\":") (@d_raw $0 "\"id\"") (@s ",\"title\":") (@d_raw $0 "\"title\"") (@s ",\"url\":") (@d_raw $0 "\"url\"") (@s "}")))
+fn d_doc(Bytes)->Bytes:
+  (@j (list Bytes (@s "{\"id\":") (@d_raw $0 "\"id\"") (@s ",\"text\":") (@d_raw $0 "\"text\"") (@s ",\"title\":") (@d_raw $0 "\"title\"") (@s ",\"url\":") (@d_raw $0 "\"url\"") (@s "}")))
+fn d_comma(Bytes)->Bytes:(@opt (> (bytes_len $0) 0) b"2c")
+fn d_cites(Bytes I Dx Bytes)->Bytes:(@j (list Bytes $0 (@d_comma $0) (@d_cite (@d_sec $2 $3 $1))))
+fn d_res(Bytes I Dx Bytes)->Bytes:
+  (let ((x (@d_sec $2 $3 $1)) (n (match (list_get (.2 $2) $1) ((_) 0) ((d) (.2 d)))))
+    (@j (list Bytes $0 (@d_comma $0) (@s "{\"mimeType\":\"text/plain\",\"name\":") (@d_raw x "\"id\"") (@s ",\"size\":") (@dec n) (@s ",\"title\":") (@d_raw x "\"title\"") (@s ",\"uri\":") (@d_raw x "\"url\"") (@s "}"))))
+; Result of a tool: the value $0 as text and as itself. $1 = 1 for a client of the protocol of 2026
+fn d_told(Bytes I)->Bytes:
+  (@j (list Bytes (@s ",\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"") (@esc $0) (@s "\"}],\"structuredContent\":") $0 (@opt (== $1 1) (@s ",\"resultType\":\"complete\"")) (@s "}}")))
+fn d_no()->Bytes:(@s ",\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"Invalid or unknown section/query\"}],\"isError\":true}}")
+fn d_err(I S)->Bytes:(@j (list Bytes (@s ",\"error\":{\"code\":-") (@dec $0) (@s ",\"message\":\"") (@s $1) (@s "\"}}")))
+fn d_tools()->Bytes:
+  (@q "{'tools':[{'annotations':{'destructiveHint':false,'idempotentHint':true,'openWorldHint':false,'readOnlyHint':true,'title':'Fetch a BAIFAI section'},'description':'Fetch the complete public BAIFAI section matching one search result ID, including its canonical URL.','inputSchema':{'additionalProperties':false,'properties':{'id':{'description':'Exact section ID returned by search','type':'string'}},'required':['id'],'type':'object'},'name':'fetch','outputSchema':{'additionalProperties':false,'properties':{'id':{'type':'string'},'text':{'type':'string'},'title':{'type':'string'},'url':{'type':'string'}},'required':['id','title','url','text'],'type':'object'},'title':'Fetch a BAIFAI section'},{'annotations':{'destructiveHint':false,'idempotentHint':true,'openWorldHint':false,'readOnlyHint':true,'title':'Search BAIFAI documentation'},'description':'Search public BAIFAI language, CLI, examples, benchmarks and Prover documentation. Returns up to eight section IDs, titles and citation URLs.','inputSchema':{'additionalProperties':false,'properties':{'query':{'description':'Words or a phrase to find in the BAIFAI documentation','type':'string'}},'required':['query'],'type':'object'},'name':'search','outputSchema':{'additionalProperties':false,'properties':{'results':{'items':{'additionalProperties':false,'properties':{'id':{'type':'string'},'title':{'type':'string'},'url':{'type':'string'}},'required':['id','title','url'],'type':'object'},'type':['null','array']}},'required':['results'],'type':'object'},'title':'Search BAIFAI documentation'}]}")
+; Tool $0 with the arguments $1, $2 = index, $3 = catalog, $4 = protocol of 2026: what follows the id. The kernel's rows for these two tools admit everybody.
+fn d_call(Bytes Bytes Dx Bytes I)->Bytes:
+  (if (== $0 (@s "fetch"))
+    (let ((i (@jstr $1 (@s "\"id\"") 512)) (k (if (== (.0 i) 1) (get_or (.4 $2) (str_concat "i" (@txt (.1 i))) -1) -1))) (if (< k 0) (@d_no) (@d_told (@d_doc (@d_sec $2 $3 k)) $4)))
+    (if (== $0 (@s "search"))
+      (let ((q (@jstr $1 (@s "\"query\"") 512)))
+        (if (| (!= (.0 q) 1) (== (bytes_len (.1 q)) 0)) (@d_no) (@d_told (@j (list Bytes (@s "{\"results\":[") (fold (@d_search $2 (.1 q)) b"" @d_cites $2 $3) (@s "]}"))) $4)))
+      (@d_err 32602 "Unknown tool")))
+; Method $0 with the params $1; the rest as in d_call
+fn d_do(Bytes Bytes Dx Bytes I)->Bytes:
+  (case (@rpc_method $0)
+    (1 (let ((v (@jstr $1 (@s "\"protocolVersion\"") 32)))
+         (@j (list Bytes (@s ",\"result\":{\"protocolVersion\":\"") (if (== (.0 v) 1) (@esc (.1 v)) (@s "2025-11-25"))
+           (@s "\",\"capabilities\":{\"resources\":{\"listChanged\":false,\"subscribe\":false},\"tools\":{\"listChanged\":false}},\"serverInfo\":{\"name\":\"baifai-docs\",\"version\":\"2.1.0\"}}}")))))
+    (3 (@s ",\"result\":{}}"))
+    (4 (@j (list Bytes (@s ",\"result\":") (@d_tools) (@s "}"))))
+    (28 (@j (list Bytes (@s ",\"result\":{\"resources\":[") (fold (range 0 (list_len (.2 $2))) b"" @d_res $2 $3) (@s "]}}"))))
+    (29 (let ((u (@jstr $1 (@s "\"uri\"") 512)) (k (if (== (.0 u) 1) (get_or (.4 $2) (str_concat "u" (@txt (.1 u))) -1) -1)) (x (@d_sec $2 $3 k)))
+         (if (< k 0) (@d_err 32002 "Resource not found")
+           (@j (list Bytes (@s ",\"result\":{\"contents\":[{\"mimeType\":\"text/plain\",\"text\":") (@d_raw x "\"text\"") (@s ",\"uri\":") (@d_raw x "\"url\"") (@s "}]}}"))))))
+    (99 (@d_call (.1 (@jstr $1 (@s "\"name\"") 60)) (.1 (@jobj $1 (@s "\"arguments\""))) $2 $3 $4))
+    (_ (@d_err 32601 "Method not found")))
+; --- the exchange ------------------------------------------------------------------------
+; Value of field $1 (its name in lower case with CR LF before and a colon behind) in the head $0: 0 = not there, 1 = once, 2 = more than once
+fn d_field(Bytes S)->(* I Bytes):
+  (let ((l (@lower $0)) (nm (@s $1)) (p (@find l nm 0)))
+    (if (< p 0) (tup 0 b"")
+      (let ((a (@ows_run $0 (w+ p (bytes_len nm)))) (e (.1 (@value_run $0 a a)))) (tup (if (< (@find l nm (w+ p 1)) 0) 1 2) (@sl $0 a e)))))
+; Is field $0 missing, or there once with the value $1?
+fn d_same((* I Bytes) Bytes)->B:(if (== (.0 $0) 0) true (& (== (.0 $0) 1) (== (.1 $0) $1)))
+fn d_starts(Bytes S)->B:(@has (@lower $0) 0 (@s $1))
+; Do the fields of a client say the same as its message? $0 = head, $1 = method, $2 = params, $3 = version in "_meta" (state, text)
+fn d_agrees(Bytes Bytes Bytes (* I Bytes))->B:
+  (let ((v (@d_field $0 "\r\nmcp-protocol-version:")) (nm (@d_field $0 "\r\nmcp-name:")) (p (@jstr $2 (@s "\"name\"") 60)))
+    (if (! (@d_same (@d_field $0 "\r\nmcp-method:") $1)) false
+      (if (! (if (== (.0 $3) 1) (@d_same v (.1 $3)) (| (== (.0 v) 0) (| (@d_starts (.1 v) "2025-") (| (@d_starts (.1 v) "2026-") (== (.1 v) (@s "2024-11-05"))))))) false
+        (if (== (.0 nm) 0) true (& (== (.0 p) 1) (@d_same nm (.1 p)))))))
+fn d_word(I I I I)->I:(@beacon_reply_pack $0 $1 $2 (@beacon_headers $0 1 1 $3))
+; Is the request from another site's page?
+fn d_foreign(Bytes)->B:
+  (let ((o (@d_field $0 "\r\norigin:"))) (| (@d_starts (.1 (@d_field $0 "\r\nsec-fetch-site:")) "cross-site") (! (| (== (.0 o) 0) (| (== (.1 o) (@s "https://baifai.dev")) (== (.1 o) (@s "http://baifai.dev")))))))
+; Answer to the request $1, whose head is admitted, by the machine $0, on which nobody is the caller. $2 = index, $3 = 1 over TLS
+fn docs_http(Os Bytes Dx I)->Rp:
+  (let ((h (@head $1)) (raw (@sl $1 0 (.1 h))) (bo (@from $1 (.1 h))) (m (.3 h)))
+    (if (>= (@find (@sl raw (.4 h) (w+ (.4 h) (.5 h))) b"3f" 0) 0) (@bare $0 (@d_word 404 24 0 $3))
+      (if (@d_foreign raw) (@bare $0 (@d_word 403 23 0 $3))
+        (if (== m 6) (@bare $0 (@d_word 204 19 0 $3))
+          (if (!= m 3) (@bare $0 (@d_word 405 20 0 $3))
+            (if (> (bytes_len bo) 65536) (@bare $0 (@d_word 413 24 0 $3))
+              (if (! (@d_starts (.1 (@d_field raw "\r\ncontent-type:")) "application/json")) (@bare $0 (@d_word 415 24 0 $3))
+                (let ((r (if (@json_ok bo) (@d_rpc $0 raw (@from bo (@jws bo 0)) $2) (tup 400 b"")))) 
+                  (if (!= (.0 r) 200) (@bare $0 (@d_word (.0 r) (if (== (.0 r) 202) 21 24) 0 $3))
+                    (if (! (@fits (bytes_len (.1 r)))) (@bare $0 (@d_word 507 24 0 $3)) (@json $0 (@d_word 200 21 1 $3) (.1 r))))))))))))
+; $1 = head, $2 = message, one JSON object: status and body
+fn d_rpc(Os Bytes Bytes Dx)->(* I Bytes):
+  (let ((me (@jstr $2 (@s "\"method\"") 60)) (p (@jobj $2 (@s "\"params\""))) (i (@jid $2)) (a (@jobj (.1 p) (@s "\"arguments\""))) (mv (@jstr (.1 (@jobj (.1 p) (@s "\"_meta\""))) (@s "\"io.modelcontextprotocol/protocolVersion\"") 32)))
+    (if (| (| (!= (.0 me) 1) (== (.0 p) 2)) (| (== (.0 i) 0) (! (@d_agrees $1 (.1 me) (.1 p) mv)))) (tup 400 b"")
+      (case (@rpc_method (.1 me))
+        (2 (tup 202 b""))
+        (99 (if (| (== (.0 a) 2) (!= (.0 (@jstr (.1 p) (@s "\"name\"") 60)) 1)) (tup 400 b"") (@d_said $0 (.1 i) (.1 me) (.1 p) $3 mv)))
+        (_ (@d_said $0 (.1 i) (.1 me) (.1 p) $3 mv)))))
+fn d_said(Os Bytes Bytes Bytes Dx (* I Bytes))->(* I Bytes):
+  (let ((o (@ino_find (.1 $0) (@dx_path)))) (tup 200 (@j (list Bytes (@s "{\"jsonrpc\":\"2.0\",\"id\":") $1 (@d_do $2 $3 $4 (if (< o 0) b"" (@rec_data (.1 $0) o)) (if (== (.0 $5) 1) 1 0))))))

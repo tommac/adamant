@@ -41,6 +41,19 @@ fn prog_lba 2:
       -1)
     -1)
 
+; Offset in the volume of $2 bytes that the image was built with, for $1 bytes from block $0 of the program on, else -1. It starts at block 65536, behind every
+; disk that we write, and is only read.
+fn prog_site 3:
+  (sel (>= $0 65536)
+    (sel (< $0 69632)
+      (sel (> $1 0)
+        (sel (<= $2 16777216)
+          (sel (<= $1 (w- $2 (w* (w- $0 65536) 4096))) (w* (w- $0 65536) 4096) -1)
+          -1)
+        -1)
+      -1)
+    -1)
+
 ; What the program is told about its disk: 0 = nothing lasts, 1 = the disk is ours, 2 = ours, but nothing on it
 ; counts, 16 + STR_* = it is refused.
 ; $0 = cow_boot_plan, $1 = storage_check_layout, which only counts when the plan is to use the disk

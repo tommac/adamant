@@ -90,6 +90,17 @@ test program_blocks_stay_in_the_partition:
       (assert (== (@prog_lba 16384 134217729) -1))
       (assert (== (@prog_lba 20000 -1) -1))
       (assert (== (@prog_lba 2305843009213710336 4096) -1)))
+test the_volume_in_the_image_is_read_within_its_length:
+  (do (assert (== (@prog_site 65536 4096 65600) 0))
+      (assert (== (@prog_site 65537 4096 8192) 4096))
+      (assert (== (@prog_site 65537 4097 8192) -1))
+      (assert (== (@prog_site 65535 4096 8192) -1))
+      (assert (== (@prog_site 65536 0 8192) -1))
+      (assert (== (@prog_site 65536 -1 8192) -1))
+      (assert (== (@prog_site 65536 1 0) -1))
+      (assert (== (@prog_site 65539 1 8192) -1))
+      (assert (== (@prog_site 69632 1 16777216) -1))
+      (assert (== (@prog_site 65536 1 16777217) -1)))
 test program_learns_why_the_disk_is_refused:
   (do (assert (== (@prog_disk 0 5) 0))
       (assert (== (@prog_disk 1 0) 2))

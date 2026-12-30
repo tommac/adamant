@@ -96,9 +96,15 @@ fn head(Bytes)->Hd:
 ; Value position of header $1 in the lower-case head $0, or -1 (conditional requests and ranges).
 fn hdr_pos(Bytes Bytes)->I:(let ((p (@find $0 $1 0))) (if (< p 0) -1 (@ows_run $0 (w+ p (bytes_len $1)))))
 ; Host: 1 = baifai.dev, 2 = www.baifai.dev, 0 = anything else (this image carries no public documentation).
-fn host_kind(Bytes)->I:
+; $1 = the image carries a site of its own: then 3 is a name that is not the site's nor one that every machine has
+fn host_kind(Bytes B)->I:
   (let ((c (@find $0 b"3a" 0)) (h (@lower (if (< c 0) $0 (@sl $0 0 c)))))
-    (if (== h (@t_host_baifai)) 1 (if (== h (@t_host_www_baifai)) 2 0)))
+    (if (== h (@t_host_baifai)) 1 (if (== h (@t_host_www_baifai)) 2
+      (if (! $1) 0 (if (| (== (@at $0 0) 91) (| (@host_ip4 h 0) (| (== h (@s "adamant.baifai.dev")) (| (== h (@s "adamant.local")) (== h (@s "localhost")))))) 0 3)))))
+fn host_ip4(Bytes I)->B ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
+  (if (>= $1 (bytes_len $0)) true (let ((c (@at $0 $1))) (if (| (== c 46) (@is_dig c)) (@host_ip4 $0 (+ $1 1)) false)))
+; Does the image carry a site with documentation? The image alone says so, not a file.
+fn has_docs(Os)->B:(== (@r $0 320) 1)
 fn etag_eq(Bytes I)->I:
   (let ((p (@hdr_pos (@lower $0) (@t_hdr_inm))))
     (if (< p 0) 0
@@ -186,7 +192,7 @@ fn headers(Os I Bytes I I Bytes)->Bytes:
       (@opt (== (bits m 1 1) 1) (@t_hdr_referrer))
       (@opt (== (bits m 2 1) 1) (@t_hdr_xfo))
       (@opt (== (bits m 3 1) 1) (@t_hdr_coop))
-      (@opt (& (& (== (bits m 4 1) 1) (== (bits m 5 1) 0)) (== (bits x 57 1) 1)) (@t_hdr_csp))
+      (@opt (& (& (== (bits m 4 1) 1) (== (bits m 5 1) 0)) (== (bits x 57 1) 1)) (if (@has_docs $0) (@t_hdr_csp_site) (@t_hdr_csp)))
       (@opt (== (bits m 7 1) 1) (@t_hdr_hsts))
       (@opt (== (bits m 6 1) 1) (@t_hdr_cors))
       (if (== (bits m 5 1) 1) (@t_cc_nostore)
@@ -455,11 +461,14 @@ fn mcp_say(Os Mq I I I)->Rp:
             (_ (if (== (.0 uri) 2) (@json o (@mcp_route_v2 $3 0 1 $4) (@t_rpc_err_400))
                   (@json o wd (@j (list Bytes open (@res_read (if (== (.0 uri) 0) (@t_res_default_uri) (.1 uri))) (@s "}"))))))))))))
 
+; Nobody is asking, and the image carries documentation: the server for it answers, which only ../bare has. This is no HTTP response.
+fn for_docs()->Bytes:(@s "docs")
+
 ; --- one HTTP exchange -----------------------------------------------------------------------------------
 fn route(Os Rq Bytes)->Rp:
   (let ((p (.1 $1)))
     (if (& (== (.3 $1) 3) (== p (@t_path_acp))) (@acp $0 $1 $2)
-      (if (== p (@t_path_mcp)) (@mcp $0 $1 $2)
+      (if (== p (@t_path_mcp)) (if (& (== (@r $0 952) 0) (@has_docs $0)) (tup $0 (@for_docs)) (@mcp $0 $1 $2))
         (if (@has p 0 (@t_prefix_adamant)) (@admin $0 $1 (@from p 10) $2)
           (if (@has p 0 (@t_prefix_baifai)) (@admin $0 $1 (@from p 9) $2)
             (@public $0 $1 $2))))))
@@ -477,11 +486,12 @@ fn exchange_1(Os Bytes I)->Rp:
       (@early $0 st (case st (431 (@t_err_http_431)) (413 (@t_err_http_413)) (505 (@t_err_http_505)) (_ (@t_err_bad_args))))
       (if (== (@http_cleartext_refused (@tls_path t) (bits (.11 h) 16 8) $2) 1) (@early $0 403 (@t_err_tls))
         (if (| (!= (@http_body_state (.2 h) (bytes_len body)) 1) (> (bytes_len p) 140)) (@early $0 400 (@t_err_bad_args))
-          (if (== (@beacon_host_redirect (@host_kind (@sl raw (.8 h) (w+ (.8 h) (.9 h)))) $2 (if (@is_acme p) 1 0)) 1)
+          (if (== (@host_kind (@sl raw (.8 h) (w+ (.8 h) (.9 h))) (@has_docs $0)) 3) (@not_found $0 (@beacon_reply_pack 404 3 1 (@beacon_headers 404 0 1 $2)))
+          (if (== (@beacon_host_redirect (@host_kind (@sl raw (.8 h) (w+ (.8 h) (.9 h))) (@has_docs $0)) $2 (if (@is_acme p) 1 0)) 1)
             (tup $0 (@headers $0 (@beacon_reply_pack 301 2 0 (@beacon_headers 301 1 0 $2)) b"" 0 0
               (@with_q (bytes_concat (@t_https_baifai) p) qc)))
             (let ((c (@identify $0 (@sl raw (.6 h) (w+ (.6 h) (.7 h))))))
-              (if (== (.1 c) 429) (@early (.0 c) 429 (@t_err_tries)) (@route (.0 c) rq body))))))))
+              (if (== (.1 c) 429) (@early (.0 c) 429 (@t_err_tries)) (@route (.0 c) rq body)))))))))
 ; $1 = raw request, $2 = 1 when it came over the trusted channel: the page, or the relay to it. Nobody is the
 ; caller before a credential was accepted, nor after the answer.
 fn exchange(Os Bytes I)->Rp:
@@ -499,7 +509,7 @@ fn told(Os I I)->Os:(let ((f (bits $1 1 1))) (@w (@w (if (== f 1) (@stirred $0) 
 fn stirred(Os)->Os:(@wb $0 1232 (@hmac (@rb $0 1232 32) (@s "failed")))
 ; $0 disk image or empty, $1 entropy, $2 instance id, $3 ticks since boot, $4 root key and rollback floor, $5 SHA-256 of the
 ; module -> state
-fn os_boot(Bytes Bytes Bytes I Bytes Bytes)->Bytes:(@pack (@boot $0 $1 $2 $3 $4 $5))
+fn os_boot(Bytes Bytes Bytes I Bytes Bytes)->Bytes:(@pack (@boot $0 $1 $2 $3 $4 $5 (@factory (@site_files))))
 ; $0 state, $1 raw HTTP request, $2 flags, $3 ticks since boot -> u32 length, state, raw response
 fn os_handle(Bytes Bytes I I)->Bytes:(@out (@exchange (@told (@unpack $0) $2 $3) $1 (band $2 1)))
 fn os_disk(Bytes)->Bytes:(@disk_image (@unpack $0))

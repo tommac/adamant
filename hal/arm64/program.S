@@ -672,7 +672,28 @@ prog_op_random:                         // 6 address, length
 
 prog_op_read:                           // 7 block, address, length
     mov  w26, #2
-    b    1f
+    cmp  x0, #65536
+    b.lo 1f
+    mov  x23, x1                // the volume that this image was built with
+    mov  x24, x2
+    mov  x1, x2
+    addr x9, default_cow_begin
+    addr x2, default_cow_end
+    sub  x2, x2, x9
+    invoke prog_site
+    tbnz x0, #63, prog_refused
+    mov  x25, x0
+    mov  x0, x23
+    mov  x1, x24
+    bl   prog_arena
+    cbz  x0, prog_refused
+    addr x1, default_cow_begin
+    add  x1, x1, x25
+    mov  x0, x23
+    mov  x2, x24
+    bl   user_put
+    mov  x0, #0
+    b    prog_answer
 prog_op_check:                          // 17 the same: 0 when the disk has these bytes there
     mov  w26, #3
     b    1f
