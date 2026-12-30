@@ -33,3 +33,52 @@ fn task_root(I I I)->I:(if (== $0 1) $2 $1)
 fn task_step(I I I)->I
   ! (if (== $ret 2) (& (< $1 $0) (> $1 15) (== $2 1)) (if (== $ret 1) (== $1 1) (== $ret 0))):
   (if (== $1 1) 1 (if (== $2 1) (if (> $1 15) (if (< $1 $0) 2 0) 0) 0))
+
+; --- budgets: what a task has left of something -------------------------------------------------
+; -1 = no limit, otherwise 0 to 2^53 - 1, which every JSON reader keeps exactly. A budget is divided, never copied: what leaves one
+; number arrives in another, and the promises say so. Order: seals, writes, bytes, orders, amount, steps.
+fn left_ok(I)->B:(if (== $0 -1) true (if (>= $0 0) (<= $0 9007199254740991) false))
+; What is left of $0 after $1 went to a child, was held for an order or was spent, or -2: there is not that much. Only from no
+; limit comes no limit.
+fn left_after(I I)->I
+  ! (if (== $ret -2) true (if (== $0 -1) (== $ret -1) (& (>= $ret 0) (>= $1 0) (<= $ret $0) (== (w+ $ret $1) $0)))):
+  (if (@left_ok $0) (if (@left_ok $1) (if (== $0 -1) -1 (if (== $1 -1) -2 (if (<= $1 $0) (w- $0 $1) -2))) -2) -2)
+; What somebody with $0 has when $1 comes back. Never more than both together.
+fn left_back(I I)->I
+  ! (if (== $0 -1) (== $ret -1) (if (& (>= $0 0) (>= $1 0) (<= $0 9007199254740991) (<= $1 9007199254740991)) (& (>= $ret $0) (<= $ret (w+ $0 $1)) (<= $ret 9007199254740991)) (== $ret $0))):
+  (if (== $0 -1) -1 (if (& (>= $0 0) (<= $0 9007199254740991)) (if (& (>= $1 0) (<= $1 9007199254740991)) (if (<= $1 (w- 9007199254740991 $0)) (w+ $0 $1) 9007199254740991) $0) $0))
+; A count of what was spent or is held, $0, with $1 more. It never falls.
+fn count_up(I I)->I
+  ! (if (& (>= $0 0) (>= $1 0) (<= $0 9007199254740991) (<= $1 9007199254740991)) (& (>= $ret $0) (<= $ret (w+ $0 $1)) (<= $ret 9007199254740991)) (== $ret $0)):
+  (if (& (>= $0 0) (<= $0 9007199254740991)) (if (& (>= $1 0) (<= $1 9007199254740991)) (if (<= $1 (w- 9007199254740991 $0)) (w+ $0 $1) 9007199254740991) $0) $0)
+; May a child get $1 from a maker who has $0 left, when a place for it costs $2 as well? Only no limit gives no limit.
+fn gives(I I I)->B ! (if $ret (if (== $0 -1) true (& (>= $1 0) (>= $2 0) (<= $1 $0) (<= $2 (w- $0 $1)))) true):
+  (if (@left_ok $0) (if (@left_ok $1) (if (& (>= $2 0) (<= $2 1)) (if (== $0 -1) true (if (== $1 -1) false (if (<= $1 $0) (<= $2 (w- $0 $1)) false))) false) false) false)
+; What of a hold of $0 is given back when $1 of it was charged, or -1: more was charged than held.
+fn hold_rest(I I)->I ! (if (== $ret -1) true (& (>= $ret 0) (>= $1 0) (== (w+ $ret $1) $0))):
+  (if (& (>= $0 0) (>= $1 0)) (if (<= $1 $0) (w- $0 $1) -1) -1)
+; Places: somebody other than the owner ($0) never takes one of the last 8, so the owner can always make a task. $1 = tasks that stay in the table
+fn task_place(I I)->B ! (if $ret (if (== $0 1) (< $1 64) (< $1 56)) true):(if (>= $1 0) (if (== $0 1) (< $1 64) (< $1 56)) false)
+
+; --- conditions, orders, branches and handoff ------------------------------------------------------
+; May an order be signed? $0 = its amount, $1 = the largest one the task may place, $2 = now, $3 = until when it is valid,
+; $4 = when the task ends (0 = never), $5 = 1 when the recipient was read from the place the task's maker named
+; Returns: 200 = YES, 422 = NO_SUCH_AMOUNT, 403 = MORE_THAN_ALLOWED, 404 = NOT_A_RECIPIENT, 408 = NOT_THAT_LONG
+fn order_admit(I I I I I I)->I
+  ! (if (== $ret 200) (& (>= $0 1) (<= $0 $1) (<= $0 9007199254740991) (< $2 $3) (@task_ends $4 $3) (== $5 1)) true):
+  (if (>= $0 1) (if (<= $0 9007199254740991) (if (<= $0 $1) (if (== $5 1) (if (< $2 $3) (if (@task_ends $4 $3) 200 408) 408) 404) 403) 422) 422)
+; State of an order after something was heard about it: $0 = its state (1 unknown, 2 settled, 3 void), $1 = what is said (2 or 3), $2 = 1 when a
+; receipt of the recipient or a maker of the task says so. 0 = it stays as it is. What is settled or void stays that.
+fn order_next(I I I)->I ! (if (== $ret 0) true (& (== $0 1) (== $2 1) (| (== $ret 2) (== $ret 3)) (== $ret $1))):
+  (if (== $0 1) (if (== $2 1) (if (== $1 2) 2 (if (== $1 3) 3 0)) 0) 0)
+; May a branch be adopted? $0 = generation it was made from, $1 = generation now, $2 = version that was tested, $3 = version now,
+; $4 = 1 when the caller made the branch, or made its maker, $5 = 1 when the task of the branch is live
+; Returns: 200 = YES, 404 = NOT_YOURS, 410 = ENDED, 409 = PUBLISHED_STATE_CHANGED, 412 = BRANCH_CHANGED
+fn adopt_admit(I I I I I I)->I
+  ! (if (== $ret 200) (& (== $0 $1) (== $2 $3) (== $4 1) (== $5 1)) true):
+  (if (== $4 1) (if (== $5 1) (if (== $2 $3) (if (== $0 $1) 200 409) 412) 410) 404)
+; Is the largest amount or the time $1 of a task within that of its maker, $0?
+fn no_more(I I)->B:(<= $1 $0)
+; Number of the seal that acts for a task from now on: $0 = the one until now, $1 = the newest number of the machine. The old one never comes back.
+fn hand_on(I I)->I ! (if (== $ret 0) true (& (> $ret $0) (> $ret $1) (<= $ret 4294967295))):
+  (if (>= $0 16) (if (>= $1 $0) (if (< $1 4294967295) (w+ $1 1) 0) 0) 0)
