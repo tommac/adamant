@@ -8,7 +8,8 @@ import time
 from pathlib import Path
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[2] / "tools"), str(Path(__file__).resolve().parent)]
-from machine import TRAPS, Arena, Cut, Disk, Late, Stopped  # noqa: E402
+from machine import TRAPS, Cut, Disk, Late, Stopped  # noqa: E402
+from signer import Arena  # noqa: E402
 
 MB = 1 << 20
 

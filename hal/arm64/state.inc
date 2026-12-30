@@ -1,5 +1,5 @@
 // ============================================================================
-// Adamant OS 1.2 — 160 MiB Physical Workspace & Control Block Offsets (AArch64)
+// Adamant OS 1.2 — 211 MiB Physical Workspace & Control Block Offsets (AArch64)
 // Preserved Executive Registers across all BAIFAI & HAL calls:
 //   x19 = STATE Control Block physical base (WS + WS_STATE_OFF)
 //   x20 = Active BAIFAI Generation-2 RO+X code delta (stage2 - kernel_begin)

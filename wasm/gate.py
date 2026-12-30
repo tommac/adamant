@@ -156,7 +156,8 @@ ONLY = {
     "dr_apply": {"draft_publish", "br_settle"},
     "wlive": {"commit_bank", "reserved", "kv_tx", "svc_deploy", "svc_probe", "live64", "snap_create", "recover", "aud_ring", "br_view", "br_copy", "br_settle", "adopt_put"},
     "live64": {"svc_run", "svc_keep"},
-    "wdisk": {"on_disk", "snap_create", "refusals_save"},
+    # In the image's program the volumes are on the disk: st_slim drops their copies in memory, st_fetch reads a snapshot again, which snap_load authenticates
+    "wdisk": {"on_disk", "snap_create", "refusals_save", "st_slim", "st_fetch"},
     "on_disk": {"commit_bank", "reserved"},
     "reserved": {"reserve"},
     "reserve": {"kv_tx"},
@@ -557,6 +558,10 @@ def capped(src: Source) -> list[str]:
     return [n for n, f in src.fns.items() if f.dec and any(map(reached, tree(f.dec)))]
 
 
+# The promise of own_grant takes 8.2 GiB with BAIFAI 2.2.0, which stops at 8 unless told otherwise; the others take a fraction of that.
+MEMORY_MIB = "14336"
+
+
 def prove(module: str) -> list[tuple[str, str]]:
     """Refusals of the strict gate as (code, function); empty when the module is accepted."""
     host = os.environ.get("BAIFAI_BIN", build.BAIFAI / "target/release/baifai")
@@ -564,7 +569,7 @@ def prove(module: str) -> list[tuple[str, str]]:
         src, out = Path(tmp) / "authority.bfc", Path(tmp) / "authority.bf"
         src.write_text(module, encoding="utf-8")
         r = subprocess.run([str(host), "--json", "build-total", "--no-cache", str(src), str(out)], text=True, capture_output=True,
-                           env=os.environ | {"BAIFAI_COMPILER": str(build.ROOT / "toolchain/rebuilt.bf")})
+                           env=os.environ | {"BAIFAI_COMPILER": str(build.ROOT / "toolchain/rebuilt.bf"), "BAIFAI_MAX_MEMORY": MEMORY_MIB})
         try:
             rep = json.loads(r.stdout or r.stderr)
         except ValueError:

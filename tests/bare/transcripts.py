@@ -10,7 +10,8 @@ import time
 from pathlib import Path
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[2] / "tools"), str(Path(__file__).resolve().parent)]
-from machine import Arena, Disk  # noqa: E402
+from machine import Disk  # noqa: E402
+from signer import Arena  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 TOGETHER = {"SHOP2": "SHOP1"}     # goes on where the other one ends

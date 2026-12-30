@@ -55,6 +55,8 @@ fn st_slim(Os I)->Os ~ (clamp (- 10 $1) 0 10):
   (if (>= $1 10) (if (== (@r $0 2264) 0) $0 (@w $0 2264 0))
     (let ((b (@disk $0 $1)) (a (@r $0 96)) (keep (if (< $1 2) (| (== a 0) (== a (+ $1 1))) (<= (bytes_len b) 256))))
       (@st_slim (if (| keep (== (bytes_len b) 0)) $0 (@wdisk $0 $1 (if (< $1 2) b"" (@sl b 0 256)))) (+ $1 1))))
+; State $0 with snapshot $1 as the disk has it. Whoever uses it checks its MAC first (snap_load).
+fn st_fetch(Os I)->Os eff(fs.read):(@wdisk $0 (+ $1 1) (@st_volume (+ $1 1)))
 ; Volumes of format 1 (up to version 1.0) hold the owner's verifier, the instance id and the TLS key in the clear. A new machine has no use for them, so those
 ; bytes are cleared in all ten places. The files and records stay where an operator can still recover them.
 fn st_scrub(I)->B eff(fs.read fs.write) ~ (clamp (- 10 $0) 0 10):

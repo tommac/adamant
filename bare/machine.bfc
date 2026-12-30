@@ -88,7 +88,7 @@ fn km_does(Km I I Bytes)->(* Km Bytes) eff(fs.read fs.write):
   (let ((a (@exchange (@told (.0 $0) $1 $2) $3 $1)) (w (@r (.0 a) 2264)))
     (if (== w 0) (if (== (.1 a) (@for_docs)) (@km_docs $0 $1 $2 $3 (.0 a)) (@km_keep $0 $1 $2 $3 a))
       ; It needs snapshot w - 1, of which only a stub is in memory.
-      (let ((k (@km_os $0 (@wdisk (.0 $0) (+ w 1) (@st_volume (+ w 1)))))) (@km_keep k $1 $2 $3 (@exchange (@told (.0 k) $1 $2) $3 $1)))))
+      (let ((k (@km_os $0 (@st_fetch (.0 $0) w)))) (@km_keep k $1 $2 $3 (@exchange (@told (.0 k) $1 $2) $3 $1)))))
 ; The documentation server answers, for the machine $4. The index of its catalog stays with the machine.
 fn km_docs(Km I I Bytes Os)->(* Km Bytes) eff(fs.read fs.write):
   (let ((d (@dx_of (.7 $0) (.1 $4)))) (@km_keep (@km_dx $0 d) $1 $2 $3 (@docs_http $4 $3 d $1)))

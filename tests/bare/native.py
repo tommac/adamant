@@ -14,18 +14,19 @@ import sys
 sys.path[:0] = [str(Path(__file__).resolve().parents[2] / "tools"), str(Path(__file__).resolve().parent)]
 os.environ.setdefault("BARE_CPU", "hvf")
 import machine  # noqa: E402
-from machine import BLOCK, Arena, Disk  # noqa: E402
+from machine import BLOCK, Disk  # noqa: E402
+from signer import Arena  # noqa: E402
 
 BLOCKS = [16384, 24576] + [32768 + 2048 * i for i in range(8)]
 LOGS = [17920, 26112]
-FLOOR, SIGN = 16, 18
+FLOOR = 16
 
 
 class Kernel(Arena):
     """An arena whose supervisor also keeps a rollback floor. With `broken` the disk fails."""
 
     def __init__(self, image: bytes, disk: Disk, floor: bytes = bytes(40), **kw):
-        self.floor, self.broken, self.floors, self.signs = floor, False, 0, 0
+        self.floor, self.broken, self.floors = floor, False, 0
         super().__init__(image, disk, **kw)
 
     def call(self, op: int, a: list[int]) -> int | None:
@@ -36,14 +37,6 @@ class Kernel(Arena):
                 return -14
             self.floor, self.floors = bytes(self.cpu.read(a[0], a[1])), self.floors + 1
             return 0
-        if op == SIGN:
-            from cryptolib import signed
-            if not self.shown(a[1], a[2]) or not self.inside(a[3], 72):
-                return -14
-            out = signed(a[0], bytes(self.cpu.read(a[1], a[2])))
-            self.signs += 1
-            self.cpu.write(a[3], out)
-            return len(out)
         return super().call(op, a)
 
 

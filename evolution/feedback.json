@@ -3,7 +3,7 @@
   "project": "Adamant OS 1.0",
   "target_architecture": "aarch64-uefi-bare-metal",
   "signed_population_modified": false,
-  "active_guest_compiler_sha256": "4542965b0d9f24e64b836ee3ffa89f052a994f8381b8c882ae52fd8ca6906fe0",
+  "active_guest_compiler_sha256": "e1ecab6985814e6b205fd3bec2028c1e03b266cdecf5625962798b85ef128beb",
   "entries": [
     {
       "iteration": 1,
@@ -383,6 +383,42 @@
       "observation": "The native backend runs a fast routine in place of a function whose content hash it knows. Adamant's ld64 differs from the known one only in w+ for + on the offset, so it was not recognized and nothing said so. The backend copies small functions into their callers and counts the operations before it copies the calls inside them: each ld64 became eight loads with eight checks of the bounds. The image's program had 6,031 single byte loads and 1,222,160 bytes. With 14 fast routines for these helpers it has 669,504. A first version had three more, for `put`; they never let the collector run, and calls ended that had worked before.",
       "proposal": "(1) A fast routine names a specification, and the prover shows for a function that both give the same for all inputs. (2) The build lists functions that differ from a known one in few operations. (3) What is copied in is counted after its own calls were copied in. (4) A routine states how much memory it can take, and the backend looks for the collector before one that can take more than the reserve.",
       "acceptance_test": "Adamant's wasm/lib.bfc, unchanged, runs the 8-byte load of the runtime for ld64. A variant that reads one byte less is not bound and is listed as a near miss. The program of the image is below 700,000 bytes without routines of its own in bare/rt.bfc. Four `put` in a row on a text of a megabyte work in a heap with a half of 12 MiB."
+    },
+    {
+      "iteration": 31,
+      "id": "BFC-SECRET-TIME-047",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "Public keys and signatures of the image had been made by assembly whose time doesn't depend on the key. The rewrite in BAIFAI gave the same answers, passed 160 security tests and branched on the bits of the P-256 key (`pj_mulg`). The comparison of a seal's tag used `==`, which stops at the first difference. No tool said anything: both programs compute the same function. It was found by reading what the old test had asserted.",
+      "proposal": "(1) A type or mark for secret bytes and integers that spreads through every operation. (2) The checker refuses it as the condition of `if`, `match` or `case`, as an index, a length or an operand of an operation whose time depends on its values, unless the function declares it open. (3) `==` on secret bytes is compiled to a comparison of fixed time. (4) The evidence of a build names the functions for which this holds, for the source and for the machine code separately.",
+      "acceptance_test": "`pj_mulg` with a marked key is refused with the line of the branch. A ladder with a constant-time selection is accepted. The tag comparison of `seal_accept` compiles, and its machine code has no branch between the first and the last byte. A control that declares the key open is accepted and named in the evidence."
+    },
+    {
+      "iteration": 31,
+      "id": "BFC-CHECKED-UNITS-048",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "82 policy functions had machine code that Lean had checked, and the program at EL0 had its own unproven copies of them, made by another backend. A harness now replaces them by jumps into the checked code (`tools/checked_code.py`), found by the hash of each function's content.",
+      "proposal": "(1) The native backend takes a table: hash of a function, calling convention, address or relocation. (2) A function in the table isn't compiled; its callers use the given address. (3) The evidence lists which functions of a program run checked code and which run code of this backend.",
+      "acceptance_test": "The image's program has no copy of the 82 functions, without a tool of Adamant's own. An entry whose hash isn't that of a function of the program stops the build. The evidence names 82 functions as checked and the others as tested."
+    },
+    {
+      "iteration": 31,
+      "id": "BFC-JOIN-REPLACE-049",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "A change of 256 bytes in a volume of 6 MiB is written as a join of three slices, which makes copies of the parts before it makes the result. Two or three such steps in one request decided how much memory the whole machine has to reserve for its program.",
+      "proposal": "(1) `(bytes_put b offset new)` and a form for a list of places: one allocation, proven equal to the join of slices. (2) When the old value isn't used again, the bytes are changed in place. (3) The compiler reports the greatest number of bytes that a function can take, as a formula over the lengths of its arguments.",
+      "acceptance_test": "Adamant's `put` makes one copy, or none when its argument has no other use. The largest request of the suite needs at most half of the memory it needs now. The reported bound is never below what a run takes."
+    },
+    {
+      "iteration": 31,
+      "id": "BFC-BARE-CONVENTION-050",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "Adamant replaces 40 declarations of BAIFAI's backend and runtime by name (`bare/merge.bfc`). Three assumptions were found by failures: the carry flag after `svc` tells of an error, the first 64 bytes of the runtime's header are free, and the collector runs only when a function is entered. Nothing says when a new release changes one of them, only a name that isn't there any more.",
+      "proposal": "(1) A target is a value with stated fields: entry, stack, memory, calls, error convention, header fields kept for the embedder. (2) The native compiler takes it as an argument. (3) A program can be stopped from outside at any instruction, and the runtime says whether its state was being moved.",
+      "acceptance_test": "Adamant builds its program with BAIFAI's own files unchanged and one target of at most 150 lines. A target that lacks a field is refused by name."
     }
   ],
   "baifai_evolution_receipt_id": "8c5474942e0c8eaf73aba38ead1445227b0b9bd18dc1212affa79a3071519fab",

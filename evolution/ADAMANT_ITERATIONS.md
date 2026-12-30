@@ -3,8 +3,8 @@
 All language proposals recorded during the development of **Adamant OS 1.0** are
 stored as **unsigned proposals** in [`feedback.json`](feedback.json)
 (and emitted at build time to `target/adamant/draft.json`), strictly separated
-from the pinned signed BAIFAI compiler population (`toolchain/rebuilt.bf`,
-SHA-256 `4542965b0d9f24e64b836ee3ffa89f052a994f8381b8c882ae52fd8ca6906fe0`).
+from the pinned BAIFAI compiler (`toolchain/rebuilt.bf`, whose SHA-256 is in
+`toolchain/lock.json`).
 
 | Iteration | Proposal ID | Summary | Build Evidence Status |
 | :---: | :--- | :--- | :--- |
@@ -48,6 +48,10 @@ SHA-256 `4542965b0d9f24e64b836ee3ffa89f052a994f8381b8c882ae52fd8ca6906fe0`).
 | 30 | `BFC-MEASURE-CLAMP-044` | The compiler names a measure whose clamp an input can reach, and mutual recursion in which it doesn't get smaller | Unsigned proposal. Observed: an edit that looks for 256 bytes or more ended the whole server, also in the published Parley 1.2.1; 167 measures were rewritten |
 | 30 | `BFC-DROPPED-CONTRACTS-045` | A build that leaves contracts out says so in its evidence, with the functions concerned | Unsigned proposal. Observed: the browser build has no measures at run time, so its checks could not find what stops the native program |
 | 30 | `BFC-TUNED-MEANING-046` | A fast routine is bound to a function by a checked equality and not by the hash of its text; the compiler lists near misses, and copies a call in only by the size it grows to | Unsigned proposal. Observed: `w+` in place of `+` hid eight byte helpers from the backend. Written once more for Adamant they make the image 45% smaller |
+| 31 | `BFC-SECRET-TIME-047` | A parameter can be marked secret; the compiler refuses a branch, a memory address or a variable-time operation that depends on it, or says that it can't promise this | Unsigned proposal. Observed: the rewrite of signatures gave the right answers and took a time that depends on the key; no test and no tool noticed |
+| 31 | `BFC-CHECKED-UNITS-048` | A program can call machine code that was checked before, by the hash of its source, in place of compiling it again | Unsigned proposal. Working outside the language: `tools/checked_code.py` links 82 functions that Lean checked |
+| 31 | `BFC-JOIN-REPLACE-049` | Replacing bytes in a large value costs one allocation and says so, also for several places at once | Unsigned proposal. Observed: small changes in a volume decide how much memory the machine reserves |
+| 31 | `BFC-BARE-CONVENTION-050` | The conventions of a program without an operating system are part of the backend's stated interface | Unsigned proposal. Observed: three unstated assumptions of the native runtime, each found by a failure |
 
 ## Iteration 30: the same program without an operating system
 

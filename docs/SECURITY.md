@@ -9,7 +9,7 @@
   sections). This says how the image was built. It is not a security property.
 - **Totality Proof Gate (`FLAG_TOTAL_PROVEN`)**: All <!--n functions-->223<!--/n--> BAIFAI functions are
   compiled by the pinned self-hosted BAIFAI compiler (`toolchain/rebuilt.bf`,
-  SHA-256 `4542965b...`) with `--cross-check`. Every function carries a checked
+  whose SHA-256 is in `toolchain/lock.json`) with `--cross-check`. Every function carries a checked
   termination and bounds certificate (`total_proven: true`, acyclic call graph,
   at most <!--n max_stack_bytes-->1,664<!--/n--> bytes of stack inside a guarded `252 KiB` kernel stack).
 - **<!--n theorems_machine_code-->238<!--/n--> Lean 4 theorems about the machine code**: `proof/prove.py` decodes
@@ -32,7 +32,7 @@ Of the 695,604 executable bytes in the image, 77,484 (11.1%) are BAIFAI function
 
 Adamant implements its entire TLS 1.3 server stack (`TCP :443`) natively in
 BAIFAI functions (`crypto/*.bfc`) and handwritten AArch64 assembly
-(`hal/arm64/{tls13,crypto_runtime,p256,x509}.S`), which has been tested, not
+(`hal/arm64/{tls13,crypto_runtime,p256}.S`), which has been tested, not
 proven, and has had no independent audit:
 
 - **Cipher Suite & ALPN**: `TLS_CHACHA20_POLY1305_SHA256` (`0x1303`) with RFC 7301 ALPN `"http/1.1"`
@@ -49,7 +49,12 @@ proven, and has had no independent audit:
   generator with fast key erasure. With neither, the machine refuses to boot
 - **Timing**: instruction and address traces of the secret-dependent operations
   do not depend on the secret (`tests/security/test_crypto.py`), and
-  `PSTATE.DIT` is set where the CPU has it. Power, electromagnetic and
+  `PSTATE.DIT` is set where the CPU has it. Public keys and signatures of the
+  program at EL0, for attestations and certificate requests, are made by this
+  assembly too (call 18 of `program.S`; `tests/bare/signs.py` finds none of that
+  arithmetic in the program). The program computes HMACs, hashes and the seal of
+  the credential block itself. These have no branch on a secret in their source,
+  but nobody has traced that compiled code. Power, electromagnetic and
   microarchitectural channels were not examined
 - **Boot Power-On Self-Test (POST)**: every boot checks known answers for SHA-256,
   ChaCha20-Poly1305 with rejection of a changed ciphertext, X25519, Ed25519 and a
@@ -75,9 +80,12 @@ proven, and has had no independent audit:
    never more than the caller has. A field that `mint_cap` does not know is an error
    (`unknown_argument`), so a seal is never wider than its maker believes. The same
    holds for every argument of every tool and for the JSON bodies of the REST routes.
-   - The tag is HMAC-SHA-256 cut to 128 bits, over the capability word, serial,
-     expiry and a 64-bit epoch, under a key that is made at every boot. Seals
-     therefore end with a reboot. Kind and scope are checked at every use.
+   - The tag is HMAC-SHA-256 cut to 128 bits, over the capability word, number,
+     expiry, a 64-bit epoch and the path. On a disk that keeps the tasks its key is
+     made from the root key, so a seal outlives a restart as its task does. Without
+     such a disk the key is new at every start, because a number could be given
+     twice. Kind and scope are checked at every use, and so are the task of the seal
+     and every task above it.
    - A tree outside the seal answers **`404`**, with the same bytes as a path that
      does not exist. A missing right answers **`403`**. `tools/list` shows the tools
      that the seal can use, and no others. The audit log keeps the real reason.
@@ -96,8 +104,9 @@ proven, and has had no independent audit:
    Plumber, services and the `commit` flag. A commit needs every namespace that has
    uncommitted records, services or settings. `tests/security/test_authz_matrix.py` calls every operation
    of every interface with every single right or namespace missing. The table and
-   the decision are proven to compute what their source says. That the assembly
-   asks them is tested, not proven.
+   the decision are proven to compute what their source says. That every action of
+   the program needs such a decision is proven from its source (`wasm/gate.py`). The
+   compiled program is tested, not proven.
 5. **Only the owner replaces the owner token**: the new token is sent twice, has
    20 to 95 printable characters, and is committed before it is acknowledged.
 6. **Services** are private unless deployed with `public` (`ADMIN`). They can read
@@ -187,8 +196,8 @@ the same 26 checks of `verify-live` on another `t4g.nano`, without a stop and st
 
 - that it runs for days on EC2, or that other instance types behave the same;
 - that EBS honours Flush as assumed when the power fails;
-- how ENA and NVMe resets, DMA without coherency and the EL0 instruction limit
-  behave on Graviton.
+- how ENA and NVMe resets, DMA without coherency and the time limit of the
+  program behave on Graviton. The version in this tree has not run on EC2 at all.
 
 There has been no independent audit, and nothing here protects against a
 hypervisor, firmware or cloud account that works against you.

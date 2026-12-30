@@ -17,8 +17,9 @@ leakage).
 `Go`, and `Linux` altogether. The entire operating system boots directly from
 ARM64 UEFI firmware (`\EFI\BOOT\BOOTAA64.EFI`) into bare-metal AArch64 machine
 code: <!--n functions-->223<!--/n--> total BAIFAI functions (<!--n words-->19,371<!--/n--> AArch64 words, checked by
-<!--n theorems_machine_code-->238<!--/n--> Lean 4 theorems, <!--n proven_percent-->11.1%<!--/n--> of the executable bytes) and a larger
-handwritten hardware layer, which is tested and not proven (`0` bytes of C, `0` bytes of Rust, `0` bytes of Go).
+<!--n theorems_machine_code-->238<!--/n--> Lean 4 theorems, <!--n proven_percent-->11.1%<!--/n--> of the executable bytes), one BAIFAI program at EL0 with storage, credentials,
+tasks, services, HTTP and MCP, and a handwritten layer for boot, memory, drivers, TCP and TLS. The machine code of the program and of
+that layer is tested and not proven (`0` bytes of C, `0` bytes of Rust, `0` bytes of Go).
 
 Human end-users consume the **workloads** hosted on Adamant—fast HTTPS/HTTP web
 applications, REST/JSON endpoints, and transactional database-backed server
@@ -86,12 +87,12 @@ draft and the published file, and an audit log that can be asked for a part.
 
 ---
 
-## 3. Physical 160 MiB Bare-Metal Workspace & 4-Level `W^X` MMU Layout
+## 3. Physical 211 MiB Bare-Metal Workspace & 4-Level `W^X` MMU Layout
 
 The first instructions of the image check the exception level and that the
 firmware's MMU is on; otherwise it stops before it calls the firmware. An image
 entered at EL2 continues at EL1 on tables of its own. At boot,
-`hal/arm64/boot.S` allocates a 160 MiB workspace, terminates UEFI via
+`hal/arm64/boot.S` allocates a 211 MiB workspace, terminates UEFI via
 `ExitBootServices`, self-reassembles the BAIFAI kernel twice in RAM
 (`Gen1 -> Gen2`, requiring 100% byte identity with the reference image), and
 constructs 4-level 48-bit ARMv8 page tables (`L0 -> L1 -> L2 -> L3`, 4 KiB
@@ -108,13 +109,13 @@ flowchart TD
     CTL["WS + 0x00C0000 .. 0x00D0000 (64 KiB)<br/>Control Block: RW+NX"]
     DMA["WS + 0x00D0000 .. 0x0100000 (192 KiB)<br/>NVMe and ENA Queues and Buffers: RW+NX, Non-Cacheable"]
     PT["WS + 0x0100000 .. 0x0200000 (1 MiB)<br/>Page Tables: RO+NX Once They Are in Force"]
-    EL0["WS + 0x0200000 .. 0x0240000 (256 KiB)<br/>EL0: 8 KiB Handler Code, 4 KiB Stack, Everything Around Them UNMAPPED"]
-    NET["WS + 0x0300000 .. 0x1200000<br/>TCP Receive Buffers, TLS Sessions, HTTP Buffers: RW+NX"]
-    COW["WS + 0x1200000 .. 0x5400000<br/>Live, Staged and Readback Volume, 8 Snapshots, 6 MiB Each: RW+NX"]
-    TX["WS + 0x5400000 .. 0x9400000<br/>16 TCP Transmit Buffers, 4 MiB Each: RW+NX"]
-    DRAFT["WS + 0x9400000 .. 0x9A00000<br/>Drafts, 6 MiB: RW+NX"]
+    EL0["WS + 0x0200000 .. 0x0240000 (256 KiB)<br/>EL0: 8 KiB for the Self-Test, 4 KiB Stack, the Checked Policy Code for the Program: RO+X at EL0 Only, Unmapped Pages Between"]
+    NET["WS + 0x0240000 .. 0x0A00000<br/>Scratch, TCP Receive Buffers, TLS Sessions, One Response: RW+NX"]
+    TX["WS + 0x0A00000 .. 0x4A00000<br/>16 TCP Transmit Buffers, 4 MiB Each: RW+NX"]
+    PSTK["WS + 0x4A10000 .. 0x5210000 (8 MiB)<br/>The Program's Stack at EL0: RW+NX, Unmapped Memory on Both Sides"]
+    ARENA["WS + 0x5300000 .. 0xD300000 (128 MiB)<br/>The Program's Memory at EL0: Volume, Snapshots, Drafts, Tasks: RW+NX"]
 
-    EFI --> G0 --> STK --> GEN1 --> GEN2 --> CTL --> DMA --> PT --> EL0 --> NET --> COW --> TX --> DRAFT
+    EFI --> G0 --> STK --> GEN1 --> GEN2 --> CTL --> DMA --> PT --> EL0 --> NET --> TX --> PSTK --> ARENA
 ```
 
 `mmu_init_strict_wx` flushes active cache lines, switches `TTBR0_EL1` to the
@@ -137,7 +138,7 @@ A commit goes to the older of two areas, is flushed, read back and compared.
 The volume is structurally checked before every use and before every commit.
 
 
-Changed files wait in a bank of their own (`WS_DRAFT_COW_OFF`), in memory, with their author and the ETag of the file they replace.
+Changed files wait in a bank of their own, in the program's memory, with their author and the ETag of the file they replace.
 A commit takes the live volume, puts the caller's drafts into it and writes the result. `wasm/hal.bfc` does the bookkeeping;
 `draft_publish_ok` and `draft_quota_ok` in `fs/merkle_cow.bfc` decide.
 
@@ -152,8 +153,8 @@ A commit takes the live volume, puts the caller's drafts into it and writes the 
    `/api/<service>` (such as atomic counters, accumulators, watermarks, inventory
    floor debits, and keyed PRFs). A deployment names the handler's code by
    SHA-256, and the kernel compares it with the running code before every run.
-   Handlers run at EL0 and see two code pages and one stack page. After 1024
-   instructions, or on any fault, the kernel ends the run and reports it.
+   Handlers are functions of the program at EL0. A run that takes too long, or
+   any fault, is ended by the kernel, and what it had not made durable is undone.
 4. **Hash-Chained Security Audit Ring (`64 x 128B`)**: a record for every boot,
    change, refused change, minted or revoked seal, and power action, with the
    caller and the request number. Each link is an HMAC-SHA-256 over the previous

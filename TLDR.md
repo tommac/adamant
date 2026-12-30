@@ -4,7 +4,7 @@
 
 **Repository:** [https://github.com/tommac/adamant](https://github.com/tommac/adamant) · **Project Page:** [https://baifai.dev/adamant/](https://baifai.dev/adamant/) · **Live Graviton Node:** [https://adamant.baifai.dev/](https://adamant.baifai.dev/)
 
-**Adamant OS** is a bare-metal ARM64 cloud operating system and Native TLS 1.3 web/database/agent server (**Beacon**) built *by AI, for AI* in BAIFAI plus a larger body of handwritten AArch64 assembly (**`0` bytes C, `0` bytes Rust, `0` bytes Go, `0` bytes Linux**).
+**Adamant OS** is a bare-metal ARM64 cloud operating system and Native TLS 1.3 web/database/agent server (**Beacon**) built *by AI, for AI* in BAIFAI, with handwritten AArch64 assembly for boot, drivers, network and TLS (**`0` bytes C, `0` bytes Rust, `0` bytes Go, `0` bytes Linux**).
 
 ## How It Works in 30 Seconds
 
@@ -12,7 +12,7 @@
 2. **Two Machine-Native Control Planes (`ACP` + `MCP`):**
    - **`POST /_acp` (Binary Agent Capsule Protocol):** Zero-ASCII 64-byte `ADMNTACP` binary frames exchanging raw 64-bit BAIFAI registers, opcodes, and the SHA-256 digest of the volume in one round-trip.
    - **`POST /mcp` (25-Tool Namespace Portal + Open Public Docs MCP):** Standard Streamable HTTP MCP (`/.well-known/adamant.json`, `/llms.txt`). Anyone can connect **with zero token** (`claude mcp add --transport http adamant https://adamant.baifai.dev/mcp`) to query `adamant_about`, sanitized live `adamant_status`, and 5 `adamant://*` MCP resources; authorized agents unlock 23 operator tools across `/web`, `/kv`, `/dump`, `/factotum`, `/net`, `/srv`, `/plumb`, and `/sys`.
-3. **Policy Core Verified to ARM64 Machine Code:** All <!--n functions-->223<!--/n--> BAIFAI functions across <!--n modules-->20<!--/n--> `.bfc` modules compile with the self-hosted BAIFAI compiler (`toolchain/rebuilt.bf`) and pass the totality gate (`baifai build-total`, <!--n words-->19,371<!--/n--> AArch64 words). Lean 4 (`v4.37.1`) checks <!--n theorems_machine_code-->238<!--/n--> machine-code theorems about them (`proof/Arm64.lean`). That is <!--n proven_percent-->11.1%<!--/n--> of the executable bytes. The rest is handwritten assembly: tested, not proven.
+3. **Policy Core Verified to ARM64 Machine Code:** All <!--n functions-->223<!--/n--> BAIFAI functions across <!--n modules-->20<!--/n--> `.bfc` modules compile with the self-hosted BAIFAI compiler (`toolchain/rebuilt.bf`) and pass the totality gate (`baifai build-total`, <!--n words-->19,371<!--/n--> AArch64 words). Lean 4 (`v4.37.1`) checks <!--n theorems_machine_code-->238<!--/n--> machine-code theorems about them (`proof/Arm64.lean`). That is <!--n proven_percent-->11.1%<!--/n--> of the executable bytes. Storage, credentials, tasks, HTTP and MCP are a BAIFAI program at EL0, compiled by BAIFAI's native compiler. That machine code and the handwritten assembly under it are tested, not proven.
 
 ## Built-In Features
 
@@ -22,7 +22,7 @@ This describes the source in this tree. Release `v1.0.1` and earlier are weaker 
 - **Plan 9-Inspired `factotum` & Per-Agent `rfork` Capability Seals:** No interface returns a private key (`403`); the TLS key signs handshakes and certificate requests for itself (`sign_p256`), nothing else. On disk it is sealed under a key from a firmware variable. Files and key-value data are not encrypted, so protect the disk and its snapshots. Mint seals (`cap_*`, HMAC-SHA-256 cut to 128 bits) restricted to namespaces, rights and a lifetime (e.g. a web-publishing agent sees `/web`, while `/kv` and `/sys` return `404`) or to one path such as `/kv/orders/`, with `O(1)` revocation. Control requests work over TLS only.
 - **Drafts per Agent:** several agents can change the site at the same time. Each has its own drafts, a commit publishes only the caller's, and a change that its author has not seen is never overwritten (`409`).
 - **Authenticated Copy-on-Write Storage + Venti `/dump` Time-Travel:** Two NVMe areas with HMAC-SHA-256, flush and readback before a commit is reported, and refusal of changed, replayed or foreign volumes. 8 immutable (`405`) snapshots browsable live at `/dump/<0..7>/*` across reboots.
-- **Key-Value Database & Built-In Server Handlers:** Optimistic Compare-And-Swap (`409 Conflict`), prefix scans, Plumber port routing, `rcpu` evaluation, and `/api/*` endpoints backed by seven built-in handlers that run at EL0 with an instruction limit. A deployment names the handler's code by SHA-256; services are private unless deployed as public.
+- **Key-Value Database & Built-In Server Handlers:** Optimistic Compare-And-Swap (`409 Conflict`), prefix scans, Plumber port routing, `rcpu` evaluation, and `/api/*` endpoints backed by seven built-in handlers that run at EL0 with limits on time and memory. A deployment names the handler's code by SHA-256; services are private unless deployed as public.
 - **Hardware 4-Level ARMv8 `W^X` MMU & Bare-Metal Cloud Drivers:** page tables checked entry by entry (`Gen2` `RO+X`, `Gen1` and stack/worker guard pages unmapped, `SCTLR_EL1.WXN = 1`), dual-stack IPv4/IPv6 polling AWS Nitro **ENA** + **IMDSv2**, polling **EBS NVMe**, token-bucket SYN/CIDR firewall, Prometheus `/metrics`, and **ARM PSCI** (`HVC #0`) hardware reboot (median `3.24 s` in nine trials with an earlier image).
 
 ## Boot Your Own AWS Graviton Instance

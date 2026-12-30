@@ -112,7 +112,7 @@ _start:
     blr  x10
     cbnz x0, uefi_abort
 
-2:  ldr  x25, [sp, #96]         // x25 = 160 MiB Workspace physical base
+2:  ldr  x25, [sp, #96]         // x25 = 211 MiB Workspace physical base
     mov  x9, x25
     mov  x11, #WS_ZERO_BYTES
     add  x10, x25, x11
