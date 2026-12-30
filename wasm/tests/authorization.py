@@ -10,6 +10,9 @@ The variants are made from the sources, one change each:
   - a caller that does not compare a name with the path that limits the seal, compares it for
     the wrong tree, or for the owner;
   - a caller that ends a task without asking whether it governs that one, or makes a task that the kernel did not admit;
+  - a caller that writes where the conditions of the seal do not let it, or compares the name for the wrong tree or for the owner;
+  - a caller that writes a step down without asking whether the task can pay, asks about a step without cost, or about the owner;
+    that gives a task what its maker has not, conditions that do not fit, or more to a task that is not its own;
   - a promise of authz, az or az_if that is not kept;
   - a function that makes something last and does not write it down in the journal;
   - in a router, each arm alone, reached with operation 7.
@@ -67,9 +70,18 @@ CANARIES = {
 }
 # The same for names and principals: another key than the one compared, a key that is only as long, a principal of unknown origin.
 KEY = "(.0 (@kv_tx $0 $1 $1 0 0 $3 $4))"
+MAY_WRITE = "(@writes_to $0 $4 2 $1)"
 PATHS = {
-    "other_key": f"fn canary_other_key(Os Bytes Bytes I Au)->Os ? (@allowed 16 $3 $4):(if (@reaches $4 2 $2) {KEY} $0)",
-    "same_length": f"fn canary_same_length(Os Bytes Bytes I Au)->Os ? (@allowed 16 $3 $4):(if (@reaches $4 2 $2) (if (== (bytes_len $1) (bytes_len $2)) {KEY} $0) $0)",
+    "other_key": f"fn canary_other_key(Os Bytes Bytes I Au)->Os ? (@allowed 16 $3 $4):(if (@reaches $4 2 $2) (if {MAY_WRITE} {KEY} $0) $0)",
+    "same_length": f"fn canary_same_length(Os Bytes Bytes I Au)->Os ? (@allowed 16 $3 $4):(if (@reaches $4 2 $2) (if (== (bytes_len $1) (bytes_len $2)) (if {MAY_WRITE} {KEY} $0) $0) $0)",
+    "other_write_key": f"fn canary_other_write_key(Os Bytes Bytes I Au)->Os ? (@allowed 16 $3 $4):(if (@reaches $4 2 $1) (if (@writes_to $0 $4 2 $2) {KEY} $0) $0)",
+    "write_path_before": f"fn canary_write_path_before(Os Os Bytes I Au)->Os ? (@allowed 16 $3 $4):(if (@reaches $4 2 $2) (if (@writes_to $1 $4 2 $2) (.0 (@kv_tx $0 $2 $2 0 0 $3 $4)) $0) $0)",
+}
+# What a task has left counts in the state that the step is written into, and for the cost that is written down.
+SPEND = {
+    "paid_before": "fn canary_paid_before(Os Os I Bytes)->Os:(if (@pays $1 $2 $3) (@jot $0 $2 11 0 $3 $3) $0)",
+    "other_cost": "fn canary_other_cost(Os I Bytes Bytes)->Os:(if (@pays $0 $1 $2) (@jot $0 $1 11 0 $3 $2) $0)",
+    "other_payer": "fn canary_other_payer(Os I I Bytes)->Os:(if (@pays $0 $1 $3) (@jot $0 $2 11 0 $3 $3) $0)",
 }
 DROP = "(.0 (@draft_drop $0 $2 (tup 0 b\"\") 12 $3))"
 OTHERS = {
@@ -78,7 +90,8 @@ OTHERS = {
 }
 CONTROLS = {
     "control": "fn control(Os Bytes I Au)->Os:" + ASK % ("$3", "(== (.1 z) 200)"),
-    "control_key": f"fn control_key(Os Bytes Bytes I Au)->Os ? (@allowed 16 $3 $4):(if (@reaches $4 2 $1) {KEY} $0)",
+    "control_key": f"fn control_key(Os Bytes Bytes I Au)->Os ? (@allowed 16 $3 $4):(if (@reaches $4 2 $1) (if {MAY_WRITE} {KEY} $0) $0)",
+    "control_pay": "fn control_pay(Os I Bytes)->Os:(if (@pays $0 $1 $2) (@jot $0 $1 11 0 $2 $2) $0)",
     "control_own": f"fn control_own(Os Bytes I Au)->Os ? (== (@may 12 $3) 200):(if (== $2 (.2 $3)) {DROP} $0)",
 }
 
@@ -176,6 +189,30 @@ def variants(src: gate.Source, names: list[str]) -> list[tuple[str, str, str, se
                     (f"{name} asks about a task without rights", name, whole(put(t, (*p, 3), lambda _: "0")), used),
                     (f"{name} asks about a task that never ends", name, whole(put(t, (*p, 4), lambda _: "0")), used),
                     (f"{name} asks whether the owner's task is admitted", name, whole(put(t, (*p, 5), lambda _: OWNER)), used)]
+        for p in places(t, call({"@writes_to"})):
+            if p[0] < body:
+                continue
+            out += [(f"{name} does not ask about the seal's write path", name, whole(put(t, p, lambda _: "true")), used),
+                    (f"{name} asks about the write path for another tree", name, whole(put(t, (*p, 4), lambda x: "2" if x == "1" else "1")), used),
+                    (f"{name} asks about the write path for the owner", name, whole(put(t, (*p, 3), lambda _: OWNER)), used)]
+        for p in places(t, call({"@pays", "@affords"})):
+            if p[0] < body:
+                continue
+            out += [(f"{name} does not ask whether the task can pay", name, whole(put(t, p, lambda _: "true")), used),
+                    (f"{name} asks about a step without cost", name, whole(put(t, (*p, 4), lambda _: "(@zeros 48)")), used),
+                    (f"{name} asks whether the owner can pay", name, whole(put(t, (*p, 3), lambda _: "1")), used)]
+        for p in places(t, call({"@terms_fit"})):
+            if p[0] < body:
+                continue
+            out += [(f"{name} does not compare the conditions", name, whole(put(t, p, lambda _: "true")), used),
+                    (f"{name} compares the conditions with the owner's", name, whole(put(t, (*p, 3), lambda _: "1")), used),
+                    (f"{name} compares other conditions", name, whole(put(t, (*p, 5), lambda _: 'b""')), used)]
+        for p in places(t, call({"@feeds"})):
+            if p[0] < body:
+                continue
+            out += [(f"{name} does not ask who may add to the task", name, whole(put(t, p, lambda _: "true")), used),
+                    (f"{name} asks who may add to another task", name, whole(put(t, (*p, 3), lambda _: "16")), used),
+                    (f"{name} asks who may add to the task for the owner", name, whole(put(t, (*p, 2), lambda _: OWNER)), used)]
         for p in places(t, call({"@" + a for a in used})):
             if p[0] < body:
                 continue
@@ -235,8 +272,8 @@ def read_off(src: gate.Source) -> list[str]:
     for raw in gate.ONLY:
         if gate.around(with_fn(src, "around", f"fn around()->I:(let ((x (@{raw}))) 0)")) != ["around"]:
             bad.append(f"{raw} may be called from anywhere")
-    for name in gate.LASTS:
-        if gate.untold(with_fn(src, name, src.fns[name].raw.replace("(@jot ", "(@unsaid "))) != [name]:
+    for name, by in gate.LASTS.items():
+        if gate.untold(with_fn(src, name, src.fns[name].raw.replace(f"(@{by} ", "(@unsaid "))) != [name]:
             bad.append(f"{name} may leave out its journal entry")
     for how, value in {"written out": OWNER, "changed": "(tup (.0 $3) 5 (.2 $3) 0 b\"\")", "from a call": "(@other $3)", "named": "x"}.items():
         if gate.made_up(with_fn(src, "forger", f"fn forger(Os Bytes I Au)->Os:(let ((x {OWNER})) (.0 (@snap_create $0 13 {value})))")) != ["forger"]:
@@ -250,7 +287,7 @@ def main() -> None:
     (port, names), (parley, own) = gate.programs()
     bad = read_off(port)
     todo = [(port, *v) for v in variants(port, names)]
-    for kind, reached in ((CANARIES, "snap_create"), (PATHS, "kv_tx"), (OTHERS, "draft_drop")):
+    for kind, reached in ((CANARIES, "snap_create"), (PATHS, "kv_tx"), (OTHERS, "draft_drop"), (SPEND, "jot")):
         todo += [(port, f"canary {n}", f"canary_{n}", t, {reached}) for n, t in kind.items()]
     todo += [(port, n, n, t, set()) for n, t in CONTROLS.items()]
     todo += [(parley, *v) for v in variants(parley, own)]

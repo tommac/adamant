@@ -62,8 +62,8 @@ test back:(do
   (assert (== (@left_back -1 30) -1))
   (assert (== (@left_back 70 -1) 70))
   (assert (== (@left_back 9007199254740990 5) 9007199254740991))
-  (assert (== (@count_up 9007199254740990 5) 9007199254740991))
-  (assert (== (@count_up 3 4) 7)))
+  (assert (== (@tally_up 9007199254740990 5) 9007199254740991))
+  (assert (== (@tally_up 3 4) 7)))
 ; The example of the plan: 100 as 30, 30 and 40; 12 spent and the rest back; 5 of the second held. 18 + 25 + 40 + 5 + 12 = 100
 test example:(let ((r0 (@left_after (@left_after (@left_after 100 30) 30) 40)) (a (@left_after 30 12)) (b (@left_after 30 5)))
   (do (assert (== r0 0)) (assert (== (@left_back r0 a) 18)) (assert (== (+ (+ (+ (@left_back r0 a) b) 40) (+ 5 12)) 100))))

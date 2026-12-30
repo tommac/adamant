@@ -66,7 +66,7 @@ fn lin_says(Os I I)->Bytes:(let ((t (@lin $0)) (o (@lin_at t $1 0))) (if (< o 0)
 fn cost(I I I I I I)->Bytes:(@j (list Bytes (@st64 $0) (@st64 $1) (@st64 $2) (@st64 $3) (@st64 $4) (@st64 $5)))
 ; Number $3 / 8 of $1 and of $2 by one of the kernel's rules, and all six.
 fn one6(I Bytes Bytes I)->Bytes:
-  (let ((a (@ld64 $1 $3)) (b (@ld64 $2 $3))) (@st64 (case $0 (0 (@left_after a b)) (1 (@left_back a b)) (_ (@count_up a b)))))
+  (let ((a (@ld64 $1 $3)) (b (@ld64 $2 $3))) (@st64 (case $0 (0 (@left_after a b)) (1 (@left_back a b)) (_ (@tally_up a b)))))
 fn six(I Bytes Bytes)->Bytes:
   (@j (list Bytes (@one6 $0 $1 $2 0) (@one6 $0 $1 $2 8) (@one6 $0 $1 $2 16) (@one6 $0 $1 $2 24) (@one6 $0 $1 $2 32) (@one6 $0 $1 $2 40)))
 ; First of the six from $3 on that $0 does not have as often as $1 asks for, or -1. $2 = places that go with it
@@ -103,9 +103,9 @@ fn six_some(S Bytes I)->Bytes:(@opt (!= (@sl $1 $2 (w+ $2 48)) (@zeros 48)) (@si
 fn row_json(Bytes I)->Bytes:
   (@j (list Bytes (@six_json ",\"left\":{" $0 (w+ $1 160) 1) (@six_some ",\"spent\":{" $0 (w+ $1 208)) (@six_some ",\"held\":{" $0 (w+ $1 256))
     (@opt (> (@ld64 $0 (w+ $1 352)) 0) (@j (list Bytes (@s ",\"write\":\"") (@esc (@lin_text $0 (w+ $1 352))) b"22")))
-    (@opt (> (@ld64 $0 (w+ $1 408)) 0) (@j (list Bytes (@s ",\"order\":{\"to\":\"") (@esc (@lin_text $0 (w+ $1 408))) (@s "\",\"max\":") (@dec (@ld64 $0 (w+ $1 464))) (@s ",\"unit\":\"") (@unit $0 (w+ $1 472)) (@s "\"}"))))))
+    (@opt (> (@ld64 $0 (w+ $1 408)) 0) (@j (list Bytes (@s ",\"order\":{\"to\":\"") (@esc (@lin_text $0 (w+ $1 408))) (@s "\",\"max\":") (@dec (@ld64 $0 (w+ $1 464))) (@s ",\"unit\":\"") (@coin $0 (w+ $1 472)) (@s "\"}"))))))
 ; Eight characters, filled up with zeros
-fn unit(Bytes I)->Bytes:(let ((x (@sl $0 $1 (w+ $1 8))) (e (@find x b"00" 0))) (@esc (if (< e 0) x (@sl x 0 e))))
+fn coin(Bytes I)->Bytes:(let ((x (@sl $0 $1 (w+ $1 8))) (e (@find x b"00" 0))) (@esc (if (< e 0) x (@sl x 0 e))))
 fn you_left(Os)->Bytes:(let ((t (@lin $0)) (o (@lin_at t (@r $0 976) 0))) (@opt (>= o 0) (@row_json t o)))
 
 ; --- changes of the table that go with an entry in the journal --------------------------------------
@@ -203,11 +203,11 @@ fn task_end(Os I S I Au)->(* Os I) ? (& (@allowed 35 $3 $4) (@governs $4 $1 (@li
 ; End all of them.
 fn tasks_end(Os I Au)->Os ? (@allowed 36 $1 $2):
   (let ((o (@jot_free $0 (.2 $2) $1 0 (@s "factotum:revoke_all")))) (@wlin o (.0 (@lin_end (@lin o) 1 (@lin o) 0 0))))
-; Task $1 gets $2 more from the caller.
-fn task_give(Os I Bytes I Au)->Os ? (& (@allowed 35 $3 $4) (& (@feeds $4 $1 (@lin $0)) (@pays $0 (.2 $4) $2))):
-  (let ((x (bytes_concat (@s "factotum:give ") (@dec $1))) (o (@jot_give $0 (.2 $4) $1 $2 x)) (t (@lin o)) (a (@lin_at t $1 0))
+; Task $1 gets $2 more from the caller. $3 = the event, whose text ends with its number
+fn task_give(Os I Bytes S I Au)->Os ? (& (@allowed 35 $4 $5) (& (@feeds $5 $1 (@lin $0)) (@pays $0 (.2 $5) $2))):
+  (let ((x (bytes_concat (@s $3) (@dec $1))) (o (@jot_give $0 (.2 $5) $1 $2 x)) (t (@lin o)) (a (@lin_at t $1 0))
         (t1 (@row_put (@row_put t a 160 (@six 1 (@sl t (w+ a 160) (w+ a 208)) $2)) a 304 (@six 1 (@sl t (w+ a 304) (w+ a 352)) $2))) (r (@lin_at t1 (@ld64 t1 (w+ a 16)) 0)))
-    (@aud_ring (@wlin o (if (| (== r a) (!= (.2 $4) 1)) t1 (@row_put t1 r 304 (@six 1 (@sl t1 (w+ r 304) (w+ r 352)) $2)))) x 200))
+    (@aud_ring (@wlin o (if (| (== r a) (!= (.2 $5) 1)) t1 (@row_put t1 r 304 (@six 1 (@sl t1 (w+ r 304) (w+ r 352)) $2)))) x 200))
 
 ; --- the operations of adamant_factotum ---------------------------------------------------------
 fn t_no_task(Os S I)->Tr:
@@ -237,10 +237,11 @@ fn given(Os Bytes B)->Bytes:
 fn t_give(Os Bytes I Au)->Tr ? (@allowed 35 $2 $3):
   (let ((p (@ju $1 (@s "\"principal\"") 10)) (b (@budget_arg $1)) (n (.1 p)) (z (.1 b)) (g (@j (list Bytes (@st64 (.1 (@six_ask z 0))) (@st64 (.1 (@six_ask z 1))) (@st64 (.1 (@six_ask z 2))) (@st64 (.1 (@six_ask z 3))) (@st64 (.1 (@six_ask z 4))) (@st64 (.1 (@six_ask z 5)))))))
     (if (| (!= (.0 p) 1) (!= (.0 b) 1)) (@args $0)
-      (if (! (@feeds $3 n (@lin $0))) (@t_no_task $0 "give" n)
+      (if (@feeds $3 n (@lin $0))
         (if (@pays $0 (.2 $3) g)
-          (let ((o (@task_give $0 n g $2 $3)) (t (@lin o))) (@ok o (@j (list Bytes (@s "{\"ok\":true,\"principal\":") (@dec n) (@row_json t (@lin_at t n 0)) (@s "}")))))
-          (let ((o (@unpaid $0 (.2 $3) g))) (tup o 402 (@t_err_budget o)))))))
+          (let ((o (@task_give $0 n g "factotum:give " $2 $3)) (t (@lin o))) (@ok o (@j (list Bytes (@s "{\"ok\":true,\"principal\":") (@dec n) (@row_json t (@lin_at t n 0)) (@s "}")))))
+          (let ((o (@unpaid $0 (.2 $3) g))) (tup o 402 (@t_err_budget o))))
+        (@t_no_task $0 "give" n))))
 ; The tasks that the caller governs, and itself; for the owner all of them, ended ones too.
 fn caps_l(Os Bytes I I Bytes)->Bytes ~ (clamp (- (bytes_len $1) $2) 0 40960):
   (if (>= $2 (bytes_len $1)) $4

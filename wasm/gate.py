@@ -42,13 +42,13 @@ import build
 # What the operator requires of each action, by the rules of authority.bfc.
 FLAG = "(== (@may_if {} {} {}) 200)"
 ACTIONS = {
-    "draft_store": ["(@drafts $3 $5 $6)", "(@reaches $6 1 $1)"],
+    "draft_store": ["(@drafts $3 $5 $6)", "(@reaches $6 1 $1)", "(@writes_to $0 $6 1 $1)"],
     "draft_drop": ["(@allowed 12 $3 $4)", "(@owns $1 $4)"],
     "draft_publish": ["(@commits $2 $3)", "(@publishes $2 $3)", "(@owns $1 $3)"],
     "commit_bank": ["(@commits $2 $3)"],
     "snap_create": ["(@allowed 13 $1 $2)"],
     "snap_restore": ["(@allowed 14 $2 $3)"],
-    "kv_tx": ["(@allowed 16 $5 $6)", "(@reaches $6 2 $1)"],
+    "kv_tx": ["(@allowed 16 $5 $6)", "(@reaches $6 2 $1)", "(@writes_to $0 $6 2 $1)"],
     "svc_deploy": ["(@allowed 17 $9 $10)", *(FLAG.format(op, flag, "$10") for op, flag in ((53, "$4"), (54, "$5"), (15, "$6"), (16, "$7")))],
     "svc_run": ["(@runs $3 $4)"],
     "evaluate": ["(@allowed 23 $3 $4)"],
@@ -63,14 +63,20 @@ ACTIONS = {
     "attest": ["(@allowed 33 $2 $3)"],
     "t_p256": ["(@allowed 34 $2 $3)"],
     "t_mint": ["(@allowed 35 $2 $3)"],
-    "t_task": ["(@allowed 35 $5 $6)"],
+    "t_task": ["(@allowed 35 $6 $7)"],
+    "t_give": ["(@allowed 35 $2 $3)"],
     "t_revoke": ["(@allowed 36 $1 $2)"],
-    "task_add": ["(@allowed 35 $5 $6)", "(== (@admits $0 $1 $2 $6) 200)"],
+    "task_add": ["(@allowed 35 $6 $7)", "(== (@admits $0 $1 $2 $7) 200)", "(@affords $0 (.2 $7) $4)", "(@terms_fit $0 (.2 $7) $1 $5)"],
+    "task_give": ["(@allowed 35 $4 $5)", "(@feeds $5 $1 (@lin $0))", "(@pays $0 (.2 $5) $2)"],
     "task_end": ["(@allowed 35 $3 $4)", "(@governs $4 $1 (@lin $0))"],
     "tasks_end": ["(@allowed 36 $1 $2)"],
     "t_revoke_cap": ["(@allowed 35 $2 $3)"],
     "t_caps": ["(@allowed 35 $1 $2)"],
     "t_journal": ["(@allowed 35 $2 $3)"],
+    # An entry of the journal charges the task that it names, which has to have that much left.
+    "jot": ["(@pays $0 $1 $4)"],
+    "jot_gift": ["(@affords $0 $1 $3)"],
+    "jot_give": ["(@pays $0 $1 $3)"],
 }
 # The rules themselves. The last ones accept one of several operations; the number behind one of `drafts` is what else has to hold.
 OPERATIONS = {"commits": (11, 13, 14, 32, 37), "publishes": (11, 32), "runs": (24, 51, 52)}
@@ -83,7 +89,11 @@ RULES = {
     "owns": "(== (@may_if 55 (!= $0 (.2 $1)) $1) 200)",
     "reaches": "(if (== (.3 $0) 0) true (@within $0 $1 $2))",
     "governs": "(@lin_under $2 $1 (.2 $0))",
-    "admits": "(@task_admit (.0 $3) $1 (@r $0 968) $2 (.2 $3) (w+ (@r $0 16) 1) (@lin_of $0 (.2 $3) 40) (@lin_live (@lin $0) 0 (@uptime $0) 0))",
+    "feeds": "(if (@governs $0 $1 $2) (if (== (.2 $0) 1) true (== (@ld64 $2 (w+ (@lin_at $2 $1 0) 8)) (.2 $0))) false)",
+    "admits": "(if (@task_place (.2 $3) (@lin_stay (@lin $0) 0 0)) (@task_admit (.0 $3) $1 (@r $0 968) $2 (.2 $3) (w+ (@r $0 16) 1) (@lin_of $0 (.2 $3) 40) (@lin_stay (@lin $0) 0 0)) 507)",
+    "pays": "(== (@lacks $0 $1 $2 0) -1)",
+    "affords": "(== (@lacks $0 $1 $2 1) -1)",
+    "writes_to": "(if (< (.2 $1) 16) true (@in_write (@lin_says $0 (.2 $1) 352) $2 $3))",
     "drafts": "(case $1 " + " ".join(f"({n} (& (== $0 {removes}) (== (@may $1 $2) 200)))" for n, removes in DRAFTS.items()) + " (_ false))",
 } | {name: "(case $0 " + " ".join(f"({n} (== (@may $0 $1) 200))" for n in ops) + " (_ false))" for name, ops in OPERATIONS.items()}
 # Functions that write what the actions protect or say who is calling, and the only ones that may call each.
@@ -94,24 +104,34 @@ ONLY = {
     "new_drafts": {"draft_store", "undraft"},
     "undraft": {"draft_drop", "draft_publish"},
     "dr_apply": {"draft_publish"},
-    "wlive": {"commit_bank", "reserve", "kv_tx", "svc_deploy", "svc_probe", "live64", "snap_create", "recover", "aud_ring"},
+    "wlive": {"commit_bank", "reserved", "kv_tx", "svc_deploy", "svc_probe", "live64", "snap_create", "recover", "aud_ring"},
     "live64": {"svc_run", "svc_keep"},
     "wdisk": {"on_disk", "snap_create", "refusals_save"},
-    "on_disk": {"commit_bank", "reserve"},
+    "on_disk": {"commit_bank", "reserved"},
+    "reserved": {"reserve"},
     "reserve": {"kv_tx"},
     "wcert": {"t_cert", "restore_certs"},
-    "wlin": {"task_add", "task_end", "tasks_end", "lin_chain", "with_head", "fresh"},
-    "lin_chain": {"jot"},
-    "wjrn": {"jot", "with_head"},
-    "jot": {"commit_bank", "reserve", "task_add", "task_end", "tasks_end"},
+    "wlin": {"task_add", "task_end", "tasks_end", "task_give", "tasks_over", "lin_book", "lin_gave", "with_head", "fresh", "keep"},
+    "lin_book": {"jot", "jot_free"},
+    "lin_gave": {"jot_gift", "jot_give"},
+    "lin_end": {"lin_over", "task_end", "tasks_end"},
+    "lin_over": {"tasks_over"},
+    "row_put": {"lin_book", "lin_gave", "lin_fold", "task_give"},
+    "wjrn": {"jrn_add", "with_head"},
+    "jrn_add": {"jot", "jot_free", "jot_gift", "jot_give"},
+    "jot": {"commit_bank", "reserve"},
+    "jot_free": {"task_end", "tasks_end", "tasks_over"},
+    "jot_gift": {"task_add"},
+    "jot_give": {"task_give"},
     "auth_mode": {"rotate", "unseal", "auth_init"},
     "app_exec_node": {"svc_result", "evaluate"},
     "svc_result": {"svc_run"},
     "ed_sign": {"attest"},
     "p256_sign": {"t_p256"},
 }
-# Functions that make something last. Each of them writes it down in the journal.
-LASTS = ("commit_bank", "reserve", "task_add", "task_end", "tasks_end")
+# Functions that make something last, and how each of them writes it down in the journal: charged, given away, or free because a task ends.
+LASTS = {"commit_bank": "jot", "reserve": "jot", "task_add": "jot_gift", "task_give": "jot_give",
+         "task_end": "jot_free", "tasks_end": "jot_free", "tasks_over": "jot_free"}
 # Where a caller value may come from. own_grant is a constant, so its promise is proven from the kernel's matrix.
 CALLER, GRANT = "asker", "own_grant"
 # The decision itself is an unknown number, and so is the answer about a new task.
@@ -367,7 +387,7 @@ def around(src: Source) -> list[str]:
 
 def untold(src: Source) -> list[str]:
     """Functions that make something last without an entry in the journal."""
-    return [n for n in LASTS if n not in src.fns or "jot" not in src.fns[n].calls]
+    return [n for n, by in LASTS.items() if n not in src.fns or by not in src.fns[n].calls]
 
 
 def made_up(src: Source) -> list[str]:

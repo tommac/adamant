@@ -458,6 +458,11 @@ fn counts_0(Bytes I)->Bytes ~ (clamp (- 16 $1) 0 16):
 ; its credentials: (state, 1), or (state as it was, 0), also when the caller cannot pay. Live keeps the superblock of the last commit, so a volume that
 ; somebody put in its place is not signed again. (storage_reserve_versions)
 fn reserve(Os)->(* Os I):
+  (let ((b (@reserved $0)) (me (@r $0 976)) (c (@cost 0 (@writes $0) 0 0 0 0)))
+    (if (== (.1 b) 0) (tup $0 0)
+      (if (@pays (.0 b) me c) (tup (@jot (.0 b) me 16 (.1 b) c (@s "kv:reserve_versions")) 1) (tup (@unpaid $0 me c) 0))))
+; The state with that bank on the disk, not in the journal yet, and its generation, or 0.
+fn reserved(Os)->(* Os I):
   (let ((at (@r $0 96)) (old (if (== at 0) b"" (@disk $0 (w- at 1)))) (gen (@cow_gen_next (@r $0 288))) (ring (@cow_target_ring at))
         (s (if (| (== at 0) (| (== gen 0) (== (@r $0 272) 1))) b""
              (if (| (!= (.0 (@bank_check $0 old at)) 0) (!= (@sl old 224 256) (@sl (.1 $0) 224 256))) b"" (@opened $0 old)))))
@@ -466,9 +471,8 @@ fn reserve(Os)->(* Os I):
             (meta (@cow_root_pack gen (bits m 16 16) (bits m 32 8) (bor (shl (bits m 40 8) 1) 1)))
             (v0 (@put64 (@put64 (@put64 (@put32 old 36 ring) 24 gen) 48 (@kv_reserve (@r $0 304) (@r $0 944))) 8 meta))
             (v (@sign_vol (@rb $0 1040 32) (@put v0 60160 (@seal_blk (@rb $0 1072 32) (.1 q) s ring gen))))
-            (o (@w (@w (@on_disk (.0 q) v ring) 944 (@ld64 v 48)) 288 gen)) (o1 (@wrote (@w (@wlive o (@put (.1 o) 0 (@sl v 0 256))) 0 (putbits (@x21 o) 32 16 (band gen 32767)))))
-            (me (@r $0 976)) (c (@cost 0 (@writes $0) 0 0 0 0)))
-        (if (@pays o1 me c) (tup (@jot o1 me 16 gen c (@s "kv:reserve_versions")) 1) (tup (@unpaid $0 me c) 0)))))
+            (o (@w (@w (@on_disk (.0 q) v ring) 944 (@ld64 v 48)) 288 gen)))
+        (tup (@wrote (@w (@wlive o (@put (.1 o) 0 (@sl v 0 256))) 0 (putbits (@x21 o) 32 16 (band gen 32767)))) gen))))
 ; Versions issued so far are not issued again after a restore.
 fn kv_raise(Os)->Os:(let ((a (@r $0 304)) (b (@r $0 312))) (@w $0 312 (sel (> a b) a b)))
 
