@@ -50,6 +50,8 @@ def walk_tables(mem_read, root: int) -> dict[int, int]:
                     out[at] = d
                 elif d & 2:
                     table(d & ADDR, at, shift - 9)
+                elif shift == 21:                               # 512 pages in one descriptor, whose bit 1 is clear
+                    out.update((at + k, d + k | 2) for k in range(0, 1 << 21, 4096))
                 else:
                     raise RuntimeError(f"block descriptor {d:#x} for {at:#x}")
 

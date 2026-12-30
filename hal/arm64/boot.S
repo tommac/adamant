@@ -146,6 +146,8 @@ _start:
     // 5. Discover Amazon ENA (0x1d0f:0xec20/0xec21) & EBS NVMe (class 0x010802)
     bl   uefi_find_pci_devices
 
+    bl   uefi_job_memory
+
     // Entropy, then the sealing key: both need firmware services.
     mov  x20, #0
     bl   uefi_collect_entropy
@@ -872,6 +874,7 @@ bare_metal_entry:
     bl   uart_puts
 
     mov  w24, #0                // idle poll counter
+    mov  w25, #0                // packets
 
 // ============================================================================
 // Adamant OS Zero-Shell AI Service Loop (Quota Scheduler + Post-TX PSCI Power)
@@ -891,6 +894,15 @@ os_main_loop:
 
 01: bl   ena_poll_rx
     cbz  w1, 1f
+    add  w25, w25, #1           // a job gets a slice after 64 packets even if there is always one more
+    tst  w25, #0x3f
+    b.ne 02f
+    mov  x22, x0
+    mov  w23, w1
+    bl   job_slice
+    mov  x0, x22
+    mov  w1, w23
+02:
     mov  x22, x0                // pkt_ptr
     mov  w23, w1                // pkt_len
 
@@ -909,13 +921,18 @@ os_main_loop:
     bl   ena_refill_rx
     b    os_main_loop
 
-1:  // Pump pending ACK-paced TCP TX windows and run the network timers (net_rx_packet runs them under load)
+1:  bl   job_slice
+    cbz  x0, 10f
+    bl   tcp_periodic_tick
+    mov  w0, #0
+    b    12f
+10: // Pump pending ACK-paced TCP TX windows and run the network timers (net_rx_packet runs them under load)
     add  w24, w24, #1
     tst  w24, #0x3f
     b.ne 11f
     bl   tcp_periodic_tick
 11: mov  w0, #20
-    bl   delay_us
+12: bl   delay_us
     b    os_main_loop
 
 // ============================================================================
@@ -1120,6 +1137,7 @@ uart_put_mac:
 .section .text.boot,"ax"
 #include "timer.S"
 #include "program.S"
+#include "jobs.S"
 
 .section .rodata.boot,"a"
 .balign 8

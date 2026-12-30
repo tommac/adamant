@@ -172,6 +172,10 @@ exc_record:
 cpu_panic:
     mov  w9, #CPU_M_PANIC
     str  w9, [x19, #CPU_MODE]
+    ldr  x9, [x19, #CPU_TTBR]   // a job's tables have no console
+    cbz  x9, 1f
+    use_tables x9
+1:
     add  x9, x19, #ST_EXC_STACK_TOP
     mov  sp, x9
     bl   exc_record

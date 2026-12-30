@@ -415,6 +415,8 @@
 .equ CPU_ELR,               ST_CPU_PRIV + 0x38
 .equ CPU_EL0_HANDLER,       ST_CPU_PRIV + 0x40      // u64 offset of the handler code in the EL0 code pages, 0 = none
 .equ CPU_RT_COUNT,          ST_CPU_PRIV + 0x48      // u32 entries in ST_RT_REGIONS
+.equ CPU_CTX,               ST_CPU_PRIV + 0x50      // u64 registers of the program that runs at EL0: ST_PROGRAM or ST_JOB
+.equ CPU_TTBR,              ST_CPU_PRIV + 0x58      // u64 the kernel's page tables, which are the program's too
 .equ CPU_M_KERNEL,          0
 .equ CPU_M_WORKER,          1
 .equ CPU_M_FIRMWARE,        2
@@ -462,6 +464,28 @@
 .equ PRG_OVER,              0x578           // u32 1 = it was stopped for this message, and tidies up
 .equ PRG_GRACE,             0x57C           // u32 times that it may still go on for a millisecond, because the collector is at the state
 .equ PRG_STOPS,             0x580           // u32 messages that took too long
+.equ PRG_TTBR,              0x588           // u64 page tables that it runs under, 0 = the kernel's
+
+// A job (jobs.S): the same fields for its registers and its time, and these. 0x5E0 bytes
+.equ ST_JOB,                0x6800
+.equ JOB_STATE,             0x590           // u32 0 = there is none, 1 = it runs, 2 = it has ended
+.equ JOB_WHY,               0x594           // u32 0 = with an answer, 1..64 = with that trap, 65 = its time was over, 66 = it did something it may not
+.equ JOB_LEN,               0x598           // u64 bytes in the box: the task until it was taken, then the answer
+.equ JOB_USED,              0x5A0           // u64 ticks that it has computed
+.equ JOB_TOOL,              0x5A8           // u32 which program
+.equ JOB_STARTS,            0x5AC           // u32 jobs since the start of the machine
+.equ JOB_TAKEN,             0x5B0           // u32 1 once it has its task
+.equ JOB_BASE,              0x5B8           // u64 its memory, divisible by 2 MiB, 0 = the machine has none for jobs
+.equ JOB_ARENA_BYTES,       0x5C0           // u64
+.equ JOB_DIRT,              0x5C8           // u64 address from which on its memory is still to be cleared, 0 = clean
+.equ JOB_READY,             0x5D0           // u32 1 = a job can be started
+
+// Its memory, in blocks of 2 MiB. The unmapped ones are guards.
+.equ JOB_BLOCK,             0x200000
+.equ JOB_BOX_BYTES,         0x2000000       // 32 MiB for the task and the answer: only the kernel reaches them
+.equ JOB_STACK_OFF,         0x2200000
+.equ JOB_STACK_BYTES,       0x800000
+.equ JOB_ARENA_OFF,         0x2C00000
 
 .equ ST_KV_AUTHOR,          0x5000          // 64 * u64: who wrote record i since the last commit, principal + 1; 0 = committed
 
@@ -530,4 +554,13 @@
     add  x12, x12, :lo12:bf_\symbol
     add  x12, x12, x20
     blr  x12
+.endm
+
+// Translate with the page tables at \tables from now on. Both have the kernel's code, its stack and its state at the same places.
+.macro use_tables tables
+    msr  ttbr0_el1, \tables
+    isb
+    tlbi vmalle1
+    dsb  nsh
+    isb
 .endm

@@ -158,6 +158,7 @@ mmu_init_strict_wx:
     bl   mmu_alloc_pt_page
     cbz  x0, 9f
     mov  x22, x0                // L0 table
+    str  x22, [x19, #CPU_TTBR]
     ldr  x23, [x19, #ST_WS_BASE]
 
     ldr  x1, [x19, #ST_EFI_IMAGE_BASE]
@@ -174,7 +175,7 @@ mmu_init_strict_wx:
     bl   mmu_map_range_checked
     cbz  x0, 9f
     mov  x0, x22
-    addr x1, program_end
+    addr x1, jobs_end           // what stands before that is mapped with the jobs
     ldr  x9, [x19, #ST_EFI_IMAGE_BASE]
     ldr  x10, [x19, #ST_EFI_IMAGE_SIZE]
     add  x2, x9, x10
@@ -234,6 +235,10 @@ mmu_init_strict_wx:
     mov  x0, x22
     mov  x3, #GICR_RANGE_MAX
     bl   mmu_map_bar
+    cbz  x0, 9f
+
+    mov  x0, x22
+    bl   mmu_map_jobs
     cbz  x0, 9f
 
     // Firmware's runtime memory last: if it does not fit, only its variable service is lost.

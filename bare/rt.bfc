@@ -7,6 +7,8 @@
 ;   10 trap, what the collector did: ends this run, the image is entered again with that number   11 the state is lost: entered again with 0
 ;   12 trap: the message that was taken gets no other answer   13 -> blocks of the disk   14 status: the program has ended
 ;   16 address, length: the rollback floor, which the supervisor keeps apart from the disk   17 block, address, length: is this what the disk has there?
+;   19 number of a program, address and length of its task, seconds: starts it as a job (hal/arm64/jobs.S)   20 address, 64: what the job is at
+;   21 address, length, from where: that part of its answer   22 ends it
 ;   18 what, address, length, address -> length of a public key or a signature that is made in constant time (hal/arm64/program.S, prog_op_sign)
 ;   15 address and length of a name, address and room for its value -> length of the value: what the supervisor says about this run, as "@env:" elsewhere
 ; A block has 4096 bytes; a length that isn't divisible by that is filled up with zeros when it is written.
@@ -56,14 +58,16 @@ fn main()->I:(if (== (@g 24) 0) (@first b"") (@resume b""))
 
 fn clock()->I:(@raw.svc 5 0 0 0 0 0)
 fn rand()->I:(let ((_a (@raw.svc 6 (@G 2048) 8 0 0 0))) (@g 2048))
-; "@rand:32", "@dir:" and a path, "@env:" and a name, "@disk:BLOCK:LENGTH" for a program that keeps its own order on the disk, or the name of a file
+; "@rand:32", "@dir:" and a path, "@env:" and a name, "@disk:BLOCK:LENGTH" for a program that keeps its own order on the disk, "@job" what the job is at,
+; "@job:FROM:LENGTH" that part of its answer, or the name of a file
 fn read(S)->OB:
   (let ((b (@by $0)) (n (bytes_len b)))
     (if (== $0 "@rand:32") (if (< (@raw.svc 6 (@G 2048) 32 0 0 0) 0) (@none) (ok OB (@raw.bw (@mem (@G 2048) 32))))
       (if (@pre b "@disk:") (let ((c (@bk.num b 6 0)) (k (@bk.load (.1 c) (.1 (@bk.num b (+ (.0 c) 1) 0))))) (if (== k -1) (@none) (ok OB (@raw.bw k))))
+      (if (@pre b "@job") (@job.read b n)
       (if (@pre b "@env:") (@some1 (@raw.bw (@bk.env (@raw.at b) (- n 5))))
         (if (@pre b "@dir:") (@bk.dir (@bk.all) (@bcat (@sl b 5 (@trim b n)) b"2f"))
-          (let ((e (@bk.all)) (i (@bk.find e b 0))) (if (< i 0) (@none) (@some1 (@raw.bw (@bk.load (@bk.f e i 104) (@bk.f e i 112)))))))))))
+          (let ((e (@bk.all)) (i (@bk.find e b 0))) (if (< i 0) (@none) (@some1 (@raw.bw (@bk.load (@bk.f e i 104) (@bk.f e i 112))))))))))))
 fn write(S Bytes B)->SO:
   (let ((b (@by $0)) (d (if (@bk.no b) b"" (@bk.now))) (e (@bk.ents d)) (i (@bk.find e b 0)) (n (bytes_len $1)) (k (ushr (wadd n 4095) 12)) (s (@bk.free e 2 k 0)))
     (if (@bk.no b) (@bk.raw $0 b $1)
@@ -117,8 +121,14 @@ fn bk.env(I I)->I:(let ((p (@buf 1024 0 1)) (k (@raw.svc 15 (wadd $0 5) $1 p 102
 
 ; "@disk:BLOCK" writes there, "@check:BLOCK" compares, "@flush" waits until all that was written lasts, "@floor" raises the rollback floor.
 fn bk.raw(S Bytes Bytes)->SO:
-  (let ((r (if (@pre $1 "@disk:") (let ((_c (@sg 264 1))) (@raw.svc 8 (.1 (@bk.num $1 6 0)) (@raw.at $2) (bytes_len $2) 0 0)) (if (@pre $1 "@check:") (@raw.svc 17 (.1 (@bk.num $1 7 0)) (@raw.at $2) (bytes_len $2) 0 0) (if (== $0 "@flush") (@raw.svc 9 0 0 0 0 0) (if (== $0 "@floor") (@raw.svc 16 (@raw.at $2) (bytes_len $2) 0 0 0) -2))))))
+  (let ((r (if (@pre $1 "@disk:") (let ((_c (@sg 264 1))) (@raw.svc 8 (.1 (@bk.num $1 6 0)) (@raw.at $2) (bytes_len $2) 0 0)) (if (@pre $1 "@check:") (@raw.svc 17 (.1 (@bk.num $1 7 0)) (@raw.at $2) (bytes_len $2) 0 0) (if (== $0 "@flush") (@raw.svc 9 0 0 0 0 0) (if (== $0 "@floor") (@raw.svc 16 (@raw.at $2) (bytes_len $2) 0 0 0) (if (@pre $1 "@job:") (@job.write $1 $2) -2)))))))
     (if (== r -2) (@bad "E_PATH" "not a writable path" 0) (if (< r 0) (@bad "E_IO" "the disk" r) (ok SO true))))
+; "@job:PROGRAM:SECONDS" starts that program on the task, "@job:end" ends it.
+fn job.write(Bytes Bytes)->I:
+  (if (== $0 b"406a6f623a656e64") (@raw.svc 22 0 0 0 0 0)
+    (let ((p (@bk.num $0 5 0)) (s (@bk.num $0 (+ (.0 p) 1) 0))) (@raw.svc 19 (.1 p) (@raw.at $1) (bytes_len $1) (.1 s) 0)))
+fn job.read(Bytes I)->OB:
+  (let ((f (@bk.num $0 5 0)) (l (if (== $1 4) 64 (.1 (@bk.num $0 (+ (.0 f) 1) 0)))) (p (@buf l l 1)) (r (if (== $1 4) (@raw.svc 20 p l 0 0 0) (@raw.svc 21 p l (.1 f) 0 0)))) (if (< r 0) (@none) (@some1 (@raw.bw (@seq 1 l p)))))
 ; Decimal number at $1 of $0, after $2: (where it ends, number)
 fn bk.num(Bytes I I)->(* I I) ~ 0:
   (let ((c (if (>= $1 (bytes_len $0)) 0 (@b0 $0 $1)))) (if (| (< c 48) (> c 57)) (tup $1 $2) (@bk.num $0 (+ $1 1) (wadd (wmul $2 10) (wsub c 48)))))

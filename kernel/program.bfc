@@ -62,6 +62,24 @@ fn prog_disk 2:
     (sel (> $0 255) (w+ 16 (bits $0 8 8))
       (sel (== $1 0) (sel (== $0 1) 2 1) (w+ 16 (band $1 255)))))
 
+; ---- a second program ----
+; A job is another program of the image that the first one starts: with memory and page tables of its own, a slice of time at a time.
+; What follows when it stopped: $0 = prog_event, $1 = ticks that it may still compute.
+; Returns 0 = serve its call, 1 = it goes on in its next slice, 2 = its time is over, 3 = it did something it may not.
+fn job_event 2:
+  (sel (== $0 1) 0
+    (sel (== $0 3) (sel (> $1 0) 1 2) 3))
+
+; May one start? $0 = what the last one is at: 0 = there is none, 1 = it runs, 2 = it has ended. $1 = number of the program, from 0, $2 = how many
+; there are, 0 on a machine that has no memory for jobs, $3 = bytes of its task, for which there are 32 MiB.
+fn job_admit 4:
+  (sel (== $0 1) 0
+    (sel (>= $1 0)
+      (sel (< $1 $2)
+        (sel (> $3 0) (sel (<= $3 33554432) 1 0) 0)
+        0)
+      0))
+
 ; EFI_TIME as Unix seconds, 0 = not a time that can be now. $0 = its first 8 bytes (u16 year, u8 month, day, hour,
 ; minute, second), $1 = time zone in minutes, 2047 = not given: UTC. No division: exact for the years it accepts.
 fn efi_unix 2:

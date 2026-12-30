@@ -15,7 +15,7 @@ program_begin:
 program_end:
 .popsection
 
-.equ PRG_CALLS,             19
+.equ PRG_CALLS,             23
 .equ PRG_SIGN_MAX,          0x10000         // what a signature may be over, with its keys
 .equ PRG_FACTS_BYTES,       64
 .equ PRG_TRAP_TIME,         65
@@ -299,6 +299,7 @@ prog_init:
     add  x9, x9, x12
     str  x9, [x11, #PRG_UNIX_MS]
 1:  bl   timer_init
+    bl   job_init
     cbnz w0, 11f
     addr x0, str_prog_timer
     bl   uart_puts
@@ -362,6 +363,10 @@ prog_reset:
 
 // Run it until something happens. x0 = bf_prog_event.
 prog_enter:
+    staddr x0, ST_PROGRAM
+// The same for the program whose registers are at x0
+ctx_enter:
+    str  x0, [x19, #CPU_CTX]
     stp  x29, x30, [sp, #-96]!
     stp  x19, x20, [sp, #16]
     stp  x21, x22, [sp, #32]
@@ -370,7 +375,7 @@ prog_enter:
     stp  x27, x28, [sp, #80]
     mov  x9, sp
     str  x9, [x19, #CPU_SAVED_SP]
-    staddr x30, ST_PROGRAM
+    mov  x30, x0
     add  x9, x30, #PRG_V
     prog_vectors ldp, x9
     ldr  w9, [x30, #PRG_FPCR]
@@ -393,7 +398,10 @@ prog_enter:
     msr  cntv_ctl_el0, x9
 1:  mov  w9, #CPU_M_PROGRAM
     str  w9, [x19, #CPU_MODE]
-    prog_get_registers ldp
+    ldr  x9, [x30, #PRG_TTBR]
+    cbz  x9, 2f
+    use_tables x9
+2:  prog_get_registers ldp
     ldr  x30, [x30, #(PRG_X + 240)]
     eret
     dsb  nsh
@@ -401,7 +409,12 @@ prog_enter:
 
 // From vec_el0_sync, whose 96 bytes at sp hold x0-x3, x9-x12, x19, x20 and x30. x0 = EC or 64, x1 = SVC immediate, x19, x20 = ours.
 prog_left:
-    staddr x30, ST_PROGRAM
+    ldr  x30, [x19, #CPU_CTX]
+    ldr  x9, [x30, #PRG_TTBR]
+    cbz  x9, 1f
+    ldr  x9, [x19, #CPU_TTBR]
+    use_tables x9
+1:
     stp  x4, x5, [x30, #(PRG_X + 32)]
     stp  x6, x7, [x30, #(PRG_X + 48)]
     str  x8, [x30, #(PRG_X + 64)]
@@ -897,7 +910,8 @@ prog_calls:
     .hword prog_op_log - prog_run,   prog_op_clock - prog_run,  prog_op_random - prog_run, prog_op_read - prog_run
     .hword prog_op_write - prog_run, prog_op_flush - prog_run,  prog_op_trap - prog_run,   prog_gone - prog_run
     .hword prog_op_given_up - prog_run, prog_op_blocks - prog_run, prog_gone - prog_run,   prog_op_env - prog_run
-    .hword prog_op_floor - prog_run, prog_op_check - prog_run,  prog_op_sign - prog_run
+    .hword prog_op_floor - prog_run, prog_op_check - prog_run,  prog_op_sign - prog_run,   prog_op_job - prog_run
+    .hword prog_op_job_look - prog_run, prog_op_job_take - prog_run, prog_op_job_end - prog_run
 str_crlf:       .asciz "\r\n"
 str_imds_put_tok:
     .asciz "PUT /latest/api/token HTTP/1.1\r\nHost: 169.254.169.254\r\nX-aws-ec2-metadata-token-ttl-seconds: 21600\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"

@@ -60,6 +60,7 @@ RT_CODE = UEFI_MEM_BASE + 0x80000    # one page of runtime services code, one of
 RT_DATA = UEFI_MEM_BASE + 0x81000
 WS_ALLOC_BASE = 0x20000000
 WS_ALLOC_SIZE = 0x10000000  # what is there to allocate; the image takes less
+JOBS_BASE = 0x1_0000_0000   # more memory, for jobs, when a test asks for it
 
 UART_MMIO = 0x09000000
 GIC = (0x0C000000, 0x0E000000)      # distributor, redistributors: modelled by the hypervisor
@@ -89,7 +90,7 @@ def _guid(text: str) -> bytes:
 GUID_BLOCK_IO = _guid("964e5b21-6459-11d2-8e39-00a0c969723b")
 GUID_RNG = _guid("3152bca5-eade-433d-862e-c01cdc291f44")
 GUID_MEMORY_ATTRIBUTES = _guid("dcfa911d-26eb-469f-a220-38b7dc461220")
-EFI_INVALID_PARAMETER, EFI_UNSUPPORTED, EFI_BUFFER_TOO_SMALL, EFI_DEVICE_ERROR, EFI_NOT_FOUND = ((1 << 63) | n for n in (2, 3, 5, 7, 14))
+EFI_INVALID_PARAMETER, EFI_UNSUPPORTED, EFI_BUFFER_TOO_SMALL, EFI_DEVICE_ERROR, EFI_OUT_OF_RESOURCES, EFI_NOT_FOUND = ((1 << 63) | n for n in (2, 3, 5, 7, 9, 14))
 
 
 def pick_backend(name: str | None = None) -> str:
@@ -237,6 +238,7 @@ class AdamantGravitonSimulator:
         gic: str = "range",
         ena: dict | None = None,
         clock=time.time,
+        jobs: int = 0,
     ):
         self.efi_bytes = efi_bytes
         self.syms = elf_syms
@@ -247,6 +249,7 @@ class AdamantGravitonSimulator:
         self.busy = threading.RLock()                # one thread of a test at a time has the CPU
         self.backend = pick_backend(backend)
         self.gic = gic                              # range | cpu: how the MADT names the redistributors; none: it names no interrupt controller; short: the redistributors end before that of this CPU
+        self.jobs = jobs                            # MiB that the firmware can give for jobs beside the workspace
         self.mmu_on = mmu_on
         if self.backend == "hvf":
             import hvf_cpu
@@ -358,6 +361,8 @@ class AdamantGravitonSimulator:
         cpu = self.cpu
         cpu.mem_map(UEFI_MEM_BASE, UEFI_MEM_SIZE)
         cpu.mem_map(WS_ALLOC_BASE, WS_ALLOC_SIZE)
+        if self.jobs:
+            cpu.mem_map(JOBS_BASE, (self.jobs + 4) << 20)
         self.efi_map_sz = (len(self.efi_bytes) + 0xFFFF) & ~0xFFFF
         cpu.mem_map(EFI_LOAD_BASE, self.efi_map_sz)
         for mmio in (UART_MMIO, NVME_MMIO, ENA_MMIO):
@@ -637,6 +642,8 @@ class AdamantGravitonSimulator:
             require(WS_ALLOC_BASE + off not in pages, f"the {what} page is mapped")
         require(page_permissions(pages[WS_ALLOC_BASE + 0x080000], True) == (rx, 0), "the Gen2 kernel is not read-only and executable at EL1 alone")
         require(all(page_permissions(pages[WS_ALLOC_BASE + off], True) == (UC_PROT_READ, 0) for off in range(0x100000, 0x200000, 0x1000)), "the page tables can be written")
+        if "jobs_begin" in self.syms:
+            self._enforce_job_tables(pages)
         self.mmu_enforced = True
         return {
             "mapped_4k_pages": len(pages),
@@ -649,6 +656,29 @@ class AdamantGravitonSimulator:
             "gen1_unmapped": True,
             "gen2_strict_rox": True,
         }
+
+    def _enforce_job_tables(self, kernel: dict[int, int]) -> None:
+        """A job translates with other tables. They have the kernel's code, its stack, its state and the box, none of which EL0 can reach, the code of the tools and the
+        job's memory, and nothing else. The kernel's own tables have the box, and of the rest of that memory nothing."""
+        cpu, sy = self.cpu, self.syms
+        at = cpu.reg_read(UC_ARM64_REG_X19) + sy["ST_JOB"]
+        root, base, arena = (struct.unpack("<Q", cpu.mem_read(at + sy[n], 8))[0] for n in ("PRG_TTBR", "JOB_BASE", "JOB_ARENA_BYTES"))
+        require((base != 0) == bool(self.jobs and self.gic != "none") and (root != 0) == (base != 0), "there is memory for jobs without tables for it, or none although the firmware has some")
+        rx, rw, no = UC_PROT_READ | UC_PROT_EXEC, UC_PROT_READ | UC_PROT_WRITE, 0
+        span = lambda a, n, el1, el0: {p: (el1, el0) for p in range(a, a + n, 4096)}  # noqa: E731
+        image, ws = EFI_LOAD_BASE, WS_ALLOC_BASE
+        box = span(base, sy["JOB_BOX_BYTES"], rw, no) if base else {}
+        require({p: page_permissions(d, True) for p, d in kernel.items() if p >= JOBS_BASE} == box, "the kernel's tables have more of a job's memory than the box")
+        if not base:
+            return
+        want = {**span(image, sy["program_begin"], rx, no), **span(image + sy["jobs_begin"], sy["jobs_end"] - sy["jobs_begin"], UC_PROT_READ, rx),
+                **span(ws + sy["WS_STACK_BASE"], sy["WS_STACK_TOP"] - sy["WS_STACK_BASE"], rw, no), **span(ws + sy["WS_STAGE2_OFF"], sy["WS_STATE_OFF"] - sy["WS_STAGE2_OFF"], rx, no),
+                **span(ws + sy["WS_STATE_OFF"], sy["WS_NVME_OFF"] - sy["WS_STATE_OFF"], rw, no), **box,
+                **span(base + sy["JOB_STACK_OFF"], sy["JOB_STACK_BYTES"], rw, rw), **span(base + sy["JOB_ARENA_OFF"], arena, rw, rw)}
+        pages = walk_tables(cpu.mem_read, root & 0x0000FFFFFFFFF000)
+        require(all(p == d & 0x0000FFFFFFFFF000 for p, d in pages.items()), "a job's tables are no identity mapping")
+        have = {p: page_permissions(d, True) for p, d in pages.items()}
+        require(have == want, f"a job can reach more or less than its own: {[(hex(p), a) for p, a in sorted(set(have.items()) ^ set(want.items()))[:8]]}")
 
     @staticmethod
     def _efi_desc(kind: int, base: int, pages: int, attr: int) -> bytes:
@@ -711,8 +741,14 @@ class AdamantGravitonSimulator:
         elif name == "BS.SetWatchdogTimer":
             cpu.reg_write(UC_ARM64_REG_X0, 0)
         elif name == "BS.AllocatePages":
-            cpu.mem_write(x3, struct.pack("<Q", WS_ALLOC_BASE))
-            cpu.reg_write(UC_ARM64_REG_X0, 0)
+            pages = cpu.reg_read(UC_ARM64_REG_X2)
+            if cpu.reg_read(UC_ARM64_REG_X1) == 1:              # code: the workspace, which comes first
+                base, room = WS_ALLOC_BASE, WS_ALLOC_SIZE >> 12
+            else:                                               # data: memory for jobs, not at a multiple of 2 MiB
+                base, room = JOBS_BASE + 0x101000, (self.jobs << 8) + 512 if self.jobs else 0
+            if pages <= room:
+                cpu.mem_write(x3, struct.pack("<Q", base))
+            cpu.reg_write(UC_ARM64_REG_X0, 0 if pages <= room else EFI_OUT_OF_RESOURCES)
         elif name == "BS.LocateHandleBuffer":
             guid = bytes(cpu.mem_read(x1, 16))
             if guid == GUID_BLOCK_IO:
