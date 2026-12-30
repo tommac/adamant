@@ -6,10 +6,6 @@
 //   x21 = BAIFAI 64-bit Adamant OS Executive State word
 // ============================================================================
 
-#ifndef ADAMANT_PROGRAM
-.equ WS_PAGES,              40960           // 160 MiB (40960 * 4 KiB = 0xA000 pages)
-.equ WS_BYTES,              0x0A000000
-#endif
 .equ WS_GUARD0_OFF,         0x00000000      // 4 KiB UNMAPPED Kernel Stack Guard Page!
 .equ WS_STACK_BASE,         0x00001000      // 252 KiB Kernel Stack (RW+NX)
 .equ WS_STACK_TOP,          0x00040000
@@ -24,24 +20,10 @@
 .equ WS_EL0_CODE_BYTES,     0x2000
 .equ WS_EL0_STACK_OFF,      0x00204000      // 4 KiB EL0 stack, unmapped pages on both sides
 .equ WS_EL0_STACK_BYTES,    0x1000
+.equ WS_EL0_CHECKED_OFF,    0x00206000      // up to 228 KiB: the Gen-2 code of the kernel once more, for the program, which EL1 can't execute
+.equ WS_EL0_CHECKED_BYTES,  0x39000
 .equ WS_EL0_GUARD_HI,       0x0023F000      // 4 KiB UNMAPPED EL0 Sandbox Upper Guard Page!
 .equ WS_POST_GUARD_OFF,     0x00240000      // Start of post-guard RW+NX kernel data arena
-#ifndef ADAMANT_PROGRAM
-.equ WS_TCP_RX_OFF,         0x00300000      // 16 * 128 KiB = 2 MiB Concurrent TCP (:80/:443) RX Buffers
-.equ WS_TLS_SESS_OFF,       0x00500000      // 512 KiB (16 * 32 KiB) Native TLS 1.3 Session Contexts
-.equ WS_AUDIT_OFF,          0x00580000      // 256 KiB, not used: audit ring and services are in the volume (COW_AUDIT_OFF, COW_SVC_OFF)
-.equ WS_SNAP_ARENA_OFF,     0x005C0000      // 256 KiB, not used: the snapshot registry is in the volume (COW_SNAPREG_OFF)
-.equ WS_HTTP_PLAIN_OFF,     0x00600000      // 6 MiB TLS 1.3 Plaintext HTTP Response Scratch
-.equ WS_HTTP_TX_OFF,        0x00C00000      // 6 MiB Beacon JSON / MCP / Decode Scratch Arena
-.equ WS_LIVE_COW_OFF,       0x01200000      // 6 MiB Live Merkle CoW Filesystem + ACID KV Store
-.equ WS_STAGE_COW_OFF,      0x01800000      // 6 MiB Staged Merkle CoW Filesystem + ACID KV Store
-.equ WS_SCRATCH_COW_OFF,    0x01E00000      // 6 MiB volume being read from the disk
-.equ WS_SNAP_BANKS_OFF,     0x02400000      // 8 * 6 MiB = 48 MiB O(1) CoW In-Memory/NVMe Snapshots
-.equ WS_TCP_TX_OFF,         0x05400000      // 16 * 4 MiB = 64 MiB ACK-Paced Concurrent TCP/TLS TX Buffers
-.equ WS_DRAFT_COW_OFF,      0x09400000      // 6 MiB drafts: files that a principal has changed and not committed (drafts.S)
-.equ WS_ZERO_BYTES,         WS_SNAP_BANKS_OFF
-.equ WS_KERNEL_END,         0x0A000000
-#else
 .equ WS_SCRATCH_OFF,        0x00240000      // 768 KiB: firmware's memory map, heads of the disk, partition table
 .equ WS_STAGE_COW_OFF,      WS_SCRATCH_OFF
 .equ WS_SCRATCH_COW_OFF,    WS_SCRATCH_OFF
@@ -57,7 +39,6 @@
 .equ WS_ARENA_BYTES,        0x08000000
 .equ WS_BYTES,              0x0D300000
 .equ WS_PAGES,              WS_BYTES >> 12
-#endif
 
 // One HTTP response, headers included, as beacon_handle_http may build it in its out buffer. On :80 that buffer
 // is the 4 MiB TX slot itself; on :443 the plaintext is sealed into the slot in 8192-byte TLS records

@@ -138,11 +138,10 @@ mmu_ws_map:
     .word WS_PTABLES_OFF >> 12,    (WS_EL0_GUARD_LO - WS_PTABLES_OFF) >> 12,      2
     .word WS_EL0_CODE_OFF >> 12,   WS_EL0_CODE_BYTES >> 12,                       5
     .word WS_EL0_STACK_OFF >> 12,  WS_EL0_STACK_BYTES >> 12,                      6
+    .word WS_EL0_CHECKED_OFF >> 12, WS_EL0_CHECKED_BYTES >> 12,                   5
     .word WS_POST_GUARD_OFF >> 12, (WS_KERNEL_END - WS_POST_GUARD_OFF) >> 12,     3
-#ifdef ADAMANT_PROGRAM
     .word WS_PRG_STACK_OFF >> 12,  WS_PRG_STACK_BYTES >> 12,                      6
     .word WS_ARENA_OFF >> 12,      WS_ARENA_BYTES >> 12,                          6
-#endif
 mmu_ws_map_end:
 .popsection
 
@@ -162,7 +161,6 @@ mmu_init_strict_wx:
     ldr  x23, [x19, #ST_WS_BASE]
 
     ldr  x1, [x19, #ST_EFI_IMAGE_BASE]
-#ifdef ADAMANT_PROGRAM
     addr x2, program_begin
     sub  x2, x2, x1
     mov  w3, #1
@@ -182,9 +180,6 @@ mmu_init_strict_wx:
     add  x2, x9, x10
     subs x2, x2, x1
     b.eq 11f
-#else
-    ldr  x2, [x19, #ST_EFI_IMAGE_SIZE]
-#endif
     mov  w3, #1
     bl   mmu_map_range_checked
     cbz  x0, 9f
@@ -228,7 +223,6 @@ mmu_init_strict_wx:
     bl   mmu_map_bar
     cbz  x0, 9f
 
-#ifdef ADAMANT_PROGRAM
     ldr  x1, [x19, #ST_GICD]
     mov  x0, x22
     mov  x2, #0x10000
@@ -241,7 +235,6 @@ mmu_init_strict_wx:
     mov  x3, #GICR_RANGE_MAX
     bl   mmu_map_bar
     cbz  x0, 9f
-#endif
 
     // Firmware's runtime memory last: if it does not fit, only its variable service is lost.
     mov  x0, x22
@@ -351,7 +344,6 @@ cpu_drop_to_el1:
     mrs  x9, mpidr_el1
     msr  vmpidr_el2, x9
     msr  cntvoff_el2, xzr
-#ifdef ADAMANT_PROGRAM
     mrs  x9, id_aa64pfr0_el1
     ubfx x9, x9, #24, #4
     cbz  x9, 11f
@@ -361,7 +353,6 @@ cpu_drop_to_el1:
     isb
     msr  S3_4_C12_C11_0, xzr    // ICH_HCR_EL2: none of them is virtual
 11:
-#endif
     msr  hstr_el2, xzr
     msr  vttbr_el2, xzr
     mrs  x9, id_aa64dfr0_el1

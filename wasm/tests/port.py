@@ -80,6 +80,9 @@ class Disk:
     def __setitem__(self, k, data) -> None:
         if isinstance(k, int):
             k, data = slice(k, k + 1), bytes([data])
+        if k == slice(None):            # all of it, as bytes(disk) gave it
+            self.load(data)
+            return
         bank, at = self._bank(k.start)
         bank.extend(bytes(max(0, at + len(data) - len(bank))))
         bank[at : at + len(data)] = data

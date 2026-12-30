@@ -621,8 +621,12 @@ class AdamantGravitonSimulator:
                 user[va - WS_ALLOC_BASE] = el0
         rx, rw = UC_PROT_READ | UC_PROT_EXEC, UC_PROT_READ | UC_PROT_WRITE
         want = {0x201000: rx, 0x202000: rx, 0x204000: rw}
-        if "program_begin" in self.syms:                # the program: its pages in the image, its stack, its arena
+        if "program_begin" in self.syms:                # the program: its pages in the image, the kernel's checked code, its stack, its arena
             sy, image = self.syms, EFI_LOAD_BASE - WS_ALLOC_BASE
+            at, room, n = sy["WS_EL0_CHECKED_OFF"], sy["WS_EL0_CHECKED_BYTES"], sy["kernel_end"] - sy["kernel_begin"]
+            want |= {at + a: rx for a in range(0, room, 4096)}
+            require(bytes(cpu.mem_read(WS_ALLOC_BASE + at, room)) == bytes(cpu.mem_read(EFI_LOAD_BASE + sy["kernel_begin"], n)).ljust(room, b"\0"),
+                    "the code that the program calls is not the kernel's")
             want |= {image + a: rx for a in range(sy["program_begin"], sy["program_end"], 4096)}
             for what in ("WS_PRG_STACK", "WS_ARENA"):
                 want |= {sy[what + "_OFF"] + a: rw for a in range(0, sy[what + "_BYTES"], 4096)}

@@ -3,9 +3,10 @@
 ;
 ; The supervisor enters the image at its first byte, at EL0, with x0 = address of the arena, x1 = its size, x2 = size of the stack below sp, x3 = why:
 ; 0 the first time, else the trap that ended what ran before. Then the numbers at the start of the arena are left as they are.
+; x4 = where the kernel's checked code is, for a program that was built with --checked (number 48: `first` clears those from 128 on).
 ; Arena: 0 numbers, 4096 constants, then from 4 MiB on what bare/rt.bfc lays out.
 fn start(I I I I [I])->[I]:
-  (let ((c (list I 0xAA0003F3 0xAA0103F4 0xAA0203F5 0xAA0303F6 0xAA0003FC 0x9140078F))
+  (let ((c (list I 0xAA0003F3 0xAA0103F4 0xAA0203F5 0xAA0303F6 0xAA0003FC 0x9140078F 0xF9001B84))
         (d (@ws (@w (@ws (@w c 0x10000010) (@im2 17 (- $0 (* 4 (list_len c))))) 0x8B110210) (@ws (@im2 17 $1) (@copy))))
         ; x27 = arena + 4 MiB, x26 = that + 4 MiB, x25 = sp - stack + 64 KiB: what a trap itself needs
         (e (@ws d (list I 0xD2A00811 0x8B11039B 0x8B11037A 0x910003F9 0xCB150339 0x91404339)))
@@ -15,3 +16,67 @@ fn start(I I I I [I])->[I]:
     (@ws (@ws (@w f (bor 0xB5000000 (bor (shl (+ (list_len h) 1) 5) 22))) h) (list I 0xAA1F03FD (@lab 0x94000000 (@n $4 0)) (@lab 0x94000000 (@n $4 1)))))
 ; Code, then constants. It runs at any address that is divisible by 4096.
 fn macho(Bytes Bytes)->Bytes:(if (> (bytes_len $1) 0x3f0000) (@name "" (@bug 9)) (@cat $0 $1))
+; Functions of the kernel that Lean has checked, instruction by instruction, aren't compiled a second time: the program calls the machine code that was checked. The
+; supervisor has put a copy of it where EL0 may execute it. `native --checked LIST APP.bf RUNTIME.bf OUT` does that for the names in LIST, which has a line `NAME PLACE` for each.
+; Their arguments are x0-x3, the result is x0, they use x9-x11 and the stack, and they call nothing but each other.
+fn small(Cx I)->B:
+  (let ((r (.4 (@node $0 $1))) (g (list [Blk])) (d (list_len (get_or r 0 (list Blk)))) (p (list_len (get_or r 1 (list Blk)))) (b (get_or r 2 (list Blk))) (q (list_len (get_or r 3 (list Blk)))) (k (get_or b 0 (@blk0))))
+    (if (| (>= (@checked $0 $1) 0) (| (!= (list_len b) 1) (| (> (+ p q) 0) (& (> d 0) (== (@modof $0 $1) 0))))) false
+      (if (| (!= (.5 k) 0) (| (!= (.1 k) 0) (> (list_len (.4 k)) 12))) false (if (> (fold (.4 k) 0 @bulk) 64) false (! (fold (.4 k) false @anyrec (if (== (@modof $0 $1) 0) (map_new Bytes I) (.4 (@mod $0 1)))))))))
+fn small2(Cx I)->B:
+  (let ((r (.4 (@node $0 $1))) (z (list Blk)) (n (list_len (get_or r 2 z))))
+    (if (| (>= (@checked $0 $1) 0) (| (< n 2) (> n 6))) false (& (== (+ (list_len (get_or r 0 z)) (+ (list_len (get_or r 1 z)) (list_len (get_or r 3 z)))) 0) (<= (fold (get_or r 2 z) 0 @insn) 16))))
+fn reach(FS Cx Q I [F])->(* FS [F]) ~ (clamp (- (+ (list_len (.0 $1)) 1) $3) 0 1000000):
+  (if (>= $3 (list_len (.0 $2))) (tup $0 $4)
+    (let ((f (@func2 $0 $1 (@n (.0 $2) $3)))) (@reach (.0 f) $1 (fold (.3 (.1 f)) $2 @callr) (+ $3 1) (list_push $4 (.1 f)))))
+fn build2(Mod Mod I [(* S I)])->(+ S Bytes):
+  (let ((how (band $2 7)) (may (ushr $2 3)) (fs0 (tup (list Ty) (map_new Ty I) (list I) (list V) (list J))) (fs1 (.0 (fold (list Ty (tup 0 (list I)) (tup 1 (list I)) (tup 2 (list I)) (tup 3 (list I)) (tup 4 (list I))) (tup fs0 (list I)) @num)))
+        (t0 (fold (.0 $0) (tup fs1 (list I)) @num)) (t1 (fold (.0 $1) (tup (.0 t0) (list I)) @num)) (z (list I))
+        (d0 (fold (.1 $0) (tup z (@zeros b"" 16)) @lay)) (d1 (fold (.2 $0) (tup z (.1 d0)) @lay)) (d2 (fold (.1 $1) (tup z (.1 d1)) @lay)) (d3 (fold (.2 $1) (tup z (.1 d2)) @lay))
+        (na (list_len (.3 $0))) (ia (.0 (fold (.3 $0) (tup (map_new Bytes I) 0) @index))) (ir (.0 (fold (.3 $1) (tup (map_new Bytes I) na) @index)))
+        (is (if (== how 1) (@turn (@turn ir (.4 $1) "step" "fault.step") (.4 $1) "quit" "fault.quit") ir))
+        (cy (tup (fold (.3 $1) (.3 $0) @wn) na (list M (tup (.1 t0) (.0 d0) (.0 d1) ia (if (== how 3) (map_new Bytes I) (fold (.4 $1) (map_new Bytes I) @tune (.4 $1) is))) (tup (.1 t1) (.0 d2) (.0 d3) is (fold (.4 $1) (map_new Bytes I) @rawno (@raws))))
+              (fold (.4 $0) (fold (.4 $1) (map_new S I) @alias "" is) @alias "app." ia) may))
+        (cx (tup (.0 cy) (.1 cy) (.2 cy) (fold $3 (.3 cy) @mark) (.4 cy)))
+        (roots (map (list S "main" "quit" "gc" "trap" "utrap" "rr" "push" "set") @rtn cx)) (r (@reach (.0 t1) cx (fold roots (tup z (map_new I B)) @visit) 0 (list F))) (fns (.1 r)) (tys (.0 (.0 r)))
+        (_t (@typed cx tys)?) (_s (@steady cx tys fns)?) (_g (if (== how 2) true (@granted cx (.4 $0))?))
+        (en (fold fns (tup (map_new I I) 0) @enter)) (ent (.0 en)) (ls (map roots @labof ent)) (e0 (fold fns (tup z (.1 d3)) @emit2 (tup tys ent (list I (@n ls 2) (@n ls 3) (@n ls 4) (.1 en) (@n ls 6) (+ (.1 en) 1) (@n ls 7) (+ (.1 en) 2)) cx))) (e (tup (@ws (@ws (.0 e0) (@old (@n ls 5))) (@ws (@quick (@n ls 6)) (@qset (@n ls 7)))) (.1 e0)))
+        (d4 (@zeros (.1 e) (band (- 0 (bytes_len (.1 e))) 15))) (d5 (@cat d4 (@types tys))) (data (@zeros d5 (band (- 0 (bytes_len d5)) 15))) (si (get_or (.3 cx) "app.serve_init" -1)) (st (if (< si 0) 0 (@outty cx si)))
+        (w0 (@start 0 0 0 st ls)) (len (.1 (fold (.0 e) (tup z (list_len w0)) @pos))) (size (@up (* 4 len) 16)) (all (@ws (@start size (bytes_len data) (+ 4096 (bytes_len d4)) st ls) (.0 e))) (lb (.0 (fold all (tup z 0) @pos)))
+        (fx (fold all (tup b"" 0 0) @fix lb)) (code (.0 fx)))
+    (if (== how 2) (ok (fold fns b"" @nmline ent lb 0 (fold (map_keys (.3 cy)) (map_new I S) @nameof (.3 cy))))
+      (if (!= (.2 fx) 0) (err (@unfit (@whose cx (.1 (fold fns (tup -1 -1) @within ent lb (shr (.2 fx) 3)))) (.2 fx)))
+        (if (> (bytes_len data) 0x3f00000) (err (@fat (bytes_len data))) (ok (@macho (@zeros code (- size (bytes_len code))) data))))))
+fn native(Bytes Bytes I [(* S I)])->(+ S Bytes):
+  (let ((a (@decode $0)?) (_f (@finished a)?) (r (@decode $1)?)) (if (== (fold (.4 a) b"" @find "cli_main") b"") (err "E_NATIVE: the program has no cli_main") (@build2 a r $2 $3)))
+fn make(S S I S)->(+ S Bytes) eff(fs.read):
+  (let ((l (if (== $3 "") b"" (@load $3)?)) (c (@names l 0 (list (* S I)))) (a (@load $0)?) (r (@load $1)?)) (if (& (!= $3 "") (== (list_len c) 0)) (err "E_CHECKED: no line `NAME PLACE`") (@native a r $2 c)))
+fn cli_main([S])->(* I [FW] Bytes Bytes) eff(fs.read):
+  (let ((c (== (get_or $0 1 "") "--checked")))
+    (match (@options $0 (if c 3 1) 0) ((e) (@failed e))
+      ((o)
+        (let ((k (.0 o)))
+          (if (!= (list_len $0) (+ k 3)) (@failed "usage: native [--checked LIST] [--fault|--names|--plain] [--allow PERMISSION,...] APP.bf RUNTIME.bf OUT")
+            (match (@make (get_or $0 k "") (get_or $0 (+ k 1) "") (.1 o) (if c (get_or $0 2 "") "")) ((e) (@failed e)) ((b) (tup 0 (list FW (tup (get_or $0 (+ k 2) "") b)) b"" b""))))))))
+; Code, then constants. It runs at any address that is divisible by 4096.
+fn macho(Bytes Bytes)->Bytes:(if (> (bytes_len $1) 0x3f0000) (@name "" (@bug 9)) (@cat $0 $1))
+; new
+; place of the checked code of function $1, or -1
+fn checked(Cx I)->I:(get_or (.3 $0) (str_concat "#" (i64_to_str $1)) -1)
+fn mark({S I} (* S I))->{S I}:(let ((i (get_or $0 (str_concat "app." (.0 $1)) -1))) (if (< i 0) $0 (map_put $0 (str_concat "#" (i64_to_str i)) (.1 $1))))
+; the next blank or newline at $1 or after it, the number there, and the lines of a list
+fn gap(Bytes I)->I ~ (clamp (- (bytes_len $0) $1) 0 1000000000):(if (>= $1 (bytes_len $0)) $1 (if (<= (@u8 $0 $1) 32) $1 (@gap $0 (+ $1 1))))
+fn digits(Bytes I I I)->I ~ (clamp (- $2 $1) 0 1000000000):(if (>= $1 $2) $3 (let ((d (- (@u8 $0 $1) 48))) (if (| (< d 0) (> d 9)) -1 (if (> $3 100000000) -1 (@digits $0 (+ $1 1) $2 (+ (* $3 10) d))))))
+fn names(Bytes I [(* S I)])->[(* S I)] ~ (clamp (- (bytes_len $0) $1) 0 1000000000):
+  (let ((a (@gap $0 $1)) (b (@gap $0 (+ a 1))) (v (@digits $0 (+ a 1) b 0)))
+    (if (| (>= b (bytes_len $0)) (| (<= b (+ a 1)) (< v 0))) $2 (@names $0 (+ b 1) (list_push $2 (tup (@text (@slice $0 $1 a)) v)))))
+; such a function has no operations of its own
+fn func2(FS Cx I)->(* FS F):
+  (if (< (@checked $1 $2) 0) (@func $0 $1 $2)
+    (let ((nd (@node $1 $2)) (r (@nor))) (tup $0 (tup $2 (map (.1 nd) @tyof (.0 (@mod $1 0))) (@outty $1 $2) (list R r r r r)))))
+; its label, x16 = the checked code + place, go there; then the labels that every function has
+fn emit2((* [I] Bytes) F EN)->(* [I] Bytes):
+  (let ((p (@checked (.3 $2) (.0 $1))))
+    (if (< p 0) (@emit $0 $1 $2)
+      (tup (fold (range 0 14) (@ws (.0 $0) (list I -1 0xF9401B90 (bor 0x91400210 (shl (ushr p 12) 10)) (bor 0x91000210 (shl (band p 4095) 10)) 0xD61F0200)) @mark1) (.1 $0))))
+fn mark1([I] I)->[I]:(@w $0 -1)

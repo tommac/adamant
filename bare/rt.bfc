@@ -44,12 +44,14 @@ fn gco(I I I I I)->I ~ 0:
             (_f (@raw.copy q p (wmul n $0))) (_g (if (| (== $0 1) (& (@nump $1) (@nump $2))) 0 (@gcl $1 $2 q (ushr (wmul n $0) 3)))))
         (@seq own (@len $3) q))))
 fn drain()->I:0
-fn wall(I I I)->I ~ 0:(if (<= $2 0) 0 (@raw.svc 4 $1 $2 0 0 0))
+fn wall(I I I)->I:(if (<= $2 0) 0 (@raw.svc 4 $1 $2 0 0 0))
 fn quit(I)->I:(@raw.svc 14 $0 0 0 0 0)
 ; A trap goes to the supervisor, which enters the image again.
 fn trap(I)->I:(let ((_l (@raw.setlim -1)) (_h (@sg 208 (@raw.hp)))) (@raw.svc 10 $0 (@g 216) 0 0 0))
 fn utrap(I)->I:(let ((_a (@wall 2 (@at $0) (@len $0)))) (@trap 64))
-fn main()->I ~ 0:(if (== (@g 24) 0) (@first) (@resume (@g 24)))
+; Every other fault of the runtime has a text
+fn run.stop(S S I)->I:(@utrap (@raw.ws (str_concat $0 $1)))
+fn main()->I:(if (== (@g 24) 0) (@first b"") (@resume b""))
 
 fn clock()->I:(@raw.svc 5 0 0 0 0 0)
 fn rand()->I:(let ((_a (@raw.svc 6 (@G 2048) 8 0 0 0))) (@g 2048))
@@ -93,20 +95,20 @@ fn wipe(I I)->I ~ 0:
   (if (>= $0 $1) 0
     (let ((_a (@raw.st8 $0 0)) (_b (@raw.st8 (wadd $0 8) 0)) (_c (@raw.st8 (wadd $0 16) 0)) (_d (@raw.st8 (wadd $0 24) 0)) (_e (@raw.st8 (wadd $0 32) 0)) (_f (@raw.st8 (wadd $0 40) 0))
           (_g (@raw.st8 (wadd $0 48) 0)) (_h (@raw.st8 (wadd $0 56) 0))) (@wipe (wadd $0 64) $1)))
-; The first start
-fn first()->I:
+; The first start. These three have a value among their arguments, because a collection may start below them: the backend asks for that. None of them holds an address then.
+fn first(Bytes)->I:
   (let ((z (band (wmul (ushr (wsub (@g 32) 0x400000) 4) 5) -4096)) (_a (@wipe (@G 128) (@G 2048))) (_b (@sg 64 0)) (_c (@sg 200 z)) (_d (@sg 0 (@half 0))) (_e (@raw.sethp (@half 0)))
         (_f (@sg 120 (wadd (@half 0) z))) (_g (@raw.setlim (wadd (@half 0) (@soon 0)))) (_i (@raw.init)))
-    (@turns))
+    (@turns $0))
 ; After a trap: the heap as it was, of which only the state is kept
-fn resume(I)->I:
-  (if (| (| (== (@g 216) 1) (== (@g 224) 1)) (== (@g 264) 1)) (@raw.svc 11 $0 0 0 0 0)
-    (let ((more (if (== $0 11) (== (@g 272) 0) false)) (_m (@sg 272 (if more 1 0)))
-          (_a (@raw.sethp (@g 208))) (_b (@sg 120 (wadd (@g 0) (@g 200)))) (_c (@sg 224 1)) (_d (@gc)) (_e (@sg 224 0)) (_f (@sg 256 (wadd (@g 256) 1))) (_g (if more 0 (@raw.svc 12 $0 0 0 0 0))))
-      (@turns)))
-fn turns()->I ~ 0:(let ((n (@raw.svc 1 0 0 0 0 0))) (if (< n 0) 0 (let ((_c (@sg 264 0)) (_x (@turn (@raw.bw (@take n)))) (_y (@sg 272 0))) (@turns))))
+fn resume(Bytes)->I:
+  (if (| (| (== (@g 216) 1) (== (@g 224) 1)) (== (@g 264) 1)) (@raw.svc 11 (@g 24) 0 0 0 0)
+    (let ((more (if (== (@g 24) 11) (== (@g 272) 0) false)) (_m (@sg 272 (if more 1 0)))
+          (_a (@raw.sethp (@g 208))) (_b (@sg 120 (wadd (@g 0) (@g 200)))) (_c (@sg 224 1)) (_d (@gc)) (_e (@sg 224 0)) (_f (@sg 256 (wadd (@g 256) 1))) (_g (if more 0 (@raw.svc 12 (@g 24) 0 0 0 0))))
+      (@turns $0)))
+fn turns(Bytes)->I ~ 0:(let ((n (@raw.svc 1 0 0 0 0 0))) (if (< n 0) 0 (let ((_c (@sg 264 0)) (_x (@turn (@raw.bw (@take n)))) (_y (@sg 272 0))) (@turns $0))))
 fn take(I)->I:(let ((p (@buf (wadd $0 1) $0 1)) (_a (@raw.svc 2 p $0 0 0 0))) (@seq 1 $0 p))
-fn turn(Bytes)->I:(@tell (.1 (@raw.line (@raw.sw (@raw.wb $0)))))
+fn turn(Bytes)->I:(@tell (.1 (@raw.line (if (@raw.hasb) (@raw.sw (@raw.wb $0)) (@textline $0)))))
 fn tell(Bytes)->I:(@raw.svc 3 (@raw.at $0) (bytes_len $0) 0 0 0)
 
 ; Value of the name of $1 bytes that stands 5 bytes after $0, or -1

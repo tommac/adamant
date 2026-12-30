@@ -38,7 +38,23 @@ el0_stubs_end:
 
 // Fill the EL0 code pages, before the page tables make them read-only: the stubs, then the Gen2 code of bf_app_exec_node.
 // It has to be one block of position-independent code that ends in its only RET. x0 = 1, or 0 if it is not.
+// The program calls all of the Gen2 code, so all of it is copied behind that.
 el0_prepare_code:
+    ldr  x9, [x19, #ST_WS_BASE]
+    mov32 x10, WS_EL0_CHECKED_OFF
+    add  x9, x9, x10
+    addr x11, kernel_begin
+    addr x12, kernel_end
+    sub  x13, x12, x11
+    mov32 x14, WS_EL0_CHECKED_BYTES
+    cmp  x13, x14
+    b.hi 8f
+    add  x11, x11, x20
+    add  x12, x12, x20
+3:  ldr  w13, [x11], #4
+    str  w13, [x9], #4
+    cmp  x11, x12
+    b.lo 3b
     ldr  x9, [x19, #ST_WS_BASE]
     mov32 x10, WS_EL0_CODE_OFF
     add  x9, x9, x10

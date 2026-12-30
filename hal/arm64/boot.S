@@ -21,7 +21,6 @@
 .global _start
 
 #include "state.inc"
-#ifdef ADAMANT_PROGRAM
 // From the MADT, x2 = record, w9 = its type, w10 = its length. Uses w9, x11, x12.
 .macro gic_madt_record
     cmp  w9, #0x0C              // distributor
@@ -61,7 +60,6 @@
     str  x12, [x19, #(ST_GICR + 8)]
 3:
 .endm
-#endif
 
 // Entry point invoked by UEFI firmware: x0 = ImageHandle, x1 = EFI_SYSTEM_TABLE*
 _start:
@@ -121,18 +119,6 @@ _start:
 3:  stp  xzr, xzr, [x9], #16
     cmp  x9, x10
     b.lo 3b
-#ifndef ADAMANT_PROGRAM
-    // Zero 256B superblock header of each of the 8 snapshot banks
-    mov  x12, #0
-    mov  x13, #COW_BANK_BYTES
-31: madd x14, x12, x13, x10
-    stp  xzr, xzr, [x14, #0]
-    stp  xzr, xzr, [x14, #16]
-    stp  xzr, xzr, [x14, #128]
-    add  x12, x12, #1
-    cmp  x12, #8
-    b.lo 31b
-#endif
 
     mov  x9, #WS_STATE_OFF
     add  x19, x25, x9
@@ -166,9 +152,7 @@ _start:
     cbz  x0, uefi_abort
     bl   uefi_seal_load
     cbz  x0, uefi_abort
-#ifdef ADAMANT_PROGRAM
     bl   uefi_read_clock
-#endif
 
     addr x0, u16_uefi_exit
     bl   uefi_puts
@@ -316,10 +300,8 @@ uefi_find_acpi_and_uart:
     ldrb w10, [x2, #1]          // Record Length
     cmp  w10, #2
     b.lo 404f
-#ifdef ADAMANT_PROGRAM
     gic_madt_record
     ldrb w9,  [x2, #0]
-#endif
     cmp  w9, #0x0B              // GIC CPU Interface (GICC)
     b.ne 4035f
     cmp  w10, #16
@@ -776,9 +758,7 @@ bare_metal_entry:
     addr x9, str_fail_mmu
     cbz  x0, boot_fail
     bl   el0_self_test
-#ifdef ADAMANT_PROGRAM
     bl   prog_init
-#endif
     mov  x3, #1
     mov  x0, x21
     mov  x1, #2                 // stage 2 = IRQ_GIC
@@ -809,11 +789,7 @@ bare_metal_entry:
     addr x1, image_data_end
     sub  x1, x1, x0
     staddr x2, ST_IMAGE_SHA256
-#ifdef ADAMANT_PROGRAM
     bl   prog_image_sha256
-#else
-    bl   crypto_sha256
-#endif
     addr x0, str_boot_image
     bl   uart_puts
     staddr x0, ST_IMAGE_SHA256
@@ -835,7 +811,6 @@ bare_metal_entry:
     invoke os_boot_advance
     mov  x21, x0
 
-#ifdef ADAMANT_PROGRAM
     addr x0, str_boot_ptes + 1
     bl   uart_puts
     ldr  w0, [x19, #ST_MMU_PTE_CHECKED]
@@ -844,25 +819,6 @@ bare_metal_entry:
     bl   uart_puts
     bl   prog_storage
     bl   prog_boot
-#else
-    bl   storage_boot_recover
-    addr x0, str_boot_nvme
-    bl   uart_puts
-    ldr  w0, [x19, #ST_NVME_ACTIVE_RING]
-    bl   uart_put_dec
-    addr x0, str_boot_gen
-    bl   uart_puts
-    ubfx x0, x21, #32, #15
-    bl   uart_put_dec
-    addr x0, str_boot_ptes
-    bl   uart_puts
-    ldr  w0, [x19, #ST_MMU_PTE_CHECKED]
-    bl   uart_put_dec
-    addr x0, str_crlf
-    bl   uart_puts
-
-    bl   auth_boot_init
-#endif
 
     // 7. Bare-Metal AWS Nitro ENA NIC + Dual-Stack IPv4/IPv6 + IMDSv2 Hardware Identity
     bl   ena_init
@@ -882,9 +838,7 @@ bare_metal_entry:
     bl   uart_puts
 
     bl   net_boot_bringup
-#ifdef ADAMANT_PROGRAM
     bl   prog_tell_id
-#endif
 
     addr x0, str_boot_ip
     bl   uart_puts
@@ -918,12 +872,6 @@ bare_metal_entry:
     bl   uart_puts
 
 5:
-#ifndef ADAMANT_PROGRAM
-    addr x0, str_aud_boot
-    mov  w1, #17
-    mov  w2, #200
-    bl   audit_record_event
-#endif
 
     addr x0, str_boot_ready
     bl   uart_puts
@@ -1170,24 +1118,13 @@ uart_put_mac:
 
 #include "el0.S"
 
-#ifndef ADAMANT_PROGRAM
-#include "svc_runtime.S"
-#endif
 .section .text.boot,"ax"
 #include "ena.S"
 .section .text.boot,"ax"
 #include "net_dual.S"
 .section .text.boot,"ax"
-#ifdef ADAMANT_PROGRAM
 #include "timer.S"
 #include "program.S"
-#else
-#include "auth.S"
-.section .text.boot,"ax"
-#include "drafts.S"
-
-#include "services_http_mcp.S"
-#endif
 
 .section .rodata.boot,"a"
 .balign 8

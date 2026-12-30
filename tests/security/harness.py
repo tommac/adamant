@@ -47,6 +47,8 @@ def equates() -> dict[str, int]:
 
 
 EQU = equates()
+# The volumes lie in the program's own memory. Addresses that no machine has stand for them; program.py and wasm/tests/port.py know what they mean.
+EQU.update(WS_LIVE_COW_OFF=0x1000000000, WS_STAGE_COW_OFF=0x1001000000, WS_DRAFT_COW_OFF=0x1002000000, WS_SNAP_BANKS_OFF=0x1010000000)
 
 
 BUILD = Path(os.environ.get("ADAMANT_BUILD") or OUT)        # another build directory, for a development image
@@ -375,14 +377,8 @@ class Tcp:
         return None
 
 
-def _has_program() -> bool:
-    elf = BUILD / "adamant.elf"
-    return "port" not in sys.modules and elf.exists() and b"\0program_begin\0" in elf.read_bytes()
-
-
-PROGRAM = _has_program()
-if PROGRAM:              # its volumes lie in the program's own memory: addresses that no machine has stand for them
-    EQU.update(WS_LIVE_COW_OFF=0x1000000000, WS_STAGE_COW_OFF=0x1001000000, WS_DRAFT_COW_OFF=0x1002000000, WS_SNAP_BANKS_OFF=0x1010000000)
+PROGRAM = "port" not in sys.modules      # the image that boots, not the same program in another place (wasm/tests/port.py)
+if PROGRAM:
     import program  # noqa: E402
 
     Machine = program.Machine  # type: ignore[misc]

@@ -83,13 +83,25 @@ class Late(Stopped):
     """The time for one message is over."""
 
 
+def kernel_code() -> bytes:
+    """The kernel's checked code, which the program calls (tools/checked_code.py). It stands behind the image here."""
+    path = ROOT / "target/bare/checked.bin"
+    return path.read_bytes() if path.exists() else bytes(BLOCK)
+
+
+def pages(data: bytes) -> int:
+    return -(-len(data) // BLOCK) * BLOCK
+
+
 class Soft:
     """The processor in software. Page rights are kept, exception levels and page tables aren't there."""
 
     def __init__(self, image: bytes, size: int, stack: int, top: int):
         uc = self.uc = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
-        uc.mem_map(CODE, (len(image) + BLOCK - 1) // BLOCK * BLOCK, UC_PROT_READ | UC_PROT_EXEC)
+        checked = kernel_code()
+        uc.mem_map(CODE, pages(image) + pages(checked), UC_PROT_READ | UC_PROT_EXEC)
         uc.mem_write(CODE, image)
+        uc.mem_write(CODE + pages(image), checked)
         uc.mem_map(ARENA, size, UC_PROT_READ | UC_PROT_WRITE)
         uc.mem_map(top - stack, stack, UC_PROT_READ | UC_PROT_WRITE)
         uc.reg_write(UC_ARM64_REG_CPACR_EL1, 3 << 20)
@@ -148,24 +160,26 @@ class Hard:
             raise ValueError("sizes are multiples of 2 MiB here")
         cpu = self.cpu = HvfCpu(1)
         cpu.mem_map(self.STUB, 0x10000)
-        cpu.mem_map(CODE, (len(image) + 0x3FFF) & -0x4000)
+        checked = kernel_code()
+        whole = pages(image) + pages(checked)
+        cpu.mem_map(CODE, (whole + 0x3FFF) & -0x4000)
         cpu.mem_map(ARENA, size)
         cpu.mem_map(top - stack, stack)
-        pages: list[bytearray] = [bytearray(4096)]
+        tables: list[bytearray] = [bytearray(4096)]
         at = lambda i: self.STUB + 0x1000 + i * 4096  # noqa: E731
 
         def entry(table: int, i: int, v: int | None = None) -> int:
             """The table that entry i of `table` leads to; with v the entry is v."""
-            old = struct.unpack_from("<Q", pages[table], i * 8)[0]
+            old = struct.unpack_from("<Q", tables[table], i * 8)[0]
             if v is None and not old:
-                pages.append(bytearray(4096))
-                v = at(len(pages) - 1) | 3
+                tables.append(bytearray(4096))
+                v = at(len(tables) - 1) | 3
             if v is not None:
-                struct.pack_into("<Q", pages[table], i * 8, v)
+                struct.pack_into("<Q", tables[table], i * 8, v)
                 old = v
             return ((old & 0xFFFFFFFFF000) - at(0)) // 4096
         shared, xn, pxn = 3 << 8 | 1 << 10, 1 << 54, 1 << 53
-        for a in range(CODE, CODE + len(image), 4096):                       # read-only to all, EL0 may execute
+        for a in range(CODE, CODE + whole, 4096):                       # read-only to all, EL0 may execute
             entry(entry(entry(0, a >> 30), a >> 21 & 511), a >> 12 & 511, a | 3 | shared | 3 << 6 | pxn)
         for lo, n in ((ARENA, size), (top - stack, stack)):
             for a in range(lo, lo + n, 2 << 20):
@@ -174,8 +188,9 @@ class Hard:
         cpu.sysreg_init = {"MAIR_EL1": 0xFF, "TCR_EL1": 25 | 1 << 8 | 1 << 10 | 3 << 12 | 1 << 23 | 2 << 32, "TTBR0_EL1": at(0), "CPACR_EL1": 3 << 20,
                            "VBAR_EL1": self.STUB, "SCTLR_EL1": 0x30D0180D | 1 << 19 | 1 << 4}
         cpu.mem_write(self.STUB, b"".join(struct.pack("<II", 0xD4000002, 0xD69F03E0).ljust(128, b"\0") for _ in range(16)))    # hvc #0; eret
-        cpu.mem_write(at(0), b"".join(pages))
+        cpu.mem_write(at(0), b"".join(tables))
         cpu.mem_write(CODE, image)
+        cpu.mem_write(CODE + pages(image), checked)
         cpu.hook_add(UC_HOOK_INTR, lambda c, _no, _user: c.emu_stop())
         self.read, self.write = cpu.mem_read, cpu.mem_write
 
@@ -226,7 +241,7 @@ class Arena:
 
     def enter(self, why: int) -> None:
         self.waits = False
-        self.cpu.enter((ARENA, self.size, self.stack, why), self.top)
+        self.cpu.enter((ARENA, self.size, self.stack, why, CODE + pages(self.image)), self.top)
 
     def frames(self) -> list[str]:
         """Who called whom when the last trap came, as offsets in the image, or as names when `native --names` has written IMAGE.names."""

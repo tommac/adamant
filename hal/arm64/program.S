@@ -372,6 +372,10 @@ prog_reset:
     mov  x10, #WS_PRG_STACK_BYTES
     uxtw x9, w0
     stp  x10, x9, [x11, #(PRG_X + 16)]
+    ldr  x9, [x19, #ST_WS_BASE]
+    mov32 x10, WS_EL0_CHECKED_OFF
+    add  x9, x9, x10            // the checked code that it calls
+    str  x9, [x11, #(PRG_X + 32)]
     ldr  x9, [x11, #PRG_TOP]
     str  x9, [x11, #PRG_SP]
     addr x9, program_begin

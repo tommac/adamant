@@ -102,7 +102,7 @@ $(PARLEY)/fault: $(PARLEY)/parley.bf $(PARLEY_NATIVE) $(PARLEY_RUNTIME)
 # declarations that bare/target.bfc and bare/rt.bfc replace. The result is one position-independent file that a supervisor enters at EL0.
 BARE := target/bare
 BARE_GUEST = { $(BAIFAI_ROOT)/target/release/baifai self-build $(1) $(2).new --cross-check --compiler $(PARLEY_GUEST) --json > $(2).json || { cat $(2).json; exit 1; }; } && mv $(2).new $(2)
-BARE_LINK = { $(PARLEY_NATIVE) --allow fs.read,fs.write $(1) $(PARLEY_RUNTIME) $(2).new || $(PARLEY_NATIVE) $(1) $(PARLEY_RUNTIME) $(2).new; } && chmod +x $(2).new && mv $(2).new $(2)
+BARE_LINK = $(PARLEY_NATIVE) --allow fs.read,files $(1) $(PARLEY_RUNTIME) $(2).new && chmod +x $(2).new && mv $(2).new $(2)
 bare: $(BARE)/adamant.img $(BARE)/parley.img
 $(BARE)/merge: bare/merge.bfc $(PARLEY_GUEST) $(PARLEY_NATIVE) $(PARLEY_RUNTIME)
 	mkdir -p $(BARE)
@@ -116,20 +116,23 @@ $(BARE)/rt.bf: $(BARE)/merge bare/rt.bfc $(BAIFAI_ROOT)/toolchain/native_rt.bfc
 	$(BARE)/merge $(BAIFAI_ROOT)/toolchain/native_rt.bfc bare/rt.bfc $(BARE)/rt.bfc
 	$(call BARE_GUEST,$(BARE)/rt.bfc,$@)
 $(BARE)/parley.img: $(PARLEY)/parley.bf $(BARE)/native $(BARE)/rt.bf
-	$(BARE)/native $< $(BARE)/rt.bf $@
+	$(BARE)/native $(PARLEY_MAY) $< $(BARE)/rt.bf $@
 
 # The program of the image, and the same with messages for the tests, which also call single functions of it.
 BARE_SRC := $(MACHINE_SRC) $(addsuffix .bfc,wasm/http bare/docs bare/image bare/tools bare/store bare/machine)
 $(BARE)/tests.bfc: tests/bare/native.py wasm/tests/units.bfc $(BARE_SRC)
 	mkdir -p $(BARE)
 	$(PYTHON) -B tests/bare/native.py --dispatch wasm/tests/units.bfc $(BARE_SRC) > $@.new && mv $@.new $@
+# What the kernel has as checked machine code, the program calls there (tools/checked_code.py)
+$(BARE)/checked.txt: $(addsuffix .bfc,$(basename $(wildcard kernel/*.bfc fs/*.bfc db/*.bfc crypto/*.bfc net/*.bfc services/*/*.bfc))) tools/checked_code.py tools/build.py tools/backend.py
+	$(PYTHON) -B tools/checked_code.py $(BARE) && touch $@
 $(BARE)/adamant.img: bare/main.bfc
 $(BARE)/units.img: $(BARE)/tests.bfc tests/bare/units.bfc
-$(BARE)/adamant.img $(BARE)/units.img: $(BARE)/%.img: $(BARE_SRC) $(BARE)/native $(BARE)/rt.bf
+$(BARE)/adamant.img $(BARE)/units.img: $(BARE)/%.img: $(BARE_SRC) $(BARE)/native $(BARE)/rt.bf $(BARE)/checked.txt
 	{ echo '!bf2 $*'; for f in $(BARE_SRC) $(filter bare/main.bfc $(BARE)/tests.bfc tests/bare/units.bfc,$^); do cat "$$f"; echo; done; } > $(BARE)/$*.bfc
 	printf '; Which program this is\nfn program_sha()->S:"%s"\n' "$$(shasum -a 256 $(BARE)/$*.bfc | cut -c1-64)" >> $(BARE)/$*.bfc
 	$(call BARE_GUEST,$(BARE)/$*.bfc,$(BARE)/$*.bf)
-	$(BARE)/native $(BARE)/$*.bf $(BARE)/rt.bf $@
+	$(BARE)/native --checked $(BARE)/checked.txt --allow fs.read,fs.write $(BARE)/$*.bf $(BARE)/rt.bf $@
 
 # Parley's transcripts on that image, memory that runs out, runs that are ended from outside, power cuts, and 10,000 calls. BARE_CPU=hvf: on this Mac's processor.
 # Then the kernel's security suites and the tests of the disk on the program of the image.

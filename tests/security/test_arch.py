@@ -86,7 +86,7 @@ def test_m26_a_mapping_failure_is_reported():
     check(m.sim.call("mmu_map_range_checked", root, 0x7F_C000_0000, 0x4000, 4) == 0, "no table page was left, and the mapping succeeded")
     m2 = Machine()
     attr = m2.sim.call("bf_mmu_pte_attr", 0)
-    check(m2.sim.call("mmu_map_page_4k", root, WS + EQU["WS_LIVE_COW_OFF"], attr | 0) == 0, "a page was silently mapped a second way")
+    check(m2.sim.call("mmu_map_page_4k", root, WS + EQU["WS_TCP_RX_OFF"], attr | 0) == 0, "a page was silently mapped a second way")
 
 
 def test_m26_an_endless_handler_stops_at_its_limit():
@@ -112,13 +112,16 @@ def test_h11_a_handler_reaches_nothing_but_its_own_stack():
     m = Machine()
     ro, rw = UC_PROT_READ | UC_PROT_EXEC, UC_PROT_READ | UC_PROT_WRITE
     user = {va - WS: page_permissions(d, True)[1] for va, d in tables(m).items() if page_permissions(d, True)[1]}
-    code = EQU["WS_EL0_CODE_OFF"]
-    if PROGRAM:                     # the program has its image, its stack and its arena, and nothing in between
-        image = range(m.syms["program_begin"] + EFI_LOAD_BASE - WS, m.syms["program_end"] + EFI_LOAD_BASE - WS, 4096)
-        own = {at: rw for off, size in (("WS_PRG_STACK_OFF", "WS_PRG_STACK_BYTES"), ("WS_ARENA_OFF", "WS_ARENA_BYTES")) for at in range(EQU[off], EQU[off] + EQU[size], 4096)} | dict.fromkeys(image, ro)
-        check({at: user.pop(at, 0) for at in own} == own, "the program's own memory")
+    code, checked = EQU["WS_EL0_CODE_OFF"], EQU["WS_EL0_CHECKED_OFF"]
+    # The program has its image, the kernel's checked code, its stack and its arena, and nothing in between.
+    image = range(m.syms["program_begin"] + EFI_LOAD_BASE - WS, m.syms["program_end"] + EFI_LOAD_BASE - WS, 4096)
+    own = {at: rw for off, size in (("WS_PRG_STACK_OFF", "WS_PRG_STACK_BYTES"), ("WS_ARENA_OFF", "WS_ARENA_BYTES")) for at in range(EQU[off], EQU[off] + EQU[size], 4096)}
+    own |= dict.fromkeys(image, ro) | dict.fromkeys(range(checked, checked + EQU["WS_EL0_CHECKED_BYTES"], 4096), ro)
+    check({at: user.pop(at, 0) for at in own} == own, "the program's own memory")
+    kernel = bytes(m.sim.cpu.mem_read(EFI_LOAD_BASE + m.syms["kernel_begin"], m.syms["kernel_end"] - m.syms["kernel_begin"]))
+    check(m.workspace(checked, EQU["WS_EL0_CHECKED_BYTES"]) == kernel.ljust(EQU["WS_EL0_CHECKED_BYTES"], b"\0"), "the checked code at EL0 is not the kernel's")
     check(user == {code: ro, code + 0x1000: ro, EQU["WS_EL0_STACK_OFF"]: rw}, f"EL0 can reach {user}")
-    secret = {"kernel state": "WS_STATE_OFF", "live volume": "WS_LIVE_COW_OFF", "staged volume": "WS_STAGE_COW_OFF", "page tables": "WS_PTABLES_OFF",
+    secret = {"kernel state": "WS_STATE_OFF", "requests": "WS_TCP_RX_OFF", "TLS sessions": "WS_TLS_SESS_OFF", "answers": "WS_TCP_TX_OFF", "page tables": "WS_PTABLES_OFF",
               "NVMe queues": "WS_NVME_OFF", "ENA buffers": "WS_ENA_OFF", "kernel code": "WS_STAGE2_OFF"}
     for what, off in secret.items():
         x0, status = el0(m, "el0_stub_load", WS + EQU[off])
@@ -126,6 +129,8 @@ def test_h11_a_handler_reaches_nothing_but_its_own_stack():
         before = m.workspace(EQU[off], 8)
         _, status = el0(m, "el0_stub_store", WS + EQU[off])
         check(status == 1 and m.workspace(EQU[off], 8) == before, f"EL0 wrote the {what}")
+    _, status = el0(m, "el0_stub_store", WS + checked)
+    check(status == 1, "EL0 wrote the checked code")
     for addr, what in ((UART_MMIO, "the console"), (NVME_MMIO, "NVMe registers"), (EFI_LOAD_BASE + 0x1000, "the kernel image"), (WS + code, None)):
         _, status = el0(m, "el0_stub_store", addr)
         check(status == 1, f"EL0 wrote {what or 'its own code'}")
