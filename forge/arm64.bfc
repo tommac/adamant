@@ -1,0 +1,332 @@
+
+; ============================================================================
+; ARM64 instructions: operands from tokens, words from operands. -1 is an operand that the instruction can't have.
+; ============================================================================
+fn e_op(I I I I I S)->Op:(tup $0 $1 $2 $3 $4 $5)
+fn e_none()->Op:(tup 0 0 0 0 0 "")
+fn e_ch(S I)->I:(@a_at (str_to_bytes $0) $1)
+; The number after the first letter of a register's name, or -1
+fn e_rn(S)->I:(let ((b (str_to_bytes $0)) (n (bytes_len b))) (if (| (< n 2) (> n 3)) -1 (@a_num b 1 n 10 0)))
+fn e_reg(S)->Op:
+  (case $0
+    ("sp" (tup 1 31 64 1 0 $0)) ("wsp" (tup 1 31 32 1 0 $0)) ("xzr" (tup 1 31 64 0 0 $0)) ("wzr" (tup 1 31 32 0 0 $0)) ("lr" (tup 1 30 64 0 0 $0))
+    (_ (let ((n (@e_rn $0)) (c (@e_ch $0 0)) (w (case c (120 64) (119 32) (113 128) (100 8) (_ 0))))
+         (if (| (== w 0) (| (< n 0) (> n (if (>= c 119) 30 31)))) (@e_none) (tup 1 n w 0 0 $0)))))
+fn e_shift(S)->I:
+  (case $0 ("lsl" 0) ("lsr" 1) ("asr" 2) ("ror" 3) ("uxtb" 10) ("uxth" 11) ("uxtw" 12) ("uxtx" 13) ("sxtb" 14) ("sxth" 15) ("sxtw" 16) ("sxtx" 17) (_ -1))
+; What an operand is and where the next one starts
+type Oe = (* Op I S)
+fn e_num({S (* I I)} [Tk] I I)->Oe:(let ((e (@a_val $0 $1 $2))) (if (& (== $3 2) (!= (.1 e) 0)) (tup (@e_none) (.2 e) "a number is needed here, not an address") (tup (tup $3 (.0 e) (.1 e) 0 0 "") (.2 e) (.3 e))))
+; `, #n` or ` #n` after a shift, or 0
+fn e_amount({S (* I I)} [Tk] I)->Ev:(if (@a_is (@a_tk $1 $2) 35) (@a_one $0 $1 (+ $2 1)) (tup 0 0 $2 ""))
+fn e_shut([Tk] Op I S)->Oe:
+  (if (!= $3 "") (tup $1 $2 $3) (if (! (@a_is (@a_tk $0 $2) 93)) (tup $1 $2 "a bracket isn't closed")
+    (if (@a_is (@a_tk $0 (+ $2 1)) 33) (if (== (.2 $1) 0) (tup (tup 3 (.1 $1) 1 (.3 $1) 0 "") (+ $2 2) "") (tup $1 $2 "no such address")) (tup $1 (+ $2 1) ""))))
+fn e_mem({S (* I I)} [Tk] I)->Oe:
+  (let ((b (@e_reg (@a_name (@a_tk $1 $2)))) (r (@e_reg (@a_name (@a_tk $1 (+ $2 2))))))
+    (if (| (!= (.0 b) 1) (!= (.2 b) 64)) (tup b $2 "an address starts with a register of 64 bits")
+      (if (@a_is (@a_tk $1 (+ $2 1)) 93) (@e_shut $1 (tup 3 (.1 b) 0 0 0 "") (+ $2 1) "")
+        (if (! (@a_is (@a_tk $1 (+ $2 1)) 44)) (tup b $2 "a comma is missing")
+          (if (!= (.0 r) 1) (let ((e (@a_one $0 $1 (+ $2 (if (@a_is (@a_tk $1 (+ $2 2)) 35) 3 2))))) (@e_shut $1 (tup 3 (.1 b) 0 (.0 e) 0 "") (.2 e) (.3 e)))
+            (if (! (@a_is (@a_tk $1 (+ $2 3)) 44)) (@e_shut $1 (tup 3 (.1 b) 2 (.1 r) (if (== (.2 r) 64) 6 -1000000) "") (+ $2 3) "")
+              (let ((s (@e_shift (@a_name (@a_tk $1 (+ $2 4))))) (e (@e_amount $0 $1 (+ $2 5))) (o (if (== s 0) 3 (- s 10))))
+                (@e_shut $1 (tup 3 (.1 b) 2 (.1 r) (if (& (>= o 0) (== (band o 1) (if (== (.2 r) 64) 1 0))) (+ (* 2 o) (* 1000 (.0 e))) -1000000) "") (.2 e) (.3 e)))))))))
+fn e_operand({S (* I I)} [Tk] I)->Oe:
+  (let ((t (@a_tk $1 $2)) (n (@a_name t)) (r (@e_reg n)) (s (@e_shift n)))
+    (if (@a_is t 35) (@e_num $0 $1 (+ $2 1) 2)
+      (if (@a_is t 91) (@e_mem $0 $1 (+ $2 1))
+        (if (@a_is t 58) (if (& (== (@a_name (@a_tk $1 (+ $2 1))) "lo12") (@a_is (@a_tk $1 (+ $2 2)) 58)) (@e_num $0 $1 (+ $2 3) 7) (tup r $2 "unknown part of an address"))
+          (if (== (.0 r) 1) (tup r (+ $2 1) "")
+            (if (& (>= s 0) (> $2 1)) (let ((e (@e_amount $0 $1 (+ $2 1)))) (tup (tup 4 s (.0 e) (if (== (.2 e) (+ $2 1)) 0 1) 0 "") (.2 e) (.3 e)))
+              (if (| (== n "") (@a_has $0 n)) (@e_num $0 $1 $2 5) (tup (tup 6 0 0 0 0 n) (+ $2 1) ""))))))))
+fn e_ops({S (* I I)} [Tk] I [Op])->(* [Op] S) ~ (clamp (- (list_len $1) $2) 0 1000000000):
+  (if (>= $2 (list_len $1)) (tup $3 "")
+    (let ((o (@e_operand $0 $1 $2)) (n (.1 o)) (l (list_push $3 (.0 o))))
+      (if (!= (.2 o) "") (tup l (.2 o))
+        (if (| (>= n (list_len $1)) (<= n $2)) (tup l "")
+          (if (@a_is (@a_tk $1 n) 44) (@e_ops $0 $1 (+ n 1) l) (tup l "a comma is missing"))))))
+
+; ---- parts of a word ---------------------------------------------------------------------
+fn e_o([Op] I)->Op:(match (list_get $0 $1) ((_) (@e_none)) ((x) x))
+fn e_k([Op] I)->I:(.0 (@e_o $0 $1))
+fn e_v([Op] I)->I:(.1 (@e_o $0 $1))
+; Is operand $1 a register of $2 bits, no stack pointer?
+fn e_r([Op] I I)->B:(let ((o (@e_o $0 $1))) (& (& (== (.0 o) 1) (== (.2 o) $2)) (== (.3 o) 0)))
+fn e_sp([Op] I)->B:(let ((o (@e_o $0 $1))) (& (== (.0 o) 1) (== (.3 o) 1)))
+fn e_gp([Op] I I)->B:(let ((o (@e_o $0 $1))) (& (== (.0 o) 1) (== (.2 o) $2)))
+fn e_w([Op])->I:(.2 (@e_o $0 0))
+fn e_sf([Op])->I:(if (== (@e_w $0) 64) 2147483648 0)
+; $0 when $1 holds, else no word
+fn e_if(B I)->I:(if $0 $1 -1)
+fn e_in(I I I)->B:(& (>= $0 $1) (<= $0 $2))
+fn e_3(I I I I)->I:(bor $0 (bor (shl $1 16) (bor (shl $2 5) $3)))
+fn e_regs([Op] I I I)->B:(& (@e_r $0 0 $3) (& (@e_r $0 1 $3) (if (> $1 2) (@e_r $0 2 $3) true)))
+fn e_len([Op] I)->B:(== (list_len $0) $1)
+
+fn e_mask(I)->I:(if (>= $0 64) -1 (w- (shl 1 $0) 1))
+fn e_ror(I I I)->I:(if (== $1 0) $0 (band (bor (ushr $0 $1) (shl $0 (- $2 $1))) (@e_mask $2)))
+fn e_pop(I I)->I ~ (clamp $1 0 64):(if (<= $1 0) 0 (+ (band $0 1) (@e_pop (ushr $0 1) (- $1 1))))
+fn e_size(I I)->I ~ (clamp $1 0 64):
+  (let ((h (/ $1 2))) (if (| (<= $1 2) (!= (band $0 (@e_mask h)) (band (ushr $0 h) (@e_mask h)))) $1 (@e_size $0 h)))
+fn e_turn(I I I I)->I ~ (clamp (- $1 $3) 0 64):
+  (if (>= $3 $1) -1 (if (== (@e_ror $0 $3 $1) $2) (% (- $1 $3) $1) (@e_turn $0 $1 $2 (+ $3 1))))
+; N, immr and imms of a constant with $1 bits for and, orr, eor, or -1
+fn e_bits(I I)->I:
+  (let ((v (if (== $1 32) (bor (band $0 4294967295) (shl $0 32)) $0)) (e (@e_size v 64)) (m (band v (@e_mask e))) (k (@e_pop m e)))
+    (if (| (== k 0) (== k e)) -1
+      (let ((r (@e_turn m e (@e_mask k) 0)))
+        (if (< r 0) -1 (bor (if (== e 64) 4096 0) (bor (shl r 6) (bor (band (- 0 (* 2 e)) (if (== e 64) 0 63)) (- k 1))))))))
+; A constant of a 32-bit operation is written with or without its sign.
+fn e_fits(I I)->B:(if (== $1 64) true (& (>= $0 -2147483648) (<= $0 4294967295)))
+
+; ---- groups of instructions ----------------------------------------------------------------
+; add and sub. $0 = 0 add, 1 sub; $1 = 1 sets the flags; registers d, n, last operand
+fn e_addi(I I I I I I)->I:
+  (let ((neg (< $5 0)) (v (if neg (w- 0 $5) $5)) (op (bxor $0 (if neg 1 0))) (hi (& (> v 4095) (== (band v 4095) 0))))
+    (@e_if (<= v (if hi 16773120 4095))
+      (bor (bor $2 (bor (shl op 30) (shl $1 29))) (bor (bor 285212672 (if hi 4194304 0)) (bor (shl (if hi (ushr v 12) v) 10) (bor (shl $4 5) $3))))))
+fn e_add(I I [Op] I I I)->I:
+  (let ((w (.2 (@e_o $2 (- $5 1)))) (sf (if (== w 64) 2147483648 0)) (o (@e_o $2 $5)) (s (@e_o $2 (+ $5 1))) (n (list_len $2)) (base (bor sf (bor (shl $0 30) (shl $1 29))))
+        (stack (| (@e_sp $2 (- $5 1)) (if (> $5 1) (@e_sp $2 0) false))))
+    (if (== (.0 o) 2)
+      (if (== n (+ $5 1)) (@e_addi $0 $1 sf $3 $4 (.1 o))
+        (@e_if (& (& (== (.0 s) 4) (== (.1 s) 0)) (& (== (.2 s) 12) (@e_in (.1 o) 0 4095))) (@e_addi $0 $1 sf $3 $4 (shl (.1 o) 12))))
+      (if (== (.0 o) 7) (@e_if (== $0 0) (@e_addi 0 $1 sf $3 $4 (band (.1 o) 4095)))
+        (if (!= (.0 o) 1) -1
+          (if (| stack (& (== (.0 s) 4) (>= (.1 s) 10)))
+            (let ((x (if (== (.0 s) 4) (if (>= (.1 s) 10) (- (.1 s) 10) (if (== w 64) 3 2)) (if (== w 64) 3 2))))
+              (@e_if (& (@e_in (.2 s) 0 4) (== (.2 o) (if (== (band x 3) 3) 64 32))) (bor base (bor 186646528 (bor (shl x 13) (bor (shl (.2 s) 10) (@e_3 0 (.1 o) $4 $3)))))))
+            (@e_if (& (== (.2 o) w) (& (@e_in (.2 s) 0 (- w 1)) (<= (.1 s) 2))) (bor base (bor 184549376 (bor (shl (.1 s) 22) (bor (shl (.2 s) 10) (@e_3 0 (.1 o) $4 $3)))))))))))
+; and, orr, eor, ands: $0 = opc, $1 = 1 for the inverted second operand
+fn e_log(I I [Op] I I I)->I:
+  (let ((w (.2 (@e_o $2 (- $5 1)))) (sf (if (== w 64) 2147483648 0)) (o (@e_o $2 $5)) (s (@e_o $2 (+ $5 1))) (b (@e_bits (if (== $1 1) (bxor (.1 o) -1) (.1 o)) w)))
+    (if (== (.0 o) 2) (@e_if (& (>= b 0) (& (@e_fits (.1 o) w) (== (list_len $2) (+ $5 1)))) (bor (bor sf (bor (shl $0 29) 301989888)) (bor (shl b 10) (bor (shl $4 5) $3))))
+      (@e_if (& (& (== (.0 o) 1) (== (.2 o) w)) (& (@e_in (.2 s) 0 (- w 1)) (<= (.1 s) 3))) (bor (bor sf (bor (shl $0 29) 167772160)) (bor (shl (.1 s) 22) (bor (shl $1 21) (bor (shl (.2 s) 10) (@e_3 0 (.1 o) $4 $3))))))))
+; Bit fields: $0 = 0 signed, 1 insert, 2 unsigned
+fn e_bfm(I I I I I I)->I:
+  (@e_if (& (@e_in $4 0 (- $1 1)) (@e_in $5 0 (- $1 1))) (bor (bor (if (== $1 64) 2151677952 0) (bor (shl $0 29) 318767104)) (bor (shl $4 16) (bor (shl $5 10) (bor (shl $3 5) $2)))))
+; Shifts: $0 = 0 lsl, 1 lsr, 2 asr, 3 ror
+fn e_sh(I [Op])->I:
+  (let ((w (@e_w $1)) (d (@e_v $1 0)) (n (@e_v $1 1)) (v (@e_v $1 2)))
+    (if (! (& (@e_len $1 3) (@e_regs $1 2 0 w))) -1
+      (if (== (@e_k $1 2) 2)
+        (if (! (@e_in v 0 (- w 1))) -1
+          (case $0 (0 (@e_bfm 2 w d n (% (- w v) w) (- (- w 1) v))) (1 (@e_bfm 2 w d n v (- w 1))) (2 (@e_bfm 0 w d n v (- w 1)))
+            (_ (bor (if (== w 64) 2478833664 327155712) (bor (shl n 16) (bor (shl v 10) (bor (shl n 5) d)))))))
+        (@e_if (@e_r $1 2 w) (bor (@e_sf $1) (@e_3 (bor 448798720 (shl $0 10)) v n d))))))
+fn e_cond(S)->I:
+  (case $0 ("eq" 0) ("ne" 1) (("cs" "hs") 2) (("cc" "lo") 3) ("mi" 4) ("pl" 5) ("vs" 6) ("vc" 7) ("hi" 8) ("ls" 9) ("ge" 10) ("lt" 11) ("gt" 12) ("le" 13) ("al" 14) (_ -1))
+fn e_c([Op] I)->I:(@e_cond (.5 (@e_o $0 $1)))
+; csel, csinc, csinv: $0 = base; $1..$3 = registers; $4 = condition
+fn e_sel(I I I I I)->I:(@e_if (>= $4 0) (@e_3 (bor $0 (shl $4 12)) $3 $2 $1))
+fn e_not(I)->I:(if (< $0 0) -1 (bxor $0 1))
+fn e_ccmp(I [Op])->I:
+  (let ((c (@e_c $1 3)) (imm (== (@e_k $1 1) 2)) (v (@e_v $1 1)) (f (@e_v $1 2)))
+    (@e_if (& (& (@e_len $1 4) (>= c 0)) (& (@e_in f 0 15) (if imm (@e_in v 0 31) (@e_r $1 1 (@e_w $1))))) (bor (@e_sf $1) (@e_3 (bor $0 (bor (shl c 12) (if imm 2048 0))) v (@e_v $1 0) f))))
+; A constant in a register, as clang writes it: movz, movn, orr
+fn e_half(I I)->I ~ (clamp (- 4 $1) 0 4):(if (>= $1 4) -1 (if (== (band $0 (bxor (shl 65535 (* 16 $1)) -1)) 0) $1 (@e_half $0 (+ $1 1))))
+fn e_movi(I I I)->I:
+  (let ((v (if (== $1 32) (band $2 4294967295) $2)) (i (if (== $1 32) (band (bxor $2 -1) 4294967295) (bxor $2 -1))) (h (@e_half v 0)) (g (@e_half i 0)) (sf (if (== $1 64) 2147483648 0)) (b (@e_bits $2 $1)))
+    (if (! (@e_fits $2 $1)) -1
+      (if (>= h 0) (bor sf (bor 1384120320 (bor (shl h 21) (bor (shl (ushr v (* 16 h)) 5) $0))))
+        (if (>= g 0) (bor sf (bor 310378496 (bor (shl g 21) (bor (shl (ushr i (* 16 g)) 5) $0))))
+          (@e_if (>= b 0) (bor sf (bor 838861792 (bor (shl b 10) $0))))))))
+fn e_mov([Op])->I:
+  (let ((w (@e_w $0)) (d (@e_v $0 0)) (s (@e_v $0 1)))
+    (if (! (& (@e_len $0 2) (@e_gp $0 0 w))) -1
+      (if (== (@e_k $0 1) 2) (@e_movi d w s)
+        (if (! (@e_gp $0 1 w)) -1 (if (| (@e_sp $0 0) (@e_sp $0 1)) (@e_addi 0 0 (@e_sf $0) d s 0) (bor (@e_sf $0) (@e_3 704643072 s 31 d)))))))
+fn e_movw(I [Op])->I:
+  (let ((s (@e_o $1 2)) (v (@e_v $1 1)) (h (.2 s)) (w (@e_w $1)))
+    (@e_if (& (& (@e_r $1 0 w) (& (== (@e_k $1 1) 2) (@e_in v 0 65535))) (& (== (band h 15) 0) (& (@e_in h 0 (- w 16)) (| (@e_len $1 2) (& (== (.0 s) 4) (== (.1 s) 0))))))
+      (bor (bor (@e_sf $1) $0) (bor (shl (/ h 16) 21) (bor (shl v 5) (@e_v $1 0))))))
+; Two and three registers with a fixed word for 32 bits
+fn e_two(I [Op])->I:(let ((w (@e_w $1))) (@e_if (& (@e_len $1 2) (@e_regs $1 2 0 w)) (bor (@e_sf $1) (@e_3 $0 0 (@e_v $1 1) (@e_v $1 0)))))
+fn e_three(I [Op])->I:(let ((w (@e_w $1))) (@e_if (& (@e_len $1 3) (@e_regs $1 3 0 w)) (bor (@e_sf $1) (@e_3 $0 (@e_v $1 2) (@e_v $1 1) (@e_v $1 0)))))
+fn e_four(I [Op])->I:(let ((w (@e_w $1))) (@e_if (& (@e_len $1 4) (& (@e_regs $1 3 0 w) (@e_r $1 3 w))) (bor (@e_sf $1) (@e_3 (bor $0 (shl (@e_v $1 3) 10)) (@e_v $1 2) (@e_v $1 1) (@e_v $1 0)))))
+; Distance to address $0 from $1 in words, as $2 bits from bit $3
+fn e_far(I I I I)->I:
+  (let ((d (- $0 $1)) (m (shl 1 (+ $2 1)))) (if (& (== (band d 3) 0) (& (>= d (- 0 m)) (< d m))) (shl (band (ushr d 2) (- (shl 1 $2) 1)) $3) -1))
+fn e_to(I I)->I:(if (< $1 0) -1 (bor $0 $1))
+; Loads and stores of one register: $0 = log2 of the bytes, $1 = opc, $2 = operands, $3 = 0 the best form, 1 unscaled, 2 with the rights of EL0
+fn e_ls(I I [Op] I)->I:
+  (let ((m (@e_o $2 1)) (o (.3 m)) (post (& (@e_len $2 3) (== (@e_k $2 2) 2))) (base (bor (shl $0 30) (bor (shl $1 22) (bor (shl (.1 m) 5) (@e_v $2 0))))) (u (& (& (>= o 0) (== (band o (- (shl 1 $0) 1)) 0)) (<= (ushr o $0) 4095))))
+    (if (| (!= (.0 m) 3) (! (| post (@e_len $2 2)))) -1
+      (if post (@e_if (& (== $3 0) (& (== (.2 m) 0) (& (== o 0) (@e_in (@e_v $2 2) -256 255)))) (bor base (bor 939525120 (shl (band (@e_v $2 2) 511) 12))))
+        (if (== (.2 m) 1) (@e_if (& (== $3 0) (@e_in o -256 255)) (bor base (bor 939527168 (shl (band o 511) 12))))
+          (if (== (.2 m) 2)
+            (let ((x (% (.4 m) 1000)) (a (/ (.4 m) 1000))) (@e_if (& (== $3 0) (& (>= (.4 m) 0) (| (== a 0) (== a $0)))) (bor base (bor 941623296 (bor (shl o 16) (bor (shl x 12) (if (== a 0) 0 4096)))))))
+            (if (& (== $3 0) u) (bor base (bor 956301312 (shl (ushr o $0) 10)))
+              (@e_if (@e_in o -256 255) (bor base (bor (if (== $3 2) 939526144 939524096) (shl (band o 511) 12))))))))))
+fn e_lsr(I [Op] I)->I:(let ((w (@e_w $1))) (@e_if (& (== (.3 (@e_o $1 0)) 0) (| (== w 32) (== w 64))) (@e_ls (if (== w 64) 3 2) $0 $1 $2)))
+fn e_lsn(I I [Op] I)->I:(@e_if (@e_r $2 0 32) (@e_ls $0 $1 $2 $3))
+; Pairs: $0 = 1 load
+fn e_pair(I [Op])->I:
+  (let ((w (@e_w $1)) (m (@e_o $1 2)) (post (@e_len $1 4)) (o (if post (@e_v $1 3) (.3 m))) (z (/ w 8)) (mode (if post 679477248 (if (== (.2 m) 1) 696254464 687865856))))
+    (@e_if (& (& (& (@e_r $1 0 w) (@e_r $1 1 w)) (& (== (.0 m) 3) (| (== w 64) (| (== w 32) (== w 128))))) (& (& (| post (@e_len $1 3)) (& (!= (.2 m) 2) (| (! post) (& (== (@e_k $1 3) 2) (& (== (.2 m) 0) (== (.3 m) 0))))))
+                 (& (== (band o (- z 1)) 0) (@e_in o (- 0 (* 64 z)) (* 63 z)))))
+      (bor (bor (case w (64 2147483648) (128 2214592512) (_ 0)) (bor mode (shl $0 22))) (bor (shl (band (/ o z) 127) 15) (bor (shl (@e_v $1 1) 10) (bor (shl (.1 m) 5) (@e_v $1 0)))))))
+
+; ---- registers of the system -----------------------------------------------------------------
+fn e_s(I I I I I)->I:(bor (shl (- $0 2) 19) (bor (shl $1 16) (bor (shl $2 12) (bor (shl $3 8) (shl $4 5)))))
+fn e_sys1(S)->I:
+  (case $0
+    ("cntfrq_el0" (@e_s 3 3 14 0 0)) ("cnthctl_el2" (@e_s 3 4 14 1 0)) ("cntkctl_el1" (@e_s 3 0 14 1 0)) ("cntv_ctl_el0" (@e_s 3 3 14 3 1)) ("cntv_cval_el0" (@e_s 3 3 14 3 2))
+    ("cntvct_el0" (@e_s 3 3 14 0 2)) ("cntvoff_el2" (@e_s 3 4 14 0 3)) ("cpacr_el1" (@e_s 3 0 1 0 2)) ("cptr_el2" (@e_s 3 4 1 1 2)) ("ctr_el0" (@e_s 3 3 0 0 1))
+    ("currentel" (@e_s 3 0 4 2 2)) ("elr_el1" (@e_s 3 0 4 0 1)) ("elr_el2" (@e_s 3 4 4 0 1)) ("esr_el1" (@e_s 3 0 5 2 0)) ("far_el1" (@e_s 3 0 6 0 0)) ("fpcr" (@e_s 3 3 4 4 0))
+    ("fpsr" (@e_s 3 3 4 4 1)) ("hcr_el2" (@e_s 3 4 1 1 0)) ("hstr_el2" (@e_s 3 4 1 1 3)) ("id_aa64dfr0_el1" (@e_s 3 0 0 5 0)) ("id_aa64isar0_el1" (@e_s 3 0 0 6 0))
+    ("id_aa64mmfr0_el1" (@e_s 3 0 0 7 0)) ("id_aa64mmfr1_el1" (@e_s 3 0 0 7 1)) ("id_aa64pfr0_el1" (@e_s 3 0 0 4 0)) ("isr_el1" (@e_s 3 0 12 1 0)) ("mair_el1" (@e_s 3 0 10 2 0))
+    ("mdcr_el2" (@e_s 3 4 1 1 1)) ("mdscr_el1" (@e_s 2 0 0 2 2)) ("midr_el1" (@e_s 3 0 0 0 0)) ("mpidr_el1" (@e_s 3 0 0 0 5)) ("osdlr_el1" (@e_s 2 0 1 3 4)) ("oslar_el1" (@e_s 2 0 1 0 4))
+    (_ (@e_sys2 $0)))
+fn e_sys2(S)->I:
+  (case $0
+    ("pmcr_el0" (@e_s 3 3 9 12 0)) ("sctlr_el1" (@e_s 3 0 1 0 0)) ("sctlr_el2" (@e_s 3 4 1 0 0)) ("sp_el0" (@e_s 3 0 4 1 0)) ("sp_el1" (@e_s 3 4 4 1 0)) ("spsr_el1" (@e_s 3 0 4 0 0))
+    ("spsr_el2" (@e_s 3 4 4 0 0)) ("tcr_el1" (@e_s 3 0 2 0 2)) ("tpidr_el0" (@e_s 3 3 13 0 2)) ("tpidr_el1" (@e_s 3 0 13 0 4)) ("tpidrro_el0" (@e_s 3 3 13 0 3)) ("ttbr0_el1" (@e_s 3 0 2 0 0))
+    ("ttbr1_el1" (@e_s 3 0 2 0 1)) ("vbar_el1" (@e_s 3 0 12 0 0)) ("vbar_el2" (@e_s 3 4 12 0 0)) ("vmpidr_el2" (@e_s 3 4 0 0 5)) ("vpidr_el2" (@e_s 3 4 0 0 0)) ("vttbr_el2" (@e_s 3 4 2 1 0))
+    (_ (@e_sysn (@e_parts (str_to_bytes $0) 0 0 (list_new I)))))
+; The numbers in a name such as s3_0_c12_c12_4, or fewer than five when it isn't one
+fn e_parts(Bytes I I [I])->[I] ~ (clamp (- (+ (bytes_len $0) 1) $1) 0 1000000):
+  (let ((c (@a_at $0 $1)))
+    (if (| (< c 0) (== c 95)) (if (< c 0) (list_push $3 $2) (@e_parts $0 (+ $1 1) 0 (list_push $3 $2)))
+      (if (& (>= c 48) (<= c 57)) (@e_parts $0 (+ $1 1) (w+ (w* $2 10) (- c 48)) $3)
+        (if (& (== $2 0) (== c (if (== $1 0) 115 99))) (@e_parts $0 (+ $1 1) 0 $3) (list_new I)))))
+fn e_sysn([I])->I:
+  (if (& (& (== (list_len $0) 5) (@e_in (@a_i $0 0) 2 3)) (& (@e_in (@a_i $0 1) 0 7) (& (@e_in (@a_i $0 2) 0 15) (& (@e_in (@a_i $0 3) 0 15) (@e_in (@a_i $0 4) 0 7)))))
+    (@e_s (@a_i $0 0) (@a_i $0 1) (@a_i $0 2) (@a_i $0 3) (@a_i $0 4)) -1)
+fn e_low(S)->S:(@a_txt (u8_list_to_bytes (fold (str_to_bytes $0) (list_new I) @e_lower)))
+fn e_lower([I] I)->[I]:(list_push $0 (if (& (>= $1 65) (<= $1 90)) (+ $1 32) $1))
+fn e_msr([Op])->I:
+  (let ((n (@e_low (.5 (@e_o $0 0)))) (v (@e_v $0 1)) (s (@e_sys1 n)))
+    (if (== n "daifset") (@e_if (& (== (@e_k $0 1) 2) (@e_in v 0 15)) (bor 3573760223 (shl v 8)))
+      (if (== n "daifclr") (@e_if (& (== (@e_k $0 1) 2) (@e_in v 0 15)) (bor 3573760255 (shl v 8))) (@e_if (& (>= s 0) (@e_r $0 1 64)) (bor (bor 3574595584 s) v)))))
+
+; ---- an instruction ---------------------------------------------------------------------------
+; $0 = name, $1 = operands, $2 = its address
+fn e_ins(S [Op] I)->I:
+  (let ((w (@e_w $1)) (d (@e_v $1 0)) (n (@e_v $1 1)) (m (@e_v $1 2)) (k (list_len $1)))
+    (case $0
+      ("add" (@e_add 0 0 $1 d n 2)) ("adds" (@e_add 0 1 $1 d n 2)) ("sub" (@e_add 1 0 $1 d n 2)) ("subs" (@e_add 1 1 $1 d n 2)) ("cmp" (@e_add 1 1 $1 31 d 1)) ("cmn" (@e_add 0 1 $1 31 d 1))
+      ("adc" (@e_three 436207616 $1)) ("adcs" (@e_three 973078528 $1)) ("sbc" (@e_three 1509949440 $1)) ("sbcs" (@e_three 2046820352 $1))
+      ("and" (@e_log 0 0 $1 d n 2)) ("orr" (@e_log 1 0 $1 d n 2)) ("eor" (@e_log 2 0 $1 d n 2)) ("ands" (@e_log 3 0 $1 d n 2)) ("bic" (@e_log 0 1 $1 d n 2))
+      ("tst" (@e_log 3 0 $1 31 d 1)) ("mvn" (@e_if (& (== k 2) (@e_r $1 1 w)) (@e_log 1 1 $1 d 31 1)))
+      ("mov" (@e_mov $1)) ("movz" (@e_movw 1384120320 $1)) ("movk" (@e_movw 1920991232 $1)) ("movn" (@e_movw 310378496 $1))
+      ("lsl" (@e_sh 0 $1)) ("lsr" (@e_sh 1 $1)) ("asr" (@e_sh 2 $1)) ("ror" (@e_sh 3 $1))
+      ("ubfx" (@e_if (& (== k 4) (& (@e_regs $1 2 0 w) (& (>= (@e_v $1 3) 1) (>= m 0)))) (@e_bfm 2 w d n m (- (+ m (@e_v $1 3)) 1))))
+      ("bfi" (@e_if (& (== k 4) (& (@e_regs $1 2 0 w) (& (@e_in (@e_v $1 3) 1 (- w m)) (@e_in m 0 (- w 1))))) (@e_bfm 1 w d n (% (- w m) w) (- (@e_v $1 3) 1))))
+      ("uxtw" (@e_if (& (== k 2) (& (@e_r $1 0 64) (@e_r $1 1 32))) (@e_bfm 2 64 d n 0 31)))
+      ("mul" (@e_three 453016576 $1)) ("madd" (@e_four 452984832 $1)) ("msub" (@e_four 453017600 $1)) ("udiv" (@e_three 448792576 $1))
+      ("umulh" (@e_if (& (== k 3) (@e_regs $1 3 0 64)) (@e_3 2613083136 m n d)))
+      ("umaddl" (@e_if (& (& (== k 4) (@e_r $1 0 64)) (& (& (@e_r $1 1 32) (@e_r $1 2 32)) (@e_r $1 3 64))) (@e_3 (bor 2610954240 (shl (@e_v $1 3) 10)) m n d)))
+      ("rev" (@e_two (if (== w 64) 1522535424 1522534400) $1)) ("rev16" (@e_two 1522533376 $1))
+      (_ (@e_more $0 $1 $2))))
+fn e_more(S [Op] I)->I:
+  (let ((w (@e_w $1)) (d (@e_v $1 0)) (n (@e_v $1 1)) (m (@e_v $1 2)) (k (list_len $1)) (sf (@e_sf $1)))
+    (case $0
+      ("csel" (@e_if (& (== k 4) (@e_regs $1 3 0 w)) (@e_sel (bor sf 444596224) d n m (@e_c $1 3))))
+      ("csinc" (@e_if (& (== k 4) (@e_regs $1 3 0 w)) (@e_sel (bor sf 444597248) d n m (@e_c $1 3))))
+      ("cset" (@e_if (& (== k 2) (@e_r $1 0 w)) (@e_sel (bor sf 444597248) d 31 31 (@e_not (@e_c $1 1)))))
+      ("csetm" (@e_if (& (== k 2) (@e_r $1 0 w)) (@e_sel (bor sf 1518338048) d 31 31 (@e_not (@e_c $1 1)))))
+      ("cinc" (@e_if (& (== k 3) (@e_regs $1 2 0 w)) (@e_sel (bor sf 444597248) d n n (@e_not (@e_c $1 2)))))
+      ("ccmp" (@e_ccmp 2051014656 $1)) ("ccmn" (@e_ccmp 977272832 $1))
+      ("b" (@e_if (== k 1) (@e_to 335544320 (@e_far d $2 26 0)))) ("bl" (@e_if (== k 1) (@e_to 2483027968 (@e_far d $2 26 0))))
+      ("cbz" (@e_if (& (== k 2) (@e_r $1 0 w)) (@e_to (bor sf (bor 872415232 d)) (@e_far n $2 19 5)))) ("cbnz" (@e_if (& (== k 2) (@e_r $1 0 w)) (@e_to (bor sf (bor 889192448 d)) (@e_far n $2 19 5))))
+      ("tbz" (@e_bit 905969664 $1 $2)) ("tbnz" (@e_bit 922746880 $1 $2))
+      ("br" (@e_if (& (== k 1) (@e_r $1 0 64)) (bor 3592355840 (shl d 5)))) ("blr" (@e_if (& (== k 1) (@e_r $1 0 64)) (bor 3594452992 (shl d 5)))) ("ret" (@e_if (== k 0) 3596551104))
+      ("adrp" (@e_if (& (== k 2) (@e_r $1 0 64)) (@e_page d (- (ushr n 12) (ushr $2 12)) 2415919104)))
+      ("adr" (@e_if (& (== k 2) (@e_r $1 0 64)) (@e_page d (- n $2) 268435456)))
+      ("adrp+" (if (@e_near n (+ $2 4)) 3573751839 (@e_page d (- (ushr n 12) (ushr $2 12)) 2415919104))) ("+add" (if (@e_near m $2) (@e_page d (- m $2) 268435456) (@e_add 0 0 $1 d n 2)))
+      ("ldr" (@e_lsr 1 $1 0)) ("str" (@e_lsr 0 $1 0)) ("ldur" (@e_lsr 1 $1 1)) ("stur" (@e_lsr 0 $1 1)) ("ldtr" (@e_lsr 1 $1 2)) ("sttr" (@e_lsr 0 $1 2))
+      ("ldrb" (@e_lsn 0 1 $1 0)) ("strb" (@e_lsn 0 0 $1 0)) ("ldurb" (@e_lsn 0 1 $1 1)) ("ldtrb" (@e_lsn 0 1 $1 2)) ("sttrb" (@e_lsn 0 0 $1 2))
+      ("ldrh" (@e_lsn 1 1 $1 0)) ("strh" (@e_lsn 1 0 $1 0)) ("ldurh" (@e_lsn 1 1 $1 1)) ("sturh" (@e_lsn 1 0 $1 1))
+      ("ldrsh" (@e_if (@e_r $1 0 64) (@e_ls 1 2 $1 0)))
+      ("ldp" (@e_pair 1 $1)) ("stp" (@e_pair 0 $1))
+      (_ (@e_rest $0 $1 $2))))
+fn e_rest(S [Op] I)->I:
+  (let ((d (@e_v $1 0)) (n (@e_v $1 1)) (a (.5 (@e_o $1 0))) (k (list_len $1)) (s (@e_sys1 (@e_low (.5 (@e_o $1 1))))) (c (if (== (@e_ch $0 0) 98) (if (== (@e_ch $0 1) 46) (@e_cond (@a_txt (@a_sl (str_to_bytes $0) 2 (str_len $0)))) -1) -1)))
+    (case $0
+      ("mrs" (@e_if (& (== k 2) (& (@e_r $1 0 64) (>= s 0))) (bor (bor 3576692736 s) d))) ("msr" (@e_if (== k 2) (@e_msr $1)))
+      ("dc" (@e_if (& (== k 2) (@e_r $1 1 64)) (case a ("civac" (bor 3574300192 n)) ("cvau" (bor 3574299424 n)) (_ -1))))
+      ("ic" (@e_if (& (== k 1) (== a "iallu")) 3574101279)) ("tlbi" (@e_if (== k 1) (case a ("vmalle1" 3574105887) ("alle1" 3574368159) (_ -1))))
+      ("dsb" (@e_if (== k 1) (case a ("sy" 3573759903) ("nsh" 3573757855) (_ -1)))) ("dmb" (@e_if (& (== k 1) (== a "sy")) 3573759935)) ("isb" (@e_if (== k 0) 3573759967))
+      ("eret" (@e_if (== k 0) 3600745440)) ("wfe" (@e_if (== k 0) 3573751903)) ("wfi" (@e_if (== k 0) 3573751935)) ("yield" (@e_if (== k 0) 3573751871)) ("nop" (@e_if (== k 0) 3573751839))
+      ("svc" (@e_call 3556769793 $1)) ("hvc" (@e_call 3556769794 $1)) ("smc" (@e_call 3556769795 $1))
+      ("fmov" (@e_if (& (== k 2) (& (@e_r $1 0 64) (@e_r $1 1 8))) (bor 2657484800 (bor (shl n 5) d))))
+      (_ (if (< c 0) -1 (@e_if (== k 1) (@e_to (bor 1409286144 c) (@e_far d $2 19 5)))))))
+fn e_call(I [Op])->I:(@e_if (& (@e_len $1 1) (& (== (@e_k $1 0) 2) (@e_in (@e_v $1 0) 0 65535))) (bor $0 (shl (@e_v $1 0) 5)))
+fn e_bit(I [Op] I)->I:
+  (let ((b (@e_v $1 1))) (@e_if (& (@e_len $1 3) (& (@e_r $1 0 (@e_w $1)) (@e_in b 0 (- (@e_w $1) 1)))) (@e_to (bor (if (> b 31) 2147483648 0) (bor $0 (bor (shl (band b 31) 19) (@e_v $1 0)))) (@e_far (@e_v $1 2) $2 14 5))))
+fn e_near(I I)->B:(@e_in (- $0 $1) -1048576 1048575)
+fn e_page(I I I)->I:(@e_if (@e_in $1 -1048576 1048575) (bor $2 (bor (shl (band $1 3) 29) (bor (shl (band (ushr $1 2) 524287) 5) $0))))
+
+; ---- second pass --------------------------------------------------------------------------------
+; An address from two instructions, adrp and add, takes one within a megabyte: nop and adr. lld writes it so for a name that other units see, and for one at the start of
+; a section. Those pairs get names of their own.
+fn f_tail([Tk] I)->[Tk]:(fold (range $1 (if (> (list_len $0) $1) (- (list_len $0) $1) 0)) (list_new Tk) @f_tail1 $0)
+fn f_tail1([Tk] I [Tk])->[Tk]:(list_push $0 (@a_tk $2 $1))
+fn f_seen([Tk] {S (* I I)})->B:
+  (let ((n (@a_name (@a_tk $0 0)))) (& (== (list_len $0) 1) (| (| (@a_has $1 (@a_seen n)) (! (@a_has $1 n))) (== (band (.1 (get_or $1 n (tup 0 1))) 1099511627775) 0))))
+fn f_twin(It It {S (* I I)})->B:
+  (let ((a (.3 $0)) (b (.3 $1)) (r (@a_tk a 1)))
+    (if (! (& (== (@a_name (@a_tk a 0)) "adrp") (== (@a_name (@a_tk b 0)) "add"))) false
+      (if (! (& (& (== (@a_tk b 1) r) (== (@a_tk b 3) r)) (& (@a_is (@a_tk b 5) 58) (& (== (.0 $0) (.0 $1)) (== (+ (.1 $0) 4) (.1 $1)))))) false (& (== (@f_tail a 3) (@f_tail b 8)) (@f_seen (@f_tail a 3) $2)))))
+fn f_none()->It:(tup -1 0 "" (list_new Tk))
+fn f_name(It S)->It:(match (list_set (.3 $0) 0 (tup 1 0 $1 b"")) ((_) $0) ((l) (tup (.0 $0) (.1 $0) (.2 $0) l)))
+fn f_near([It] I [It] {S (* I I)})->[It]:
+  (let ((x (get_or $2 $1 (@f_none)))) (list_push $0 (if (@f_twin x (get_or $2 (+ $1 1) (@f_none)) $3) (@f_name x "adrp+") (if (@f_twin (get_or $2 (- $1 1) (@f_none)) x $3) (@f_name x "+add") x))))
+fn f_byte([I] I I)->[I]:(list_push $0 (band (ushr $2 (* 8 $1)) 255))
+fn f_put(Wr I I)->Wr:(tup (.0 $0) (fold (range 0 $2) (.1 $0) @f_byte $1) (.2 $0))
+fn f_bytes(Wr Bytes)->Wr:(tup (list_push (list_push (.0 $0) (u8_list_to_bytes (.1 $0))) $1) (list_new I) (.2 $0))
+fn f_err(Wr S S)->Wr:(if (!= (.2 $0) "") $0 (tup (.0 $0) (.1 $0) (str_concat $1 (str_concat ": " $2))))
+fn f_same(I I)->B:(== $0 $1)
+; Does $0 fit into $1 bytes, with or without a sign?
+fn f_fits(I I)->B:(if (>= $1 8) true (& (>= $0 (- 0 (shl 1 (- (* 8 $1) 1)))) (< $0 (shl 1 (* 8 $1)))))
+; The values of a directive from token $3 on, each in $4 bytes
+fn f_vals(Wr Cx It I I)->Wr ~ (clamp (- (list_len (.3 $2)) $3) 0 1000000000):
+  (if (| (>= $3 (list_len (.3 $2))) (!= (.2 $0) "")) $0
+    (let ((e (@a_val (.0 $1) (.3 $2) $3)) (n (.2 e)))
+      (if (| (!= (.3 e) "") (<= n $3)) (@f_err $0 (.2 $2) (.3 e))
+        (if (! (& (@f_fits (.0 e) $4) (| (>= n (list_len (.3 $2))) (@a_is (@a_tk (.3 $2) n) 44)))) (@f_err $0 (.2 $2) "a value doesn't fit")
+          (@f_vals (@f_put $0 (.0 e) $4) $1 $2 (+ n 1) $4)))))
+fn f_zero(Wr I)->Wr:(@f_bytes $0 (bytes_rep 0 $1 1048576))
+fn f_nop(Wr I)->Wr:(@f_put $0 3573751839 4)
+fn f_text(Wr Tk I)->Wr:(if (== (.0 $1) 4) (let ((w (@f_bytes $0 (.3 $1)))) (if (== $2 1) (@f_put w 0 1) w)) $0)
+; Statement $1 of section $3, which starts at address $4
+fn f_item(Wr It Cx I I)->Wr:
+  (if (| (!= (.0 $1) $3) (!= (.2 $0) "")) $0
+    (let ((t (.3 $1)) (n (@a_name (@a_tk t 0))) (w (@a_width n)) (pc (+ $4 (.1 $1))))
+      (if (> w 0) (@f_vals $0 $2 $1 1 w)
+        (case n
+          (".balign" (let ((e (@a_one (.0 $2) t 1)) (p (band (w- 0 (.1 $1)) (- (.0 e) 1)))) (if (< $3 (@a_code)) (fold (range 0 (/ p 4)) $0 @f_pad) (@f_zero $0 p))))
+          (".zero" (@f_zero $0 (.0 (@a_one (.0 $2) t 1))))
+          (".ascii" (fold t $0 @f_text 0)) (".asciz" (fold t $0 @f_text 1))
+          (".incbin" (@f_bytes $0 (get_or (.1 $2) (@a_txt (.3 (@a_tk t 1))) b"")))
+          (_ (let ((o (@e_ops (.0 $2) t 1 (list_new Op))) (x (if (!= (.1 o) "") -1 (@e_ins n (.0 o) pc))))
+               (if (< x 0) (@f_err $0 (.2 $1) (str_concat n (str_concat ": " (if (!= (.1 o) "") (.1 o) "no such instruction")))) (@f_put $0 x 4))))))))
+fn f_pad(Wr I)->Wr:(@f_nop $0 0)
+; All parts from $1 up to $2 in one
+fn f_join([Bytes] I I)->Bytes ~ (clamp (- $2 $1) 0 1000000000):
+  (if (<= (- $2 $1) 1) (if (== $2 (+ $1 1)) (get_or $0 $1 b"") b"") (let ((m (/ (+ $1 $2) 2))) (if (& (> m $1) (< m $2)) (bytes_concat (@f_join $0 $1 m) (@f_join $0 m $2)) b"")))
+fn f_up(I I)->I:(band (+ $0 (- $1 1)) (- 0 $1))
+; Where each section starts. The first one that is no code starts a new page.
+fn f_base([I] I [I] [I])->[I]:
+  (let ((k (list_len $0)) (e (if (== k 0) 4096 (+ (@a_i $0 (- k 1)) (@a_i $2 (- k 1)))))) (list_push $0 (@f_up e (if (| (== k 0) (== k (@a_code))) 4096 (let ((a (@a_i $3 k))) (if (> a 0) a 1))))))
+fn f_place((* I I) [I])->(* I I):(if (!= (.0 $0) 1) $0 (tup 1 (+ (@a_i $1 (- (ushr (.1 $0) 40) 1)) (band (.1 $0) 1099511627775))))
+fn f_move({S (* I I)} S {S (* I I)} [I])->{S (* I I)}:(map_put $0 $1 (@f_place (get_or $2 $1 (tup 0 0)) $3))
+fn f_sect((* [Bytes] S) I As Cx [I])->(* [Bytes] S):
+  (let ((w (fold (.5 $2) (tup (list_new Bytes) (list_new I) "") @f_item $3 $1 (@a_i $4 $1))) (p (list_push (.0 w) (u8_list_to_bytes (.1 w)))) (b (@f_join p 0 (list_len p))) (e (+ (@a_i $4 $1) (@a_i (.1 $2) $1))) (z (- (@a_i $4 (+ $1 1)) e)))
+    (tup (list_push (list_push (.0 $0) b) (if (& (> z 0) (< (+ $1 1) (list_len (.1 $2)))) (bytes_rep 0 z 1048576) b""))
+      (if (!= (.1 $0) "") (.1 $0) (if (!= (.2 w) "") (.2 w) (if (!= (bytes_len b) (@a_i (.1 $2) $1)) (str_concat "the passes differ in section " (get_or (@a_secs) $1 "")) "")))))
+fn f_unit(As S)->As:
+  (if (@a_hasf (.9 $0) $1) (@a_run $0 (@a_lines (@a_file $0 $1) $1 0 1 (list_new Sm)) 0 16) (@a_err $0 $1 "no such file"))
+fn f_line(Bytes S {S (* I I)})->Bytes:
+  (let ((v (get_or $2 $1 (tup 0 0)))) (if (!= (.0 v) 1) $0 (bytes_concat $0 (str_to_bytes (str_concat $1 (str_concat " " (str_concat (i64_to_str (.1 v)) "\n")))))))
+; Files by name and the units to assemble, in order: the bytes at 0x1000, and a line for each address with a name. Or what is wrong.
+fn assemble({S Bytes} [S])->(+ S (* Bytes {S (* I I)})):
+  (let ((z (fold (@a_secs) (list_new I) @f_zeros)) (a (fold $1 (tup 0 z z (map_new S (* I I)) (map_new I I) (list_new It) (map_new S Mc) (list_new I) "" $0) @f_unit)))
+    (if (!= (.8 a) "") (err (.8 a))
+      (let ((base (fold (.1 a) (list_new I) @f_base (.1 a) (.2 a))) (last (- (list_len base) 1)) (end (+ (@a_i base last) (@a_i (.1 a) last)))
+            (sy (map_put (map_put (fold (map_keys (.3 a)) (map_new S (* I I)) @f_move (.3 a) base) "image_data_end" (tup 1 end)) "image_end" (tup 1 (@f_up end 4096))))
+            (r (fold (range 0 (list_len base)) (tup (list_new Bytes) "") @f_sect (@f_pairs a) (tup sy $0) base)))
+        (if (!= (.1 r) "") (err (.1 r)) (ok (tup (@f_join (.0 r) 0 (list_len (.0 r))) sy))))))
+fn f_pairs(As)->As:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (fold (range 0 (list_len (.5 $0))) (list_new It) @f_near (.5 $0) (.3 $0)) (.6 $0) (.7 $0) (.8 $0) (.9 $0))
+fn f_zeros([I] S)->[I]:(list_push $0 0)
