@@ -281,7 +281,7 @@ fn f_same(I I)->B:(== $0 $1)
 ; Does $0 fit into $1 bytes, with or without a sign?
 fn f_fits(I I)->B:(if (>= $1 8) true (& (>= $0 (- 0 (shl 1 (- (* 8 $1) 1)))) (< $0 (shl 1 (* 8 $1)))))
 ; The values of a directive from token $3 on, each in $4 bytes
-fn f_vals(Wr Cx It I I)->Wr ~ (clamp (- (list_len (.3 $2)) $3) 0 1000000000):
+fn f_vals(Wr Fc It I I)->Wr ~ (clamp (- (list_len (.3 $2)) $3) 0 1000000000):
   (if (| (>= $3 (list_len (.3 $2))) (!= (.2 $0) "")) $0
     (let ((e (@a_val (.0 $1) (.3 $2) $3)) (n (.2 e)))
       (if (| (!= (.3 e) "") (<= n $3)) (@f_err $0 (.2 $2) (.3 e))
@@ -291,7 +291,7 @@ fn f_zero(Wr I)->Wr:(@f_bytes $0 (bytes_rep 0 $1 1048576))
 fn f_nop(Wr I)->Wr:(@f_put $0 3573751839 4)
 fn f_text(Wr Tk I)->Wr:(if (== (.0 $1) 4) (let ((w (@f_bytes $0 (.3 $1)))) (if (== $2 1) (@f_put w 0 1) w)) $0)
 ; Statement $1 of section $3, which starts at address $4
-fn f_item(Wr It Cx I I)->Wr:
+fn f_item(Wr It Fc I I)->Wr:
   (if (| (!= (.0 $1) $3) (!= (.2 $0) "")) $0
     (let ((t (.3 $1)) (n (@a_name (@a_tk t 0))) (w (@a_width n)) (pc (+ $4 (.1 $1))))
       (if (> w 0) (@f_vals $0 $2 $1 1 w)
@@ -312,7 +312,7 @@ fn f_base([I] I [I] [I])->[I]:
   (let ((k (list_len $0)) (e (if (== k 0) 4096 (+ (@a_i $0 (- k 1)) (@a_i $2 (- k 1)))))) (list_push $0 (@f_up e (if (| (== k 0) (== k (@a_code))) 4096 (let ((a (@a_i $3 k))) (if (> a 0) a 1))))))
 fn f_place((* I I) [I])->(* I I):(if (!= (.0 $0) 1) $0 (tup 1 (+ (@a_i $1 (- (ushr (.1 $0) 40) 1)) (band (.1 $0) 1099511627775))))
 fn f_move({S (* I I)} S {S (* I I)} [I])->{S (* I I)}:(map_put $0 $1 (@f_place (get_or $2 $1 (tup 0 0)) $3))
-fn f_sect((* [Bytes] S) I As Cx [I])->(* [Bytes] S):
+fn f_sect((* [Bytes] S) I As Fc [I])->(* [Bytes] S):
   (let ((w (fold (.5 $2) (tup (list_new Bytes) (list_new I) "") @f_item $3 $1 (@a_i $4 $1))) (p (list_push (.0 w) (u8_list_to_bytes (.1 w)))) (b (@f_join p 0 (list_len p))) (e (+ (@a_i $4 $1) (@a_i (.1 $2) $1))) (z (- (@a_i $4 (+ $1 1)) e)))
     (tup (list_push (list_push (.0 $0) b) (if (& (> z 0) (< (+ $1 1) (list_len (.1 $2)))) (bytes_rep 0 z 1048576) b""))
       (if (!= (.1 $0) "") (.1 $0) (if (!= (.2 w) "") (.2 w) (if (!= (bytes_len b) (@a_i (.1 $2) $1)) (str_concat "the passes differ in section " (get_or (@a_secs) $1 "")) "")))))

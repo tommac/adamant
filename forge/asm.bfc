@@ -21,7 +21,7 @@ type Mc = (* [S] [Sm])
 ; First pass: section, their lengths, their alignments, symbols (addresses in them, value), local labels so far, statements, macros, sections to return to, error, files
 type As = (* I [I] [I] {S (* I I)} {I I} [It] {S Mc} [I] S {S Bytes})
 ; Second pass: symbols, files
-type Cx = (* {S (* I I)} {S Bytes})
+type Fc = (* {S (* I I)} {S Bytes})
 ; Bytes of a section: finished parts, bytes after them, error
 type Wr = (* [Bytes] [I] S)
 

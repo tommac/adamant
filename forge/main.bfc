@@ -1,4 +1,9 @@
-
+; What stands in the place of the message loop of BAIFAI's native compiler, on which this is laid (bare/merge.bfc).
+fn serve_init()->I:0
+fn serve_line(I Bytes)->(* I [(* S Bytes)] Bytes):
+  (tup 0 (list (* S Bytes)) (match (@m_do (@m_files $1 0 (map_new S Bytes))) ((e) (bytes_concat b"01" (str_to_bytes e))) ((r) (bytes_concat b"00" r))))
+fn cli_main([S])->(* I [(* S Bytes)] Bytes Bytes):(tup 2 (list (* S Bytes)) b"" b"")
+; new
 ; ============================================================================
 ; One message in, one answer out. Both are files: length of the name (4 bytes), name, length (4 bytes), bytes. The file named `!` says what to do, in words.
 ; The answer starts with 0, or with 1 and what is wrong.
@@ -18,8 +23,6 @@ fn m_do({S Bytes})->(+ S Bytes):
   (let ((w (@m_words (get_or $0 "!" b""))) (c (get_or w 0 "")) (u (fold (range 1 (if (> (list_len w) 1) (- (list_len w) 1) 0)) (list_new S) @m_rest w)))
     (case c
       ("link" (match (@assemble $0 u) ((e) (err e)) ((r) (ok (@m_file (@m_file b"" "image" (.0 r)) "symbols" (fold (map_keys (.1 r)) b"" @f_line (.1 r)))))))
+      ("kernel" (match (@lower_kernel (get_or $0 "kernel.bf" b"") (get_or $0 "kernel.bfc" b"")) ((e) (err e)) ((r) (ok (@m_file (@m_file b"" "kernel.S" (.0 r)) "offsets" (.1 r))))))
+      ("efi" (ok (@m_file b"" "efi" (@efi (get_or $0 "image" b"") (if (== (get_or u 0 "") "development") 1 0)))))
       (_ (err (str_concat "unknown task " c)))))
-fn serve_init()->I:0
-fn serve_line(I Bytes)->(* I [(* S Bytes)] Bytes):
-  (tup 0 (list (* S Bytes)) (match (@m_do (@m_files $1 0 (map_new S Bytes))) ((e) (bytes_concat b"01" (str_to_bytes e))) ((r) (bytes_concat b"00" r))))
-fn cli_main([S])->(* I [(* S Bytes)] Bytes Bytes):(tup 2 (list (* S Bytes)) b"" b"")

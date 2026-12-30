@@ -1,0 +1,107 @@
+
+; ============================================================================
+; The kernel's functions as machine code: every one is one block without calls to itself, on 64-bit words and conditions. A value has a place on the stack, so that
+; each instruction can be read on its own; the records after the code let the kernel assemble itself again at boot. What the block may contain is checked here
+; a second time, and the machine code is checked against the module by programs that share nothing with this one (proof/validate.py and Lean).
+; ============================================================================
+; Text so far, records (operation << 26 | what), what each record calls (its place in the module, or -1), error
+type Kn = (* [Bytes] [I] [I] S)
+; Values of a function: kind of each place (1 word, 2 condition)
+fn k_say(Kn S)->Kn:(tup (list_push (.0 $0) (str_to_bytes $1)) (.1 $0) (.2 $0) (.3 $0))
+fn k_no(Kn S)->Kn:(if (!= (.3 $0) "") $0 (tup (.0 $0) (.1 $0) (.2 $0) $1))
+fn k_c([S])->S:(fold $0 "" @k_c2)
+fn k_c2(S S)->S:(str_concat $0 $1)
+fn k_n(I)->S:(i64_to_str $0)
+; An instruction: operation of the record, its operand, the text
+fn k_op(Kn I I S)->Kn:(let ((k (@k_say $0 (str_concat (str_concat "    " $3) "\n")))) (tup (.0 k) (list_push (.1 k) (bor (shl $1 26) $2)) (list_push (.2 k) -1) (.3 k)))
+fn k_mem(Kn I I I)->Kn:
+  (@k_op $0 $1 (bor (shl $3 5) $2) (@k_c (list S (if (== $1 3) "str x" "ldr x") (@k_n $2) ", [sp, #" (@k_n (* 8 $3)) "]")))
+fn k_half(Kn I I I)->Kn:
+  (let ((v (band (ushr $2 (* 16 $1)) 65535)))
+    (if (& (> $1 0) (== v 0)) $0 (@k_op $0 (if (> $1 0) 6 5) (bor (shl $1 21) (bor (shl v 5) $3)) (@k_c (list S (if (> $1 0) "movk x" "movz x") (@k_n $3) ", #" (@k_n v) ", lsl #" (@k_n (* 16 $1)))))))
+; Kind of operand $0 of a function with $1 parameters and the kinds $2 of its values so far, or 0
+fn k_kind(Opd I [I])->I:
+  (case (.0 $0) ((1 2) 2) (3 1) (4 (if (& (>= (.1 $0) 0) (< (.1 $0) $1)) 1 0)) (7 (get_or $2 (.1 $0) 0)) (_ 0))
+; Operand $1 into register $2, of kind $3 (0 any)
+fn k_load(Kn Opd I I I [I])->Kn:
+  (let ((k (@k_kind $1 $4 $5)))
+    (if (| (== k 0) (& (!= $3 0) (!= k $3))) (@k_no $0 "an operand of another kind")
+      (case (.0 $1)
+        (4 (@k_mem $0 4 $2 (+ (.1 $1) 1))) (7 (@k_mem $0 4 $2 (+ (+ (.1 $1) $4) 1)))
+        (_ (fold (range 0 4) $0 @k_half (if (== (.0 $1) 3) (.1 $1) (- (.0 $1) 1)) $2)))))
+fn k_arg(Kn I [Opd] I [I])->Kn:(@k_load $0 (get_or $2 $1 (tup 0 0)) $1 1 $3 $4)
+fn k_alu(I)->(* I S):
+  (case $0 (25 (tup 14 "and")) (26 (tup 15 "orr")) (27 (tup 16 "eor")) (22 (tup 17 "add")) (23 (tup 18 "sub")) (24 (tup 19 "mul")) (28 (tup 20 "lsl")) (29 (tup 21 "asr")) (30 (tup 22 "lsr")) (_ (tup 0 "")))
+fn k_cond(I)->(* I S):
+  (case $0 (32 (tup 0 "eq")) (33 (tup 1 "ne")) (34 (tup 11 "lt")) (35 (tup 13 "le")) (36 (tup 12 "gt")) (37 (tup 10 "ge")) (_ (tup -1 "")))
+; What a module says about its functions: their place by id, names, parameters
+type Kf = (* {Bytes I} [S] [I])
+fn k_call(Kn Inst I [I] Kf)->Kn:
+  (let ((t (get_or (.0 $4) (.4 $1) -1)) (a (.5 $1)) (n (list_len a)))
+    (if (| (!= (.2 $1) 0) (| (< t 0) (!= n (get_or (.2 $4) t -1)))) (@k_no $0 "a call of something else than a function of the kernel")
+      (let ((k (@k_op (fold (range 0 n) $0 @k_arg a $2 $3) 7 0 (str_concat "bl bf_" (get_or (.1 $4) t "")))) (l (list_len (.2 k))))
+        (@k_op (tup (.0 k) (.1 k) (@a_set (.2 k) (- l 1) t) (.3 k)) 8 0 "mov x9, x0"))))
+; Row $1 of a function with $2 parameters: the kinds of its values get one more
+fn k_row((* Kn [I]) Inst I Kf)->(* Kn [I]):
+  (let ((k (.0 $0)) (ks (.1 $0)) (o (.1 $1)) (a (get_or (.5 $1) 0 (tup 0 0))) (b (get_or (.5 $1) 1 (tup 0 0))) (alu (@k_alu o)) (cc (@k_cond o)) (ka (@k_kind a $2 ks)) (kb (@k_kind b $2 ks))
+        (r (if (!= (.0 $1) (list_len ks)) (tup (@k_no k "values out of order") 1)
+             (if (== o 96) (tup (@k_call k $1 $2 ks $3) 1)
+               (if (== o 41) (tup (@k_op (@k_op (@k_load (@k_load (@k_load k a 9 2 $2 ks) b 10 kb $2 ks) (get_or (.5 $1) 2 (tup 0 0)) 11 kb $2 ks) 9 0 "cmp x9, #0") 10 0 "csel x9, x10, x11, ne") kb)
+                 (if (>= (.0 cc) 0) (tup (@k_op (@k_op (@k_load (@k_load k a 9 (if (<= o 33) ka 1) $2 ks) b 10 ka $2 ks) 11 0 "cmp x9, x10") 12 (.0 cc) (str_concat "cset x9, " (.1 cc))) 2)
+                   (if (> (.0 alu) 0) (tup (@k_op (@k_load (@k_load k a 9 1 $2 ks) b 10 1 $2 ks) (.0 alu) 0 (str_concat (.1 alu) " x9, x9, x10")) 1) (tup (@k_no k "an operation that can fail or is unknown") 1))))))))
+    (tup (@k_mem (.0 r) 3 9 (+ (+ (list_len ks) $2) 1)) (list_push ks (.1 r))))
+fn k_in(Kn I)->Kn:(@k_mem $0 3 $1 (+ $1 1))
+fn k_none()->Blk:(tup (list I) 0 (tup 0 0) (tup 0 0) (list Inst) 4 (tup 0 0) (list Edge))
+fn k_word(B I [Ty])->B:(& $0 (== (.0 (get_or $2 $1 (tup 0 (list I)))) 2))
+fn k_empty(B [Blk])->B:(& $0 (== (list_len $1) 0))
+; Function number $1 of the module
+fn k_fn((* Kn [I]) I Mod Kf [I])->(* Kn [I]):
+  (let ((nd (get_or (.3 $2) (get_or $4 $1 -1) (tup b"" (list I) 0 (list Bytes) (list [Blk])))) (rs (.4 nd)) (z (list Blk)) (bl (get_or rs 2 z)) (b (get_or bl 0 (@k_none))) (name (get_or (.1 $3) $1 "")) (argc (list_len (.1 nd)))
+        (frame (band (+ (* 8 (+ (+ 1 argc) (list_len (.4 b)))) 15) -16)) (at (* 4 (list_len (.1 (.0 $0))))) (p (@k_c (list S ".global bf_" name "\nbf_" name ":\n"))) (k0 (@k_say (.0 $0) p)) (out (.0 (get_or (.0 $2) (.2 nd) (tup 0 (list I)))))
+        (fine (& (& (& (== (list_len bl) 1) (& (<= argc 4) (< frame 4096))) (& (== (list_len (get_or rs 0 z)) 0) (& (== (list_len (get_or rs 1 z)) 0) (== (list_len (get_or rs 3 z)) 0))))
+                 (& (& (== out 2) (fold (.1 nd) true @k_word (.0 $2))) (& (== (.5 b) 0) (& (== (list_len (.0 b)) 0) (& (== (.1 b) 0) (& (== (list_len (.3 nd)) 0) (<= (list_len (.4 b)) 256))))))))
+        (k1 (fold (range 0 argc) (@k_mem (@k_op k0 1 frame (@k_c (list S "sub sp, sp, #" (@k_n frame)))) 3 30 0) @k_in)) (r (fold (.4 b) (tup k1 (list I)) @k_row argc $3))
+        (k2 (@k_op (@k_op (@k_mem (@k_load (.0 r) (.6 b) 0 1 argc (.1 r)) 4 30 0) 2 frame (@k_c (list S "add sp, sp, #" (@k_n frame)))) 13 0 "ret")))
+    (tup (if (!= (.3 (.0 $0)) "") (.0 $0) (if (! fine) (@k_no k0 (str_concat name ": the kernel takes functions of one block on up to four words, without contracts, effects or recursion")) (if (!= (.3 k2) "") (@k_no k0 (str_concat name (str_concat ": " (.3 k2)))) k2)))
+      (list_push (.1 $0) at)))
+; Names of the functions in the order of the source: lines that start with `fn `
+fn k_names([S] Sm)->[S]:(if (== (@a_name (@a_tk (.1 $1) 0)) "fn") (list_push $0 (@a_name (@a_tk (.1 $1) 1))) $0)
+fn k_lines(Bytes I [S])->[S] ~ (clamp (- (bytes_len $0) $1) 0 1000000000):
+  (if (>= $1 (bytes_len $0)) $2
+    (let ((e (@a_eol $0 $1)) (n (if (== (@a_sl $0 $1 (+ $1 3)) b"666e20") (@a_end $0 (+ $1 3)) 0))) (@k_lines $0 (+ (if (> e $1) e $1) 1) (if (> n 0) (list_push $2 (@a_txt (@a_sl $0 (+ $1 3) n))) $2))))
+fn k_ids({S Bytes} (* Bytes Bytes))->{S Bytes}:(map_put $0 (@a_txt (.0 $1)) (.1 $1))
+fn k_at((* {Bytes I} I) Node)->(* {Bytes I} I):(tup (map_put (.0 $0) (.0 $1) (.1 $0)) (+ (.1 $0) 1))
+fn k_idx([I] S {S Bytes} {Bytes I})->[I]:(list_push $0 (get_or $3 (get_or $2 $1 b"") -1))
+fn k_argc([I] I [Node])->[I]:(list_push $0 (match (list_get $2 $1) ((_) -1) ((n) (list_len (.1 n)))))
+fn k_place((* {Bytes I} I) I [Node])->(* {Bytes I} I):(tup (match (list_get $2 $1) ((_) (.0 $0)) ((n) (map_put (.0 $0) (.0 n) (.1 $0)))) (+ (.1 $0) 1))
+fn k_hex(I I)->Bytes:(u8_list_to_bytes (fold (range 0 $1) (list I) @k_hex1 $0 $1))
+fn k_hex1([I] I I I)->[I]:(let ((d (band (ushr $2 (* 4 (- (- $3 1) $1))) 15))) (list_push $0 (+ d (if (< d 10) 48 87))))
+fn k_rec([Bytes] I Kn [I])->[Bytes]:
+  (let ((c (get_or (.2 $2) $1 -1)) (r (bor (get_or (.1 $2) $1 0) (if (< c 0) 0 (/ (get_or $3 c 0) 4))))) (list_push (list_push (list_push $0 (str_to_bytes "    .word 0x")) (@k_hex r 8)) b"0a"))
+fn k_off(Bytes I [S] [I])->Bytes:(bytes_concat $0 (str_to_bytes (@k_c (list S (get_or $2 $1 "") " " (@k_n (get_or $3 $1 0)) "\n"))))
+fn k_head()->S:".section .text.kernel,\"ax\"\n.balign 4\n.global kernel_begin, kernel_end\nkernel_begin:\n"
+fn k_tail()->S:"kernel_end:\n.section .rodata.ops,\"a\"\n.balign 4\n.global ops_begin, ops_end\nops_begin:\n"
+; Module and source of the kernel: its assembly text, and a line `NAME PLACE` for each function
+fn lower_kernel(Bytes Bytes)->(+ S (* Bytes Bytes)):
+  (let ((m (@decode $0)?) (names (@k_lines $1 0 (list S))) (ids (fold (.4 m) (map_new S Bytes) @k_ids)) (at (.0 (fold (.3 m) (tup (map_new Bytes I) 0) @k_at))) (idx (fold names (list I) @k_idx ids at)) (n (list_len names)))
+    (if (| (!= n (list_len (.3 m))) (| (!= n (list_len (.4 m))) (| (== n 0) (> n 256)))) (err "the source and the module have other functions")
+      (let ((kf (tup (.0 (fold idx (tup (map_new Bytes I) 0) @k_place (.3 m))) names (fold idx (list I) @k_argc (.3 m)))) (r (fold (range 0 n) (tup (tup (list Bytes (str_to_bytes (@k_head))) (list I) (list I) "") (list I)) @k_fn m kf idx)) (k (.0 r)))
+        (if (!= (map_len (.0 kf)) n) (err "two functions of the kernel are the same") (if (!= (.3 k) "") (err (.3 k))
+          (let ((t (fold (range 0 (list_len (.1 k))) (list_push (.0 k) (str_to_bytes (@k_tail))) @k_rec k (.1 r))) (u (list_push t (str_to_bytes "ops_end:\n")))) (ok (tup (@f_join u 0 (list_len u)) (fold (range 0 n) b"" @k_off names (.1 r))))))))))
+
+; ============================================================================
+; The EFI file around the payload
+; ============================================================================
+fn p_n(Bytes [I] I)->Bytes:(bytes_concat $0 (u8_list_to_bytes (fold $1 (list I) @p_n1 $2)))
+fn p_n1([I] I I)->[I]:(fold (range 0 $2) $0 @f_byte $1)
+fn p_to(Bytes I)->Bytes:(bytes_concat $0 (bytes_rep 0 (- $1 (bytes_len $0)) 1048576))
+fn p_sec(Bytes S I I I I I)->Bytes:(@p_n (@p_n (@p_to (bytes_concat $0 (str_to_bytes $1)) (+ (bytes_len $0) 8)) (list I $2 $3 $4 $5 0 0) 4) (list I 0 0 (band $6 65535) (ushr $6 16)) 2)
+; $0 = payload, $1 = 1 for a development build, which says so in its header
+fn efi(Bytes I)->Bytes:
+  (let ((n (bytes_len $0)) (raw (@f_up n 512)) (rel (@f_up (+ 4096 n) 4096)) (size (@f_up (+ rel 12) 4096))
+        (dos (@p_n (@p_to (bytes_concat (@p_to b"4d5a" 40) (if (== $1 1) (str_to_bytes "ADAMANT-DEVELOPMENT") b"")) 60) (list I 64) 4))
+        (pe (@p_n (@p_n (@p_n (bytes_concat dos b"50450000") (list I 0xAA64 2) 2) (list I 0 0 0) 4) (list I 240 0x26) 2))
+        (o1 (@p_n (@p_n pe (list I 0x20B 0) 2) (list I (@f_up n 4096) 512 0 4096 4096) 4)) (o2 (@p_n (@p_n (@p_n o1 (list I 0) 8) (list I 4096 512) 4) (list I 0 0 1 0 0 0) 2))
+        (o3 (@p_n (@p_n o2 (list I 0 size 4096 0) 4) (list I 10 0) 2)) (o4 (@p_n (@p_n o3 (list I 0x80000 0x10000 0x10000 0) 8) (list I 0 16 0 0 0 0 0 0 0 0 0 0 rel 12) 4))
+        (s1 (@p_sec (@p_to o4 328) ".text" n 4096 raw 4096 0x60000020)) (s2 (@p_sec s1 ".reloc" 12 rel 512 (+ 4096 raw) 0x42000040)))
+    (@p_to (@p_n (@p_n (bytes_concat (@p_to s2 4096) (@p_to $0 raw)) (list I 4096 12) 4) (list I 0 0) 2) (+ (+ 4096 raw) 512)))
