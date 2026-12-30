@@ -104,7 +104,7 @@ def test_j04_the_time_of_a_job_ends_and_the_network_is_served_meanwhile():
     check(m.start(struct.pack("<QQQ", SPIN, 0, 0), seconds=2), "the job did not start")
     served, began = 0, time.monotonic()
     while m.look()["state"] == 1:
-        r = m.mcp("kv_put", {"key": "beside a job", "value": str(served)}, token=m.token)
+        r = m.mcp("kv_put", {"key": "job/calls", "value": str(served)}, token=m.token)
         check(not r.error, f"a call beside a job failed: {r}")
         served += 1
         m.sim.run_for(0.001)
