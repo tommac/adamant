@@ -1,0 +1,48 @@
+!bf2 merge
+; merge BASE OVERLAY OUT: the declarations of module BASE with those of OVERLAY in their places. What stands in OVERLAY after a line `; new` must not
+; exist in BASE and goes to its end; what stands before it must exist. So a name that was changed or mistyped stops the build.
+fn sl(Bytes I I)->Bytes:(match (bytes_slice $0 $1 $2) ((_) b"") ((b) b))
+fn at(Bytes I)->I:(match (byte_at $0 $1) ((_) -1) ((c) c))
+fn has(Bytes I Bytes)->B:(== (@sl $0 $1 (+ $1 (bytes_len $2))) $2)
+fn b(S)->Bytes:(str_to_bytes $0)
+; First newline of $0 between $1 and $2, or $2
+fn eol(Bytes I I)->I ~ (clamp (- $2 $1) 0 4611686018427387904):(if (>= $1 $2) $2 (if (== (@at $0 $1) 10) $1 (@eol $0 (+ $1 1) $2)))
+; Name of the declaration that the line at $1 starts, empty for any other line: up to a bracket, a blank or a colon
+fn stop(Bytes I)->I ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
+  (if (>= $1 (bytes_len $0)) $1 (case (@at $0 $1) ((40 32 58 10) $1) (_ (@stop $0 (+ $1 1)))))
+fn name(Bytes I)->Bytes:
+  (let ((k (if (@has $0 $1 (@b "fn ")) 3 (if (| (@has $0 $1 (@b "type ")) (@has $0 $1 (@b "test "))) 5 0)))) (if (== k 0) b"" (@sl $0 $1 (@stop $0 (+ $1 k)))))
+; Does a declaration end before this line? Every line of a body is indented.
+fn fresh(Bytes I)->B:(let ((c (@at $0 $1))) (! (| (== c 32) (== c 41))))
+; Where the declaration that starts at $1 ends: before the next line that is not indented
+fn end(Bytes I)->I ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
+  (let ((e (+ (@eol $0 $1 (bytes_len $0)) 1))) (if (<= e $1) $1 (if (>= e (bytes_len $0)) (bytes_len $0) (if (@fresh $0 e) e (@end $0 e)))))
+; Declarations of $0 from $1 on: names in their order, name -> text, and how many come before `; new`
+type D = (* [Bytes] {Bytes Bytes} I)
+fn decls(Bytes I D)->D ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
+  (if (>= $1 (bytes_len $0)) $2
+    (let ((n (@name $0 $1)) (e (@end $0 $1)) (m (if (@has $0 $1 b"3b206e65770a") (list_len (.0 $2)) (.2 $2))))
+      (if (<= e $1) $2 (@decls $0 e (if (== n b"") (tup (.0 $2) (.1 $2) m) (tup (list_push (.0 $2) n) (map_put (.1 $2) n (@sl $0 $1 e)) m))))))
+fn text(Bytes)->S:(match (bytes_to_str $0) ((_) "?") ((s) s))
+; The module $0 from $1 on with the texts of $2, after $3
+fn swap(Bytes I {Bytes Bytes} Bytes)->Bytes ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
+  (let ((e (@end $0 $1)))
+    (if (<= e $1) $3 (@swap $0 e $2 (bytes_concat $3 (let ((n (@name $0 $1))) (if (== n b"") (@sl $0 $1 e) (match (map_get $2 n) ((_) (@sl $0 $1 e)) ((t) t))))))))
+; What is wrong with name number $1: one to replace has to be in the base, a new one must not
+fn wrong(S I D D)->S:
+  (let ((n (get_or (.0 $2) $1 b"")) (there (match (map_get (.1 $3) n) ((_) false) ((_) true))) (old (< $1 (.2 $2))))
+    (if (== there old) $0 (str_concat $0 (str_concat (@text n) (if old ": not there to replace\n" ": is there already\n")))))
+fn added(Bytes I D)->Bytes:(if (< $1 (.2 $2)) $0 (bytes_concat $0 (get_or (.1 $2) (get_or (.0 $2) $1 b"") b"")))
+fn none()->D:(tup (list Bytes) (map_new Bytes Bytes) 1000000)
+fn merge(Bytes Bytes)->(+ S Bytes):
+  (let ((base (@decls $0 0 (@none))) (o (@decls $1 0 (@none))) (w (fold (range 0 (list_len (.0 o))) "" @wrong o base)))
+    (if (!= w "") (err w) (ok (fold (range 0 (list_len (.0 o))) (@swap $0 0 (.1 o) b"") @added o))))
+fn load(S)->Bytes eff(fs.read):(match (fs_read $0) ((_) b"") ((x) x))
+fn cli_main([S])->(* I [(* S Bytes)] Bytes Bytes) eff(fs.read):
+  (match (@merge (@load (get_or $0 1 "")) (@load (get_or $0 2 "")))
+    ((e) (tup 1 (list (* S Bytes)) b"" (@b e)))
+    ((m) (if (< (list_len $0) 4) (tup 2 (list (* S Bytes)) b"" (@b "merge BASE OVERLAY OUT\n")) (tup 0 (list (* S Bytes) (tup (get_or $0 3 "") m)) b"" b""))))
+
+test merges:(do
+  (assert (== (@merge (@b "!bf2 a\n; one\nfn f(I)->I:\n  (+ $0\n  1)\n; two\nfn g()->I:2\n") (@b "; of f\nfn f(I)->I:$0\n; new\nfn h()->I:3\n")) (ok (+ S Bytes) (@b "!bf2 a\n; one\nfn f(I)->I:$0\n; two\nfn g()->I:2\nfn h()->I:3\n"))))
+  (assert (== (@merge (@b "fn f()->I:1\n") (@b "fn g()->I:1\n; new\nfn f()->I:1\n")) (err (+ S Bytes) "fn g: not there to replace\nfn f: is there already\n"))))

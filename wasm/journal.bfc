@@ -42,7 +42,7 @@ fn jot_give(Os I I Bytes Bytes)->Os ? (@pays $0 $1 $3):
 fn last_said(Os)->Bytes:
   (let ((n (@r $0 128)) (o (w+ (@aud_at (w- n 1)) 32))) (if (== n 0) b"" (@sl (.1 $0) o (w+ o (@ld32 (.1 $0) (w- o 4))))))
 ; Do the entries of journal $0 from offset $1 on lead from chain value $2 to its head?
-fn jrn_whole(Bytes Bytes I Bytes)->B ~ (clamp (- (bytes_len $0) $2) 0 45128):
+fn jrn_whole(Bytes Bytes I Bytes)->B ~ (clamp (- (bytes_len $0) $2) 0 4611686018427387904):
   (if (>= $2 (bytes_len $0)) (== $3 (@sl $0 32 64)) (@jrn_whole $0 $1 (+ $2 176) (@jrn_link $1 $3 (@sl $0 $2 (w+ $2 176)))))
 ; The same when journal $2 is known to be whole, or is empty: entries that both have are compared, and only those that came since are worked
 ; out. The first 72 bytes of $1 have to be authentic.
@@ -54,7 +54,7 @@ fn jrn_ok(Bytes Bytes Bytes)->B:
 ; --- what a commit makes last --------------------------------------------------------------------
 ; Bytes of the names and contents that table $2 (stride $3, $4 slots, name length at $5) of volume $1 has and the same slot of volume $0 has not.
 ; Only the place in the arena may differ. $6 = slot, $7 = so far
-fn new_in(Bytes Bytes I I I I I I)->I ~ (clamp (- $4 $6) 0 128):
+fn new_in(Bytes Bytes I I I I I I)->I ~ (clamp (- $4 $6) 0 4611686018427387904):
   (if (>= $6 $4) $7
     (let ((o (w+ $2 (w* $3 $6))) (e (w+ o $3)))
       (@new_in $0 $1 $2 $3 $4 $5 (+ $6 1)
@@ -75,12 +75,12 @@ fn jrn_e(Bytes I Bytes)->Bytes:
         (@s ",\"did\":\"") (@esc (@sl $0 (w+ $1 96) (w+ (w+ $1 96) (@ld32 $0 (w+ $1 44))))) (@s "\",\"result\":") (@dec (@ld64 $0 (w+ $1 32)))
         (@opt (!= (@sl $0 (w+ $1 48) (w+ $1 96)) (@zeros 48)) (bytes_concat b"2c" (@six_l $0 (w+ $1 48) 0 0 b""))) (@s "}")))
 ; Offset of the oldest of the newest $4 entries that reader $3 may see, going back from $2; $5 = only those of this task, 0 = all.
-fn jrn_from(Bytes Bytes I I I I)->I ~ (clamp $2 0 45128):
+fn jrn_from(Bytes Bytes I I I I)->I ~ (clamp $2 0 4611686018427387904):
   (if (| (<= $2 72) (<= $4 0)) $2
     (let ((o (- $2 176))) (@jrn_from $0 $1 o $3 (if (@jrn_seen $0 $1 o $3 $5) (- $4 1) $4) $5)))
 fn jrn_seen(Bytes Bytes I I I)->B:
   (let ((p (@ld64 $0 (w+ $2 16)))) (if (| (== $4 0) (== $4 p)) (| (== $3 1) (@lin_from $1 p $3)) false))
-fn jrn_l(Bytes Bytes I I I Bytes)->Bytes ~ (clamp (- (bytes_len $0) $2) 0 45128):
+fn jrn_l(Bytes Bytes I I I Bytes)->Bytes ~ (clamp (- (bytes_len $0) $2) 0 4611686018427387904):
   (if (>= $2 (bytes_len $0)) $5 (@jrn_l $0 $1 (+ $2 176) $3 $4 (if (@jrn_seen $0 $1 $2 $3 $4) (@jrn_e $0 $2 $5) $5)))
 ; The newest 64 entries of the caller and of the tasks made from it, or with "principal" of one of them.
 fn t_journal(Os Bytes I Au)->Tr ? (@allowed 35 $2 $3):

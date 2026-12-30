@@ -7,7 +7,7 @@ DEPLOY = "$$PYTHON" cloud/aws/deploy_ec2.py --region "$$REGION"
 WHERE = --admin-cidr "$${ADMIN_CIDR:?set ADMIN_CIDR to the network you connect from}" --vpc-id "$${VPC_ID:?set VPC_ID}" --subnet-id "$${SUBNET_ID:?set SUBNET_ID}"
 LOCAL = $${LOCAL_BUILD:+--allow-local-build}
 
-.PHONY: all build disk emulate security verify units proofs paper marketplace-check aws-ami aws-launch aws-qualify parley parley-check tasks clean
+.PHONY: all build disk emulate security verify units proofs paper marketplace-check aws-ami aws-launch aws-qualify parley parley-check tasks bare bare-check clean
 
 all: build disk emulate marketplace-check
 
@@ -62,9 +62,11 @@ PARLEY_MAY = --allow fs.read,fs.write,clock,proc
 PARLEY_LINK = { $(PARLEY_NATIVE) $(1) $(PARLEY_MAY) $< $(PARLEY_RUNTIME) $@.new || $(PARLEY_NATIVE) $(1) $< $(PARLEY_RUNTIME) $@.new; } && \
   chmod +x $@.new && mv $@.new $@
 # control_plane.bfc refers to functions of the router module; the backend leaves out what nothing reaches.
-PARLEY_SRC := $(addsuffix .bfc,kernel/core kernel/capabilities kernel/tasks kernel/supervisor kernel/plan9_ns fs/merkle_cow fs/snapshots db/kv_store \
+# Everything but the front door is the same in Parley and in the program of the image.
+MACHINE_SRC := $(addsuffix .bfc,kernel/core kernel/capabilities kernel/tasks kernel/supervisor kernel/plan9_ns fs/merkle_cow fs/snapshots db/kv_store \
   crypto/sha2 crypto/x25519_ed25519 crypto/chacha20_poly1305 crypto/tls13 net/firewall services/beacon/server services/runtime/app_vm \
-  services/mcp/control_plane wasm/lib wasm/crypto wasm/x509 wasm/text wasm/authority wasm/hal wasm/ledger wasm/journal wasm/json wasm/tools wasm/lineage wasm/orders wasm/papers wasm/branches wasm/handoff parley/parley)
+  services/mcp/control_plane wasm/lib wasm/crypto wasm/x509 wasm/text wasm/authority wasm/hal wasm/ledger wasm/journal wasm/json wasm/tools wasm/lineage wasm/orders wasm/papers wasm/branches wasm/handoff wasm/record wasm/catalog)
+PARLEY_SRC := $(MACHINE_SRC) parley/parley.bfc
 
 parley: $(PARLEY)/parley
 
@@ -96,6 +98,54 @@ $(PARLEY)/parley $(PARLEY)/check: $(PARLEY)/%: $(PARLEY)/%.bf $(PARLEY_NATIVE) $
 $(PARLEY)/fault: $(PARLEY)/parley.bf $(PARLEY_NATIVE) $(PARLEY_RUNTIME)
 	$(call PARLEY_LINK,--fault)
 
+# Programs in BAIFAI for a machine without an operating system (bare/README.md). BAIFAI's own backend and runtime are used as they are, but for the
+# declarations that bare/target.bfc and bare/rt.bfc replace. The result is one position-independent file that a supervisor enters at EL0.
+BARE := target/bare
+BARE_GUEST = { $(BAIFAI_ROOT)/target/release/baifai self-build $(1) $(2).new --cross-check --compiler $(PARLEY_GUEST) --json > $(2).json || { cat $(2).json; exit 1; }; } && mv $(2).new $(2)
+BARE_LINK = { $(PARLEY_NATIVE) --allow fs.read,fs.write $(1) $(PARLEY_RUNTIME) $(2).new || $(PARLEY_NATIVE) $(1) $(PARLEY_RUNTIME) $(2).new; } && chmod +x $(2).new && mv $(2).new $(2)
+bare: $(BARE)/adamant.img $(BARE)/parley.img
+$(BARE)/merge: bare/merge.bfc $(PARLEY_GUEST) $(PARLEY_NATIVE) $(PARLEY_RUNTIME)
+	mkdir -p $(BARE)
+	$(call BARE_GUEST,$<,$@.bf)
+	$(call BARE_LINK,$@.bf,$@)
+$(BARE)/native: $(BARE)/merge bare/target.bfc $(BAIFAI_ROOT)/toolchain/native.bfc
+	$(BARE)/merge $(BAIFAI_ROOT)/toolchain/native.bfc bare/target.bfc $@.bfc
+	$(call BARE_GUEST,$@.bfc,$@.bf)
+	$(call BARE_LINK,$@.bf,$@)
+$(BARE)/rt.bf: $(BARE)/merge bare/rt.bfc $(BAIFAI_ROOT)/toolchain/native_rt.bfc
+	$(BARE)/merge $(BAIFAI_ROOT)/toolchain/native_rt.bfc bare/rt.bfc $(BARE)/rt.bfc
+	$(call BARE_GUEST,$(BARE)/rt.bfc,$@)
+$(BARE)/parley.img: $(PARLEY)/parley.bf $(BARE)/native $(BARE)/rt.bf
+	$(BARE)/native $< $(BARE)/rt.bf $@
+
+# The program of the image, and the same with messages for the tests, which also call single functions of it.
+BARE_SRC := $(MACHINE_SRC) $(addsuffix .bfc,wasm/http bare/image bare/tools bare/store bare/machine)
+$(BARE)/tests.bfc: tests/bare/native.py wasm/tests/units.bfc $(BARE_SRC)
+	mkdir -p $(BARE)
+	$(PYTHON) -B tests/bare/native.py --dispatch wasm/tests/units.bfc $(BARE_SRC) > $@.new && mv $@.new $@
+$(BARE)/adamant.img: bare/main.bfc
+$(BARE)/units.img: $(BARE)/tests.bfc tests/bare/units.bfc
+$(BARE)/adamant.img $(BARE)/units.img: $(BARE)/%.img: $(BARE_SRC) $(BARE)/native $(BARE)/rt.bf
+	{ echo '!bf2 $*'; for f in $(BARE_SRC) $(filter bare/main.bfc $(BARE)/tests.bfc tests/bare/units.bfc,$^); do cat "$$f"; echo; done; } > $(BARE)/$*.bfc
+	printf '; Which program this is\nfn program_sha()->S:"%s"\n' "$$(shasum -a 256 $(BARE)/$*.bfc | cut -c1-64)" >> $(BARE)/$*.bfc
+	$(call BARE_GUEST,$(BARE)/$*.bfc,$(BARE)/$*.bf)
+	$(BARE)/native $(BARE)/$*.bf $(BARE)/rt.bf $@
+
+# Parley's transcripts on that image, memory that runs out, runs that are ended from outside, power cuts, and 10,000 calls. BARE_CPU=hvf: on this Mac's processor.
+# Then the kernel's security suites and the tests of the disk on the program of the image.
+$(BARE)/tuned.img: fs/merkle_cow.bfc wasm/lib.bfc tests/bare/tuned.bfc $(BARE)/native $(BARE)/rt.bf
+	{ echo '!bf2 tuned'; cat fs/merkle_cow.bfc; echo; cat wasm/lib.bfc; echo; cat tests/bare/tuned.bfc; } > $(BARE)/tuned.bfc
+	$(call BARE_GUEST,$(BARE)/tuned.bfc,$(BARE)/tuned.bf)
+	$(BARE)/native --plain $(BARE)/tuned.bf $(BARE)/rt.bf $(BARE)/tuned_plain.img
+	$(BARE)/native $(BARE)/tuned.bf $(BARE)/rt.bf $@
+bare-check: $(BARE)/parley.img $(BARE)/adamant.img $(BARE)/units.img $(BARE)/tuned.img
+	$(PYTHON) -B tests/bare/tuned.py $(BARE)/tuned.img $(BARE)/tuned_plain.img $(BARE)/native $(BARE)/rt.bf $(BARE)/rt.bfc $(BARE)/tuned.bf
+	$(PYTHON) -B tests/bare/transcripts.py $<
+	for t in exhaust late cuts calls; do $(PYTHON) -B tests/bare/arena.py $< $$t || exit 1; done
+	$(PYTHON) -B wasm/tests/security.py $(CURDIR)/$(BARE)/units.img
+	$(PYTHON) -B tests/bare/entries.py $(BARE)/adamant.img
+	$(PYTHON) -B tests/bare/disk.py $(BARE)/adamant.img
+
 aws-ami:
 	$(DEPLOY) register-ami $(LOCAL)
 
@@ -106,4 +156,4 @@ aws-qualify:
 	$(DEPLOY) verify-live $(WHERE)
 
 clean:
-	rm -rf target/adamant target/parley target/tasks target/adamant-os-arm64.raw target/adamant-os-arm64.dev.raw
+	rm -rf target/adamant target/parley target/tasks target/bare/*.img target/adamant-os-arm64.raw target/adamant-os-arm64.dev.raw

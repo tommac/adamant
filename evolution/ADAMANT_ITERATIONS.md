@@ -45,6 +45,46 @@ SHA-256 `4542965b0d9f24e64b836ee3ffa89f052a994f8381b8c882ae52fd8ca6906fe0`).
 | 27 | `BFC-PROOF-SPLIT-041` | Split a promise at every condition inside it, and name the case that stays open | Unsigned proposal. Observed: two functions were proven only after parts of their conditions had names of their own |
 | 28 | `BFC-PROOF-UNREACHED-042` | The strict gate names calls of guarded functions that the proof found unreachable | Unsigned proposal. Observed: a constant "no" in one build made every condition behind it look proven |
 | 29 | `BFC-SLICE-TOTAL-043` | A slice whose bounds are proven, and a report of each place where a default can hide a wrong bound | Unsigned proposal. Observed: the reason why a check failed was cut to nothing in every answer shorter than 300 bytes, and 58 groups of checks passed |
+| 30 | `BFC-MEASURE-CLAMP-044` | The compiler names a measure whose clamp an input can reach, and mutual recursion in which it doesn't get smaller | Unsigned proposal. Observed: an edit that looks for 256 bytes or more ended the whole server, also in the published Parley 1.2.1; 167 measures were rewritten |
+| 30 | `BFC-DROPPED-CONTRACTS-045` | A build that leaves contracts out says so in its evidence, with the functions concerned | Unsigned proposal. Observed: the browser build has no measures at run time, so its checks could not find what stops the native program |
+| 30 | `BFC-TUNED-MEANING-046` | A fast routine is bound to a function by a checked equality and not by the hash of its text; the compiler lists near misses, and copies a call in only by the size it grows to | Unsigned proposal. Observed: `w+` in place of `+` hid eight byte helpers from the backend. Written once more for Adamant they make the image 45% smaller |
+
+## Iteration 30: the same program without an operating system
+
+`bare/` compiles the sources of Parley and the browser build for ARM64 without an operating system, with BAIFAI's own native backend. The result is one file that runs at EL0:
+storage, credentials, tasks, branches, orders, drafts, services, HTTP and MCP. **The image that boots still has its assembly.** Here a test harness is the supervisor.
+
+- **What replaces the assembly.** Fifteen calls of the supervisor (disk blocks, flush, floor, random bytes, clock, messages) are all it needs. In the image,
+  HTTP, MCP, drafts, credentials, services and the volumes are about 15,000 lines of assembly.
+- **One definition of the tools.** `wasm/catalog.bfc` is the only list; Parley, the browser build and this program answer from it.
+- **Fixed memory.** A call that needs too much ends, the state is that from before it, and the next call works. 10,000 calls leave the memory in use unchanged.
+- **Size.** 669,504 bytes, after 1,222,160. Half of it was one helper that reads eight bytes, copied into every place that uses it.
+- **All 59 deliberate mistakes are noticed** by the checks of iterations 27 to 29. That was the open point of iteration 29. There is one more now, a long text to look for in an edit.
+- **Checks of this program,** at EL0 on the processor of a Mac (`make bare-check`): 15 transcripts of Parley with 921 steps; the kernel's security suites, 160 passed and 63 that don't apply, each
+  with its reason; 15 sessions of Parley over HTTP and MCP, about 740 calls; 160 cuts of the power, errors and traps at each step of a commit, a snapshot, a new task and a write in a
+  branch, always with the state before or after; the volume of version 1.2.1 is taken over.
+- **The gate proves 158 functions and 61 actions.** Its test refuses 359 variants and accepts 56 controls, now for three programs.
+- **Speed is still missing,** also that of iteration 29: other builds kept the load of the machine between 30 and 330. A few numbers under load are in no table.
+
+**A defect in the published Parley 1.2.1:** `adamant_edit_file` with 256 bytes or more to look for ends the server process. Nothing that was committed is lost; drafts in that process are.
+It is repaired here. The image of 1.2.1 has its own code for this and doesn't have the defect.
+
+What the checks found in this iteration, all repaired:
+
+- **A power cut could leave a disk that is refused.** The kernel commits twice in one request. The second one wrote over the volume that the head on the disk named. The program now writes only the last one, to
+  the place that the head doesn't name.
+- **After a restart every seal was worthless,** because the key of the seals was random. It now comes from the root key, on a disk that keeps the tasks.
+- **A stranger could have locked out the owner.** The limit for wrong credentials counted all addresses together, which is weaker than 1.2.1. It counts by address again. It was found by reading why
+  a test was said not to apply.
+- **A task with a branch got 404 for its own calls over HTTP.** Only Parley had sent them into the branch.
+- **Fast routines that stop the collector.** Three of 17 fast routines for bytes copy whole texts. The collector can't run inside them, and calls ended that had worked before. They are gone. The check that
+  memory runs out found it.
+- **A check that proved nothing.** The test of the fast routines looked for the slow ones by name and could not see one that the backend copies in. Now each fast one has to be in the program. Five
+  deliberate mistakes are noticed.
+- **An answer with wrong advice.** `uncommitted_changes` told an agent on a machine to roll back, which drops files but not records.
+
+Open limits are in [bare/README.md](../bare/README.md). `BFC-NATIVE-BYTES-019` works in this repository and not in BAIFAI. The transcripts compare the texts that `parley/check.bfc` expects, not every byte, so its acceptance test
+is not met word for word.
 
 ## Iteration 29: work that is tried first, and handed on
 

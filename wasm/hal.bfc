@@ -90,15 +90,15 @@ fn rec_hit(Bytes I I Bytes)->B:
       (@has $0 (w+ $1 32) $3)))
 ; Offset of the active record whose name equals $5, or -1.
 ; $0 volume, $1 table base, $2 stride, $3 slots, $4 name-length field, $6 index.
-fn rec_find(Bytes I I I I Bytes I)->I ~ (clamp (- $3 $6) 0 128):
+fn rec_find(Bytes I I I I Bytes I)->I ~ (clamp (- $3 $6) 0 4611686018427387904):
   (if (>= $6 $3) -1
     (if (@rec_hit $0 (w+ $1 (w* $2 $6)) $4 $5) (w+ $1 (w* $2 $6))
       (@rec_find $0 $1 $2 $3 $4 $5 (+ $6 1))))
-fn rec_free(Bytes I I I I)->I ~ (clamp (- $3 $4) 0 128):
+fn rec_free(Bytes I I I I)->I ~ (clamp (- $3 $4) 0 4611686018427387904):
   (if (>= $4 $3) -1
     (if (== (@ld32 $0 (w+ $1 (w* $2 $4))) 0) (w+ $1 (w* $2 $4))
       (@rec_free $0 $1 $2 $3 (+ $4 1))))
-fn rec_count(Bytes I I I I I)->I ~ (clamp (- $3 $4) 0 128):
+fn rec_count(Bytes I I I I I)->I ~ (clamp (- $3 $4) 0 4611686018427387904):
   (if (>= $4 $3) $5
     (@rec_count $0 $1 $2 $3 (+ $4 1)
       (w+ $5 (sel (== (@ld32 $0 (w+ $1 (w* $2 $4))) 0) 0 1))))
@@ -109,7 +109,7 @@ fn ino_count(Bytes)->I:(@rec_count $0 256 192 128 0 0)
 fn kv_count(Bytes)->I:(@rec_count $0 24832 256 64 0 0)
 fn svc_count(Bytes)->I:(@rec_count $0 41216 256 16 0 0)
 
-fn ext_end(Bytes I I I I I)->I ~ (clamp (- $3 $4) 0 128):
+fn ext_end(Bytes I I I I I)->I ~ (clamp (- $3 $4) 0 4611686018427387904):
   (if (>= $4 $3) $5
     (let ((o (w+ $1 (w* $2 $4)))
           (e (w+ (@ld32 $0 (w+ o 8)) (@al8 (@ld32 $0 (w+ o 12))))))
@@ -119,7 +119,7 @@ fn ext_end(Bytes I I I I I)->I ~ (clamp (- $3 $4) 0 128):
 fn used(Bytes)->I:(@ext_end $0 24832 256 64 0 (@ext_end $0 256 192 128 0 0))
 
 ; Lower every extent offset above $4 by $5 in one table.
-fn shift_tab(Bytes I I I I I)->Bytes ~ (clamp (- $2 $3) 0 128):
+fn shift_tab(Bytes I I I I I)->Bytes ~ (clamp (- $2 $3) 0 4611686018427387904):
   (if (>= $3 $2) $0
     (let ((o (w* $1 $3)) (off (@ld32 $0 (w+ o 8))))
       (@shift_tab
@@ -150,7 +150,7 @@ fn arena_add(Bytes I Bytes)->Bytes:
 
 
 ; What every volume must look like before it is used, and before it is signed (cow_check_structure).
-fn no_ctl(Bytes I I)->B ~ (clamp (- $2 $1) 0 128):
+fn no_ctl(Bytes I I)->B ~ (clamp (- $2 $1) 0 4611686018427387904):
   (if (>= $1 $2) true (if (< (@at $0 $1) 32) false (@no_ctl $0 (+ $1 1) $2)))
 fn ino_ok(Bytes I)->B:
   (let ((n (@ld32 $0 (w+ $1 24))) (p (w+ $1 32)))
@@ -185,15 +185,15 @@ fn tab_ok(Bytes I I I [I])->(* I [I]) ~ (clamp (- 128 $2) 0 128):
           (@tab_ok $0 $1 (+ $2 1) (+ $3 1)
             (if (== $1 2) $4 (list_push $4 (bor (shl (@ld32 $0 (w+ o 8)) 32) (@ld32 $0 (w+ o 12))))))
           (tup -1 $4)))))
-fn apart_1([I] I I)->B ~ (clamp (- (list_len $0) $2) 0 192):
+fn apart_1([I] I I)->B ~ (clamp (- (list_len $0) $2) 0 4611686018427387904):
   (if (>= $2 (list_len $0)) true
     (let ((y (@li $0 $2)))
       (if (== (@cow_extents_apart (@hi $1) (@m32 $1) (@hi y) (@m32 y)) 0) false (@apart_1 $0 $1 (+ $2 1)))))
-fn apart([I] I)->B ~ (clamp (- (list_len $0) $1) 0 192):
+fn apart([I] I)->B ~ (clamp (- (list_len $0) $1) 0 4611686018427387904):
   (if (>= $1 (list_len $0)) true
     (if (@apart_1 $0 (@li $0 $1) (+ $1 1)) (@apart $0 (+ $1 1)) false))
 ; Certificate area: none, or a list whose framing adds up.
-fn frames(Bytes I I)->I ~ (clamp (- (bytes_len $0) $1) 0 6144):
+fn frames(Bytes I I)->I ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
   (let ((n (bytes_len $0)) (e (w+ (w+ $1 5) (bor (shl (@at $0 $1) 16) (@be16 $0 (w+ $1 1))))))
     (if (> e n) -1 (if (== e n) (+ $2 1) (@frames $0 e (+ $2 1)))))
 fn cert_area_ok(Bytes)->B:
@@ -639,12 +639,12 @@ fn stored(Os I I)->Os:(@w (@w $0 32 $1) 40 $2)
 fn floored(Os Bytes I)->I:
   (let ((g (@ld64 $1 24)) (fl (@r $0 296)))
     (if (& (== $2 0) (| (< g fl) (& (== g fl) (!= (@sl $1 224 256) (@rb $0 1552 32))))) 2 $2))
-; Which volume runs. $1 = the disk image was unreadable (another format). (storage_boot_recover)
-fn recover(Os B)->Os:
+; Which volume runs. $1 = why the disk was refused before a volume was looked at (STORAGE_REASON), or 0. (storage_boot_recover)
+fn recover(Os I)->Os:
   (let ((plan (@cow_boot_plan (sel (== (@r $0 280) 1) 2 0) (sel (== (@r $0 280) 1) 2 0) (@r $0 296)))
         (a (@disk $0 0)) (b (@disk $0 1)) (fl (@r $0 296)))
     (if (== plan 0) (@stored $0 0 0)
-      (if $1 (@stored $0 2 5)
+      (if (!= $1 0) (@stored $0 2 $1)
         (let ((ca (@bank_check $0 a 1)) (cb (@bank_check $0 b 2)) (ga (@ld64 a 24)) (gb (@ld64 b 24))
               (ra (@floored $0 a (.0 ca))) (rb (@floored $0 b (.0 cb)))
               (p (@cow_pick_ring ga (if (== ra 0) 1 0) gb (if (== rb 0) 1 0))))
@@ -674,7 +674,7 @@ fn auth_init(Os)->Os:
         (@uart (@auth_mode (@wb (.0 q) 1168 (@verifier t)) 1)
           (@j (list Bytes (@s "[BOOTSTRAP] token=") t (@s " spki-sha256=") (@hexb (@sha256 (@spki (@rb o 480 65))))))))))
 fn stm(I)->Bytes:(case $0 (0 (@t_stm_memory)) (1 (@t_stm_disk)) (3 (@s "branch")) (_ (@t_stm_rejected)))
-; $0 = disk image, $1 = host entropy, $2 = instance id, $3 = ticks since boot, $4 = root key (32) and rollback floor (40:
+; $0 = disk image, or "ADMNTBAD" and the reason when the host has refused the disk, $1 = host entropy, $2 = instance id, $3 = ticks since boot, $4 = root key (32) and rollback floor (40:
 ; generation and MAC of the newest committed volume), or empty when the host has nowhere to keep them: then nothing is
 ; durable. $5 = SHA-256 of this module as the host loaded it, or empty: every volume written names it, as the ARM64 image
 ; names itself.
@@ -684,7 +684,7 @@ fn boot(Bytes Bytes Bytes I Bytes Bytes)->Os:
         (mine (@has $0 0 (@s "ADMNTDS2"))) (bl (@blank)) (fv (@factory (@site_files)))
         (o0 (@w (@w (@w (@w (@w (@w bl 0 x0) 160 256) 168 256) 208 3145729) 1544 1000000) 264 $3))
         (o1 (tup (.0 o0) fv b"" (if mine (@cut_l $0 0 11 52 (list_new Bytes)) (@banks 0 (list_new Bytes))) b"" b"" b"" (.7 o0) (.8 o0) (.9 o0) (.10 o0) (.11 o0)))
-        (oi (@uart (@wb (@restore_rt o1 fv) 1264 (@fit $5 32)) (@s "Adamant OS 1.2 on WebAssembly (kernel and HAL compiled by BAIFAI)")))
+        (oi (@uart (@wb (@restore_rt o1 fv) 1264 (@fit $5 32)) (@uart_hello)))
         (o2 (if (== (bytes_len $5) 32) (@uart oi (bytes_concat (@s "[IMAGE] sha256=") (@hexb $5))) oi))
         (ok (@post))
         (o3 (@keys (@wb (@w (@wb (@w o2 224 ok) 1296 (@handlers 1 b"")) 48 (sel (> n 38) 38 n)) 56 (@fit $2 38)) $1))
@@ -692,12 +692,12 @@ fn boot(Bytes Bytes Bytes I Bytes Bytes)->Os:
         (x1 (@os_boot_advance (@os_boot_advance (@os_boot_advance (@x21 o4) 1 2 0) 2 4 0) 6 32 ok))
         (o5 (@uart (@w o4 0 (@os_boot_advance x1 4 8 (if kept 1 0)))
               (@j (list Bytes (@s "[CRYPTO] self-test ok=") (@dec ok) (@s " (SHA-256, HMAC, P-256, Ed25519)")))))
-        (o6 (@recover o5 (& (! mine) (!= (bytes_len $0) 0))))
+        (o6 (@recover o5 (if (| mine (== (bytes_len $0) 0)) 0 (if (@has $0 0 (@s "ADMNTBAD")) (@at $0 8) 5))))
         (o7 (@uart (@pick_slot o6) (@j (list Bytes (@s "[STORAGE] ") (@stm (@r o6 32)) (@s " reason=") (@dec (@r o6 40))
               (@s " ring=") (@dec (@r o6 96)) (@s " generation=") (@dec (@r o6 288)) (@s " files=") (@dec (bits (@x21 o6) 48 8))))))
         (o8 (@auth_init (@w o7 0 (@os_boot_advance (@x21 o7) 5 16 0))))
         (o9 (@audit (@w o8 0 (@os_boot_advance (@x21 o8) 9 128 (sel (== (@r o8 24) 0) 0 1))) "boot:adamant_live" 200)))
-    (@uart o9 (@s "[PORTAL] LIVE. Requests enter through os_handle(); no socket is open.")))
+    (@uart o9 (@uart_live)))
 
 ; --- one flat value for the host ----------------------------------------------------------
 ; "ADMNTRM3", twenty u32 lengths, then registers, live, drafts, certificate, UART, session, refusal log, the eleven disk banks, the
@@ -713,7 +713,7 @@ fn pack(Os)->Bytes:
       (@disk $0 0) (@disk $0 1) (@disk $0 2) (@disk $0 3) (@disk $0 4) (@disk $0 5)
       (@disk $0 6) (@disk $0 7) (@disk $0 8) (@disk $0 9) (@disk $0 10) (.8 $0) (.9 $0))
     0 (@s "ADMNTRM3") b"")
-fn cut_l(Bytes I I I [Bytes])->[Bytes] ~ (clamp (- $2 $1) 0 20):
+fn cut_l(Bytes I I I [Bytes])->[Bytes] ~ (clamp (- $2 $1) 0 4611686018427387904):
   (if (>= $1 $2) $4
     (let ((n (@ld32 $0 (w+ 8 (w* $1 4)))))
       (@cut_l $0 (+ $1 1) $2 (w+ $3 n) (list_push $4 (@sl $0 $3 (w+ $3 n))))))

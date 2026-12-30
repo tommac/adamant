@@ -40,7 +40,7 @@ fn within(Au I Bytes)->B:
   (if (!= (bits (.0 $0) 24 8) $1) false
     (== (@cap_covers (w+ 4 (@common (.4 $0) $2 0)) (.3 $0) (w+ (bytes_len $2) 4) (@at (.4 $0) (w- (.3 $0) 1))) 1))
 ; Bytes from $2 on in which $1 and the limit $0, without its first four, are the same.
-fn common(Bytes Bytes I)->I ~ (clamp (- (bytes_len $1) $2) 0 256):
+fn common(Bytes Bytes I)->I ~ (clamp (- (bytes_len $1) $2) 0 4611686018427387904):
   (if (| (>= $2 (bytes_len $1)) (| (>= (w+ $2 4) (bytes_len $0)) (!= (@at $0 (w+ $2 4)) (@at $1 $2)))) $2 (@common $0 $1 (+ $2 1)))
 
 ; What the machine does by itself, as the owner over a trusted channel: commit a new machine for the first time (11), and keep

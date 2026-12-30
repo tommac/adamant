@@ -31,9 +31,9 @@ BREAKS = [
     ('lineage', 'budgets count for nobody', 'fn pays(Os I Bytes)->B:(== (@lacks $0 $1 $2 0) -1)', 'fn pays(Os I Bytes)->B:(>= (@lacks $0 $1 $2 0) -1)'),
     ('lineage', 'expired tasks give nothing back', '(if (== (.1 e) 0) $0 (@lin_after', '(if (>= (.1 e) 0) $0 (@lin_after'),
     ('hal', 'a commit counts no bytes', '(@lasting (@running $0) v)', '0'),
-    ('parley', 'rows are not checked when loading', '(@rows_ok k t (.8 $2) 0 640)', 'true'),
-    ('parley', 'the journal is not checked when loading', '(@jrn_ok k g (.9 $2))', 'true'),
-    ('parley', 'orders are not checked when loading', '(@rows_ok k d (.10 $2) 8 512)', 'true'),
+    ('record', 'rows are not checked when loading', '(@rows_ok k t (.8 $2) 0 640)', 'true'),
+    ('record', 'the journal is not checked when loading', '(@jrn_ok k g (.9 $2))', 'true'),
+    ('record', 'orders are not checked when loading', '(@rows_ok k d (.10 $2) 8 512)', 'true'),
     ('lineage', 'an order holds nothing', '(h (@cost 0 0 0 (@ld64 $4 24) (@ld64 $4 32) 0))', '(h (@cost 0 0 0 0 0 0))'),
     ('lineage', 'an order leaves the budget as it was', '(@row_put t o 128 (@j (list Bytes (@jrn_link $2 (@sl t (w+ o 128) (w+ o 160)) $3) (@six 0 (@sl t (w+ o 160) (w+ o 208)) $4) (@six 2 (@sl t (w+ o 208) (w+ o 256)) s)', '(@row_put t o 128 (@j (list Bytes (@jrn_link $2 (@sl t (w+ o 128) (w+ o 160)) $3) (@sl t (w+ o 160) (w+ o 208)) (@six 2 (@sl t (w+ o 208) (w+ o 256)) s)'),
     ('orders', 'what was charged comes back too', '(@cost 0 0 0 (- 1 $3) (- $2 $4) 0)', '(@cost 0 0 0 (- 1 $3) $2 0)'),
@@ -77,10 +77,11 @@ BREAKS = [
     ('handoff', 'a seal goes into a checkpoint', '(if (| (@secret_in (.1 nt) 0) (@secret_in (@arr_text $1 "questions") 0))', '(if (@secret_in (@arr_text $1 "questions") 0)'),
     ('handoff', 'evidence that changed is not told', '(> (.2 in) 0) (> (.1 c) 0)', '(> (.2 in) 0) (> (.1 c) 99)'),
     ('handoff', 'a task is not told what its maker did', '(| (@jrn_seen $0 $1 $2 $3 0) (@about_it $0 $2 $3))', '(@jrn_seen $0 $1 $2 $3 0)'),
-    ('parley', 'goals and branches are not checked when loading', '(@paps_ok k p (.11 $2) 0)', 'true'),
+    ('lib', 'the table of a long search counts down one step short', '(clamp (w+ (@kmp_m $0 $1 $2) 1) 0 4611686018427387904)', '(clamp (@kmp_m $0 $1 $2) 0 4611686018427387904)'),
+    ('record', 'goals and branches are not checked when loading', '(@paps_ok k p (.11 $2) 0)', 'true'),
 ]
 GROUPS = ("budgets:1 lineage:1 lineage:2 lineage:3 lineage:4 full:1 damage:1 long:1 mints:1 journal:1 orders:1 receipts:1 "
-          "market:1 market:2 market:3 many:1 rush:1 buys:1 branches:1 serves:1 handoff:1 trials:1 trials:2 adopts:1").split()
+          "edits:1 market:1 market:2 market:3 many:1 rush:1 buys:1 branches:1 serves:1 handoff:1 trials:1 trials:2 adopts:1").split()
 
 
 def noticed(entry: tuple[str, str, str, str], baifai: str) -> str:

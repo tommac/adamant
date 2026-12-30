@@ -1,0 +1,17 @@
+; What toolchain/native.bfc of BAIFAI does differently for a machine without an operating system: how a program starts, and the file it becomes.
+; Everything else, from the reader to the last instruction of a function, is that backend's own code (merge.bfc puts these in their places).
+;
+; The supervisor enters the image at its first byte, at EL0, with x0 = address of the arena, x1 = its size, x2 = size of the stack below sp, x3 = why:
+; 0 the first time, else the trap that ended what ran before. Then the numbers at the start of the arena are left as they are.
+; Arena: 0 numbers, 4096 constants, then from 4 MiB on what bare/rt.bfc lays out.
+fn start(I I I I [I])->[I]:
+  (let ((c (list I 0xAA0003F3 0xAA0103F4 0xAA0203F5 0xAA0303F6 0xAA0003FC 0x9140078F))
+        (d (@ws (@w (@ws (@w c 0x10000010) (@im2 17 (- $0 (* 4 (list_len c))))) 0x8B110210) (@ws (@im2 17 $1) (@copy))))
+        ; x27 = arena + 4 MiB, x26 = that + 4 MiB, x25 = sp - stack + 64 KiB: what a trap itself needs
+        (e (@ws d (list I 0xD2A00811 0x8B11039B 0x8B11037A 0x910003F9 0xCB150339 0x91404339)))
+        (f (@sti (@sti (@sti e 22 24) 20 32) 31 40))
+        (g (@sti (@imm (@sti (@sti (@sti (list I) 27 0) 31 8) 26 120) 16 $3) 16 16))
+        (h (@sti (@w (@ws g (@im2 17 $2)) 0x8B110390) 16 56)))
+    (@ws (@ws (@w f (bor 0xB5000000 (bor (shl (+ (list_len h) 1) 5) 22))) h) (list I 0xAA1F03FD (@lab 0x94000000 (@n $4 0)) (@lab 0x94000000 (@n $4 1)))))
+; Code, then constants. It runs at any address that is divisible by 4096.
+fn macho(Bytes Bytes)->Bytes:(if (> (bytes_len $1) 0x3f0000) (@name "" (@bug 9)) (@cat $0 $1))

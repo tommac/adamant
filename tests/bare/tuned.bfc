@@ -1,0 +1,33 @@
+; Byte helpers of wasm/lib.bfc, called with random and with awkward arguments. A message is two numbers of 8 bytes, the first case and how many; the answer is
+; what every call gave, one after the other. tests/bare/tuned.py asks an image with bare/rt.bfc's fast routines and one without them, and compares.
+fn mixed(I)->I:(let ((a (w* (bxor $0 (ushr $0 30)) -4658895280553007687)) (b (w* (bxor a (ushr a 27)) -7723592293110705685))) (bxor b (ushr b 31)))
+fn rn(I I)->I:(@mixed (w+ (w* $0 -7046029254386353131) $1))
+fn upto(I I)->I:(% (ushr $0 1) $1)
+; $1 bytes that belong to no other value (each step makes a new text)
+fn some(I I Bytes)->Bytes ~ (clamp $1 0 4096):(if (<= $1 0) $2 (@some $0 (- $1 1) (bytes_concat $2 (@b1 (ushr (@rn $0 $1) 13)))))
+; A text of case $0: empty, short, or longer than the 64 bytes that a new one has room for; one in two starts inside another one
+fn text(I I)->Bytes:
+  (let ((x (@rn $0 $1)) (n (case (band x 7) (0 0) (1 (@upto (ushr x 8) 400)) (_ (@upto (ushr x 8) 40)))) (b (@some x (+ n 9) b"")) (k (if (== (band (ushr x 4) 1) 1) (@upto (ushr x 40) 9) 0))) (@sl b k (+ k n)))
+; A place in a text of $2 bytes: mostly near its ends, some far out, down to the ends of the numbers
+fn place(I I I)->I:
+  (let ((x (@rn $0 $1)) (d (- (@upto (ushr x 16) 19) 9)))
+    (case (band x 15) ((0 1) d) ((2 3 4) (+ $2 d)) (5 (w+ 9223372036854775807 d)) (6 (w+ -9223372036854775807 d)) (7 (+ 4294967296 d)) (8 (- d 4294967296)) (_ (@upto (ushr x 16) (+ $2 1)))))
+fn word(I I)->I:(let ((x (@rn $0 $1))) (case (band x 3) (0 (ushr x 56)) (1 (- (@upto (ushr x 8) 600) 300)) (_ x)))
+; A number as text, by a way of its own
+fn shown(I)->Bytes:(str_to_bytes (str_concat (i64_to_str $0) ";"))
+; A result, two values made of it, and the result again: nobody else's bytes may change when something is put behind it
+fn kept(Bytes)->Bytes:
+  (let ((a (bytes_concat $0 b"4121")) (b (bytes_concat $0 b"42"))) (@j (list Bytes (@shown (bytes_len $0)) $0 a b $0)))
+fn one(I)->Bytes:
+  (let ((t (@text $0 1)) (n (bytes_len t)) (o (@place $0 2 n)) (u (@text $0 3)) (v (@word $0 4)) (e (@place $0 5 n)) (m (@place $0 6 n))
+        (r (case (band $0 15)
+             (0 (@kept (@sl t o e))) (1 (@kept (@b1 v))) (2 (@shown (@ld16 t o))) (3 (@shown (@ld32 t o))) (4 (@shown (@ld64 t o))) (5 (@shown (@be16 t o))) (6 (@shown (@be32 t o))) (7 (@shown (@be64 t o)))
+             (8 (@kept (@j (list Bytes (@st16 v) (@sb16 v))))) (9 (@kept (bytes_concat (@st32 v) (@sb32 v)))) (10 (@kept (@st64 v))) (11 (@kept (@sb64 v)))
+             ; a place far behind the end would fill the memory with zeros; one before the start gives what is left
+             (12 (@kept (@put t (if (> o 5000) n o) u))) (13 (@kept (@put32 t (if (> o 5000) n o) v))) (14 (@kept (@put64 t (if (> o 5000) n o) v)))
+             (_ (let ((c (@put64 t (@upto (ushr v 1) (+ n 1)) v)) (d (@put64 c (@upto (ushr v 9) (+ n 1)) o)) (g (@put d (@upto (ushr v 20) (+ n 1)) c))) (@j (list Bytes (@kept d) c (@kept g))))))))
+    (@j (list Bytes r t u b"0a")))
+fn many(I I Bytes)->Bytes ~ (clamp $1 0 1000000):(if (<= $1 0) $2 (@many (+ $0 1) (- $1 1) (bytes_concat $2 (@one $0))))
+fn serve_init()->I:0
+fn serve_line(I Bytes)->(* I [(* S Bytes)] Bytes):(let ((a (@ld32 $1 0)) (n (@ld32 $1 8))) (tup 0 (list_new (* S Bytes)) (@many a (clamp n 0 1000000) b"")))
+fn cli_main([S])->(* I [(* S Bytes)] Bytes Bytes):(tup 0 (list_new (* S Bytes)) b"" b"")

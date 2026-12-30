@@ -74,10 +74,12 @@ fn h_audit()->Bytes:
   (let ((s1 (@snap_create (@audit (@hnew) "a" 200) 13 (@own_grant))) (n (@r (.0 s1) 128)) (o1 (@deny_n (@audit (.0 s1) "b" 200) 100)) (rr (@snap_restore o1 0 14 (@own_grant))) (o2 (.0 rr)) (g (.7 o2)))
     (if (& (& (== (.1 rr) 1) (== (@r o2 128) (w+ n 1))) (& (@ring_ok (@rb o2 1104 32) (.1 o2) (@r o2 128) (@rb o2 1200 32)) (& (== (@ld64 g 64) 100) (== (@ld64 g (w+ 72 (w* 3 128))) 100)))) (@hdig o2) b""))
 ; Called by the Python tests: a seal over any word, with the machine's own key, and the check of a seal. The last argument is the
-; path that limits it, or empty. It goes into the table of tasks as one that the owner made, without asking the kernel.
+; path that limits it, or empty. It goes into the table of tasks as one that the owner made, without asking the kernel. In a full table it
+; takes the place of the newest row.
+fn x_place(Bytes)->Bytes:(let ((t (@lin_room $0 0))) (if (>= (bytes_len t) 40960) (@sl t 0 40320) t))
 fn x_task(Os I I Bytes)->Os:
   (let ((n (@r $0 16)))
-    (@wlin $0 (bytes_concat (@lin_room (@lin $0) 0) (@lin_new n 1 n $1 $2 1 (@uptime $0) $3 (@no_limit) b"" b""))))
+    (@wlin $0 (bytes_concat (@x_place (@lin $0)) (@lin_new n 1 n $1 $2 1 (@uptime $0) $3 (@no_limit) b"" b""))))
 fn x_mint(Bytes I I Bytes)->Bytes:
   (let ((o (@x_task (@bump (@unpack $0) 16) $1 $2 $3)) (ext (bor (shl (@r o 16) 32) $2)))
     (@j (list Bytes (@st32 (w+ 69 (bytes_len $3))) (@seal_new o $1 ext $3) (@pack o))))

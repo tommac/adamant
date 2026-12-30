@@ -1,0 +1,6 @@
+; The program of the image.
+fn serve_init()->Km:(@km_new)
+fn serve_line(Km Bytes)->(* Km [(* S Bytes)] Bytes) eff(fs.read fs.write):
+  (let ((r (case (@at $1 0) (66 (@km_start $1)) (72 (@km_ask $0 $1)) (_ (tup $0 b""))))) (tup (.0 r) (list_new (* S Bytes)) (.1 r)))
+; BAIFAI's backend asks for it. Nothing calls it here, so it is not in the image.
+fn cli_main([S])->(* I [(* S Bytes)] Bytes Bytes):(tup 0 (list_new (* S Bytes)) b"" b"")

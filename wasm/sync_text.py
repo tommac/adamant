@@ -7,7 +7,8 @@ tools/default_fs.py. This script moves those bytes into BAIFAI literals; it
 does not compile anything. Text that states a hardware fact about this
 instance which is false in a browser is replaced through OVERRIDES and
 SITE_OVERRIDES; the texts replaced that way are in tab.bfc, so that another
-build (../parley) can bring its own. `--arm64-text` prints both modules without replacements, for
+build (../parley) can bring its own. ../bare/image.bfc has them as they are
+on ARM64, for the image, but for IMAGE_OVERRIDES. `--arm64-text` prints both modules without replacements, for
 the byte-for-byte comparison with the ARM64 build.
 """
 from __future__ import annotations
@@ -52,6 +53,10 @@ OVERRIDES: dict[str, list[tuple[str, str]]] = {
          'the text below describes the ARM64 system\\",'),
     ],
 }
+
+
+# What the program in ../bare says of itself in other words than the assembly: it has adamant_task too.
+IMAGE_OVERRIDES = {"disc_json": [('\\"tools\\":25,', '\\"tools\\":26,')]}
 
 
 # path -> same, applied to the factory website.
@@ -101,7 +106,7 @@ def handler_text() -> bytes:
     return form.group(0).encode()
 
 
-def text_module(override: bool = True, tab: bool | None = None) -> str:
+def text_module(override: dict = OVERRIDES, tab: bool | None = None) -> str:
     """The texts; with `tab` only those in OVERRIDES (what an instance says about itself), or only the others."""
     used = set()
     for name in USERS:
@@ -119,7 +124,7 @@ def text_module(override: bool = True, tab: bool | None = None) -> str:
     for label, value in have.items():
         if label not in used or (tab is not None and tab != (label in OVERRIDES)):
             continue
-        for old, new in OVERRIDES.get(label, []) if override else []:
+        for old, new in override.get(label, []):
             if value.count(old) != 1:
                 raise SystemExit(f"override for {label} no longer matches: {old[:60]}")
             value = value.replace(old, new)
@@ -154,16 +159,17 @@ def main() -> None:
     check = "--check" in sys.argv[1:]
     if "--arm64-text" in sys.argv[1:]:
         # Unmodified wording, used only to compare responses with the ARM64 build.
-        sys.stdout.write(text_module(override=False) + site_module(override=False))
+        sys.stdout.write(text_module({}) + site_module(override=False))
         return
-    for name, body in (("text.bfc", text_module(tab=False)), ("tab.bfc", text_module(tab=True)), ("site.bfc", site_module())):
+    for name, body in (("text.bfc", text_module(tab=False)), ("tab.bfc", text_module(tab=True)), ("site.bfc", site_module()),
+                       ("../bare/image.bfc", text_module(IMAGE_OVERRIDES, tab=True) + site_module(override=False))):
         p = HERE / name
         if check:
             if not p.exists() or p.read_text(encoding="utf-8") != body:
                 raise SystemExit(f"{name} is out of date: run python3 wasm/sync_text.py")
         else:
             p.write_text(body, encoding="utf-8")
-    print("text.bfc, tab.bfc and site.bfc " + ("match the ARM64 sources" if check else "written"))
+    print("text.bfc, tab.bfc, site.bfc and ../bare/image.bfc " + ("match the ARM64 sources" if check else "written"))
 
 
 if __name__ == "__main__":

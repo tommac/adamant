@@ -35,7 +35,7 @@ fn seal_accept(Os I I Bytes Bytes)->(* Os I):
       (let ((n (if (| (== v 0) (== (@cap_alive (@m32 $2) (@uptime $0)) 0)) 0 (@task_acts $0 (ushr $2 32) $1 (@m32 $2) $4))))
         (if (== n 0) (tup $0 0) (tup (@caller $0 2 $1 (@m32 $2) n $4) 1)))))
 fn low_hex(Bytes I)->B:(& (@all_in $0 $1 48 102) (@no_upper $0 $1))
-fn no_upper(Bytes I)->B ~ (clamp (- (bytes_len $0) $1) 0 128):
+fn no_upper(Bytes I)->B ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
   (if (>= $1 (bytes_len $0)) true (let ((c (@at $0 $1))) (if (& (> c 57) (< c 97)) false (@no_upper $0 (+ $1 1)))))
 ; cap_<16 hex word><16 hex extension>_<32 hex tag>, and for a limited seal its path
 fn seal_text(Os Bytes)->(* Os I):
@@ -272,7 +272,7 @@ fn cfg_no(Os S I Bytes)->Tr:(tup (@audit $0 $1 $2) $2 $3)
 fn owner_token_ok(Bytes)->B:
   (== (@root_token_admit (bytes_len $0)
         (bor (bor (if (@all_in $0 0 33 126) 1 0) (if (@has $0 0 (@s "cap_")) 2 0)) (if (@url64 $0 0) 4 0))) 1)
-fn url64(Bytes I)->B ~ (clamp (- (bytes_len $0) $1) 0 128):
+fn url64(Bytes I)->B ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
   (if (>= $1 (bytes_len $0)) true
     (let ((c (@at $0 $1)) (l (bor c 32)))
       (if (| (| (@is_dig c) (& (>= l 97) (<= l 122))) (| (== c 45) (== c 95))) (@url64 $0 (+ $1 1)) false)))
@@ -383,7 +383,7 @@ fn about(Bytes)->Bytes:
   (if (| (== $0 (@s "architecture")) (== $0 (@s "plan9"))) (@t_about_arch)
   (if (| (== $0 (@s "security")) (== $0 (@s "security-proofs"))) (@t_about_security)
   (if (| (== $0 (@s "protocols")) (| (== $0 (@s "mcp")) (== $0 (@s "acp")))) (@t_about_protocols)
-  (if (| (== $0 (@s "aws")) (== $0 (@s "aws-quickstart"))) (@t_about_aws) b"")))))))
+  (if (| (== $0 (@s "aws")) (== $0 (@s "aws-quickstart"))) (@t_about_aws) (@about_more $0))))))))
 fn res_read(Bytes)->Bytes:
   (let ((a (@about (if (& (>= (bytes_len $0) 10) (== (@at $0 7) 58)) (@from $0 10) $0))))
     (@j (list Bytes (@t_res_read_p1) (@esc $0) (@t_res_read_p2) (@esc (if (== (bytes_len a) 0) (@t_err_topic) a)) (@t_res_read_p3))))
@@ -725,7 +725,7 @@ fn terms_arg(Bytes Bytes)->(* I Bytes):
       (if (== (.0 o) 0) (tup 1 (@terms (.1 w) b"" 0 b"" $1))
         (if (| (| (!= (.0 o) 1) (!= (@jcount (.1 o) 1 0) 3)) (| (| (!= (.0 to) 1) (!= (@limit_tree (.1 to)) 2)) (| (| (!= (.0 mx) 1) (! (@order_size (.1 mx)))) (| (!= (.0 un) 1) (! (@unit_ok (.1 un) 0)))))) (tup 2 b"")
           (tup 1 (@terms (.1 w) (.1 to) (.1 mx) (.1 un) $1))))))
-fn unit_ok(Bytes I)->B ~ (clamp (- (bytes_len $0) $1) 0 8):
+fn unit_ok(Bytes I)->B ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
   (if (>= $1 (bytes_len $0)) (> $1 0) (let ((c (@at $0 $1)) (l (bor c 32))) (if (| (@is_dig c) (& (>= l 97) (<= l 122))) (@unit_ok $0 (+ $1 1)) false)))
 ; The seal with word $1 and expiry $2, limited to path $3 or not (empty), if the kernel admits its task, the caller can give what it is to get, $4,
 ; and its conditions $5 are possible.

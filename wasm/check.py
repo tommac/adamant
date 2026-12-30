@@ -131,7 +131,7 @@ def recipe(tree: Path, name: str) -> str:
 
 def arm64(tree: Path, seeds: list[int], jobs: int, only: list[str] | None = None) -> None:
     text = WORK / "arm64_text.bfc"
-    text.write_text(build.run([sys.executable, "-B", build.HERE / "sync_text.py", "--arm64-text"]), encoding="utf-8")
+    text.write_text(build.run([sys.executable, "-B", build.HERE / "sync_text.py", "--arm64-text"]) + "fn keeps_orders()->B:false\nfn uart_hello()->Bytes:b\"\"\nfn uart_live()->Bytes:b\"\"\nfn about_more(Bytes)->Bytes:b\"\"\n", encoding="utf-8")
     # The port keeps refusals and the mark of a service's write differently on purpose (ledger.bfc); everything else must match.
     swap = {"text": text, "ledger": build.HERE / "tests/ledger_arm64.bfc"}
     sources = [build.ROOT / f"{m}.bfc" for m in build.KERNEL] + [swap.get(m, build.HERE / f"{m}.bfc") for m in build.HAL if m not in ("tab", "site", "ui")]

@@ -20,7 +20,7 @@ fn slots_ok(Bytes I I)->B ~ (clamp (- 64 $2) 0 64):
     (let ((o (@aud_at $2)))
       (if (| (!= (@ld64 $0 o) (@cow_audit_seq $1 $2)) (> (@ld32 $0 (w+ o 28)) 79)) false (@slots_ok $0 $1 (+ $2 1)))))
 ; Records $3+1..$2 of ring $1 starting at chain value $4 end in $5.
-fn chain_ok(Bytes Bytes I I Bytes Bytes)->B ~ (clamp (- $2 $3) 0 64):
+fn chain_ok(Bytes Bytes I I Bytes Bytes)->B ~ (clamp (- $2 $3) 0 4611686018427387904):
   (if (>= $3 $2) (== $4 $5)
     (let ((o (@aud_at $3)) (rec (@sl $1 o (w+ o 128))) (h (@aud_link $0 $4 rec)))
       (if (!= (@sl rec 16 24) (@sl h 0 8)) false (@chain_ok $0 $1 $2 (+ $3 1) h $5))))
@@ -40,15 +40,15 @@ fn audit(Os S I)->Os:(@aud_ring $0 (@s $1) $2)
 fn audit_on(Os S Bytes I I)->Os:
   (let ((t (bytes_concat (@s $1) (if (== $3 2) (@t_aud_key) (@t_aud_web)))) (room (w- 79 (bytes_len t))) (n (@char_cut $2 (w- room 3))))
     (@aud_ring $0 (bytes_concat t (if (<= (bytes_len $2) room) $2 (if (== n 0) b"" (bytes_concat (@sl $2 0 n) (@t_aud_cut))))) $4))
-fn char_cut(Bytes I)->I ~ (clamp $1 0 128):(if (<= $1 0) 0 (if (== (band (@at $0 $1) 192) 128) (@char_cut $0 (- $1 1)) $1))
+fn char_cut(Bytes I)->I ~ (clamp $1 0 4611686018427387904):(if (<= $1 0) 0 (if (== (band (@at $0 $1) 192) 128) (@char_cut $0 (- $1 1)) $1))
 ; Text $0 of a record as a reader with the name spaces $1 sees it: the name after " /web" or " /kv" belongs to that tree.
-fn aud_shown(Bytes I I)->Bytes ~ (clamp (- (bytes_len $0) $2) 0 128):
+fn aud_shown(Bytes I I)->Bytes ~ (clamp (- (bytes_len $0) $2) 0 4611686018427387904):
   (if (>= (w+ $2 2) (bytes_len $0)) $0
     (if (& (== (@at $0 $2) 32) (== (@at $0 (w+ $2 1)) 47))
       (if (== (band $1 (sel (== (@at $0 (w+ $2 2)) 119) 1 2)) 0) (@sl $0 0 $2) $0)
       (@aud_shown $0 $1 (+ $2 1))))
 ; Ring records as the audit log lists them, in slot order. $3 = first slot, $4 = JSON so far, $5 = name spaces of the reader.
-fn aud_json(Bytes I I I Bytes I)->Bytes ~ (clamp (- $2 $3) 0 64):
+fn aud_json(Bytes I I I Bytes I)->Bytes ~ (clamp (- $2 $3) 0 4611686018427387904):
   (if (>= $3 $2) $4
     (let ((o (w+ $1 (w* $3 128))) (msg (@sl $0 (w+ o 32) (w+ (w+ o 32) (@ld32 $0 (w+ o 28))))))
       (@aud_json $0 $1 $2 (+ $3 1)

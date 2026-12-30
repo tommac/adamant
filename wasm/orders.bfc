@@ -18,14 +18,14 @@ fn wods(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $
 ; Can the orders have this many bytes?
 fn ods_size(I)->B:(if (== $0 0) true (if (| (< $0 8) (> $0 32776)) false (== (% (- $0 8) 512) 0)))
 ; Place of order $1 in $0 from $2 on, or -1, and of the one that task $1 placed with id $2.
-fn ord_at(Bytes I I)->I ~ (clamp (- (bytes_len $0) $2) 0 32776):
+fn ord_at(Bytes I I)->I ~ (clamp (- (bytes_len $0) $2) 0 4611686018427387904):
   (if (>= $2 (bytes_len $0)) -1 (if (== (@ld64 $0 $2) $1) $2 (@ord_at $0 $1 (+ $2 512))))
-fn ord_id(Bytes I Bytes I)->I ~ (clamp (- (bytes_len $0) $3) 0 32776):
+fn ord_id(Bytes I Bytes I)->I ~ (clamp (- (bytes_len $0) $3) 0 4611686018427387904):
   (if (>= $3 (bytes_len $0)) -1
     (if (if (== (@ld64 $0 (w+ $3 8)) $1) (== (@lin_text $0 (w+ $3 376)) $2) false) $3 (@ord_id $0 $1 $2 (+ $3 512))))
 ; Can the order at $1 go when its place is needed? Its end is known, and the task that placed it can't ask for it again.
 fn ord_free(Bytes I Bytes)->B:(if (== (@ld64 $0 (w+ $1 24)) 1) false (< (@lin_at $2 (@ld64 $0 (w+ $1 8)) 0) 0))
-fn ord_drop(Bytes Bytes I)->Bytes ~ (clamp (- (bytes_len $0) $2) 0 32776):
+fn ord_drop(Bytes Bytes I)->Bytes ~ (clamp (- (bytes_len $0) $2) 0 4611686018427387904):
   (if (| (< (bytes_len $0) 32776) (>= $2 (bytes_len $0))) $0
     (if (@ord_free $0 $2 $1) (bytes_concat (@sl $0 0 $2) (@from $0 (+ $2 512))) (@ord_drop $0 $1 (+ $2 512))))
 ; Orders $0 with a place left, if one can go.
@@ -109,11 +109,11 @@ fn order_place(Os Bytes Bytes Bytes I I Bytes I Au)->Os
     (@aud_ring (@wods o (@j (list Bytes (@st64 n) (@from t 8) (@st64 n) (@st64 me) (@st64 (@lin_of $0 me 16)) (@st64 1) (@st64 me) (@st64 $4) (@st64 0) (@st64 (@lin_of $0 me 472))
       (@st64 (@uptime $0)) (@st64 $5) (@st64 (bytes_len $1)) (@fit $1 48) (@st64 (bytes_len $2)) (@fit $2 128) (@st64 (bytes_len $3)) (@fit $3 96) (@st64 (bytes_len $6)) (@fit $6 48) (@zeros 80)))) x 200))
 ; The first task from $1 up that is live in table $2, by the makers that table $0 names, or the root.
-fn heir_of(Bytes I Bytes)->I ~ (clamp $1 0 4294967296):
+fn heir_of(Bytes I Bytes)->I ~ (clamp $1 0 4611686018427387904):
   (if (>= (@lin_at $2 $1 0) 0) $1
     (let ((up (@ld64 $0 (w+ (@lin_row $0 $1 0) 8)))) (if (| (< (@lin_row $0 $1 0) 0) (| (< up 16) (>= up $1))) $1 (@heir_of $0 up $2))))
 ; Orders $0 after tasks have ended: $1 = table before, $2 = table now, whose rows hold the amounts already.
-fn ord_moved(Bytes Bytes Bytes I)->Bytes ~ (clamp (- (bytes_len $0) $3) 0 32776):
+fn ord_moved(Bytes Bytes Bytes I)->Bytes ~ (clamp (- (bytes_len $0) $3) 0 4611686018427387904):
   (if (>= $3 (bytes_len $0)) $0
     (let ((h (@ld64 $0 (w+ $3 32))) (n (if (== (@ld64 $0 (w+ $3 24)) 1) (@heir_of $1 h $2) h)))
       (@ord_moved (if (== n h) $0 (@put (@put64 $0 (w+ $3 32) n) (w+ $3 480) (@zeros 32))) $1 $2 (+ $3 512))))
@@ -190,7 +190,7 @@ fn t_settle(Os Bytes I Au)->Tr ? (@allowed 35 $2 $3):
         (@end_no $0 e "Only the recipient, by a receipt that it signed (op receipt), or the owner can say how an order ended. It stays unknown"))))
 fn ended_ord(Os I)->Tr:(let ((t (@ods $0))) (@ok $0 (@j (list Bytes (@s "{\"ok\":true,") (@ord_json $0 t (@ord_at t $1 8)) (@s "}")))))
 ; The orders that the caller may see. $1 = from where, $2 = only those of which the end is unknown
-fn ord_l(Os I B Bytes)->Bytes ~ (clamp (- (bytes_len (.10 $0)) $1) 0 32776):
+fn ord_l(Os I B Bytes)->Bytes ~ (clamp (- (bytes_len (.10 $0)) $1) 0 4611686018427387904):
   (let ((t (@ods $0)))
     (if (>= $1 (bytes_len t)) $3
       (if (if (@ord_seen $0 $1) (if $2 (!= (@ld64 t (w+ $1 24)) 1) false) true) (@ord_l $0 (+ $1 512) $2 $3)

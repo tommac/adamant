@@ -352,7 +352,7 @@ def test_h09_every_row_of_the_matrix_has_a_request():
     m.claim()
     tools = set(listed(m, token=m.token))
     named = {op.name.split()[1] for op in part("mcp")}
-    check(tools == {TOOL.get(n, n) for n in named} | {"about", "status", "ns_walk"}, f"tools and SPEC differ: {sorted(tools)}")
+    check(tools == {TOOL.get(n, n) for n in named} | {"about", "status", "ns_walk"} | Machine.MORE_TOOLS, f"tools and SPEC differ: {sorted(tools)}")
 
 
 def test_h09_rows_with_their_own_tests():
@@ -437,7 +437,7 @@ def listed(m: Machine, **kw) -> list[str]:
 
 def usable(rights: int, ns: int) -> set[str]:
     """The tools of which SPEC lets a seal use at least one operation."""
-    out = {"about", "status"} | ({"ns_walk"} if rights & READ and ns else set())
+    out = {"about", "status"} | Machine.MORE_TOOLS | ({"ns_walk"} if rights & READ and ns else set())
     for op in part("mcp"):
         if not op.owner and op.rights & ~rights == 0 and op.ns & ~ns == 0 and (not op.any_ns or op.any_ns & ns):
             out.add(TOOL.get(op.name.split()[1], op.name.split()[1]))
@@ -447,7 +447,7 @@ def usable(rights: int, ns: int) -> set[str]:
 def test_h09_tools_list_shows_what_the_seal_can_use():
     m = prepare()
     full = listed(m, token=m.token)
-    check(len(full) == 25 and set(full) == usable(ALL_RIGHTS, ALL_NS), f"the owner sees {full}")
+    check(len(full) == 25 + len(m.MORE_TOOLS) and set(full) == usable(ALL_RIGHTS, ALL_NS), f"the owner sees {full}")
     seal = m.seal(ALL_NS, ALL_RIGHTS)  # first, because a machine with a table of tasks makes no more while 64 are live
     pairs = {(0, 0), (0, ALL_NS), (ALL_RIGHTS, 0), (ALL_RIGHTS, ALL_NS)}
     pairs |= {(1 << r, ALL_NS) for r in range(9)} | {(ALL_RIGHTS & ~(1 << r), ALL_NS) for r in range(9)}
@@ -465,7 +465,7 @@ def test_h09_tools_list_shows_what_the_seal_can_use():
     check(not m.mcp("kv_put", {"key": "other", "value": "1"}, token=m.token).error, "staging a record")
     check(m.mcp("commit", token=committer).status == 403 and listed(m, token=committer) == before and "commit" in before, "the list follows what is staged")
     # No seal: the public tools, also for one that is over
-    check(len(listed(m, token=seal)) == 25, "a seal with everything")
+    check(len(listed(m, token=seal)) == 25 + len(m.MORE_TOOLS), "a seal with everything")
     check(not m.mcp("factotum", {"op": "revoke_all"}, token=m.token).error, "revoke_all")
     for cred in ({}, {"token": seal}):
         check(listed(m, **cred) == ["about", "status"], f"without a valid credential: {listed(m, **cred)}")

@@ -1,0 +1,61 @@
+; ============================================================================
+; What a machine keeps besides its volumes, as one record: the table of tasks,
+; the journal, the orders and the papers, bound by an HMAC to the volume that
+; they belong to. Parley writes it to a file (../parley/parley.bfc, which has
+; the format), the image to one of two places on its disk (../bare/store.bfc).
+; ============================================================================
+
+fn cat(S S)->S:(str_concat $0 $1)
+fn txt(Bytes)->S:(match (bytes_to_str $0) ((_) "") ((x) x))
+; What a record names besides table and journal, 56 bytes: rollback floor, seal epoch, last seal. The first 40 name the image.
+fn mark(Os)->Bytes:(@j (list Bytes (@rb $0 296 8) (@rb $0 1552 32) (@rb $0 8 16)))
+; Is there nothing to store? Table and journal are compared where they are.
+fn same(Os Os)->B:(if (== (@mark $0) (@mark $1)) (if (== (.8 $0) (.8 $1)) (if (== (.9 $0) (.9 $1)) (if (== (.10 $0) (.10 $1)) (== (.11 $0) (.11 $1)) false) false) false) false)
+fn rec_mac(Bytes Bytes)->Bytes:(@hmac (@sl $0 0 32) (bytes_concat (@s "PARLEY-RECORD") $1))
+; Key of the rows and of the journal, as root_keys makes it from key file $0
+fn aud_key(Bytes)->Bytes:(@hmac (@sl $0 0 32) (bytes_concat (@s "ADAMANT-KEY-AUD") b"00"))
+; MAC of the row at $2 of $1, which has $3 bytes: 640 a task, 512 an order. Then $1 with those that are not worked out yet, from $2 on.
+fn row_mac(Bytes Bytes I I)->Bytes:(@hmac $0 (@j (list Bytes (@s (if (== $3 640) "ADAMANT-TASK" "ADAMANT-ORDER")) b"00" (@sl $1 $2 (- (+ $2 $3) 32)))))
+fn row_end(I I)->I:(+ $0 (if (== $1 640) 640 512))
+fn sealed(Bytes Bytes I I)->Bytes ~ (clamp (- (bytes_len $1) $2) 0 4611686018427387904):
+  (let ((e (@row_end $2 $3)))
+    (if (>= $2 (bytes_len $1)) $1
+      (@sealed $0 (if (== (@sl $1 (- e 32) e) (@zeros 32)) (@put $1 (- e 32) (@row_mac $0 $1 $2 $3)) $1) (@row_end $2 $3) $3)))
+; State $0 with a MAC for each row of its tables and each paper that has none yet. Nothing else about them changes: this is what both programs with a
+; disk do before they store a state.
+fn rec_sealed(Os)->Os:
+  (let ((k (@rb $0 1104 32))) (@wpaps (@wods (@wlin $0 (@sealed k (.8 $0) 0 640)) (@sealed k (.10 $0) 8 512)) (@paps_sealed k (.11 $0) 0)))
+; Do the rows of $1 have their MACs? Those that the known $2 has at the same place are not worked out again.
+fn rows_ok(Bytes Bytes Bytes I I)->B ~ (clamp (- (bytes_len $1) $3) 0 4611686018427387904):
+  (let ((e (@row_end $3 $4)))
+    (if (>= $3 (bytes_len $1)) true
+      (if (if (== (@sl $1 $3 e) (@sl $2 $3 e)) true (== (@sl $1 (- e 32) e) (@row_mac $0 $1 $3 $4))) (@rows_ok $0 $1 $2 (@row_end $3 $4) $4) false)))
+fn row_macs(Bytes I I Bytes)->Bytes ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
+  (let ((e (@row_end $1 $2))) (if (>= $1 (bytes_len $0)) $3 (@row_macs $0 (@row_end $1 $2) $2 (bytes_concat $3 (@sl $0 (- e 32) e)))))
+; HMAC of a record with the head $1, the table $2, the journal $3, the orders $4 and the papers $5
+fn head_mac(Bytes Bytes Bytes Bytes Bytes Bytes)->Bytes:(@rec_mac $0 (@j (list Bytes $1 (@row_macs $2 0 640 b"") (@sl $3 0 72) (@sl $4 0 8) (@row_macs $4 8 512 b"") (@pap_macs $5 0 b""))))
+; What precedes the image in a record: $1 = machine, $2 = the record that has the image, empty: this one.
+fn rec_head(Bytes Os S)->Bytes:
+  (let ((t (.8 $1)) (g (.9 $1)) (d (.10 $1)) (p (.11 $1)) (h (@j (list Bytes (@s "PARLEY02") (@mark $1) (@st64 (bytes_len t)) (@st64 (bytes_len g)) (@st64 (bytes_len d)) (@st64 (bytes_len p)) (@fit (@s $2) 40)))))
+    (@j (list Bytes h (@head_mac $0 h t g d p) t g d p)))
+fn rec_old(Bytes)->B:(@has $0 0 (@s "PARLEY01"))
+; Length of what precedes the image, in a record that rec_ok accepts.
+fn rec_len(Bytes)->I:(if (@rec_old $0) 96 (w+ (w+ 168 (@ld64 $0 88)) (w+ (@ld64 $0 80) (w+ (@ld64 $0 64) (@ld64 $0 72)))))
+; Table (0), journal (1), orders (2) or papers (3) of record $0, whose lengths can be right.
+fn rec_part(Bytes I)->Bytes:
+  (let ((g (+ 168 (@ld64 $0 64))) (d (+ g (@ld64 $0 72))) (p (+ d (@ld64 $0 80)))) (case $1 (0 (@sl $0 168 g)) (1 (@sl $0 g d)) (2 (@sl $0 d p)) (_ (@sl $0 p (@rec_len $0)))))
+fn rec_fits(Bytes)->B:
+  (if (& (@has $0 0 (@s "PARLEY02")) (& (& (>= (@ld64 $0 88) 0) (<= (@ld64 $0 88) 8388608)) (& (@ods_size (@ld64 $0 80)) (& (@lin_size (@ld64 $0 64)) (@jrn_size (@ld64 $0 72)))))) (>= (bytes_len $0) (@rec_len $0)) false)
+; Is record $1 one of the machine with key $0 for records and $3 for rows and journal? $2 = a state whose table, journal, orders and papers are known to be right.
+fn rec_ok(Bytes Bytes Os Bytes)->B:
+  (if (@rec_old $1) (== (@sl $1 64 96) (@rec_mac $0 (@sl $1 0 64)))
+    (if (! (@rec_fits $1)) false
+      (let ((t (@rec_part $1 0)) (g (@rec_part $1 1)) (d (@rec_part $1 2)) (p (@rec_part $1 3)) (k $3))
+        (if (if (@paps_fit p 0) (! (== (@sl $1 136 168) (@head_mac $0 (@sl $1 0 136) t g d p))) true) false
+          (if (@rows_ok k t (.8 $2) 0 640) (if (@rows_ok k d (.10 $2) 8 512) (if (@paps_ok k p (.11 $2) 0) (@jrn_ok k g (.9 $2)) false) false) false)))))
+; The record that has the image, empty: this one.
+fn rec_img(Bytes)->S:(if (@rec_old $0) "" (let ((n (@sl $0 96 136))) (@txt (@sl n 0 (@find n b"00" 0)))))
+; State $0 with what precedes the image in record $1.
+fn with_head(Os Bytes)->Os:
+  (let ((o (@w (@w $0 8 (@ld64 $1 48)) 16 (@ld64 $1 56))))
+    (if (@rec_old $1) (@wlin o b"") (@wpaps (@wods (@wjrn (@wlin o (@rec_part $1 0)) (@rec_part $1 1)) (@rec_part $1 2)) (@rec_part $1 3))))

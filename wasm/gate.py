@@ -161,9 +161,9 @@ ONLY = {
     "reserved": {"reserve"},
     "reserve": {"kv_tx"},
     "wcert": {"t_cert", "restore_certs"},
-    "wlin": {"task_add", "task_give", "lin_after", "lin_book", "lin_gave", "lin_held", "ord_done", "with_head", "fresh", "keep", "br_open", "goal_set", "task_hand"},
+    "wlin": {"task_add", "task_give", "lin_after", "lin_book", "lin_gave", "lin_held", "ord_done", "with_head", "fresh", "rec_sealed", "br_open", "goal_set", "task_hand"},
     "lin_after": {"task_end", "tasks_end", "tasks_over", "adopt_end"},
-    "wods": {"order_place", "ord_done", "lin_after", "with_head", "keep"},
+    "wods": {"order_place", "ord_done", "lin_after", "with_head", "rec_sealed"},
     "ord_done": {"order_heard", "order_said"},
     "lin_let": {"ord_done"},
     "lin_book": {"jot", "jot_end"},
@@ -187,7 +187,7 @@ ONLY = {
     "ord_sign": {"ord_reply"},
     "p256_sign": {"t_p256"},
     "goal_set": {"goal_give"},
-    "wpaps": {"br_store", "br_open", "goal_set", "checkpoint_set", "adopt_end", "lin_after", "with_head", "keep"},
+    "wpaps": {"br_store", "br_open", "goal_set", "checkpoint_set", "adopt_end", "lin_after", "with_head", "rec_sealed"},
     "br_copy": {"br_view"},
     "br_as": {"br_view"},
     "adopt_recs": {"adopt_put"},
@@ -545,6 +545,18 @@ def made_up(src: Source) -> list[str]:
     return [n for n, f in src.fns.items() if n not in {*RULES, GRANT} and bad(f)]
 
 
+def capped(src: Source) -> list[str]:
+    """Functions whose termination measure has a cap that an input can reach: the first steps then leave it as it is, and a build that checks
+    measures stops there. The browser build leaves the checks out, so its tests cannot show it. A number minus something needs no more than
+    that number; everything else gets the largest cap."""
+    def reached(t) -> bool:
+        if t[:2] != ["(", "clamp"] or len(t) != 5 or not str(t[4]).isdigit():
+            return True
+        x, cap = t[2], int(t[4])
+        return cap < 1 << 62 and not (x[:2] == ["(", "-"] and str(x[2]).isdigit() and int(x[2]) <= cap)
+    return [n for n, f in src.fns.items() if f.dec and any(map(reached, tree(f.dec)))]
+
+
 def prove(module: str) -> list[tuple[str, str]]:
     """Refusals of the strict gate as (code, function); empty when the module is accepted."""
     host = os.environ.get("BAIFAI_BIN", build.BAIFAI / "target/release/baifai")
@@ -568,16 +580,24 @@ def sources() -> list[Path]:
 
 def parley() -> list[Path]:
     """Parley's sources (Makefile): the same modules without the page, and its own."""
-    return [p for p in sources() if p.stem not in ("tab", "site", "http", "ui")] + [build.ROOT / "parley/parley.bfc"]
+    return [p for p in sources() if p.stem not in ("tab", "site", "http", "ui")] + [build.HERE / "record.bfc", build.HERE / "catalog.bfc", build.ROOT / "parley/parley.bfc"]
+
+
+def image() -> list[Path]:
+    """The program of the ARM64 image (Makefile): HTTP too, and its own disk."""
+    return [p for p in sources() if p.stem not in ("tab", "site", "ui")] + [build.HERE / "record.bfc", build.HERE / "catalog.bfc"] \
+        + [build.ROOT / f"bare/{m}.bfc" for m in ("image", "tools", "store", "machine")]
 
 
 def programs() -> list[tuple[Source, list[str]]]:
-    """Each program and the functions to prove in it. Parley's list leaves out those whose proof is the port's, word for word: a function
-    with the same text can call one that differs."""
-    port, own = (Source([p.read_text(encoding="utf-8") for p in ps] + [build.which_program(b"")]) for ps in (sources(), parley()))
+    """Each program and the functions to prove in it. The lists of Parley and the image leave out those whose proof is the port's, word for word: a
+    function with the same text can call one that differs."""
+    port, own, img = (Source([p.read_text(encoding="utf-8") for p in ps] + [build.which_program(b"")]) for ps in (sources(), parley(), image()))
+    both = port.types.keys() & own.types.keys() & img.types.keys()
+
     def proof(src: Source, name: str) -> list[str]:
-        return [line for line in src.module(name).split("\n") if not line.startswith("type ") or {line.split()[1]} <= port.types.keys() & own.types.keys()]
-    return [(port, port.subjects()), (own, [n for n in own.subjects() if n not in port.fns or proof(port, n) != proof(own, n)])]
+        return [line for line in src.module(name).split("\n") if not line.startswith("type ") or {line.split()[1]} <= both]
+    return [(port, port.subjects())] + [(s, [n for n in s.subjects() if n not in port.fns or proof(port, n) != proof(s, n)]) for s in (own, img)]
 
 
 def jobs() -> int:
@@ -587,7 +607,7 @@ def jobs() -> int:
 def main() -> dict:
     progs, bad = programs(), []
     for src, _ in progs:
-        bad += [("E_ACTION_UNGUARDED", n) for n in missing(src)] + [("E_GOES_AROUND", n) for n in around(src)] + [("E_NOT_IN_JOURNAL", n) for n in untold(src)] + [("E_CALLER_MADE_UP", n) for n in made_up(src)]
+        bad += [("E_ACTION_UNGUARDED", n) for n in missing(src)] + [("E_GOES_AROUND", n) for n in around(src)] + [("E_NOT_IN_JOURNAL", n) for n in untold(src)] + [("E_CALLER_MADE_UP", n) for n in made_up(src)] + [("E_MEASURE_CAPPED", n) for n in capped(src)]
     todo = [(src, n) for src, names in progs for n in names]
     if not bad:
         with ThreadPoolExecutor(jobs()) as pool:

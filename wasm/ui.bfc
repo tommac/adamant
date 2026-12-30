@@ -10,6 +10,16 @@
 ; --- session: twelve length-prefixed fields in the UI slot of the state ------
 ;   0 tab   1 path   2 page document   3 request   4 response   5 notice   6 token
 ;   7 MCP body   8 edited path   9 edited content   10 page status   11 MCP auth ("0" = none)
+; A page forgets its state when it is loaded again, and with it which numbers it has given to orders, so it places none.
+fn keeps_orders()->B:false
+; What the arguments of a tool are checked against, and the lists for the owner and seals, for nobody, and without TLS
+fn entry_of(I)->Bytes:(@tool_entry (@tools_all) $0 10)
+fn tools_all()->Bytes:(@t_mcp_tools_res)
+fn tools_public()->Bytes:(@t_mcp_pub_tools_res)
+fn tools_clear()->Bytes:(@t_mcp_clear_tools_res)
+fn about_more(Bytes)->Bytes:b""
+fn uart_hello()->Bytes:(@s "Adamant OS 1.2 on WebAssembly (kernel and HAL compiled by BAIFAI)")
+fn uart_live()->Bytes:(@s "[PORTAL] LIVE. Requests enter through os_handle(); no socket is open.")
 fn sess_new(Os)->Bytes:
   (@sess_pack (list Bytes (@s "files") (@s "/") b"" b"" b"" b"" b"" (@mcp_example 0) b"" b"" b"" (@s "1")) 0 b"" b"")
 fn sess_pack([Bytes] I Bytes Bytes)->Bytes ~ (clamp (- 12 $1) 0 12):
@@ -281,7 +291,7 @@ fn snap_tab(Os)->Bytes:
     (@s "</tbody></table><div class=\"stack\"><h2>Commit and keep</h2><p>A snapshot commits the live files, records and services and keeps them in the lowest free slot, readable at /dump/&lt;slot&gt;. Drafts of files are not part of it. Restoring one commits it as a new generation.</p>") (@btn "snap" "" b"" "Create snapshot" "primary") (@s "</div>")))
 ; Newest first. Ring of $3 slots at $1 of $0; $2 = records written, $4 = how many are shown already.
 fn who(I)->Bytes:(case $0 (0 (@s "nobody")) (1 (@s "owner")) (2 (@s "bootstrap token")) (_ (bytes_concat (@s "seal ") (@dec $0))))
-fn au_rows(Bytes I I I I Bytes)->Bytes ~ (clamp (- $3 $4) 0 64):
+fn au_rows(Bytes I I I I Bytes)->Bytes ~ (clamp (- $3 $4) 0 4611686018427387904):
   (if (| (>= $4 $3) (>= $4 $2)) $5
     (let ((o (w+ $1 (w* (band (w- (w- $2 1) $4) (w- $3 1)) 128))))
       (@au_rows $0 $1 $2 $3 (+ $4 1)

@@ -1,0 +1,16 @@
+; The image's program with messages for the tests: 'S' the packed state, 'L' another one in its place, 'D' the disk image of the browser build, 'F' generation and
+; MAC of the newest volume, 'C' one function by name (tests/bare/native.py).
+fn t_args(Bytes I [Bytes])->[Bytes] ~ (clamp (- (bytes_len $0) $1) 0 1073741824):
+  (if (>= $1 (bytes_len $0)) $2 (let ((n (@ld32 $0 $1)) (a (+ $1 4))) (@t_args $0 (+ a n) (list_push $2 (@sl $0 a (+ a n))))))
+fn t_more(Km Bytes)->(* Km Bytes):
+  (case (@at $1 0)
+    (83 (tup $0 (@pack (.0 $0))))
+    (76 (tup (@km_os $0 (@unpack (@from $1 1))) b""))
+    (68 (tup $0 (@disk_image (.0 $0))))
+    (70 (tup $0 (bytes_concat (@rb (.0 $0) 296 8) (@rb (.0 $0) 1552 32))))
+    (67 (let ((n (+ 2 (@at $1 1)))) (tup $0 (@t_named_0 (@txt (@sl $1 2 n)) (@t_args $1 n (list_new Bytes))))))
+    (_ (tup $0 b"")))
+fn serve_init()->Km:(@km_new)
+fn serve_line(Km Bytes)->(* Km [(* S Bytes)] Bytes) eff(fs.read fs.write):
+  (let ((r (case (@at $1 0) (66 (@km_start $1)) (72 (@km_ask $0 $1)) (_ (@t_more $0 $1))))) (tup (.0 r) (list_new (* S Bytes)) (.1 r)))
+fn cli_main([S])->(* I [(* S Bytes)] Bytes Bytes):(tup 0 (list_new (* S Bytes)) b"" b"")

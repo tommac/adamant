@@ -25,16 +25,16 @@ fn it_new(I I Bytes Bytes I Bytes)->Bytes:
 fn it_name(Bytes I)->Bytes:(@sl $0 (w+ $1 96) (w+ (w+ $1 96) (@ld64 $0 (w+ $1 24))))
 fn it_data(Bytes I)->Bytes:(let ((a (w+ (w+ $1 96) (@al8 (@ld64 $0 (w+ $1 24)))))) (@sl $0 a (w+ a (@ld64 $0 (w+ $1 32)))))
 ; Change of kind $1 to the name $2, or -1. $3 = from here on
-fn it_at(Bytes I Bytes I)->I ~ (clamp (- (bytes_len $0) $3) 0 1048576):
+fn it_at(Bytes I Bytes I)->I ~ (clamp (- (bytes_len $0) $3) 0 4611686018427387904):
   (if (>= $3 (bytes_len $0)) -1 (if (if (== (@ld64 $0 (w+ $3 8)) $1) (== (@it_name $0 $3) $2) false) $3 (@it_at $0 $1 $2 (@pap_end $0 $3))))
-fn it_count(Bytes I I)->I ~ (clamp (- (bytes_len $0) $1) 0 1048576):
+fn it_count(Bytes I I)->I ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
   (if (>= $1 (bytes_len $0)) $2 (@it_count $0 (@pap_end $0 $1) (+ $2 1)))
 ; Those of kind $1. $2 = next one, $3 = so far
-fn it_kind(Bytes I I Bytes)->Bytes ~ (clamp (- (bytes_len $0) $2) 0 1048576):
+fn it_kind(Bytes I I Bytes)->Bytes ~ (clamp (- (bytes_len $0) $2) 0 4611686018427387904):
   (if (>= $2 (bytes_len $0)) $3 (let ((e (@pap_end $0 $2))) (@it_kind $0 $1 e (if (== (@ld64 $0 (w+ $2 8)) $1) (bytes_concat $3 (@sl $0 $2 e)) $3))))
 fn it_plans(Bytes)->Bytes:(@it_kind $0 3 0 b"")
 ; Bytes of names and contents in $0 that $1 does not have. $2 = next change, $3 = so far
-fn it_added(Bytes Bytes I I)->I ~ (clamp (- (bytes_len $0) $2) 0 1048576):
+fn it_added(Bytes Bytes I I)->I ~ (clamp (- (bytes_len $0) $2) 0 4611686018427387904):
   (if (>= $2 (bytes_len $0)) $3
     (let ((e (@pap_end $0 $2)) (k (@it_at $1 (@ld64 $0 (w+ $2 8)) (@it_name $0 $2) 0)))
       (@it_added $0 $1 e (if (if (< k 0) false (== (@sl $0 $2 e) (@sl $1 k (@pap_end $1 k)))) $3 (w+ $3 (w+ (@ld64 $0 (w+ $2 24)) (@ld64 $0 (w+ $2 32))))))))
@@ -75,10 +75,10 @@ fn it_put(Bytes Bytes I I)->Bytes:
              (let ((p (@vol_put $0 i n d))) (if (@is2xx (.1 p)) (.0 p) b"")))))
       (2 (let ((a (@kv_decide $0 n (bytes_len d) 0 0 (if (< $3 0) 0 $3)))) (if (@is2xx (.0 a)) (@kv_store $0 n d (if (< $3 0) (@ld64 $1 (w+ $2 40)) (.1 a))) b"")))
       (_ $0)))
-fn its_put(Bytes Bytes I I)->Bytes ~ (clamp (- (bytes_len $1) $2) 0 1048576):
+fn its_put(Bytes Bytes I I)->Bytes ~ (clamp (- (bytes_len $1) $2) 0 4611686018427387904):
   (if (| (>= $2 (bytes_len $1)) (== (bytes_len $0) 0)) $0 (@its_put (@it_put $0 $1 $2 $3) $1 (@pap_end $1 $2) $3))
 ; Names in $1 of which volume $0 has something else than when the change was made, as JSON behind $3. $2 = next one
-fn it_clash(Bytes Bytes I Bytes)->Bytes ~ (clamp (- (bytes_len $1) $2) 0 1048576):
+fn it_clash(Bytes Bytes I Bytes)->Bytes ~ (clamp (- (bytes_len $1) $2) 0 4611686018427387904):
   (if (>= $2 (bytes_len $1)) $3
     (let ((k (@ld64 $1 (w+ $2 8))) (n (@it_name $1 $2)) (e (@pap_end $1 $2)))
       (@it_clash $0 $1 e (if (if (== k 3) true (== (@sha_at $0 k n) (@sl $1 (w+ $2 64) (w+ $2 96)))) $3
@@ -189,7 +189,7 @@ fn br_asked(Os I Bytes)->Tr ? (@br_is $0 (.2 (@asker $0))):
     (if (> (bytes_len no) 0) (@bad $0 no) (if (@tends $0 n a) (@br_call $0 n $1 $2 "branch: " a) (@no_task $0 n))))
 
 ; An order in a branch is a plan: it is checked like a real one and written down, and nothing is reserved, signed or sent.
-fn br_plans(Bytes I I)->I ~ (clamp (- (bytes_len $0) $1) 0 1048576):
+fn br_plans(Bytes I I)->I ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
   (if (>= $1 (bytes_len $0)) $2 (@br_plans $0 (@pap_end $0 $1) (if (== (@ld64 $0 (w+ $1 8)) 3) (w+ $2 (@ld64 $0 (w+ $1 40))) $2)))
 fn br_order(Os I Bytes Au)->Tr ? (@tends $0 $1 $3):
   (let ((a (@order_args $2)) (its (@br_items $0 $1)) (w (@br_view $0 $1 its $3)) (u (@asker w)) (rc (@rec_said w (.2 a))) (k (@it_at its 3 (.1 a) 0)) (sum (@plan_cost its a rc)) (st (@plan_status w u a rc)))
@@ -215,7 +215,7 @@ fn br_plan(Os Os Au I (* I Bytes Bytes I Bytes I) Bytes Au)->Tr
 
 ; --- the operations of adamant_task on a branch -----------------------------------------------------
 fn no_branch(Os I)->Tr:(@flaw $0 404 "no_such_branch" (@named_task $1) b"" b"" "never" "principal is the number of a live branch that was made from your seal, or yours if you leave it out; adamant_factotum op list_caps shows them")
-fn it_l(Bytes Bytes I Bytes)->Bytes ~ (clamp (- (bytes_len $1) $2) 0 1048576):
+fn it_l(Bytes Bytes I Bytes)->Bytes ~ (clamp (- (bytes_len $1) $2) 0 4611686018427387904):
   (if (>= $2 (bytes_len $1)) $3
     (let ((k (@ld64 $1 (w+ $2 8))) (f (@ld64 $1 (w+ $2 16))))
       (@it_l $0 $1 (@pap_end $1 $2) (@j (list Bytes $3 (@opt (> (bytes_len $3) 0) b"2c") (@s "{\"at\":\"") (@it_place $1 $2) (@s "\",\"change\":\"") (@s (if (== k 3) "plan" (if (== (band f 1) 1) "delete" (if (== (band f 2) 2) "edit" "add"))))

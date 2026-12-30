@@ -89,7 +89,7 @@ class Disk:
         return start - at + bank.index(data, at)
 
 
-class Rpc:
+class WasmRpc:
     def __init__(self, module: Path):
         self.p = subprocess.Popen(["node", str(HERE / "rpc.mjs"), str(module)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 
@@ -106,6 +106,15 @@ class Rpc:
     def close(self) -> None:
         self.p.stdin.close()
         self.p.wait()
+
+
+def Rpc(module: Path):
+    """A module for the browser, or a program for EL0 (../../tests/bare/native.py)"""
+    if Path(module).suffix == ".wasm":
+        return WasmRpc(module)
+    sys.path.insert(0, str(ROOT / "tests/bare"))
+    from native import Rpc as NativeRpc
+    return NativeRpc(module)
 
 
 class Sim:
@@ -268,6 +277,7 @@ class Port(H.Machine):
         self.disk_changed_by_test()
         self.port += 1
         self.counter += 10_000
+        self.rpc.peer = H.sim_module.CLIENT_IP         # the program for EL0 is told; a tab has one peer
         out, stored = self.rpc("ask", bytes(request), 1 if tls else 0, str(self.now()), int(self.sim.nvme_io_fault is not None))
         if stored:
             self.store()
@@ -431,6 +441,7 @@ class Policy:
 
 def install(module: Path) -> None:
     Port.module = module
+    Port.MORE_TOOLS = frozenset() if Path(module).suffix == ".wasm" else frozenset({"task"})      # ../../bare
     H.Machine = Port
     cryptolib.Bare = Bare
     fake = types.ModuleType("policy")

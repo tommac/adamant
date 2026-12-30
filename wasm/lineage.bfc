@@ -19,18 +19,18 @@ fn wlin(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $
 ; Can a table have this many bytes?
 fn lin_size(I)->B:(if (| (< $0 0) (> $0 40960)) false (== (% $0 640) 0))
 ; Place of task $1 in table $0 from $2 on, ended or not, or -1. A number is there once at most.
-fn lin_row(Bytes I I)->I ~ (clamp (- (bytes_len $0) $2) 0 40960):
+fn lin_row(Bytes I I)->I ~ (clamp (- (bytes_len $0) $2) 0 4611686018427387904):
   (if (>= $2 (bytes_len $0)) -1 (if (== (@ld64 $0 $2) $1) $2 (@lin_row $0 $1 (+ $2 640))))
 ; Place of the live task $1 in table $0 from $2 on, or -1.
-fn lin_at(Bytes I I)->I ~ (clamp (- (bytes_len $0) $2) 0 40960):
+fn lin_at(Bytes I I)->I ~ (clamp (- (bytes_len $0) $2) 0 4611686018427387904):
   (if (>= $2 (bytes_len $0)) -1
     (if (& (== (@ld64 $0 $2) $1) (== (@ld64 $0 (w+ $2 112)) 1)) $2 (@lin_at $0 $1 (+ $2 640))))
 ; Place of the live task that seal $1 acts for, or -1.
-fn lin_seat(Bytes I I)->I ~ (clamp (- (bytes_len $0) $2) 0 40960):
+fn lin_seat(Bytes I I)->I ~ (clamp (- (bytes_len $0) $2) 0 4611686018427387904):
   (if (>= $2 (bytes_len $0)) -1
     (if (& (== (@ld64 $0 (w+ $2 120)) $1) (== (@ld64 $0 (w+ $2 112)) 1)) $2 (@lin_seat $0 $1 (+ $2 640))))
 ; Is live task $1 the task $2 or made from it, by whatever steps, and does its way end at the owner (1)? $3 = met $2 already.
-fn lin_way(Bytes I I B)->B ~ (clamp $1 0 4294967296):
+fn lin_way(Bytes I I B)->B ~ (clamp $1 0 4611686018427387904):
   (let ((o (@lin_at $0 $1 0)) (up (@ld64 $0 (w+ o 8))) (met (| $3 (== $1 $2))))
     (if (< o 0) false
       (case (@task_step $1 up (if (>= (@lin_at $0 up 0) 0) 1 0))
@@ -39,19 +39,19 @@ fn lin_way(Bytes I I B)->B ~ (clamp $1 0 4294967296):
         (_ false))))
 fn lin_under(Bytes I I)->B:(@lin_way $0 $1 $2 false)
 ; Was task $1 made from $2, or is it that one, live or not? As far as the table still has the way.
-fn lin_from(Bytes I I)->B ~ (clamp $1 0 4294967296):
+fn lin_from(Bytes I I)->B ~ (clamp $1 0 4611686018427387904):
   (if (== $1 $2) true
     (let ((o (@lin_row $0 $1 0)) (up (@ld64 $0 (w+ o 8)))) (if (| (< o 0) (| (>= up $1) (< up 16))) false (@lin_from $0 up $2))))
 ; Live tasks from $1 on that have not expired at $2.
-fn lin_live(Bytes I I I)->I ~ (clamp (- (bytes_len $0) $1) 0 40960):
+fn lin_live(Bytes I I I)->I ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
   (if (>= $1 (bytes_len $0)) $3 (@lin_live $0 (+ $1 640) $2 (+ $3 (if (@lin_dead $0 $1 $2) 0 1))))
 fn lin_dead(Bytes I I)->B:(| (!= (@ld64 $0 (w+ $1 112)) 1) (== (@cap_alive (@ld64 $0 (w+ $1 32)) $2) 0))
 ; Rows from $1 on that have to stay: tasks that nobody has ended, and roots that still hold money or orders whose end is unknown.
-fn lin_stay(Bytes I I)->I ~ (clamp (- (bytes_len $0) $1) 0 40960):
+fn lin_stay(Bytes I I)->I ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
   (if (>= $1 (bytes_len $0)) $2 (@lin_stay $0 (+ $1 640) (+ $2 (if (@lin_free $0 $1) 0 1))))
 fn lin_free(Bytes I)->B:(& (== (@ld64 $0 (w+ $1 112)) 0) (== (@sl $0 (w+ $1 280) (w+ $1 296)) (@zeros 16)))
 ; The table with a place left: without its oldest row that can go, if all 64 are taken. $1 = from where
-fn lin_room(Bytes I)->Bytes ~ (clamp (- (bytes_len $0) $1) 0 40960):
+fn lin_room(Bytes I)->Bytes ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
   (if (| (< (bytes_len $0) 40960) (>= $1 (bytes_len $0))) $0
     (if (@lin_free $0 $1) (bytes_concat (@sl $0 0 $1) (@from $0 (+ $1 640))) (@lin_room $0 (+ $1 640))))
 ; Table $0 with $3 at field $2 of row $1, whose MAC is then to be worked out again. Nothing else changes a row.
@@ -138,13 +138,13 @@ fn lin_fold(Bytes I I)->Bytes:
         (@row_put (@row_put t $2 160 (@j (list Bytes (@st64 (@left_back (@ld64 l 0) 1)) (@from l 8) s (@st64 (if (< p 0) 0 p)) (@from h 8)))) $1 160 (@zeros 144)))))
 ; Table $0 with $1 and everything made from it ended: (table, how many). $1 = 1 ends all. $2 = the table before, $3 = next place. A maker
 ; comes before what was made from it, so the places that it holds arrive before they are given back.
-fn lin_end(Bytes I Bytes I I)->(* Bytes I) ~ (clamp (- (bytes_len $2) $3) 0 40960):
+fn lin_end(Bytes I Bytes I I)->(* Bytes I) ~ (clamp (- (bytes_len $2) $3) 0 4611686018427387904):
   (if (>= $3 (bytes_len $2)) (tup $0 $4)
     (if (& (== (@ld64 $2 (w+ $3 112)) 1) (@lin_under $2 (@ld64 $2 $3) $1))
       (@lin_end (@lin_fold $0 $3 (@lin_heir $2 $1 $3)) $1 $2 (+ $3 640) (+ $4 1))
       (@lin_end $0 $1 $2 (+ $3 640) $4)))
 ; Table $0 without the live tasks whose time was over at $1: (table, how many). What was made from one ends no later. $2 = next place
-fn lin_over(Bytes I I I)->(* Bytes I) ~ (clamp (- (bytes_len $0) $2) 0 40960):
+fn lin_over(Bytes I I I)->(* Bytes I) ~ (clamp (- (bytes_len $0) $2) 0 4611686018427387904):
   (if (>= $2 (bytes_len $0)) (tup $0 $3)
     (if (& (== (@ld64 $0 (w+ $2 112)) 1) (@lin_dead $0 $2 $1))
       (let ((e (@lin_end $0 (@ld64 $0 $2) $0 0 0))) (@lin_over (if (== (.1 e) 0) (@lin_fold $0 $2 -1) (.0 e)) $1 (+ $2 640) (+ $3 (if (== (.1 e) 0) 1 (.1 e)))))
@@ -168,7 +168,7 @@ fn in_write(Bytes I Bytes)->B:
     (if (== n 0) true (if (!= (@limit_tree $0) $1) false (== (@cap_covers (w+ 4 (@common $0 $2 0)) n (w+ (bytes_len $2) 4) (@at $0 (w- n 1))) 1))))
 fn t_err_write(Os)->Bytes:
   (@j (list Bytes (@s "{\"ok\":false,\"error\":\"outside_write_path\",\"write\":\"") (@esc (@lin_says $0 (@r $0 976) 352)) (@s "\",\"hint\":\"Your seal reads more than it writes. Nothing was changed\",\"status\":403}")))
-fn same_l(Bytes Bytes I)->I ~ (clamp (- (bytes_len $0) $2) 0 64):
+fn same_l(Bytes Bytes I)->I ~ (clamp (- (bytes_len $0) $2) 0 4611686018427387904):
   (if (| (>= $2 (bytes_len $0)) (| (>= $2 (bytes_len $1)) (!= (@at $0 $2) (@at $1 $2)))) $2 (@same_l $0 $1 (+ $2 1)))
 fn last(Bytes)->I:(@at $0 (w- (bytes_len $0) 1))
 ; Is every name that path $1 covers one that $0 covers?
@@ -250,7 +250,7 @@ fn t_give(Os Bytes I Au)->Tr ? (@allowed 35 $2 $3):
           (let ((o (@unpaid $0 (.2 $3) g))) (tup o 402 (@t_err_budget o))))
         (@t_no_task $0 "give" n))))
 ; The tasks that the caller governs, and itself; for the owner all of them, ended ones too.
-fn caps_l(Os Bytes I I Bytes)->Bytes ~ (clamp (- (bytes_len $1) $2) 0 40960):
+fn caps_l(Os Bytes I I Bytes)->Bytes ~ (clamp (- (bytes_len $1) $2) 0 4611686018427387904):
   (if (>= $2 (bytes_len $1)) $4
     (let ((n (@ld64 $1 $2)) (me (@r $0 976)) (dead (@lin_dead $1 $2 (@uptime $0))) (f (w+ $2 24)))
       (if (if (== me 1) false (if dead true (! (@lin_under $1 n me)))) (@caps_l $0 $1 (+ $2 640) $3 $4)

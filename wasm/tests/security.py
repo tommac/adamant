@@ -73,6 +73,8 @@ SKIP = {
         "ed25519_is_constant_time", "symmetric_primitives_and_tag_checks_are_constant_time")},
 }
 
+TAB = ("test_h03_failed_attempts_are_limited_per_peer",)         # a reason that holds in a tab only: on the program of ../../bare these run
+
 
 def refusals(m) -> dict:
     log = m.mcp("audit_logs", token=m.token).data
@@ -157,10 +159,12 @@ def port_h03_failed_attempts_are_limited():
 def port_c01_a_refused_volume_leaves_no_way_in():
     import cow_format as cf
     from test_storage import OWNER, Machine, check, newest, owned, ring
-    from port import FLOOR
+    from port import FLOOR, Port
     m = owned()
+    # Only the browser build keeps its banks in one image; on a disk they have their own blocks (tests/bare/disk.py).
+    image = ("a disk image of format 1",) if Port.module.suffix == ".wasm" else ()
     good, at = bytes(m.disk), cf.BANK_LBA[newest(m)] * 512
-    for what in ("a header byte", "a payload byte", "an audit record", "the sealed credentials", "a floor above the disk", "a disk image of format 1"):
+    for what in ("a header byte", "a payload byte", "an audit record", "the sealed credentials", "a floor above the disk", *image):
         m.disk.load(good)
         floor = m.nvram[FLOOR]
         if what.startswith("a floor"):
@@ -318,6 +322,9 @@ def main() -> int:
     tests = discover()
     if gone := set(SKIP) - {n for _, n in tests}:
         raise SystemExit(f"skipped tests that no longer exist: {gone}")
+    if a.module.suffix != ".wasm":
+        for name in TAB:
+            del SKIP[name]
     tests = [t for t in tests if not a.patterns or any(p in "::".join(t) for p in a.patterns)]
     skipped = [t for t in tests if t[1] in SKIP]
     todo = [t for t in tests if t[1] not in SKIP]

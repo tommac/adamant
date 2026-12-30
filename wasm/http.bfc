@@ -15,7 +15,7 @@ type Rq = (* Bytes Bytes Bytes I I B Hd)
 ; --- request head (http_parse_head) ---------------------------------------------------
 ; Where the head ends: its length, -1 when the end has not come within $2 bytes, -2 for a NUL or a CR or LF that
 ; is not part of a CRLF. $3 = start of the line.
-fn head_end(Bytes I I I)->I ~ (clamp (- $2 $1) 0 16384):
+fn head_end(Bytes I I I)->I ~ (clamp (- $2 $1) 0 4611686018427387904):
   (if (>= $1 $2) -1
     (case (@at $0 $1)
       ((0 10) -2)
@@ -23,26 +23,26 @@ fn head_end(Bytes I I I)->I ~ (clamp (- $2 $1) 0 16384):
             (if (!= (@at $0 (w+ $1 1)) 10) -2
               (if (== $1 $3) (w+ $1 2) (@head_end $0 (+ $1 2) $2 (w+ $1 2))))))
       (_ (@head_end $0 (+ $1 1) $2 $3))))
-fn name_run(Bytes I)->I ~ (clamp (- (bytes_len $0) $1) 0 16384):
+fn name_run(Bytes I)->I ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
   (if (== (@http_name_char (@at $0 $1)) 0) $1 (@name_run $0 (+ $1 1)))
-fn target_run(Bytes I)->I ~ (clamp (- (bytes_len $0) $1) 0 16384):
+fn target_run(Bytes I)->I ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
   (if (== (@http_target_char (@at $0 $1)) 0) $1 (@target_run $0 (+ $1 1)))
 fn is_ows(I)->B:(| (== $0 32) (== $0 9))
-fn ows_run(Bytes I)->I ~ (clamp (- (bytes_len $0) $1) 0 16384):
+fn ows_run(Bytes I)->I ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
   (if (@is_ows (@at $0 $1)) (@ows_run $0 (+ $1 1)) $1)
 ; Field value: (position of its CR, or -1 for a character that must not be there; end without trailing blanks).
-fn value_run(Bytes I I)->(* I I) ~ (clamp (- (bytes_len $0) $1) 0 16384):
+fn value_run(Bytes I I)->(* I I) ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
   (let ((c (@at $0 $1)))
     (if (== c 13) (tup $1 $2)
       (if (@is_ows c) (@value_run $0 (+ $1 1) $2)
         (if (== (@http_value_char c) 0) (tup -1 0) (@value_run $0 (+ $1 1) (w+ $1 1))))))
-fn dec_run(Bytes I I I)->I ~ (clamp (- $2 $1) 0 16384):
+fn dec_run(Bytes I I I)->I ~ (clamp (- $2 $1) 0 4611686018427387904):
   (if (>= $1 $2) $3 (@dec_run $0 (+ $1 1) $2 (@http_dec_step $3 (@at $0 $1))))
-fn host_run(Bytes I I)->I ~ (clamp (- (bytes_len $0) $1) 0 16384):
+fn host_run(Bytes I I)->I ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
   (let ((c (@at $0 $1)))
     (if (| (>= $1 (bytes_len $0)) (== c 58)) $1
       (if (| (& (== c 46) (== $2 46)) (== (@http_host_char c) 0)) -1 (@host_run $0 (+ $1 1) c))))
-fn ip6_run(Bytes I)->I ~ (clamp (- (bytes_len $0) $1) 0 16384):
+fn ip6_run(Bytes I)->I ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
   (let ((c (@at $0 $1)))
     (if (>= $1 (bytes_len $0)) -1 (if (== c 93) (w+ $1 1) (if (== (@http_ip6_char c) 0) -1 (@ip6_run $0 (+ $1 1))))))
 ; Host value: a name or address without empty first labels, or [IPv6], and an optional port 1..65535.
@@ -55,7 +55,7 @@ fn host_ok(Bytes)->I:
 fn count_up(I I)->I:(if (== (band (ushr $0 $1) 255) 255) $0 (w+ $0 (shl 1 $1)))
 fn refused(I)->Hd:(tup $0 0 0 0 0 0 0 0 0 0 0 0)
 ; Field lines from $1 on; $2 = what is known so far.
-fn fields(Bytes I Hd)->Hd ~ (clamp (- (bytes_len $0) $1) 0 16384):
+fn fields(Bytes I Hd)->Hd ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
   (if (== (@at $0 $1) 13) $2
     (let ((c (@name_run $0 $1)))
       (if (| (== c $1) (!= (@at $0 c) 58)) (@refused 400)
@@ -143,7 +143,7 @@ fn root_text(Os Bytes)->(* Os I):
 fn token_of(Bytes)->Bytes:
   (if (| (< (bytes_len $0) 8) (| (!= (@lower (@sl $0 0 6)) (@t_bearer)) (!= (@at $0 6) 32))) b""
     (let ((t (@from $0 (@skip_blank $0 7)))) (if (| (> (bytes_len t) (if (@has t 0 (@s "cap_")) 117 95)) (! (@all_in t 0 33 126))) b"" t)))
-fn skip_blank(Bytes I)->I ~ (clamp (- (bytes_len $0) $1) 0 16384):
+fn skip_blank(Bytes I)->I ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
   (if (& (< $1 (bytes_len $0)) (== (@at $0 $1) 32)) (@skip_blank $0 (+ $1 1)) $1)
 ; Take the credential of an Authorization value: (state, 200), or 429 when there were too many wrong ones.
 fn identify(Os Bytes)->(* Os I):
@@ -410,20 +410,28 @@ fn acp(Os Rq Bytes)->Rp:
     (@reply o (@beacon_reply_pack st 29 1 (@beacon_headers st 1 1 (.4 $1))) (@t_mime_bin)
       (@j (list Bytes (@s "ADMNTACP") (@st32 st) (@st32 (bytes_len pl)) (@st64 (@x21 o)) (@st64 (.2 a)) (@sl (.1 o) 128 160) pl)) 0))
 
-; What the arguments of a tool are checked against.
-; A page forgets its state when it is loaded again, and with it which numbers it has given to orders, so it places none.
-fn keeps_orders()->B:false
-fn entry_of(I)->Bytes:(@tool_entry (@t_mcp_tools_res) $0 10)
-
 ; --- MCP (POST /mcp) ----------------------------------------------------------------------------------
 ; Methods below 5 are open to everybody, like ping, whose row stands for them.
 fn mcp(Os Rq Bytes)->Rp:
-  (let ((q (if (== (.3 $1) 3) (@rpc $2) (@rpc_none))) (id (.0 q)) (row (if (< id 5) 3 (@tool_row $0 id (.1 q)))) (a (@asker $0)) (z (@authz $0 row a)))
-    (if (& (!= (.1 z) 200) (== (.3 z) 1)) (@early (.0 z) 403 (@t_err_tls)) (@mcp_do z q (.3 $1) (.4 $1) row a)))
-; $0 = what authz said about row $4, $1 = request, $2 = HTTP method, $3 = TLS
+  (let ((q (if (== (.3 $1) 3) (@rpc $2) (@rpc_none))) (id (.0 q)) (row (if (< id 5) 3 (@tool_row $0 id (.1 q)))) (a (@asker $0)))
+    ; A task with a branch works there, but for its own affairs. The machine itself allows it nothing.
+    (if (@br_is $0 (.2 a))
+      (if (& (== (.4 $1) 1) (@br_goes id (.2 q))) (let ((t (@br_asked $0 row (.1 q)))) (@json (.0 t) (@mcp_route_v2 (.3 $1) id 1 1) (@mcp_told q t))) (@mcp_on $0 q $1 row a))
+      (@mcp_on $0 q $1 row a)))
+fn br_goes(I I)->B:(& (& (> $0 4) (!= $1 0)) (case $0 (27 false) (28 false) (29 false) (60 false) (_ true)))
+fn mcp_told(Mq Tr)->Bytes:(@wrap (@j (list Bytes (@t_rpc_open) (.3 $0) (@t_rpc_res_key) (@t_mcp_res_open))) $1)
+; On the machine itself. $3 = row
+fn mcp_on(Os Mq Rq I Au)->Rp:
+  (if (== $3 60) (let ((z (@authz $0 60 $4))) (if (& (!= (.1 z) 200) (== (.3 z) 1)) (@early (.0 z) 403 (@t_err_tls)) (@mcp_own z $1 (.3 $2) (.4 $2) $4)))
+    (let ((z (@authz $0 $3 $4))) (if (& (!= (.1 z) 200) (== (.3 z) 1)) (@early (.0 z) 403 (@t_err_tls)) (@mcp_do z $1 (.3 $2) (.4 $2) $3 $4))))
+; $0 = what authz said about row 60, which no other tool has, $1 = request, $2 = HTTP method, $3 = TLS
+fn mcp_own(Vr Mq I I Au)->Rp ? (== (.1 $0) (@may 60 $4)):
+  (let ((wd (@mcp_route_v2 $2 (.0 $1) (sel (== (.1 $0) 401) 0 1) $3)))
+    (if (@mcp_runs wd (.0 $1) (.2 $1)) (let ((t (@t_own $0 (.1 $1) $4))) (@json (.0 t) wd (@mcp_told $1 t))) (@mcp_say (.0 $0) $1 wd $2 $3)))
+; The same for row $4
 fn mcp_do(Vr Mq I I I Au)->Rp ? (== (.1 $0) (@may $4 $5)):
   (let ((o (.0 $0)) (q $1) (wd (@mcp_route_v2 $2 (.0 q) (sel (== (.1 $0) 401) 0 1) $3)))
-    (if (@mcp_runs wd (.0 q) (.2 q)) (let ((t (@tool_if $0 $4 (.1 q) $5))) (@json (.0 t) wd (@wrap (@j (list Bytes (@t_rpc_open) (.3 q) (@t_rpc_res_key) (@t_mcp_res_open))) t)))
+    (if (@mcp_runs wd (.0 q) (.2 q)) (let ((t (@tool_if $0 $4 (.1 q) $5))) (@json (.0 t) wd (@mcp_told q t)))
       (@mcp_say o q wd $2 $3)))
 ; Whether route $0 of method $1 with id state $2 runs a tool. Everything else has a fixed answer, which mcp_say gives.
 fn mcp_runs(I I I)->B:
@@ -442,7 +450,7 @@ fn mcp_say(Os Mq I I I)->Rp:
             (1 (@json o wd (@j (list Bytes open (@t_mcp_init_res) (@init_you o) (@t_cat_item_p4) (@s "}")))))
             (3 (@json o wd (@j (list Bytes open (@t_empty_obj) (@s "}")))))
             (4 (@json o wd (@j (list Bytes open
-                 (if (== $4 0) (@t_mcp_clear_tools_res) (if (== (@authed o) 1) (@tools_seen o (@t_mcp_tools_res)) (@t_mcp_pub_tools_res))) (@s "}")))))
+                 (if (== $4 0) (@tools_clear) (if (== (@authed o) 1) (@tools_seen o (@tools_all)) (@tools_public))) (@s "}")))))
             (28 (@json o wd (@j (list Bytes open (@t_mcp_res_list) (@s "}")))))
             (_ (if (== (.0 uri) 2) (@json o (@mcp_route_v2 $3 0 1 $4) (@t_rpc_err_400))
                   (@json o wd (@j (list Bytes open (@res_read (if (== (.0 uri) 0) (@t_res_default_uri) (.1 uri))) (@s "}"))))))))))))

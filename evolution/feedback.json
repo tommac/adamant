@@ -356,6 +356,33 @@
       "observation": "The modules cut text with a helper that matches the optional result of bytes_slice and returns empty bytes when a bound lies outside. One caller cut a text to at most 300 bytes with a bound that was too large for shorter ones, so an agent whose check had failed got an empty reason. The program is total, the gate accepted it, and 58 groups of checks passed. It was found by reading an answer.",
       "proposal": "A slice that returns bytes, not an option, and whose bounds are an obligation of the prover, as with a precondition. Where a default for a wrong bound is meant, the code says so with a second form. The compiler lists each default that the proof can't rule out, so that a review sees the places where a wrong bound would be silent.",
       "acceptance_test": "`(slice b 0 (min 300 (bytes_len b)))` is accepted without a match. `(slice b 0 300)` is refused with E_COUNTEREXAMPLE and a b shorter than 300 bytes. With the second form both build, and the report names the second one with its line and not the first."
+    },
+    {
+      "iteration": 30,
+      "id": "BFC-MEASURE-CLAMP-044",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "Measures were written as (clamp (- (bytes_len $0) $1) 0 255) or with a cap of 4096. Native builds check a measure at run time. Above the cap it stays the same from one call to the next, and the program ends with E_DEC_NOT_DECREASING. The gate accepted these functions. An edit of a file with 256 bytes or more to look for ended the process of the published Parley 1.2.1. 167 measures of the kernel's sources now have a cap that no length reaches. One pair of functions that call each other had equal measures, which no cap repairs.",
+      "proposal": "`build-total` tries to prove for each recursive call that the measure decreases for every input that the precondition allows, and refuses with an input when it does not. A clamp whose upper end can be reached is the usual case, so the answer names the clamp and gives the measure without it. The same for calls between functions of one cycle.",
+      "acceptance_test": "`fn f(Bytes I)->I ~ (clamp (- (bytes_len $0) $1) 0 255):(if (>= $1 (bytes_len $0)) $1 (@f $0 (+ $1 1)))` is refused with a length above 255 as the counterexample. With 4611686018427387904 it builds. Two functions that call each other with the same measure are refused with both names."
+    },
+    {
+      "iteration": 30,
+      "id": "BFC-DROPPED-CONTRACTS-045",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "The build for the browser leaves measures and conditions out, which makes it small. Its checks passed with an edit of any length, and the native program built from the same sources stopped. Nothing in either build's record says that the two differ in what they check at run time.",
+      "proposal": "The evidence of a build states which contracts are checked at run time, which are proven and which were left out, with the number of functions and their hashes. Whoever compares two builds of one source compares this as well.",
+      "acceptance_test": "The browser build's evidence lists each function with a measure under `contracts.dropped`. A build with all contracts lists none. A check that asks for the same semantics in two builds fails and names the first function that differs."
+    },
+    {
+      "iteration": 30,
+      "id": "BFC-TUNED-MEANING-046",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "The native backend runs a fast routine in place of a function whose content hash it knows. Adamant's ld64 differs from the known one only in w+ for + on the offset, so it was not recognized and nothing said so. The backend copies small functions into their callers and counts the operations before it copies the calls inside them: each ld64 became eight loads with eight checks of the bounds. The image's program had 6,031 single byte loads and 1,222,160 bytes. With 14 fast routines for these helpers it has 669,504. A first version had three more, for `put`; they never let the collector run, and calls ended that had worked before.",
+      "proposal": "(1) A fast routine names a specification, and the prover shows for a function that both give the same for all inputs. (2) The build lists functions that differ from a known one in few operations. (3) What is copied in is counted after its own calls were copied in. (4) A routine states how much memory it can take, and the backend looks for the collector before one that can take more than the reserve.",
+      "acceptance_test": "Adamant's wasm/lib.bfc, unchanged, runs the 8-byte load of the runtime for ld64. A variant that reads one byte less is not bound and is listed as a near miss. The program of the image is below 700,000 bytes without routines of its own in bare/rt.bfc. Four `put` in a row on a text of a megabyte work in a heap with a half of 12 MiB."
     }
   ],
   "baifai_evolution_receipt_id": "8c5474942e0c8eaf73aba38ead1445227b0b9bd18dc1212affa79a3071519fab",

@@ -353,13 +353,13 @@ def read_off(src: gate.Source) -> list[str]:
 
 
 def main() -> None:
-    (port, names), (parley, own) = gate.programs()
+    (port, names), (parley, own), (image, img) = gate.programs()
     bad = read_off(port)
     todo = [(port, *v) for v in variants(port, names)]
     for kind, reached in ((CANARIES, "snap_create"), (PATHS, "kv_tx"), (OTHERS, "draft_drop"), (SPEND, "jot")):
         todo += [(port, f"canary {n}", f"canary_{n}", t, {reached}) for n, t in kind.items()]
     todo += [(port, n, n, t, set()) for n, t in CONTROLS.items()]
-    todo += [(parley, *v) for v in variants(parley, own)]
+    todo += [(parley, *v) for v in variants(parley, own)] + [(image, *v) for v in variants(image, img)]
 
     def judge(v) -> str:
         """A refusal names the action that was reached, or the function whose proof failed."""
@@ -370,7 +370,7 @@ def main() -> None:
         return "" if ok else f"{what}: expected {'a refusal' if reached else 'acceptance'}, got {got or 'acceptance'}"
 
     own_compiler = build.BAIFAI / "target/baifai/rebuilt.bf"
-    programs = [(port, gate.sources(), build.ROOT / "toolchain/rebuilt.bf")] + [(parley, gate.parley(), own_compiler)] * own_compiler.exists()
+    programs = [(port, gate.sources(), build.ROOT / "toolchain/rebuilt.bf")] + [(parley, gate.parley(), own_compiler), (image, gate.image(), own_compiler)] * own_compiler.exists()
     with ThreadPoolExecutor(gate.jobs()) as pool:
         # At most 200 to a file: with all of them in one, the compiler ran out of the steps that a build may take.
         texts = {id(src): [renamed(f"v{i}_{n}", n, t) for i, (s, _, n, t, _) in enumerate(todo) if s is src] for src, _, _ in programs}
@@ -385,7 +385,7 @@ def main() -> None:
     if "-v" in sys.argv:
         print("\n".join(("refused  " if v[4] else "accepted ") + v[1] for v in todo))
     print(f"authorization: {len(gate.ACTIONS)} actions need their precondition; {refused} variants refused, {len(todo) - refused} controls accepted"
-          + ("" if len(programs) == 2 else "; Parley's variants were not compiled, because target/baifai/rebuilt.bf is missing"))
+          + ("" if len(programs) == 3 else "; the variants of Parley and the image were not compiled, because target/baifai/rebuilt.bf is missing"))
 
 
 if __name__ == "__main__":

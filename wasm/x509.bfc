@@ -18,7 +18,7 @@ fn der(Bytes I I I)->De:
             (if (& (== l 130) (>= n2 256)) (@der_fit (w+ $1 4) n2 $2 t) (@no_de)))))))
 fn part(Bytes De)->Bytes:(@sl $0 (.0 $1) (.1 $1))
 ; Every arc of an object identifier is complete and none is padded. $3 = continuation bit of the byte before.
-fn arcs_ok(Bytes I I I)->B ~ (clamp (- $2 $1) 0 65535):
+fn arcs_ok(Bytes I I I)->B ~ (clamp (- $2 $1) 0 4611686018427387904):
   (if (>= $1 $2) (== $3 0)
     (if (& (== $3 0) (== (@at $0 $1) 128)) false
       (@arcs_ok $0 (+ $1 1) $2 (band (@at $0 $1) 128))))
@@ -32,11 +32,11 @@ fn der_alg(Bytes I I)->De:
       (if (| (== (.1 o) (.1 d)) (== (.1 (@der $0 (.1 o) (.1 d) 0)) (.1 d))) d (@no_de))))
 ; Name: non-empty sets of (identifier, one string).
 fn is_str_tag(I)->B:(case $0 ((12 19 20 22 28 30) true) (_ false))
-fn attrs_ok(Bytes I I)->B ~ (clamp (- $2 $1) 0 65535):
+fn attrs_ok(Bytes I I)->B ~ (clamp (- $2 $1) 0 4611686018427387904):
   (let ((a (@der $0 $1 $2 48)) (o (@der_oid $0 (.0 a) (.1 a))) (v (@der $0 (.1 o) (.1 a) 0)))
     (if (| (< (.0 v) 0) (| (!= (.1 v) (.1 a)) (! (@is_str_tag (.2 v))))) false
       (if (== (.1 a) $2) true (@attrs_ok $0 (.1 a) $2))))
-fn sets_ok(Bytes I I)->B ~ (clamp (- $2 $1) 0 65535):
+fn sets_ok(Bytes I I)->B ~ (clamp (- $2 $1) 0 4611686018427387904):
   (if (== $1 $2) true
     (let ((d (@der $0 $1 $2 49)))
       (if (>= (.0 d) (.1 d)) false
@@ -44,7 +44,7 @@ fn sets_ok(Bytes I I)->B ~ (clamp (- $2 $1) 0 65535):
 fn der_name(Bytes I I)->De:
   (let ((d (@der $0 $1 $2 48))) (if (< (.0 d) 0) d (if (@sets_ok $0 (.0 d) (.1 d)) d (@no_de))))
 ; Extended key usage allows a TLS server ($3 = 1 once it was seen).
-fn eku_ok(Bytes I I I)->B ~ (clamp (- $2 $1) 0 65535):
+fn eku_ok(Bytes I I I)->B ~ (clamp (- $2 $1) 0 4611686018427387904):
   (if (== $1 $2) (== $3 1)
     (let ((o (@der_oid $0 $1 $2)) (x (@part $0 o)))
       (if (< (.0 o) 0) false
@@ -56,13 +56,13 @@ fn usage_ok(Bytes Bytes De)->B:
       (& (<= (@at $0 (.0 $2)) 7) (>= (@at $0 (w+ (.0 $2) 1)) 128)))
     (if (== $1 b"551d25") (if (== (.2 $2) 48) (@eku_ok $0 (.0 $2) (.1 $2) 0) false) true))
 ; Does an extension between $1 and $2 already have the identifier $3?
-fn ext_seen(Bytes I I Bytes)->B ~ (clamp (- $2 $1) 0 65535):
+fn ext_seen(Bytes I I Bytes)->B ~ (clamp (- $2 $1) 0 4611686018427387904):
   (if (>= $1 $2) false
     (let ((x (@der $0 $1 $2 48)))
       (if (< (.0 x) 0) true
         (if (== (@part $0 (@der_oid $0 (.0 x) (.1 x))) $3) true (@ext_seen $0 (.1 x) $2 $3)))))
 ; $1 = first extension, $2 = this one, $3 = end of the list.
-fn exts_ok(Bytes I I I)->B ~ (clamp (- $3 $2) 0 65535):
+fn exts_ok(Bytes I I I)->B ~ (clamp (- $3 $2) 0 4611686018427387904):
   (let ((x (@der $0 $2 $3 48)) (o (@der_oid $0 (.0 x) (.1 x))) (id (@part $0 o)) (c (@der $0 (.1 o) (.1 x) 0))
         (crit (& (== (.2 c) 1) (& (== (w- (.1 c) (.0 c)) 1) (== (@at $0 (.0 c)) 255))))
         (v (if crit (@der $0 (.1 c) (.1 x) 0) c)) (in (@der $0 (.0 v) (.1 v) 0)))
@@ -87,7 +87,7 @@ fn csr_ok(Bytes Bytes)->B:
         (if (== (.0 a) n) true
           (let ((q (@der $0 (.0 a) n 48)) (o (@der_oid $0 (.0 q) n)) (st (@der $0 (.1 o) n 49)))
             (& (& (@ends q n) (== (@part $0 o) b"2a864886f70d01090e")) (& (@ends st n) (@ends (@der_exts $0 (.0 st) n) n))))))))
-fn digits(Bytes I I)->B ~ (clamp (- $2 $1) 0 65535):
+fn digits(Bytes I I)->B ~ (clamp (- $2 $1) 0 4611686018427387904):
   (if (>= $1 $2) true (let ((c (@at $0 $1))) (if (| (< c 48) (> c 57)) false (@digits $0 (+ $1 1) $2))))
 fn der_time(Bytes I I)->De:
   (let ((d (@der $0 $1 $2 0)) (n (w- (.1 d) (.0 d))) (z (w- (.1 d) 1)))
@@ -111,7 +111,7 @@ fn cert_ok(Bytes Bytes)->B:
                   (if (| (< k 0) (> k e)) false
                     (if (== k e) true (& (@ends x e) (@ends (@der_exts $0 (.0 x) e) e))))))))))))
 ; certificate_list of RFC 8446: exactly $1 entries without extensions, the first one for the key $2.
-fn certs_l(Bytes I Bytes I I)->B ~ (clamp (- (bytes_len $0) $3) 0 6144):
+fn certs_l(Bytes I Bytes I I)->B ~ (clamp (- (bytes_len $0) $3) 0 4611686018427387904):
   (let ((n (bytes_len $0)) (a (w+ $3 3)) (e (w+ a (@be16 $0 (w+ $3 1)))))
     (if (> (w+ $3 5) n) false
       (if (| (!= (@at $0 $3) 0) (| (> (w+ e 2) n) (!= (@be16 $0 e) 0))) false

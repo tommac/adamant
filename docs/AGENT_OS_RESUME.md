@@ -54,7 +54,9 @@ The security suites need Python 3.10 or newer with `unicorn`: `PYTHON=~/code/ada
 
 - **Identity, budgets, write paths, orders, trials, adoption, handoff and both demonstrations: done for Parley.** The browser build has all of it but orders and branches,
   which it refuses. Iterations 27 to 29 in `evolution/ADAMANT_ITERATIONS.md` have the numbers.
-- **Next:** the same on ARM64. `bare/` compiles these sources for a machine without an operating system, with BAIFAI's own backend; `tests/bare/` runs the result.
-  Then its HTTP, MCP, tasks and storage take the place of the assembly in the image.
+- **The program of the image: done, iteration 30.** `bare/` compiles the same sources for ARM64 without an operating system: storage, credentials, tasks, orders,
+  HTTP and MCP in one file of 669,504 bytes that runs at EL0. `make bare` builds it, `make bare-check` runs all its checks (`BARE_CPU=hvf` on this Mac's processor).
+- **Next:** a supervisor at EL1 in the image that boots. It keeps drivers, TCP, TLS and page tables, and answers the program's calls (`bare/rt.bfc` lists them).
+  Then `services_http_mcp.S`, `auth.S`, `drafts.S`, `svc_runtime.S` and the volumes in `nvme_cow.S` can go.
 - `parley/breaks.py BAIFAI_ROOT [part of a name]` breaks the code on purpose and expects `parley-check` to notice (an hour or more for all).
 - `target/speed/` (not in git) has the harnesses: `speed4.py` compares builds, `mcp.py` drives Parley.

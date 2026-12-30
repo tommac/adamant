@@ -11,13 +11,6 @@ type FW = (* S Bytes)
 ; machine does not run (empty: it does), record whose file has the disk image that runs.
 type Pl = (* S Bytes S Os Bytes Bytes S)
 
-fn cat(S S)->S:(str_concat $0 $1)
-fn txt(Bytes)->S:(match (bytes_to_str $0) ((_) "") ((x) x))
-; JSON written with ' for ".
-fn q_l(Bytes I I Bytes)->Bytes ~ (clamp (- (bytes_len $0) $1) 0 1048576):
-  (if (>= $1 (bytes_len $0)) (bytes_concat $3 (@from $0 $2))
-    (if (== (@at $0 $1) 39) (@q_l $0 (+ $1 1) (+ $1 1) (@j (list Bytes $3 (@sl $0 $2 $1) b"22"))) (@q_l $0 (+ $1 1) $2 $3)))
-fn q(S)->Bytes:(@q_l (@s $0) 0 0 b"")
 fn no(S S)->Bytes:(@j (list Bytes (@q "{'ok':false,'error':'") (@s $0) (@q "','hint':'") (@esc (@s $1)) (@q "'}")))
 
 ; --- what this instance says about itself -----------------------------------------------
@@ -44,27 +37,6 @@ Namespaces (ns_mask), added up: /web 1, /kv 2, /dump 4, /factotum 8, /net 16, /s
 To give another agent less than you have: adamant_factotum with op mint_cap, rights, ns_mask and ttl_s, then start its own Parley process with the seal in PARLEY_SEAL. A seal never grants more than its maker has. The machine remembers who made which seal, also after a restart: op list_caps shows those made from yours, and op revoke_cap with principal, the id that mint_cap answered, ends one of them and every seal made from it, in processes that run too. Others go on. No snapshot brings an ended seal back. op revoke_all (owner) ends every seal. op journal tells what a seal and those made from it have made durable; the owner can say with for, when making a seal, who asked for it. At most 64 seals are live, the last 8 places are for those of the owner, and each is at most 16 steps from the owner. A commit by a seal needs COMMIT and every namespace that has uncommitted records or services.
 With path instead of ns_mask a seal is limited to one part of /web or /kv: /kv/orders/ is everything below, /kv/order-* every key that starts like this, /web/index.html one file. For such a seal other names do not exist, and tools that compare no names refuse it.
 A seal that is wrong, expired or revoked leaves adamant_about and adamant_status.")
-fn about_budgets()->Bytes:
-  (@s "A seal has six numbers that say what it has left. adamant_status shows them under you, list_caps for the seals made from yours. A number that is not shown has no limit.
-seals: places for live seals made from it; a place comes back when that seal ends. writes: durable steps, one for each call that makes something durable. bytes: names and contents that became durable, copies in snapshots too. orders and amount: orders placed outside and the sum of their amounts. steps: work of remote jobs.
-budget, with mint_cap, takes numbers from yours and gives them to the new seal; op give adds more later. What is not named has no limit if your own number has none, except 8 seals (none without the right ADMIN), 0 orders and 0 amount; if yours has a limit it is 0. When a seal ends, what it has left comes back to its maker, and what it spent and holds counts there. So for every seal of the owner, what is left, spent and held below it is always what the owner gave.
-Whoever makes something durable pays. A call that you cannot pay for changes nothing and answers budget_spent, with the number that is short and what it needed. Reading and ending a seal cost nothing.
-write limits writing to one part of /web or /kv, for example /kv/stock/, while the seal goes on reading what its trees open.")
-fn about_orders()->Bytes:
-  (@s "An order is a request to a service outside that costs something. This machine opens no connection: it signs a text, and you bring it there.
-A seal can place orders when its maker gave it the condition order (to, max, unit) and a budget of orders and amount. to is a part of /kv: each record below it that is committed names one recipient, and an order goes to what that record says, which you choose by its key and never type yourself. No single order is above max.
-op order with id, to (/kv/<key>), amount, and perhaps what and ttl_s: the amount leaves your budget and is held, the order is stored, and then you get text and signature (Ed25519 over ADAMANT-ORDER-v1, a zero byte, the length of text in four bytes, low first, and text; public_key is this machine's). The number in the text is given once. A recipient takes a number once and answers a repetition as it did the first time.
-When an answer gets lost, call order again with the same id: you get the same text and signature, not a second order. The same id with something else is refused.
-An order is unknown until its end is known, and keeps its amount. No answer means unknown, not failed: bring the same text again, never place a new order instead. When its text is no longer valid it is still unknown.
-op receipt with number, state (settled or void), charged and signature ends it. The recipient signs with the key that its record names as ed25519:<64 hex digits>, over ADAMANT-RECEIPT-v1, a zero byte, the length and the text {\"receipt_for\":\"<SHA-256 of the order's text>\",\"state\":\"settled\",\"charged\":<number>}. What was not charged comes back to your budget. Without such a key only the owner can end it, with op settle.
-A refund is something else than an order that never happened: it does not change what was charged.")
-fn about_tasks()->Bytes:
-  (@s "A seal is one task. The machine keeps with it: a goal, a checkpoint, and with branch true a branch. adamant_task works on your own task, or with principal on one made from yours.
-goal, with mint_cap or op goal, is an object: text (what has to be true in the end); checks, up to 16 of {tool, arguments, status, has, lacks}, which the machine runs itself (status 200 if left out; has and lacks are parts of the answer); inputs, up to 16 of {name, at, sha256 or version, type, unit, origin, place, class}, where at is /web/<path> or /kv/<key>; effects, risk, evidence. Only the maker can replace it, and each goal has a SHA-256.
-A branch is a private copy of what is published. Every tool of the seal works on it: writes are kept at once, need no commit, and nobody else sees them, not even its siblings. Its maker reads them with op changes and op try. commit, snapshots, deploying and seals are refused there, and an order is only written down as a plan. A branch has at most 64 changes and 256 KiB, and 16 branches live at a time.
-op check runs the checks of the goal on the branch and drops what they change. It answers with version and generation. op adopt with both publishes exactly that, in one commit, after the same checks: the seal ends, and what it had left comes back. Asked again, it answers with the same receipt. The adopter needs the rights to write every name that the branch changed. An order that was a plan is placed by nobody; the receipt lists it.
-When somebody has committed since, every call in the branch answers base_moved with the names that changed in both. Without such names op rebase is enough. Otherwise op drop takes your change to a name back, then rebase, read and write it again.
-Before you stop: op checkpoint with note, questions and refs. What you write there is shown to the next agent as a claim, what the machine knows itself as a fact. Never put a seal into it. op handoff gives a new seal for the same task, with the same rights, budget, branch and orders and no later end; the old seal is refused from then on. The next agent starts with op resume and goes on with what next names.")
 fn about_limits()->Bytes:
   (@s "Message: 1 MiB, JSON nested at most 16 deep, at most 64 members in an object, no batches. Files: 128, path 2 to 124 printable characters starting with /, at most 192512 bytes of text for one adamant_put_file and 94208 for old and new of adamant_edit_file. Drafts of a seal: 64 files of 3 MiB together. Files and values together: 6160384 bytes. Key-value records: 64, key at most 64 characters, value at most 16384 bytes; control characters other than tab and line ends read back as spaces. adamant_search: a text of 1 to 128 bytes, 100 lines, 200 bytes of each. Services: 16, built-in handlers only. Snapshots: 8. Audit log: the newest 64 entries, and the newest 16 refusals. Journal: the newest 256 durable steps, 64 of them in one answer.
 Paths under /mcp, /api, /_a and /_b are reserved.")
@@ -87,37 +59,12 @@ fn who(Os)->Bytes:
     (_ (@s "The seal this process was started with is wrong, expired or revoked: only adamant_about and adamant_status answer. The owner can mint another.")))
 
 ; --- tools ------------------------------------------------------------------------------------
-; The tools of the other builds by the same names, without the three that set up a web server, its certificate and a network.
-; One text for each tool, so that a call reads only its own: number (tool_id) -> entry, with ' for ". What the arguments of a tool are is written
-; down here and nowhere else (args_refused).
-fn tool_text(I)->S:
-  (case $0
-    (27 "{'name':'adamant_about','title':'About this machine','description':'What this machine is and how to work with it. Topics: overview, changes (drafts, commits, several sessions), rights (seals, trees, paths), budgets (what a seal may use up), orders (requests to services outside), tasks (goals, branches, handing on), limits, security.','inputSchema':{'type':'object','properties':{'topic':{'type':'string','enum':['overview','changes','rights','budgets','orders','tasks','limits','security']}}},'annotations':{'readOnlyHint':true,'openWorldHint':false}}")
-    (5 "{'name':'adamant_status','title':'Status','description':'State of the machine: generation, counts of files, records, services and snapshots, whether changes are uncommitted. Under you: principal, rights, trees, path, expiry and number of drafts. full true: also the Merkle root, counters, and service_handlers, the module_sha256 of handler 1 to 7.','inputSchema':{'type':'object','properties':{'full':{'type':'boolean'}}},'annotations':{'readOnlyHint':true,'openWorldHint':false}}")
-    (6 "{'name':'adamant_list_files','title':'List files','description':'Every committed file with size and ETag, or with source staged your drafts: path, change, and conflict when the file changed after it was drafted. Needs READ on /web.','inputSchema':{'type':'object','properties':{'source':{'type':'string','enum':['live','staged']}}},'annotations':{'readOnlyHint':true,'openWorldHint':false}}")
-    (7 "{'name':'adamant_get_file','title':'Read a file','description':'Read a file and its ETag as committed (source live, the default), or your draft if you have one (source staged). Needs READ on /web.','inputSchema':{'type':'object','properties':{'path':{'type':'string'},'source':{'type':'string','enum':['live','staged']}},'required':['path']},'annotations':{'readOnlyHint':true,'openWorldHint':false}}")
-    (57 "{'name':'adamant_search','title':'Find text in files','description':'Path, number and text of every line that contains the text, at most 100 lines and 200 bytes of each; more says that there are others. Case counts. prefix: only paths that start like this. source staged: with your drafts instead of the files that they replace. Needs READ on /web.','inputSchema':{'type':'object','properties':{'text':{'type':'string','maxLength':128},'prefix':{'type':'string'},'source':{'type':'string','enum':['live','staged']}},'required':['text']},'annotations':{'readOnlyHint':true,'openWorldHint':false}}")
-    (8 "{'name':'adamant_put_file','title':'Write a file','description':'Draft a whole text file, new or replaced; commit true publishes all your drafts now. if_etag: refuse unless the file is still the version that you read. Needs WRITE on /web, and COMMIT to commit.','inputSchema':{'type':'object','properties':{'path':{'type':'string','description':'starts with /'},'content':{'type':'string'},'if_etag':{'type':'string','description':'refuse unless the file is still the version with this ETag'},'commit':{'type':'boolean'}},'required':['path','content']},'annotations':{'readOnlyHint':false,'destructiveHint':false,'idempotentHint':true,'openWorldHint':false}}")
-    (39 "{'name':'adamant_edit_file','title':'Edit a file','description':'Replace text in a file without sending the rest of it. old has to be in the file exactly once; all true replaces every place. The result is a draft, as with adamant_put_file. Needs READ and WRITE on /web, and COMMIT to commit.','inputSchema':{'type':'object','properties':{'path':{'type':'string'},'old':{'type':'string'},'new':{'type':'string'},'all':{'type':'boolean'},'if_etag':{'type':'string','description':'refuse unless the file is still the version with this ETag'},'commit':{'type':'boolean'}},'required':['path','old','new']},'annotations':{'readOnlyHint':false,'destructiveHint':false,'openWorldHint':false}}")
-    (9 "{'name':'adamant_delete_file','title':'Delete a file','description':'Draft the removal of a file; if_etag and commit as in adamant_put_file. Needs WRITE on /web, and COMMIT to commit.','inputSchema':{'type':'object','properties':{'path':{'type':'string'},'if_etag':{'type':'string','description':'refuse unless the file is still the version with this ETag'},'commit':{'type':'boolean'}},'required':['path']},'annotations':{'readOnlyHint':false,'destructiveHint':true,'openWorldHint':false}}")
-    (11 "{'name':'adamant_commit','title':'Commit','description':'Write your drafts, records and services as one new generation: all of it or nothing. The answer names the files and records. 409 names a file that changed after you drafted it. Needs COMMIT and every namespace that has uncommitted records or services.','inputSchema':{'type':'object','properties':{}},'annotations':{'readOnlyHint':false,'destructiveHint':false,'openWorldHint':false}}")
-    (12 "{'name':'adamant_rollback','title':'Drop uncommitted changes','description':'Drop every uncommitted draft, record and service of this session and return to the committed state, or with path only the draft of that file. Needs WRITE on /web.','inputSchema':{'type':'object','properties':{'path':{'type':'string'}}},'annotations':{'readOnlyHint':false,'destructiveHint':true,'openWorldHint':false}}")
-    (13 "{'name':'adamant_snapshot_create','title':'Create a snapshot','description':'Commit records and services and keep the state as a snapshot, without drafts; returns its slot. Needs COMMIT on /dump and every namespace that has uncommitted records or services.','inputSchema':{'type':'object','properties':{}},'annotations':{'readOnlyHint':false,'destructiveHint':false,'openWorldHint':false}}")
-    (14 "{'name':'adamant_snapshot_restore','title':'Restore a snapshot','description':'Return files, records and services to snapshot slot 0 to 7, at once and committed. Needs COMMIT and ADMIN on /web, /kv, /dump and /srv.','inputSchema':{'type':'object','properties':{'slot':{'type':'integer','minimum':0,'maximum':7}},'required':['slot']},'annotations':{'readOnlyHint':false,'destructiveHint':true,'openWorldHint':false}}")
-    (15 "{'name':'adamant_kv_get','title':'Read a record','description':'Read a record and its version, your own uncommitted ones included; uncommitted_by is there only while the value is not durable. Needs READ on /kv.','inputSchema':{'type':'object','properties':{'key':{'type':'string'}},'required':['key']},'annotations':{'readOnlyHint':true,'openWorldHint':false}}")
-    (25 "{'name':'adamant_kv_scan','title':'List records','description':'List records with values and versions, optionally by key prefix, your own uncommitted ones included. Needs READ on /kv.','inputSchema':{'type':'object','properties':{'prefix':{'type':'string'}}},'annotations':{'readOnlyHint':true,'openWorldHint':false}}")
-    (16 "{'name':'adamant_kv_put','title':'Write a record','description':'Write a record; commit true also commits. cas_mode 0 writes always, 1 only when the version is expected_version, 2 only when the key is new. Needs WRITE on /kv, and COMMIT to commit.','inputSchema':{'type':'object','properties':{'key':{'type':'string'},'value':{'type':'string'},'cas_mode':{'type':'integer','enum':[0,1,2]},'expected_version':{'type':'integer'},'commit':{'type':'boolean'}},'required':['key','value']},'annotations':{'readOnlyHint':false,'destructiveHint':false,'openWorldHint':false}}")
-    (17 "{'name':'adamant_service_deploy','title':'Deploy a service','description':'Bind a service to the next free port of /srv: a built-in handler and the record it works on. handler_op, with p = param and v = the record as a number: 1 p+v, 2 v+1, 3 hash of p and v, 4 p*v, 5 p limited to 0..v, 6 larger of p and v, 7 v-p if v is at least p; 1, 2, 6 and 7 store the result. module_sha256 is the digest of that handler from adamant_status with full. plumb true lets adamant_plumb run it; kv_read and kv_write open kv_key to it. Needs EXEC on /srv, EXEC on /plumb for plumb, your own rights on /kv for the record, and COMMIT to commit.','inputSchema':{'type':'object','properties':{'route':{'type':'string','description':'/api/<name>, the name of the service'},'handler_op':{'type':'integer','minimum':1,'maximum':7},'module_sha256':{'type':'string'},'kv_key':{'type':'string'},'kv_read':{'type':'boolean'},'kv_write':{'type':'boolean'},'plumb':{'type':'boolean'},'commit':{'type':'boolean'}},'required':['route','handler_op','module_sha256']},'annotations':{'readOnlyHint':false,'destructiveHint':false,'openWorldHint':false}}")
-    (24 "{'name':'adamant_plumb','title':'Run a service','description':'Send param to the service on port dst_port of /srv, if it was deployed with plumb, and get its result. Needs WRITE on /plumb and every right on /kv that the service uses.','inputSchema':{'type':'object','properties':{'dst_port':{'type':'integer'},'param':{'type':'integer'}},'required':['dst_port']},'annotations':{'readOnlyHint':false,'destructiveHint':false,'openWorldHint':false}}")
-    (23 "{'name':'adamant_rcpu_eval','title':'Run a handler once','description':'Run a built-in handler (see adamant_service_deploy) once without deploying it. kv_key needs READ on /kv, and WRITE for a handler that stores its result. Needs EXEC on /srv.','inputSchema':{'type':'object','properties':{'handler_op':{'type':'integer','minimum':1,'maximum':7},'param':{'type':'integer'},'kv_key':{'type':'string'},'ns_mask':{'type':'integer'},'module_sha256':{'type':'string'}},'required':['handler_op']},'annotations':{'readOnlyHint':false,'destructiveHint':false,'openWorldHint':false}}")
-    (21 "{'name':'adamant_ns_walk','title':'Read a namespace path','description':'Read a path of the namespace. / lists your trees, /web, /kv, /dump, /srv, /plumb and /sys what is in them; /web/<path>, /kv/<prefix>, /dump/<0..7>/web/<path>, /dump/<0..7>/kv/<key>, /factotum/pub, /sys/status and /sys/audit are read. Needs READ on the tree, inside /dump also on /web or /kv.','inputSchema':{'type':'object','properties':{'path':{'type':'string'}},'required':['path']},'annotations':{'readOnlyHint':true,'openWorldHint':false}}")
-    (19 "{'name':'adamant_audit_logs','title':'Audit log','description':'The hash-chained log of changes, each with the path or key it was about, and the log of refusals. principal: 0 nobody, 1 owner, from 16 the number of a seal. Needs READ on /sys.','inputSchema':{'type':'object','properties':{}},'annotations':{'readOnlyHint':true,'openWorldHint':false}}")
-    (60 "{'name':'adamant_task','title':'Work of a seal','description':'What a seal is for, how far it is, and its branch (adamant_about topic tasks). principal: a seal made from yours, else your own. resume: all that whoever continues needs, in one answer: goal, inputs as they are now, last checkpoint, branch, unknown orders, budget, what comes next. checkpoint: note, questions and refs (/web or /kv names) for whoever continues. handoff: a new seal for the same work; the old one ends at once. goal: replace the goal of a seal that you made. events: journal entries after number after. In a branch: changes; try: tool with arguments as the branch would do it; check: run the checks of the goal; rebase: onto what is published now; drop: take back the change at, or all. adopt: publish branch principal with version and generation as they were checked, in one commit; that ends its seal.','inputSchema':{'type':'object','properties':{'op':{'type':'string','enum':['resume','checkpoint','handoff','goal','events','changes','try','check','rebase','drop','adopt']},'principal':{'type':'integer'},'note':{'type':'string'},'questions':{'type':'array','items':{'type':'string'}},'refs':{'type':'array','items':{'type':'string'}},'goal':{'type':'object'},'after':{'type':'integer'},'tool':{'type':'string'},'arguments':{'type':'object'},'at':{'type':'string'},'version':{'type':'integer'},'generation':{'type':'integer'}},'required':['op']},'annotations':{'readOnlyHint':false,'destructiveHint':true,'openWorldHint':false}}")
-    (22 "{'name':'adamant_factotum','title':'Keys and seals','description':'pubkeys: public keys of this machine, READ. sign: Ed25519 signature over ADAMANT-ATTEST-v1 and challenge, SIGN. mint_cap: a capability seal with rights, ttl_s and ns_mask or path for another process (adamant_about topic rights), ADMIN; path limits it to one part of /web or /kv. list_caps: the seals made from yours, by whom, and what they may do, ADMIN. revoke_cap: end the seal with number principal, one of those, and every seal made from it, ADMIN. journal: what your seal and those made from it have made durable, or only principal, ADMIN. give: add budget to the seal with number principal, which you made, ADMIN. revoke_all: end every seal, owner only. order: reserve amount of your budget and get a signed text for the recipient named by the record to, SIGN; the same id again gives the same text and never a second order. orders: those of your seal and of seals made from it, or only the unknown ones, SIGN. receipt: how order number ended, with the signature of the recipient, SIGN. settle: the same without one, owner only (topic orders). With mint_cap also: budget, what the seal may use up, taken from yours: seals (live ones made from it), writes (durable steps), bytes, orders, amount, steps; write, a path below which alone it writes; order, whom its orders may go to; for, owner only: who asked for the seal (topic budgets); branch true: what the seal does stays its own until you adopt it, and goal, what it is for (topic tasks).','inputSchema':{'type':'object','properties':{'op':{'type':'string','enum':['pubkeys','sign','mint_cap','list_caps','revoke_cap','journal','give','revoke_all','order','orders','receipt','settle']},'challenge':{'type':'string'},'principal':{'type':'integer'},'rights':{'type':'integer'},'ns_mask':{'type':'integer'},'path':{'type':'string'},'ttl_s':{'type':'integer'},'budget':{'type':'object','properties':{'seals':{'type':'integer'},'writes':{'type':'integer'},'bytes':{'type':'integer'},'orders':{'type':'integer'},'amount':{'type':'integer'},'steps':{'type':'integer'}}},'write':{'type':'string'},'order':{'type':'object','properties':{'to':{'type':'string'},'max':{'type':'integer'},'unit':{'type':'string'}}},'for':{'type':'string'},'branch':{'type':'boolean'},'goal':{'type':'object'},'id':{'type':'string'},'to':{'type':'string'},'amount':{'type':'integer'},'what':{'type':'string'},'unknown':{'type':'boolean'},'number':{'type':'integer'},'state':{'type':'string','enum':['settled','void']},'charged':{'type':'integer'},'signature':{'type':'string'}},'required':['op']},'annotations':{'readOnlyHint':false,'destructiveHint':true,'openWorldHint':false}}")
-    (20 "{'name':'adamant_system_power','title':'Restart or shut down','description':'Commit your changes, unless commit is false, and restart the machine or shut it down. After a shutdown this process answers nothing but adamant_about until it is started again. Needs UPGRADE on /sys, and COMMIT to commit.','inputSchema':{'type':'object','properties':{'action':{'type':'string','enum':['reboot','shutdown']},'commit':{'type':'boolean'}},'required':['action']},'annotations':{'readOnlyHint':false,'destructiveHint':true,'openWorldHint':false}}")
-    (_ "{}"))
+; The tools of the other builds by the same names (../wasm/catalog.bfc), without the three that set up a web server, its certificate and a network.
 ; Orders are in the record, so none is lost or numbered twice.
 fn keeps_orders()->B:true
+fn uart_hello()->Bytes:b""
+fn uart_live()->Bytes:b""
+fn about_more(Bytes)->Bytes:b""
 fn entry_of(I)->Bytes:(@q (@tool_text $0))
 fn tools_all()->Bytes:
   (@j (list Bytes (@s "{\"tools\":[") (@entry_of 27) b"2c" (@entry_of 5) b"2c" (@entry_of 6) b"2c" (@entry_of 7) b"2c" (@entry_of 57) b"2c" (@entry_of 8) b"2c" (@entry_of 39) b"2c" (@entry_of 9) b"2c" (@entry_of 11) b"2c" (@entry_of 60) b"2c" (@entry_of 12) b"2c" (@entry_of 13) b"2c" (@entry_of 14) b"2c" (@entry_of 15) b"2c" (@entry_of 25) b"2c" (@entry_of 16) b"2c" (@entry_of 17) b"2c" (@entry_of 24) b"2c" (@entry_of 23) b"2c" (@entry_of 21) b"2c" (@entry_of 19) b"2c" (@entry_of 22) b"2c" (@entry_of 20) (@s "]}")))
@@ -139,14 +86,14 @@ fn tool_no(Bytes)->I:
 ;                 "PARLEY01" had neither: its seals have no lineage, and all of them have ended.
 ; <record> is <number>-<random>, or 0 until the machine has made its first commit, which is part of its first start: only a
 ; commit reserves the versions that records get.
-fn dir_ok(Bytes I)->B ~ (clamp (- (bytes_len $0) $1) 0 4096):
+fn dir_ok(Bytes I)->B ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
   (if (>= $1 (bytes_len $0)) (& (== (@at $0 0) 47) (<= (bytes_len $0) 800))
     (let ((c (@at $0 $1))) (if (| (< c 32) (| (== c 127) (>= $1 800))) false (@dir_ok $0 (+ $1 1)))))
 fn m_path(S S)->S:(@cat $0 (@cat "/machine/" $1))
 fn sure((+ S B))->B:(match $0 ((_) false) ((b) b))
 fn rand32()->Bytes eff(fs.read):(match (fs_read "@rand:32") ((_) b"") ((b) b))
 ; The record in force; "" = there is none. A listing can miss a name that is being renamed, so it is read again.
-fn token(S I)->S eff(fs.read) ~ (clamp $1 0 100):
+fn token(S I)->S eff(fs.read) ~ (clamp $1 0 4611686018427387904):
   (let ((l (match (fs_read (@cat "@dir:" (@m_path $0 ""))) ((_) b"") ((b) (bytes_concat b"0a" b)))) (i (@find l (@s "\nnow.") 0)))
     (if (>= i 0) (@txt (@sl l (+ i 5) (@find l b"0a" (+ i 1))))
       (if (| (<= $1 0) (== (bytes_len l) 0)) "" (@token $0 (- $1 1)))))
@@ -162,54 +109,8 @@ fn birth(S)->B eff(fs.read fs.write net clock):
                (if d true
                  (let ((_a (fs_remove (@cat t "/key"))) (_b (fs_remove (@cat t "/now.0"))) (_c (fs_remove t))) false)))))))
 
-; What a record names besides table and journal, 56 bytes: rollback floor, seal epoch, last seal. The first 40 name the image.
-fn mark(Os)->Bytes:(@j (list Bytes (@rb $0 296 8) (@rb $0 1552 32) (@rb $0 8 16)))
-; Is there nothing to store? Table and journal are compared where they are.
-fn same(Os Os)->B:(if (== (@mark $0) (@mark $1)) (if (== (.8 $0) (.8 $1)) (if (== (.9 $0) (.9 $1)) (if (== (.10 $0) (.10 $1)) (== (.11 $0) (.11 $1)) false) false) false) false)
-fn rec_mac(Bytes Bytes)->Bytes:(@hmac (@sl $0 0 32) (bytes_concat (@s "PARLEY-RECORD") $1))
-; Key of the rows and of the journal, as root_keys makes it from key file $0
-fn aud_key(Bytes)->Bytes:(@hmac (@sl $0 0 32) (bytes_concat (@s "ADAMANT-KEY-AUD") b"00"))
-; MAC of the row at $2 of $1, which has $3 bytes: 640 a task, 512 an order. Then $1 with those that are not worked out yet, from $2 on.
-fn row_mac(Bytes Bytes I I)->Bytes:(@hmac $0 (@j (list Bytes (@s (if (== $3 640) "ADAMANT-TASK" "ADAMANT-ORDER")) b"00" (@sl $1 $2 (- (+ $2 $3) 32)))))
-fn row_end(I I)->I:(+ $0 (if (== $1 640) 640 512))
-fn sealed(Bytes Bytes I I)->Bytes ~ (clamp (- (bytes_len $1) $2) 0 40960):
-  (let ((e (@row_end $2 $3)))
-    (if (>= $2 (bytes_len $1)) $1
-      (@sealed $0 (if (== (@sl $1 (- e 32) e) (@zeros 32)) (@put $1 (- e 32) (@row_mac $0 $1 $2 $3)) $1) (@row_end $2 $3) $3)))
-; Do the rows of $1 have their MACs? Those that the known $2 has at the same place are not worked out again.
-fn rows_ok(Bytes Bytes Bytes I I)->B ~ (clamp (- (bytes_len $1) $3) 0 40960):
-  (let ((e (@row_end $3 $4)))
-    (if (>= $3 (bytes_len $1)) true
-      (if (if (== (@sl $1 $3 e) (@sl $2 $3 e)) true (== (@sl $1 (- e 32) e) (@row_mac $0 $1 $3 $4))) (@rows_ok $0 $1 $2 (@row_end $3 $4) $4) false)))
-fn row_macs(Bytes I I Bytes)->Bytes ~ (clamp (- (bytes_len $0) $1) 0 40960):
-  (let ((e (@row_end $1 $2))) (if (>= $1 (bytes_len $0)) $3 (@row_macs $0 (@row_end $1 $2) $2 (bytes_concat $3 (@sl $0 (- e 32) e)))))
-; HMAC of a record with the head $1, the table $2, the journal $3, the orders $4 and the papers $5
-fn head_mac(Bytes Bytes Bytes Bytes Bytes Bytes)->Bytes:(@rec_mac $0 (@j (list Bytes $1 (@row_macs $2 0 640 b"") (@sl $3 0 72) (@sl $4 0 8) (@row_macs $4 8 512 b"") (@pap_macs $5 0 b""))))
-; What precedes the image in a record: $1 = machine, $2 = the record that has the image, empty: this one.
-fn rec_head(Bytes Os S)->Bytes:
-  (let ((t (.8 $1)) (g (.9 $1)) (d (.10 $1)) (p (.11 $1)) (h (@j (list Bytes (@s "PARLEY02") (@mark $1) (@st64 (bytes_len t)) (@st64 (bytes_len g)) (@st64 (bytes_len d)) (@st64 (bytes_len p)) (@fit (@s $2) 40)))))
-    (@j (list Bytes h (@head_mac $0 h t g d p) t g d p)))
-fn rec_old(Bytes)->B:(@has $0 0 (@s "PARLEY01"))
-; Length of what precedes the image, in a record that rec_ok accepts.
-fn rec_len(Bytes)->I:(if (@rec_old $0) 96 (w+ (w+ 168 (@ld64 $0 88)) (w+ (@ld64 $0 80) (w+ (@ld64 $0 64) (@ld64 $0 72)))))
-; Table (0), journal (1), orders (2) or papers (3) of record $0, whose lengths can be right.
-fn rec_part(Bytes I)->Bytes:
-  (let ((g (+ 168 (@ld64 $0 64))) (d (+ g (@ld64 $0 72))) (p (+ d (@ld64 $0 80)))) (case $1 (0 (@sl $0 168 g)) (1 (@sl $0 g d)) (2 (@sl $0 d p)) (_ (@sl $0 p (@rec_len $0)))))
-fn rec_fits(Bytes)->B:
-  (if (& (@has $0 0 (@s "PARLEY02")) (& (& (>= (@ld64 $0 88) 0) (<= (@ld64 $0 88) 8388608)) (& (@ods_size (@ld64 $0 80)) (& (@lin_size (@ld64 $0 64)) (@jrn_size (@ld64 $0 72)))))) (>= (bytes_len $0) (@rec_len $0)) false)
-; Is record $1 one of the machine with key file $0? $2 = a state whose table, journal, orders and papers are known to be right.
-fn rec_ok(Bytes Bytes Os)->B:
-  (if (@rec_old $1) (== (@sl $1 64 96) (@rec_mac $0 (@sl $1 0 64)))
-    (if (! (@rec_fits $1)) false
-      (let ((t (@rec_part $1 0)) (g (@rec_part $1 1)) (d (@rec_part $1 2)) (p (@rec_part $1 3)) (k (@aud_key $0)))
-        (if (if (@paps_fit p 0) (! (== (@sl $1 136 168) (@head_mac $0 (@sl $1 0 136) t g d p))) true) false
-          (if (@rows_ok k t (.8 $2) 0 640) (if (@rows_ok k d (.10 $2) 8 512) (if (@paps_ok k p (.11 $2) 0) (@jrn_ok k g (.9 $2)) false) false) false)))))
-; The record that has the image, empty: this one.
-fn rec_img(Bytes)->S:(if (@rec_old $0) "" (let ((n (@sl $0 96 136))) (@txt (@sl n 0 (@find n b"00" 0)))))
-; State $0 with what precedes the image in record $1.
-fn with_head(Os Bytes)->Os:
-  (let ((o (@w (@w $0 8 (@ld64 $1 48)) 16 (@ld64 $1 56))))
-    (if (@rec_old $1) (@wlin o b"") (@wpaps (@wods (@wjrn (@wlin o (@rec_part $1 0)) (@rec_part $1 1)) (@rec_part $1 2)) (@rec_part $1 3))))
+; Is record $1 one of the machine with key file $0? $2 as in rec_ok.
+fn mine_ok(Bytes Bytes Os)->B:(@rec_ok $0 $1 $2 (@aud_key $0))
 ; Time of the machine: microseconds since its birth, the same for every process, so seals expire in all of them.
 fn ticks(Bytes I)->I:(let ((d (- $1 (@ld64 $0 32)))) (if (< d 0) 0 (* (if (> d 4000000000000) 4000000000000 d) 1000)))
 ; Start the machine of key file $0 from record $1 (empty: new) and disk image $2. $3 = fresh random bytes, $4 = now.
@@ -226,7 +127,7 @@ fn stop(Pl S Bytes)->Pl:(tup (.0 $0) (.1 $0) $1 (@blank) (.4 $0) $2 "")
 fn is_dirty(Pl)->B:(!= (@r (.3 $0) 1000) 0)
 ; Remove records that can no longer be in force: those numbered up to $3 except $1 and $2, which has its image. A process that is still
 ; writing one of these has lost already, because now.<record> has moved on.
-fn sweep(S S S I Bytes I)->I eff(fs.write) ~ (clamp (- (bytes_len $4) $5) 0 1073741824):
+fn sweep(S S S I Bytes I)->I eff(fs.write) ~ (clamp (- (bytes_len $4) $5) 0 4611686018427387904):
   (let ((i (@find $4 (@s "\ndisk.") $5)))
     (if (< i 0) 0
       (let ((e (@find $4 b"0a" (+ i 1))) (x (@sl $4 (+ i 6) e)))
@@ -236,7 +137,7 @@ fn sweep(S S S I Bytes I)->I eff(fs.write) ~ (clamp (- (bytes_len $4) $5) 0 1073
 ; 2 = not stored, 3 = stored, but the drive did not confirm it. The image is written only when a volume has changed.
 fn keep(Pl Os)->(* I Pl) eff(fs.read fs.write):
   (if (@same (.3 $0) $1) (tup 0 (@set_os $0 $1))
-    (let ((was (@mark (.3 $0))) (is (@mark $1)) (o (@wpaps (@wods (@wlin $1 (@sealed (@rb $1 1104 32) (.8 $1) 0 640)) (@sealed (@rb $1 1104 32) (.10 $1) 8 512)) (@paps_sealed (@rb $1 1104 32) (.11 $1) 0))) (n (+ (@u64 (@s (.2 $0))) 1)) (f (@rand32)) (id (@cat (i64_to_str n) (@cat "-" (@txt (@hexb (@sl f 0 8)))))) (d (@m_path (.0 $0) (@cat "disk." id)))
+    (let ((was (@mark (.3 $0))) (is (@mark $1)) (o (@rec_sealed $1)) (n (+ (@u64 (@s (.2 $0))) 1)) (f (@rand32)) (id (@cat (i64_to_str n) (@cat "-" (@txt (@hexb (@sl f 0 8)))))) (d (@m_path (.0 $0) (@cat "disk." id)))
             (im (if (== (@sl was 0 40) (@sl is 0 40)) (.6 $0) "")) (nx (tup (.0 $0) (.1 $0) id o (.4 $0) b"" (if (== im "") id im))) (h (@rec_head (.1 $0) o im)))
         (if (| (== (@r $1 32) 2) (!= (bytes_len f) 32)) (tup 2 $0)
           (match (fs_write d (if (== im "") (bytes_concat h (@disk_image $1)) h) false)
@@ -248,27 +149,27 @@ fn keep(Pl Os)->(* I Pl) eff(fs.read fs.write):
                           (let ((_x (fs_remove d))) (tup 1 $0))))))))))
 
 ; First commit of the new machine $0, unless another process makes it.
-fn first(Pl I)->Pl eff(fs.read fs.write clock) ~ (clamp $1 0 100):
+fn first(Pl I)->Pl eff(fs.read fs.write clock) ~ (clamp $1 0 4611686018427387904):
   (let ((c (@commit (.3 $0) (@settled (.3 $0)) 11 (@own_grant))) (k (if (== (.1 c) 1) (@keep $0 (.0 c)) (tup 2 $0))))
     (case (.0 k) (0 (.1 k)) (1 (if (<= $1 0) (@stop $0 "" (@no "busy" "Other processes kept starting this machine; try again.")) (@load $0 (- $1 1))))
       (_ (@stop $0 "" (@no "storage_unavailable" "The state directory cannot be written.")))))
 ; The record in force: (name, content), or ("", empty) when it cannot be read; "0" has none. A record can be replaced between finding its
 ; name and reading it.
-fn newest(S I)->(* S Bytes) eff(fs.read) ~ (clamp $1 0 100):
+fn newest(S I)->(* S Bytes) eff(fs.read) ~ (clamp $1 0 4611686018427387904):
   (let ((t (@token $0 50)))
     (if (| (== t "") (== t "0")) (tup t b"")
       (match (fs_read (@m_path $0 (@cat "disk." t))) ((_) (if (<= $1 0) (tup "" b"") (@newest $0 (- $1 1)))) ((b) (tup t b)))))
 ; Load the record in force. $1 = attempts left
-fn load(Pl I)->Pl eff(fs.read fs.write clock) ~ (clamp $1 0 100):(@load_x $0 (@newest (.0 $0) 50) (- $1 1))
-fn load_x(Pl (* S Bytes) I)->Pl eff(fs.read fs.write clock) ~ (clamp $2 0 100):
+fn load(Pl I)->Pl eff(fs.read fs.write clock) ~ (clamp $1 0 4611686018427387904):(@load_x $0 (@newest (.0 $0) 50) (- $1 1))
+fn load_x(Pl (* S Bytes) I)->Pl eff(fs.read fs.write clock) ~ (clamp $2 0 4611686018427387904):
   (let ((t (.0 $1)) (r (.1 $1)) (new (== t "0")) (k (match (fs_read (@m_path (.0 $0) "key")) ((_) b"") ((b) b))) (f (@rand32)))
     (if (| (< (bytes_len k) 41) (!= (bytes_len f) 32)) (@stop $0 "" (@no "storage_unavailable" "The key file of the state directory cannot be read."))
       (if (== t "") (@stop $0 "" (@no "storage_unavailable" "The state directory has no current record that can be read."))
-        (if (& (! new) (! (@rec_ok k r (@blank)))) (@damaged $0)
+        (if (& (! new) (! (@mine_ok k r (@blank)))) (@damaged $0)
           (let ((im (if new "" (@rec_img r))) (h (if (== im "") r (match (fs_read (@m_path (.0 $0) (@cat "disk." im))) ((_) b"") ((b) b)))))
             (if (& (! new) (== (bytes_len h) 0))
               (if (<= $2 1) (@stop $0 "" (@no "storage_unavailable" "The disk image of the current record cannot be read.")) (@load $0 (- $2 1)))
-              (if (& (!= im "") (! (@rec_ok k h (@blank)))) (@damaged $0)
+              (if (& (!= im "") (! (@mine_ok k h (@blank)))) (@damaged $0)
                 (let ((p (tup (.0 $0) k t (@start k r (if new b"" (@from h (@rec_len h))) f (clock_now)) (.4 $0) b"" (if (== im "") t im))))
                   (if (! new) p (if (<= $2 1) (@stop $0 "" (@no "busy" "Other processes kept starting this machine; try again.")) (@first p (- $2 1))))))))))))
 fn damaged(Pl)->Pl:(@stop $0 "" (@no "storage_damaged" "The current record is damaged or belongs to another key. Nothing was changed."))
@@ -281,7 +182,7 @@ fn fresh(Pl)->Pl eff(fs.read fs.write net clock):
   (if (== (.2 $0) "off") $0
     (if (| (!= (bytes_len (.5 $0)) 0) (== (.2 $0) "")) (@fresh_1 $0)
       (if (== (@token (.0 $0) 50) (.2 $0)) $0
-        (let ((x (@newest (.0 $0) 50)) (ok (@rec_ok (.1 $0) (.1 x) (.3 $0))))
+        (let ((x (@newest (.0 $0) 50)) (ok (@mine_ok (.1 $0) (.1 x) (.3 $0))))
           (if (if ok (== (@rec_img (.1 x)) (.6 $0)) false) (tup (.0 $0) (.1 $0) (.0 x) (@with_head (.3 $0) (.1 x)) (.4 $0) b"" (.6 $0))
             (if (@is_dirty $0) (@set_os $0 (if ok (@with_head (.3 $0) (.1 x)) (@wlin (@w (.3 $0) 8 0) b"")))
               (let ((p (@load_x $0 x 50))) (if (!= (bytes_len (.5 p)) 0) p (@set_os p (@dirt (@wdrafts (.3 p) (.2 (.3 $0)))))))))))))
@@ -307,7 +208,7 @@ fn asked(Os I Bytes)->Vr:
 ; against another process and had no record or service to lose. After a rollback of everything the committed state is loaded again:
 ; the tool itself drops drafts only, and records and services that nobody has committed would stay visible here. The matrix asks
 ; for a right on /web, but records that only this process has can be dropped by whoever wrote them.
-fn use(Pl I Bytes I)->(* Pl I Bytes) eff(fs.read fs.write net clock) ~ (clamp $3 0 100):
+fn use(Pl I Bytes I)->(* Pl I Bytes) eff(fs.read fs.write net clock) ~ (clamp $3 0 4611686018427387904):
   (let ((p (@fresh $0)))
     (if (!= (bytes_len (.5 p)) 0) (tup p 503 (.5 p))
       (let ((o (@seat p (clock_now))) (t (@asked o $1 $2))
@@ -330,10 +231,10 @@ fn power(Pl I Bytes)->(* Pl I Bytes):
 
 ; --- files as resources ---------------------------------------------------------------------------
 fn uri_plain(I)->B:(& (& (> $0 32) (< $0 123)) (& (!= $0 37) (& (!= $0 60) (& (!= $0 62) (& (!= $0 94) (!= $0 96))))))
-fn uri_enc(Bytes I Bytes)->Bytes ~ (clamp (- (bytes_len $0) $1) 0 4096):
+fn uri_enc(Bytes I Bytes)->Bytes ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
   (if (>= $1 (bytes_len $0)) $2
     (let ((c (@at $0 $1))) (@uri_enc $0 (+ $1 1) (bytes_concat $2 (if (@uri_plain c) (@b1 c) (bytes_concat b"25" (@hex8 c)))))))
-fn uri_dec(Bytes I Bytes)->Bytes ~ (clamp (- (bytes_len $0) $1) 0 4096):
+fn uri_dec(Bytes I Bytes)->Bytes ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
   (if (>= $1 (bytes_len $0)) $2
     (if (!= (@at $0 $1) 37) (@uri_dec $0 (+ $1 1) (bytes_concat $2 (@sl $0 $1 (+ $1 1))))
       (let ((h (@unhex (@sl $0 (+ $1 1) (+ $1 3))))) (if (!= (.0 h) 1) b"" (@uri_dec $0 (+ $1 3) (bytes_concat $2 (.1 h)))))))
@@ -370,7 +271,7 @@ fn hello(Pl Bytes I)->Bytes:
     (@q "'}")))
 fn b64_ch(I)->Bytes:(let ((i (band $0 63))) (@sl (@s "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/") i (+ i 1)))
 ; Base64 of bytes $1..$2; a part that is cut off has a length divisible by 3.
-fn b64_of(Bytes I I)->Bytes ~ (clamp (- $2 $1) 0 1073741824):
+fn b64_of(Bytes I I)->Bytes ~ (clamp (- $2 $1) 0 4611686018427387904):
   (let ((n (- $2 $1)))
     (if (<= n 0) b""
       (if (> n 3) (let ((m (+ $1 (* 3 (/ (+ (/ n 3) 1) 2))))) (bytes_concat (@b64_of $0 $1 m) (@b64_of $0 m $2)))

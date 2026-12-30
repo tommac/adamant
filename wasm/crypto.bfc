@@ -154,7 +154,7 @@ fn msub([I] [I] [I])->[I]:
   (let ((d (@sub_l $0 $1 0 0 (list_new I))))
     (if (== (.1 d) 0) (.0 d) (@add_l (.0 d) $2 0 0 (list_new I))))
 fn one16()->[I]:(@limbs b"01" 0 (list_new I))
-fn mpow_l([I] Bytes [I] I I [I])->[I] ~ (clamp (+ $4 1) 0 256):
+fn mpow_l([I] Bytes [I] I I [I])->[I] ~ (clamp (+ $4 1) 0 4611686018427387904):
   (if (< $4 0) $5
     (let ((q (@mm $5 $5 $2 $3)))
       (@mpow_l $0 $1 $2 $3 (- $4 1) (if (== (@bit $1 $4) 1) (@mm q $0 $2 $3) q))))
@@ -191,7 +191,7 @@ fn pj_addg(Pj [I] [I] [I] [I])->Pj:
         (let ((hh (@mm h h m 1)) (h3 (@mm h hh m 1)) (v (@mm x hh m 1))
               (x3 (@msub (@msub (@mm r r m 1) h3 m) (@madd v v m) m)))
           (tup x3 (@msub (@mm r (@msub v x3 m) m 1) (@mm y h3 m 1) m) (@mm z h m 1))))))
-fn pj_mulg(Bytes I Pj [I] [I] [I] [I])->Pj ~ (clamp (+ $1 1) 0 256):
+fn pj_mulg(Bytes I Pj [I] [I] [I] [I])->Pj ~ (clamp (+ $1 1) 0 4611686018427387904):
   (if (< $1 0) $2
     (let ((d (@pj_dbl $2 $6)))
       (@pj_mulg $0 (- $1 1) (if (== (@bit $0 $1) 1) (@pj_addg d $3 $4 $5 $6) d) $3 $4 $5 $6)))
@@ -266,7 +266,7 @@ fn fsel([I] [I] I I [I])->[I] ~ (clamp (- 16 $3) 0 16):
   (if (>= $3 16) $4
     (@fsel $0 $1 $2 (+ $3 1) (list_push $4 (@fe_ct_select (@li $0 $3) (@li $1 $3) $2))))
 fn fc([I] [I] I)->[I]:(@fsel $0 $1 $2 0 (list_new I))
-fn finv_l([I] [I] I)->[I] ~ (clamp (+ $2 1) 0 254):
+fn finv_l([I] [I] I)->[I] ~ (clamp (+ $2 1) 0 4611686018427387904):
   (if (< $2 0) $1
     (let ((q (@fm $1 $1)))
       (@finv_l $0 (if (| (== $2 2) (== $2 4)) q (@fm q $0)) (- $2 1))))
@@ -295,7 +295,7 @@ fn pe_add(Pe Pe [I])->Pe:
     (tup (@fm e f) (@fm h g) (@fm g f) (@fm e h)))
 fn pe_sel(Pe Pe I)->Pe:
   (tup (@fc (.0 $0) (.0 $1) $2) (@fc (.1 $0) (.1 $1) $2) (@fc (.2 $0) (.2 $1) $2) (@fc (.3 $0) (.3 $1) $2))
-fn pe_mul(Bytes I Pe Pe [I])->Pe ~ (clamp (+ $1 1) 0 256):
+fn pe_mul(Bytes I Pe Pe [I])->Pe ~ (clamp (+ $1 1) 0 4611686018427387904):
   (if (< $1 0) $2
     (let ((r (@bit $0 $1))
           (p (@pe_sel $2 $3 r)) (q (@pe_sel $3 $2 r))
@@ -334,7 +334,7 @@ fn ed_sign(Bytes Bytes Bytes)->Bytes:
     (bytes_concat rp (@unlimbs (@mm sm (@one16) m 32283) 0 b"")))
 
 ; $0 to the power 2^252 - 3, from bit $2 on; $1 = so far
-fn fp58([I] [I] I)->[I] ~ (clamp (+ $2 1) 0 252):
+fn fp58([I] [I] I)->[I] ~ (clamp (+ $2 1) 0 4611686018427387904):
   (if (< $2 0) $1 (let ((q (@fm $1 $1))) (@fp58 $0 (if (== $2 1) q (@fm q $0)) (- $2 1))))
 ; The point whose bytes are $0, with its x negated: (it, 1), or 0 when they are none (RFC 8032, 5.1.3).
 fn pe_unpack_neg(Bytes)->(* Pe I):

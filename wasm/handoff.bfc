@@ -29,7 +29,7 @@ fn check_ok(Bytes)->B:
     (let ((n (@jstr $0 (@s "\"tool\"") 60)) (a (@jobj $0 (@t_jkey_args))) (k (@tool_id (.1 n))) (w (@ju $0 (@s "\"status\"") 3)) (h (@jstr $0 (@s "\"has\"") 1024)) (l (@jstr $0 (@s "\"lacks\"") 1024)))
       (if (| (| (!= (.0 n) 1) (== k 0)) (| (== (.0 a) 2) (| (== (.0 w) 2) (| (== (.0 h) 2) (== (.0 l) 2))))) false
         (@br_row (if (== k 22) (@factotum_row (.1 a)) k) (.1 a)))))
-fn checks_ok(Bytes I I)->B ~ (clamp (- (bytes_len $0) $1) 0 4096):
+fn checks_ok(Bytes I I)->B ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
   (if (@arr_done $0 $1) (<= $2 16)
     (let ((e (@val_end $0 $1)) (n (@arr_next $0 e))) (if (| (<= n $1) (! (@check_ok (@sl $0 $1 e)))) false (@checks_ok $0 n (+ $2 1)))))
 fn hex_or_none((* I Bytes))->B:(if (== (.0 $0) 0) true (if (== (.0 $0) 1) (& (== (bytes_len (.1 $0)) 64) (@low_hex (.1 $0) 0)) false))
@@ -39,7 +39,7 @@ fn input_ok(Bytes)->B:
       (if (| (!= (.0 n) 1) (== (bytes_len (.1 n)) 0)) false
         (if (| (!= (.0 a) 1) (| (< k 1) (> k 2))) false (if (| (== (.0 v) 2) (& (== k 1) (== (.0 v) 1))) false (@hex_or_none (@jstr $0 (@s "\"sha256\"") 64)))))))
 ; No two inputs have the same name, so none hides another. $3 = names so far
-fn inputs_ok(Bytes I I [Bytes])->B ~ (clamp (- (bytes_len $0) $1) 0 4096):
+fn inputs_ok(Bytes I I [Bytes])->B ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
   (if (@arr_done $0 $1) (<= $2 16)
     (let ((e (@val_end $0 $1)) (n (@arr_next $0 e)) (x (@sl $0 $1 e)))
       (if (| (<= n $1) (! (@input_ok x))) false
@@ -86,7 +86,7 @@ fn pin_state(Os I Bytes I)->S:
         (if (if (== (.0 h) 1) (!= (.1 h) (@hexb (@sha256 (@rec_data (.1 $0) $3)))) false) "changed"
           (if (if (& (== $1 2) (== (.0 v) 1)) (!= (.1 v) (@ld32 (.1 $0) (w+ $3 4))) false) "changed" "same")))))
 ; The elements of the array at $2 of $1 as they are now: (JSON, what the digest of all is over, how many are not as pinned)
-fn pins_l(Os Bytes I Bytes Bytes I)->(* Bytes Bytes I) ~ (clamp (- (bytes_len $1) $2) 0 8192):
+fn pins_l(Os Bytes I Bytes Bytes I)->(* Bytes Bytes I) ~ (clamp (- (bytes_len $1) $2) 0 4611686018427387904):
   (if (@arr_done $1 $2) (tup $3 $4 $5)
     (let ((e (@val_end $1 $2)) (n (@arr_next $1 e)) (x (@sl $1 $2 e)) (a (@jstr x (@s "\"at\"") 140)) (p (@place (.1 a))) (o (@seen_at $0 (.0 p) (.1 p) (@asker $0))) (nm (.1 (@jstr x (@t_jkey_name) 48))) (st (@pin_state $0 (.0 p) x o)))
       (if (<= n $2) (tup $3 $4 $5)
@@ -102,7 +102,7 @@ fn check_run(Os Bytes)->(* Os B Bytes):
     (tup (@br_settle (.0 t)) ok
       (@j (list Bytes (@s "{\"tool\":\"") (@esc n) (@s "\",\"passed\":") (@tf (if ok 1 0)) (@s ",\"status\":") (@dec (.1 t)) (@s ",\"sha256\":\"") (@hexb (@sha256 (.2 t))) b"22"
         (@opt (! ok) (@j (list Bytes (@s ",\"answer\":\"") (@esc (@sl (.2 t) 0 (@char_cut (.2 t) (if (< (bytes_len (.2 t)) 300) (bytes_len (.2 t)) 300)))) b"22"))) (@s "}")))))
-fn checks_l(Os Bytes I B Bytes)->(* B Bytes) ~ (clamp (- (bytes_len $1) $2) 0 4096):
+fn checks_l(Os Bytes I B Bytes)->(* B Bytes) ~ (clamp (- (bytes_len $1) $2) 0 4611686018427387904):
   (if (@arr_done $1 $2) (tup $3 $4)
     (let ((e (@val_end $1 $2)) (n (@arr_next $1 e)) (r (@check_run $0 (@sl $1 $2 e))))
       (if (<= n $2) (tup false $4) (@checks_l (.0 r) $1 n (if $3 (.1 r) false) (@j (list Bytes $4 (@opt (> (bytes_len $4) 0) b"2c") (.2 r)))))))
@@ -128,14 +128,14 @@ fn adoptable(Os I I I Au)->B:(== (@adopt_no $0 $1 $2 $3 $4) 200)
 fn adopt_no(Os I I I Au)->I:
   (@adopt_admit (@br_gen $0 $1) (@r $0 288) (if (== $3 (@br_gen $0 $1)) $2 -1) (@br_ver $0 $1) (if (@above $0 $1 $4) 1 0) (if (@br_is $0 $1) 1 0))
 ; First of the changes $0 whose name caller $3 could not write by themselves on the machine $2, or -1. $1 = next one
-fn barred(Bytes I Os Au)->I ~ (clamp (- (bytes_len $0) $1) 0 1048576):
+fn barred(Bytes I Os Au)->I ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
   (if (>= $1 (bytes_len $0)) -1
     (let ((k (@ld64 $0 (w+ $1 8))) (n (@it_name $0 $1)))
       (if (if (== k 3) true (if (== k 2) (@may_write $2 n $3) (@may_file $2 n (band (@ld64 $0 (w+ $1 16)) 1) $3))) (@barred $0 (@pap_end $0 $1) $2 $3) $1)))
 fn may_write(Os Bytes Au)->B:(if (== (@may 16 $2) 200) (& (@reaches $2 2 $1) (@writes_to $0 $2 2 $1)) false)
 fn may_file(Os Bytes I Au)->B:(if (== (@may (if (== $2 1) 9 8) $3) 200) (& (@reaches $3 1 $1) (@writes_to $0 $3 1 $1)) false)
 ; The records among the changes $1, written by caller $3: (state, did all of it work?)
-fn adopt_recs(Os Bytes I Au)->(* Os B) ~ (clamp (- (bytes_len $1) $2) 0 1048576):
+fn adopt_recs(Os Bytes I Au)->(* Os B) ~ (clamp (- (bytes_len $1) $2) 0 4611686018427387904):
   (if (>= $2 (bytes_len $1)) (tup $0 true)
     (let ((r (@adopt_rec $0 (@it_name $1 $2) (@it_data $1 $2) $3))) (if (.1 r) (@adopt_recs (.0 r) $1 (@pap_end $1 $2) $3) r)))
 fn adopt_rec(Os Bytes Bytes Au)->(* Os B):
@@ -182,7 +182,7 @@ fn wanted(I I)->Bytes:(@j (list Bytes (@s "{\"version\":") (@dec $0) (@s ",\"gen
 fn adopt_new(Os I I I I Au)->Tr ? (@allowed 11 $4 $5):
   (let ((at (@barred (@br_items $0 $1) 0 $0 $5)))
     (if (! (@adoptable $0 $1 $2 $3 $5)) (@adopt_why $0 $1 $2 $3 (@adopt_no $0 $1 $2 $3 $5))
-      (if (!= (band (@r $0 1000) 511) 0) (@flaw $0 409 "uncommitted_changes" (@s "this session") b"" b"" "after_repair" "You have records, services or settings that nobody has checked with the branch. Commit them, or drop them with adamant_rollback, then have the branch rebased and checked again")
+      (if (!= (band (@r $0 1000) 511) 0) (@flaw $0 409 "uncommitted_changes" (@s "this session") b"" b"" "after_repair" "There are records, services or settings that nobody has checked with the branch, and adopting would publish them too. adamant_commit them first, then have the branch rebased and checked again. In Parley adamant_rollback without path drops them; on a machine it drops drafts of files only")
         (if (!= at -1) (@flaw $0 403 "more_than_you_may_write" (@it_place (@br_items $0 $1) at) b"" b"" "never" "The branch changes a name that your own seal cannot write. Drop that change with op drop, or ask your maker to adopt")
           (if (if (@tends $0 $1 $5) (@meets $0 $1 $5) false) (@adopt_do $0 $1 $2 $3 $4 $5)
             (@flaw $0 409 "checks_failed" (@named_task $1) b"" b"" "after_repair" "op check shows which check failed, or how many inputs are not as the goal pins them. Nothing was published. The maker can replace the goal with op goal"))))))
@@ -196,13 +196,13 @@ fn adopt_why(Os I I I I)->Tr:
 ; Where the task reads now: its branch, or what is published
 fn desk(Os I Au)->Os ? (@tends $0 $1 $2):(@br_view $0 $1 (if (@br_now $0 $1) (@br_items $0 $1) b"") $2)
 ; A seal or a private key in a text that others will read
-fn secret_in(Bytes I)->B ~ (clamp (- (bytes_len $0) $1) 0 8192):
+fn secret_in(Bytes I)->B ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
   (let ((p (@find $0 (@s "cap_") $1))) (if (>= (@find $0 (@s "-----BEGIN") 0) 0) true (if (< p $1) false (if (& (>= (bytes_len $0) (+ p 36)) (@low_hex (@sl $0 (+ p 4) (+ p 36)) 0)) true (@secret_in $0 (+ p 1))))))
-fn words_ok(Bytes I I)->B ~ (clamp (- (bytes_len $0) $1) 0 1048576):
+fn words_ok(Bytes I I)->B ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
   (if (@arr_done $0 $1) (<= $2 16)
     (let ((e (@val_end $0 $1)) (n (@arr_next $0 e))) (if (| (<= n $1) (| (!= (@at $0 $1) 34) (> (- e $1) 600))) false (@words_ok $0 n (+ $2 1)))))
 ; The names in the array at $2 of $1, each with what the task sees there now: (0 and the name of one that it does not see, or 1; JSON)
-fn refs_l(Os Bytes I Bytes)->(* I Bytes) ~ (clamp (- (bytes_len $1) $2) 0 1048576):
+fn refs_l(Os Bytes I Bytes)->(* I Bytes) ~ (clamp (- (bytes_len $1) $2) 0 4611686018427387904):
   (if (@arr_done $1 $2) (tup 1 $3)
     (let ((e (@val_end $1 $2)) (n (@arr_next $1 e)) (a (@str_of (@sl $1 $2 e))) (p (@place a)) (o (@seen_at $0 (.0 p) (.1 p) (@asker $0))))
       (if (| (<= n $2) (< o 0)) (tup 0 a)
@@ -245,7 +245,7 @@ fn t_handoff(Os I I Au)->Tr ? (& (@allowed 60 $2 $3) (@tends $0 $1 $3)):
 fn about_it(Bytes I I)->B:
   (if (!= (@ld64 $0 (w+ $1 32)) $2) false (| (@has $0 (w+ $1 96) (@s "task:goal ")) (| (@has $0 (w+ $1 96) (@s "task:handoff ")) (@has $0 (w+ $1 96) (@s "factotum:give ")))))
 ; Entries after number $4 that task $3 may see, from offset $2 on, at most $5: (JSON, number of the last one looked at, are there more?)
-fn events_l(Bytes Bytes I I I Bytes I)->(* Bytes I B) ~ (clamp (- (bytes_len $0) $2) 0 45128):
+fn events_l(Bytes Bytes I I I Bytes I)->(* Bytes I B) ~ (clamp (- (bytes_len $0) $2) 0 4611686018427387904):
   (if (>= $2 (bytes_len $0)) (tup $5 $6 false)
     (if (<= $4 0) (tup $5 $6 true)
       (let ((s (| (@jrn_seen $0 $1 $2 $3 0) (@about_it $0 $2 $3)))) (@events_l $0 $1 (+ $2 176) $3 (if s (- $4 1) $4) (if s (@jrn_e $0 $2 $5) $5) (@ld64 $0 $2)))))
@@ -259,7 +259,7 @@ fn forgotten(Bytes)->I:(w- (@ld64 $0 64) (/ (w- (bytes_len $0) 72) 176))
 fn entry_at(Bytes I I)->I:
   (let ((n (/ (w- (bytes_len $0) 72) 176)) (k (w- $1 $2))) (w+ 72 (w* 176 (if (< k 0) 0 (if (> k n) n k)))))
 ; Orders whose end is unknown and that task $2 holds. $1 = from where, $3 = how many so far; 16 are shown
-fn open_l(Os I I I Bytes)->(* I Bytes) ~ (clamp (- (bytes_len (.10 $0)) $1) 0 32776):
+fn open_l(Os I I I Bytes)->(* I Bytes) ~ (clamp (- (bytes_len (.10 $0)) $1) 0 4611686018427387904):
   (let ((t (@ods $0)))
     (if (>= $1 (bytes_len t)) (tup $3 $4)
       (if (| (!= (@ld64 t (w+ $1 24)) 1) (!= (@ld64 t (w+ $1 32)) $2)) (@open_l $0 (+ $1 512) $2 $3 $4)
@@ -272,14 +272,14 @@ fn t_resume(Os I Au)->Tr ? (@tends $0 $1 $2):
       (@s ",\"unknown_orders\":") (@dec (.0 un)) (@s ",\"orders\":[") (.1 un) (@s "],\"events\":") (@dec (@ld64 (.9 $0) 64))
       (@s ",\"made\":[") (@made_l (@lin $0) (@paps $0) $1 0 0 b"") (@s "],\"adopted\":[") (@took_l (@paps $0) $1 0 b"") (@s "],\"next\":[") (@resume_next (> (.0 un) 0) (.1 b) (> (.2 in) 0) (> (.1 c) 0)) (@s "]}")))))
 ; The live tasks that task $2 has made itself, at most 16 of them: $0 = table, $1 = papers, $3 = next row, $4 = how many so far
-fn made_l(Bytes Bytes I I I Bytes)->Bytes ~ (clamp (- (bytes_len $0) $3) 0 40960):
+fn made_l(Bytes Bytes I I I Bytes)->Bytes ~ (clamp (- (bytes_len $0) $3) 0 4611686018427387904):
   (if (| (>= $3 (bytes_len $0)) (> $4 15)) (@from $5 1)
     (if (& (== (@ld64 $0 (w+ $3 8)) $2) (== (@ld64 $0 (w+ $3 112)) 1))
       (let ((n (@ld64 $0 $3)) (b (@pap_at $1 n 3 0)))
         (@made_l $0 $1 $2 (+ $3 640) (+ $4 1) (@j (list Bytes $5 (@s ",{\"task\":") (@dec n) (@opt (>= b 0) (@j (list Bytes (@s ",\"version\":") (@dec (@pap_num $1 b 1)) (@s ",\"generation\":") (@dec (@pap_num $1 b 0))))) (@row_json $0 $3) (@s "}")))))
       (@made_l $0 $1 $2 (+ $3 640) $4 $5)))
 ; The branches that task $1 has adopted and whose receipts are still there. $2 = next paper
-fn took_l(Bytes I I Bytes)->Bytes ~ (clamp (- (bytes_len $0) $2) 0 8388608):
+fn took_l(Bytes I I Bytes)->Bytes ~ (clamp (- (bytes_len $0) $2) 0 4611686018427387904):
   (if (>= $2 (bytes_len $0)) (@from $3 1)
     (@took_l $0 $1 (@pap_end $0 $2)
       (if (& (== (@ld64 $0 (w+ $2 16)) 4) (== (@pap_num $0 $2 0) $1))
