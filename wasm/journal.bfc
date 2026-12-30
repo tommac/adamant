@@ -3,31 +3,48 @@
 ; no rollback and no snapshot changes it. A function that makes something last writes its entry too (gate.py: LASTS), and both are
 ; stored in one step.
 ;   0 chain value before the oldest entry kept (32)   32 value after the newest, the head (32)   64 entries written (8)
-;   72 the newest 256 entries, oldest first, 168 bytes each:
+;   72 the newest 256 entries, oldest first, 176 bytes each:
 ;      0 number   8 time (ticks since the machine was made)   16 the task that did it, 1 = owner, 0 = the machine by itself
 ;      24 its root   32 what came of it: generation of the volume, or number of the task made or ended   40 row of the matrix (4)
-;      44 length of the text (4)   48 cost: seals, writes, bytes, orders, amount (40)   88 the text that the audit log has (80)
+;      44 length of the text (4)   48 six numbers (48): what it cost, or for a task made or given to, what that got   96 the text that the audit log has (80)
 ; Value after an entry = HMAC-SHA-256(audit key, value before it || entry). A task has a second chain over its own entries only; it starts
 ; with the head at the time the task was made, and its value is in the table of tasks.
 ; ============================================================================
 fn jrn_new()->Bytes:(@zeros 72)
 ; Can a journal have this many bytes?
-fn jrn_size(I)->B:(if (| (< $0 72) (> $0 43080)) false (== (% (- $0 72) 168) 0))
+fn jrn_size(I)->B:(if (| (< $0 72) (> $0 45128)) false (== (% (- $0 72) 176) 0))
 fn wjrn(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0) (.8 $0) $1)
-fn cost(I I I I I)->Bytes:(@j (list Bytes (@st64 $0) (@st64 $1) (@st64 $2) (@st64 $3) (@st64 $4)))
 ; Chain value after entry $2, whose predecessor's value is $1. $0 = audit key.
 fn jrn_link(Bytes Bytes Bytes)->Bytes:(@hmac $0 (bytes_concat $1 $2))
-; Write down that task $1 did $2 (row of the matrix) with the result $3, at cost $4. $5 = text.
-fn jot(Os I I I Bytes Bytes)->Os:
-  (let ((g (.9 $0)) (k (@rb $0 1104 32)) (n (w+ (@ld64 g 64) 1)) (t (@sl79 $5)) (full (>= (bytes_len g) 43080))
-        (e (@j (list Bytes (@st64 n) (@rb $0 264 8) (@st64 $1) (@st64 (if (== $1 1) 1 (@lin_of $0 $1 16))) (@st64 $3) (@st32 $2) (@st32 (bytes_len t)) (@fit $4 40) (@fit t 80)))))
-    (@lin_chain (@wjrn $0 (@j (list Bytes (if full (@jrn_link k (@sl g 0 32) (@sl g 72 240)) (@sl g 0 32)) (@jrn_link k (@sl g 32 64) e) (@st64 n) (@from g (if full 240 72)) e))) $1 k e))
+; Write down that task $1 did $2 (row of the matrix) with the result $3 and the six numbers $4. $5 = text. (state, entry)
+fn jrn_add(Os I I I Bytes Bytes)->(* Os Bytes):
+  (let ((g (.9 $0)) (k (@rb $0 1104 32)) (n (w+ (@ld64 g 64) 1)) (t (@sl79 $5)) (full (>= (bytes_len g) 45128))
+        (e (@j (list Bytes (@st64 n) (@rb $0 264 8) (@st64 $1) (@st64 (if (== $1 1) 1 (@lin_of $0 $1 16))) (@st64 $3) (@st32 $2) (@st32 (bytes_len t)) (@fit $4 48) (@fit t 80)))))
+    (tup (@wjrn $0 (@j (list Bytes (if full (@jrn_link k (@sl g 0 32) (@sl g 72 248)) (@sl g 0 32)) (@jrn_link k (@sl g 32 64) e) (@st64 n) (@from g (if full 248 72)) e))) e))
+; The entry of a step that $1 pays for: what it cost, $4, is charged with it.
+fn jot(Os I I I Bytes Bytes)->Os ? (@pays $0 $1 $4):
+  (let ((a (@jrn_add $0 $1 $2 $3 $4 $5))) (@lin_book (.0 a) $1 (@rb $0 1104 32) (.1 a) $4))
+; Of one that costs nothing, so that nobody is ever kept from it: a task ends.
+fn jot_free(Os I I I Bytes)->Os:
+  (let ((z (@zeros 48)) (a (@jrn_add $0 $1 $2 $3 z $4))) (@lin_book (.0 a) $1 (@rb $0 1104 32) (.1 a) z))
+; Of the new task $2, which gets $3 and a place from $1.
+fn jot_gift(Os I I Bytes Bytes)->Os ? (@affords $0 $1 $3):
+  (let ((a (@jrn_add $0 $1 35 $2 $3 $4))) (@lin_gave (.0 a) $1 (@rb $0 1104 32) (.1 a) $3 1))
+; Of task $2, which gets $3 more from $1.
+fn jot_give(Os I I Bytes Bytes)->Os ? (@pays $0 $1 $3):
+  (let ((a (@jrn_add $0 $1 35 $2 $3 $4))) (@lin_gave (.0 a) $1 (@rb $0 1104 32) (.1 a) $3 0))
 ; Text of the newest record of the audit log: what the request that commits says about itself.
 fn last_said(Os)->Bytes:
   (let ((n (@r $0 128)) (o (w+ (@aud_at (w- n 1)) 32))) (if (== n 0) b"" (@sl (.1 $0) o (w+ o (@ld32 (.1 $0) (w- o 4))))))
 ; Do the entries of journal $0 from offset $1 on lead from chain value $2 to its head?
-fn jrn_whole(Bytes Bytes I Bytes)->B ~ (clamp (- (bytes_len $0) $2) 0 43080):
-  (if (>= $2 (bytes_len $0)) (== $3 (@sl $0 32 64)) (@jrn_whole $0 $1 (+ $2 168) (@jrn_link $1 $3 (@sl $0 $2 (w+ $2 168)))))
+fn jrn_whole(Bytes Bytes I Bytes)->B ~ (clamp (- (bytes_len $0) $2) 0 45128):
+  (if (>= $2 (bytes_len $0)) (== $3 (@sl $0 32 64)) (@jrn_whole $0 $1 (+ $2 176) (@jrn_link $1 $3 (@sl $0 $2 (w+ $2 176)))))
+; The same when journal $2 is known to be whole, or is empty: entries that both have are compared, and only those that came since are worked
+; out. The first 72 bytes of $1 have to be authentic.
+fn jrn_ok(Bytes Bytes Bytes)->B:
+  (let ((new (w- (@ld64 $1 64) (@ld64 $2 64))) (at (w- (bytes_len $1) (w* 176 (if (& (>= new 0) (<= new 256)) new 257)))) (keep (w- at 72)))
+    (if (if (| (< keep 0) (< (bytes_len $2) (w+ keep 72))) false (== (@sl $1 72 at) (@from $2 (w- (bytes_len $2) keep))))
+      (@jrn_whole $1 $0 at (@sl $2 32 64)) (@jrn_whole $1 $0 72 (@sl $1 0 32))))
 
 ; --- what a commit makes last --------------------------------------------------------------------
 ; Bytes of the names and contents that table $2 (stride $3, $4 slots, name length at $5) of volume $1 has and the same slot of volume $0 has not.
@@ -48,20 +65,18 @@ fn new_snaps(Bytes Bytes I I I)->I ~ (clamp (- 8 $2) 0 8):
 fn lasting(Bytes Bytes)->I:(@new_snaps $0 $1 0 (@new_bytes b"" $1) (@new_bytes $0 $1))
 
 ; --- reading it: op journal of adamant_factotum ---------------------------------------------------
-fn opt_n(S I)->Bytes:(@opt (!= $1 0) (bytes_concat (@s $0) (@dec $1)))
 fn jrn_e(Bytes I Bytes)->Bytes:
   (@j (list Bytes $2 (@opt (> (bytes_len $2) 0) b"2c") (@s "{\"n\":") (@dec (@ld64 $0 $1)) (@s ",\"at_s\":") (@dec (/ (@ld64 $0 (w+ $1 8)) 1000000)) (@s ",\"principal\":") (@dec (@ld64 $0 (w+ $1 16))) (@s ",\"root\":") (@dec (@ld64 $0 (w+ $1 24)))
-        (@s ",\"did\":\"") (@esc (@sl $0 (w+ $1 88) (w+ (w+ $1 88) (@ld32 $0 (w+ $1 44))))) (@s "\",\"result\":") (@dec (@ld64 $0 (w+ $1 32)))
-        (@opt_n ",\"seals\":" (@ld64 $0 (w+ $1 48))) (@opt_n ",\"writes\":" (@ld64 $0 (w+ $1 56))) (@opt_n ",\"bytes\":" (@ld64 $0 (w+ $1 64)))
-        (@opt_n ",\"orders\":" (@ld64 $0 (w+ $1 72))) (@opt_n ",\"amount\":" (@ld64 $0 (w+ $1 80))) (@s "}")))
+        (@s ",\"did\":\"") (@esc (@sl $0 (w+ $1 96) (w+ (w+ $1 96) (@ld32 $0 (w+ $1 44))))) (@s "\",\"result\":") (@dec (@ld64 $0 (w+ $1 32)))
+        (@opt (!= (@sl $0 (w+ $1 48) (w+ $1 96)) (@zeros 48)) (bytes_concat b"2c" (@six_l $0 (w+ $1 48) 0 0 b""))) (@s "}")))
 ; Offset of the oldest of the newest $4 entries that reader $3 may see, going back from $2; $5 = only those of this task, 0 = all.
-fn jrn_from(Bytes Bytes I I I I)->I ~ (clamp $2 0 43080):
+fn jrn_from(Bytes Bytes I I I I)->I ~ (clamp $2 0 45128):
   (if (| (<= $2 72) (<= $4 0)) $2
-    (let ((o (- $2 168))) (@jrn_from $0 $1 o $3 (if (@jrn_seen $0 $1 o $3 $5) (- $4 1) $4) $5)))
+    (let ((o (- $2 176))) (@jrn_from $0 $1 o $3 (if (@jrn_seen $0 $1 o $3 $5) (- $4 1) $4) $5)))
 fn jrn_seen(Bytes Bytes I I I)->B:
   (let ((p (@ld64 $0 (w+ $2 16)))) (if (| (== $4 0) (== $4 p)) (| (== $3 1) (@lin_from $1 p $3)) false))
-fn jrn_l(Bytes Bytes I I I Bytes)->Bytes ~ (clamp (- (bytes_len $0) $2) 0 43080):
-  (if (>= $2 (bytes_len $0)) $5 (@jrn_l $0 $1 (+ $2 168) $3 $4 (if (@jrn_seen $0 $1 $2 $3 $4) (@jrn_e $0 $2 $5) $5)))
+fn jrn_l(Bytes Bytes I I I Bytes)->Bytes ~ (clamp (- (bytes_len $0) $2) 0 45128):
+  (if (>= $2 (bytes_len $0)) $5 (@jrn_l $0 $1 (+ $2 176) $3 $4 (if (@jrn_seen $0 $1 $2 $3 $4) (@jrn_e $0 $2 $5) $5)))
 ; The newest 64 entries of the caller and of the tasks made from it, or with "principal" of one of them.
 fn t_journal(Os Bytes I Au)->Tr ? (@allowed 35 $2 $3):
   (let ((p (@ju $1 (@s "\"principal\"") 10)) (g (.9 $0)) (t (@lin $0)) (me (.2 $3)))

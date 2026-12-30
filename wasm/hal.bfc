@@ -38,6 +38,7 @@ type Os = (* Bytes Bytes Bytes [Bytes] Bytes Bytes Bytes Bytes Bytes Bytes)
 ;   1640 files that the last commit published
 ;   1648 who wrote record i since the last commit, principal + 1, 0 = it is committed (64 slots)
 ;   2160 last request that made something last, + 1: all that one request makes last is stored in one write
+;   2168 last request that could not pay, + 1, << 3 | which of the six numbers was too small (lineage.bfc)   2176 how much of it was needed
 
 fn r(Os I)->I:(@ld64 (.0 $0) $1)
 fn rb(Os I I)->Bytes:(@sl (.0 $0) $1 (w+ $1 $2))
@@ -363,7 +364,7 @@ fn draft_if_etag(Os Bytes I)->I:
 ; also when the caller had a draft already. (state, status, ETag): 200 the caller saw a file there, 201, 404 nothing to remove,
 ; 400, 413, 507. Here and below, the last two parameters are the operation that was allowed and the caller it was allowed to
 ; (authority.bfc). A draft is always stored for that caller, and only of a file that their seal covers.
-fn draft_store(Os Bytes Bytes I I I Au)->(* Os I I) ? (& (@drafts $3 $5 $6) (@reaches $6 1 $1)):
+fn draft_store(Os Bytes Bytes I I I Au)->(* Os I I) ? (& (@drafts $3 $5 $6) (& (@reaches $6 1 $1) (@writes_to $0 $6 1 $1))):
   (let ((me (.2 $6)) (v (.2 $0)) (l (@ino_find (.1 $0) $1)) (d (@draft $0 me $1)) (fl (if (< d 0) 0 (@ld32 v (w+ d 28))))
         (keep (& (>= d 0) (== $4 0))) (saw (if (< d 0) (sel (< l 0) 0 1) (bxor (band fl 1) 1)))
         (was (if keep (band fl 2) (sel (< l 0) 0 2)))
@@ -420,7 +421,7 @@ fn draft_publish(Os I I Au)->(* Os I Bytes) ? (& (@commits $2 $3) (& (@publishes
 ; because a commit that failed may have used the number before. (storage_raise_floor)
 fn on_disk(Os Bytes I)->Os:
   (let ((gen (@ld64 $1 24))) (@refusals_save (@wb (@w (@w (@wdisk $0 (w- $2 1) $1) 96 $2) 296 gen) 1552 (@sl $1 224 256)) gen))
-; Make $1 the running volume: (state, 1), or (state as it was, 0). (storage_commit_bank) The bank is a value, so there is no torn write to
+; Make $1 the running volume: (state, 1), or (state as it was, 0), also when the caller cannot pay for it (lacked). (storage_commit_bank) The bank is a value, so there is no torn write to
 ; read back here: the host stores the disk and the floor in one IndexedDB transaction before it answers, and runs the
 ; request again with register 272 set when that failed.
 fn commit_bank(Os Bytes I Au)->(* Os I) ? (@commits $2 $3):
@@ -432,8 +433,9 @@ fn commit_bank(Os Bytes I Au)->(* Os I) ? (@commits $2 $3):
                 (o2 (@wlive (if (== mode 1) (@on_disk o0 v ring) o0) v))
                 (o3 (@w (@w (@w (@w o2 944 (@ld64 v 48)) 288 gen) 112 (@at v 11)) 120 (@ld32 v 44)))
                 (x (@x21 $0)) (x1 (@sys_commit_state x 3 (@at v 10)))
-                (o4 (@bump (@w o3 0 (putbits (putbits x1 32 16 (band gen 32767)) 56 1 0)) 200)))
-            (tup (if (== mode 1) (@jot (@wrote o4) (.2 $3) $2 gen (@cost 0 (@writes $0) (@lasting (@running $0) v) 0 0) (@last_said $0)) o4) 1))))))
+                (o4 (@bump (@w o3 0 (putbits (putbits x1 32 16 (band gen 32767)) 56 1 0)) 200)) (o5 (@wrote o4)) (c (@cost 0 (@writes $0) (@lasting (@running $0) v) 0 0 0)))
+            (if (!= mode 1) (tup o4 1)
+              (if (@pays o5 (.2 $3) c) (tup (@jot o5 (.2 $3) $2 gen c (@last_said $0)) 1) (tup (@unpaid $0 (.2 $3) c) 0))))))))
 ; Writes that the running request still has to pay for: 1, or 0 when it has made something last already.
 fn writes(Os)->I:(if (== (@r $0 2160) (w+ (@r $0 984) 1)) 0 1)
 fn wrote(Os)->Os:(@w $0 2160 (w+ (@r $0 984) 1))
@@ -453,7 +455,7 @@ fn counts_0(Bytes I)->Bytes ~ (clamp (- 16 $1) 0 16):
     (let ((o (w+ 41224 (w* $1 256)))) (@counts_0 (if (== (@sl $0 o (w+ o 12)) (@zeros 12)) $0 (@put $0 o (@zeros 12))) (+ $1 1))))
 ; The versions that the last volume reserved are used up: reserve more, and make nothing else durable. What goes to the
 ; other ring is the last committed volume as it is on the disk, with a new bank, generation, reservation and encryption of
-; its credentials: (state, 1), or (state as it was, 0). Live keeps the superblock of the last commit, so a volume that
+; its credentials: (state, 1), or (state as it was, 0), also when the caller cannot pay. Live keeps the superblock of the last commit, so a volume that
 ; somebody put in its place is not signed again. (storage_reserve_versions)
 fn reserve(Os)->(* Os I):
   (let ((at (@r $0 96)) (old (if (== at 0) b"" (@disk $0 (w- at 1)))) (gen (@cow_gen_next (@r $0 288))) (ring (@cow_target_ring at))
@@ -464,8 +466,9 @@ fn reserve(Os)->(* Os I):
             (meta (@cow_root_pack gen (bits m 16 16) (bits m 32 8) (bor (shl (bits m 40 8) 1) 1)))
             (v0 (@put64 (@put64 (@put64 (@put32 old 36 ring) 24 gen) 48 (@kv_reserve (@r $0 304) (@r $0 944))) 8 meta))
             (v (@sign_vol (@rb $0 1040 32) (@put v0 60160 (@seal_blk (@rb $0 1072 32) (.1 q) s ring gen))))
-            (o (@w (@w (@on_disk (.0 q) v ring) 944 (@ld64 v 48)) 288 gen)))
-        (tup (@jot (@wrote (@w (@wlive o (@put (.1 o) 0 (@sl v 0 256))) 0 (putbits (@x21 o) 32 16 (band gen 32767)))) (@r $0 976) 16 gen (@cost 0 (@writes $0) 0 0 0) (@s "kv:reserve_versions")) 1))))
+            (o (@w (@w (@on_disk (.0 q) v ring) 944 (@ld64 v 48)) 288 gen)) (o1 (@wrote (@w (@wlive o (@put (.1 o) 0 (@sl v 0 256))) 0 (putbits (@x21 o) 32 16 (band gen 32767)))))
+            (me (@r $0 976)) (c (@cost 0 (@writes $0) 0 0 0 0)))
+        (if (@pays o1 me c) (tup (@jot o1 me 16 gen c (@s "kv:reserve_versions")) 1) (tup (@unpaid $0 me c) 0)))))
 ; Versions issued so far are not issued again after a restore.
 fn kv_raise(Os)->Os:(let ((a (@r $0 304)) (b (@r $0 312))) (@w $0 312 (sel (> a b) a b)))
 
@@ -489,11 +492,11 @@ fn kv_store(Bytes Bytes Bytes I)->Bytes:
     (@put (@arena_add v off $2) slot
       (@fit (@j (list Bytes (@st32 1) (@st32 $3) (@st32 off) (@st32 (bytes_len $2)) (@st32 (bytes_len $1)) (@zeros 12) $1)) 256)))
 ; Put a record into the running volume: (state, status, version). (kv_put_tx)
-fn kv_tx(Os Bytes Bytes I I I Au)->(* Os I I) ? (& (@allowed 16 $5 $6) (@reaches $6 2 $1)):
+fn kv_tx(Os Bytes Bytes I I I Au)->(* Os I I) ? (& (@allowed 16 $5 $6) (& (@reaches $6 2 $1) (@writes_to $0 $6 2 $1))):
   (let ((a (@kv_decide (.1 $0) $1 (bytes_len $2) $3 $4 (@r $0 312))) (ver (.1 a)))
     (if (! (@is2xx (.0 a))) (tup $0 (.0 a) ver)
       (let ((c (if (| (!= (@r $0 32) 1) (== (@kv_reserved_ok ver (@r $0 944)) 1)) (tup $0 1) (@reserve (@w $0 304 ver)))) (os (.0 c)))
-        (if (== (.1 c) 0) (tup os 507 0)
+        (if (== (.1 c) 0) (tup os (if (< (@lacked os) 0) 507 402) 0)
           (let ((lv (@kv_store (.1 os) $1 $2 ver)) (top (@r os 304)) (o1 (@w (@w (@wlive os lv) 304 (sel (> ver top) ver top)) 112 (@kv_count lv))))
             (tup (@dirty (@w o1 (@kv_by (@kv_find lv $1)) (w+ (@r os 976) 1))) (.0 a) ver))))))
 
@@ -558,7 +561,9 @@ fn snap_create(Os I Au)->(* Os I) ? (@allowed 13 $1 $2):
     (if (== (bytes_len sv) 0) (tup $0 -1)
       (let ((o1 (@w (@wdisk $0 (w+ slot 2) sv) 104 (@snap_mark_used (@r $0 104) slot)))
             (c (@commit (@wlive o1 (@put (.1 $0) (w+ 59904 (w* slot 32)) (@sl sv 224 256))) sg $1 $2)))
-        (if (== (.1 c) 1) (tup (.0 c) slot) (tup $0 -1)))))
+        (if (== (.1 c) 1) (tup (.0 c) slot) (tup (@why_not $0 (.0 c)) -1)))))
+; State $0, which goes on, with the reason that state $1 has for a commit that did not happen.
+fn why_not(Os Os)->Os:(@w (@w $0 2168 (@r $1 2168)) 2176 (@r $1 2176))
 ; The verified snapshot in slot $1, or empty: not in use, damaged, or not the one that was registered.
 fn snap_load(Os I)->Bytes:
   (if (== (@snap_can_restore (@r $0 104) $1 1) 0) b""
@@ -571,10 +576,10 @@ fn snap_restore(Os I I Au)->(* Os I) ? (@allowed 14 $2 $3):
   (let ((b (@snap_load $0 $1)))
     (if (== (bytes_len b) 0) (tup $0 0)
       (let ((c (@commit_bank $0 (@put b 45312 (@sl (.1 $0) 45312 53504)) $2 $3)))
-        (if (== (.1 c) 1) (tup (@all_done (@kv_raise (.0 c))) 1) (tup $0 0)))))
+        (if (== (.1 c) 1) (tup (@all_done (@kv_raise (.0 c))) 1) (tup (@why_not $0 (.0 c)) 0)))))
 
 ; --- factory volume ----------------------------------------------------------------------
-fn blank()->Os:(tup (@zeros 2176) (@zeros 61696) b"" (list_new Bytes) b"" b"" b"" (@refusals_new) b"" (@jrn_new))
+fn blank()->Os:(tup (@zeros 2184) (@zeros 61696) b"" (list_new Bytes) b"" b"" b"" (@refusals_new) b"" (@jrn_new))
 fn fac_loop([Bytes] I Bytes)->Bytes ~ (clamp (- (list_len $0) $1) 0 4611686018427387904):
   (match (list_get $0 $1)
     ((_) $2)

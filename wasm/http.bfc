@@ -158,7 +158,7 @@ fn status_line(I)->Bytes:
   (case $0
     (200 (@t_http_200)) (201 (@t_http_201)) (202 (@t_http_202)) (204 (@t_http_204))
     (206 (@t_http_206)) (301 (@t_http_301)) (304 (@t_http_304)) (400 (@t_http_400))
-    (401 (@t_http_401)) (403 (@t_http_403)) (404 (@t_http_404)) (405 (@t_http_405))
+    (401 (@t_http_401)) (402 (@s "HTTP/1.1 402 Payment Required\r\n")) (403 (@t_http_403)) (404 (@t_http_404)) (405 (@t_http_405))
     (409 (@t_http_409)) (413 (@t_http_413)) (415 (@t_http_415)) (416 (@t_http_416))
     (422 (@t_http_422)) (429 (@t_http_429)) (431 (@t_http_431)) (501 (@t_http_501))
     (503 (@t_http_503)) (505 (@t_http_505)) (507 (@t_http_507)) (_ (@t_http_500)))

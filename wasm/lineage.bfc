@@ -1,23 +1,33 @@
 ; ============================================================================
-; The table of tasks (kernel/tasks.bfc): who made which seal. It is a value beside the volume (.8 of the state), 384 bytes a task,
-; oldest first, and holds every seal that can still act, and ended ones until their place is needed.
+; The table of tasks (kernel/tasks.bfc): who made which seal, with what, and what of it is left. It is a value beside the volume (.8 of the
+; state), 640 bytes a task, oldest first, and holds every task that can still act, and ended ones until their place is needed.
 ;   0 number   8 maker   16 root   24 capability word   32 expiry   40 depth   48 made at (uptime)
-;   56 length of the path that limits it   64 path (48)   112 1 = live, 0 = ended   120 zero
-;   128 chain value of its own journal (32)   160 zero   328 length of the text that says who asked the owner for it   336 text (48)
-; A seal that is not in here is refused, whatever its tag says. So ending a task is a change of this table, and it ends what
-; was made from the task too: on the way up from there a maker is missing.
+;   56 length of the path that limits it   64 path (48)   112 1 = live, 0 = ended   120 number of the seal that acts for it now
+;   128 chain value of its own journal (32)
+;   160 what is left (48), 208 spent, 256 held, 304 given: six numbers each: seals, writes, bytes, orders, amount, steps; -1 = no limit
+;   352 `write`: path below which it may write (8 + 48)   408 `order`: path of the recipients of its orders (8 + 48)
+;   464 its largest order   472 unit (8)   480 `for`: who asked the owner for it (8 + 48)
+;   536 how many seals have acted for it   544 zero (64)   608 MAC of the row, or zero: not worked out yet (parley.bfc: sealed)
+; A seal that no live row names is refused, whatever its tag says. So ending a task is a change of this table, and it ends what was made
+; from the task too: on the way up from there a maker is missing.
+; Balance: for a root and each of the six, what is left, spent and held in all rows of the root is what the owner gave it. A place in the
+; table counts as held by the maker while the task that has it is live.
 ; ============================================================================
 fn lin(Os)->Bytes:(.8 $0)
 fn wlin(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0) $1 (.9 $0))
 ; Can a table have this many bytes?
-fn lin_size(I)->B:(if (| (< $0 0) (> $0 24576)) false (== (% $0 384) 0))
+fn lin_size(I)->B:(if (| (< $0 0) (> $0 40960)) false (== (% $0 640) 0))
 ; Place of task $1 in table $0 from $2 on, ended or not, or -1. A number is there once at most.
-fn lin_row(Bytes I I)->I ~ (clamp (- (bytes_len $0) $2) 0 24576):
-  (if (>= $2 (bytes_len $0)) -1 (if (== (@ld64 $0 $2) $1) $2 (@lin_row $0 $1 (+ $2 384))))
+fn lin_row(Bytes I I)->I ~ (clamp (- (bytes_len $0) $2) 0 40960):
+  (if (>= $2 (bytes_len $0)) -1 (if (== (@ld64 $0 $2) $1) $2 (@lin_row $0 $1 (+ $2 640))))
 ; Place of the live task $1 in table $0 from $2 on, or -1.
-fn lin_at(Bytes I I)->I ~ (clamp (- (bytes_len $0) $2) 0 24576):
+fn lin_at(Bytes I I)->I ~ (clamp (- (bytes_len $0) $2) 0 40960):
   (if (>= $2 (bytes_len $0)) -1
-    (if (& (== (@ld64 $0 $2) $1) (== (@ld64 $0 (w+ $2 112)) 1)) $2 (@lin_at $0 $1 (+ $2 384))))
+    (if (& (== (@ld64 $0 $2) $1) (== (@ld64 $0 (w+ $2 112)) 1)) $2 (@lin_at $0 $1 (+ $2 640))))
+; Place of the live task that seal $1 acts for, or -1.
+fn lin_seat(Bytes I I)->I ~ (clamp (- (bytes_len $0) $2) 0 40960):
+  (if (>= $2 (bytes_len $0)) -1
+    (if (& (== (@ld64 $0 (w+ $2 120)) $1) (== (@ld64 $0 (w+ $2 112)) 1)) $2 (@lin_seat $0 $1 (+ $2 640))))
 ; Is live task $1 the task $2 or made from it, by whatever steps, and does its way end at the owner (1)? $3 = met $2 already.
 fn lin_way(Bytes I I B)->B ~ (clamp $1 0 4294967296):
   (let ((o (@lin_at $0 $1 0)) (up (@ld64 $0 (w+ o 8))) (met (| $3 (== $1 $2))))
@@ -32,82 +42,222 @@ fn lin_from(Bytes I I)->B ~ (clamp $1 0 4294967296):
   (if (== $1 $2) true
     (let ((o (@lin_row $0 $1 0)) (up (@ld64 $0 (w+ o 8)))) (if (| (< o 0) (| (>= up $1) (< up 16))) false (@lin_from $0 up $2))))
 ; Live tasks from $1 on that have not expired at $2.
-fn lin_live(Bytes I I I)->I ~ (clamp (- (bytes_len $0) $1) 0 24576):
-  (if (>= $1 (bytes_len $0)) $3 (@lin_live $0 (+ $1 384) $2 (+ $3 (if (@lin_dead $0 $1 $2) 0 1))))
+fn lin_live(Bytes I I I)->I ~ (clamp (- (bytes_len $0) $1) 0 40960):
+  (if (>= $1 (bytes_len $0)) $3 (@lin_live $0 (+ $1 640) $2 (+ $3 (if (@lin_dead $0 $1 $2) 0 1))))
 fn lin_dead(Bytes I I)->B:(| (!= (@ld64 $0 (w+ $1 112)) 1) (== (@cap_alive (@ld64 $0 (w+ $1 32)) $2) 0))
-; The table with a place left: without its oldest task that can no longer act, if all 64 are taken. What was made from that one
-; cannot act either, because it ended with it or before it. $1 = from where, $2 = uptime
-fn lin_room(Bytes I I)->Bytes ~ (clamp (- (bytes_len $0) $1) 0 24576):
-  (if (| (< (bytes_len $0) 24576) (>= $1 (bytes_len $0))) $0
-    (if (@lin_dead $0 $1 $2) (bytes_concat (@sl $0 0 $1) (@from $0 (+ $1 384))) (@lin_room $0 (+ $1 384) $2)))
-; Table $0 with $1 and everything made from it ended: (table, how many). $1 = 1 ends all. $2 = the table before, $3 = next place
-fn lin_end(Bytes I Bytes I I)->(* Bytes I) ~ (clamp (- (bytes_len $2) $3) 0 24576):
-  (if (>= $3 (bytes_len $2)) (tup $0 $4)
-    (if (& (== (@ld64 $2 (w+ $3 112)) 1) (@lin_under $2 (@ld64 $2 $3) $1))
-      (@lin_end (@put64 $0 (w+ $3 112) 0) $1 $2 (+ $3 384) (+ $4 1))
-      (@lin_end $0 $1 $2 (+ $3 384) $4)))
-; Entry $3 of the journal also goes into the chain of the live task $1 that it is about. $2 = audit key
-fn lin_chain(Os I Bytes Bytes)->Os:
-  (let ((t (@lin $0)) (o (w+ (@lin_at t $1 0) 128))) (if (< o 128) $0 (@wlin $0 (@put t o (@jrn_link $2 (@sl t o (w+ o 32)) $3)))))
-
+; Rows from $1 on that have to stay: tasks that nobody has ended, and roots that still hold money or orders whose end is unknown.
+fn lin_stay(Bytes I I)->I ~ (clamp (- (bytes_len $0) $1) 0 40960):
+  (if (>= $1 (bytes_len $0)) $2 (@lin_stay $0 (+ $1 640) (+ $2 (if (@lin_free $0 $1) 0 1))))
+fn lin_free(Bytes I)->B:(& (== (@ld64 $0 (w+ $1 112)) 0) (== (@sl $0 (w+ $1 280) (w+ $1 296)) (@zeros 16)))
+; The table with a place left: without its oldest row that can go, if all 64 are taken. $1 = from where
+fn lin_room(Bytes I)->Bytes ~ (clamp (- (bytes_len $0) $1) 0 40960):
+  (if (| (< (bytes_len $0) 40960) (>= $1 (bytes_len $0))) $0
+    (if (@lin_free $0 $1) (bytes_concat (@sl $0 0 $1) (@from $0 (+ $1 640))) (@lin_room $0 (+ $1 640))))
+; Table $0 with $3 at field $2 of row $1, whose MAC is then to be worked out again. Nothing else changes a row.
+fn row_put(Bytes I I Bytes)->Bytes:(@put (@put $0 (w+ $1 $2) $3) (w+ $1 608) (@zeros 32))
+; The text at $1 of table $0: its length, then up to 48 bytes.
+fn lin_text(Bytes I)->Bytes:(@sl $0 (w+ $1 8) (w+ (w+ $1 8) (@ld64 $0 $1)))
 ; What the table says about the maker $1, 0 for the owner: its field at offset $2.
 fn lin_of(Os I I)->I:(let ((t (@lin $0)) (o (@lin_at t $1 0))) (if (< o 0) 0 (@ld64 t (w+ o $2))))
-; Is seal $1 with word $2, expiry $3 and path $4 a task that can act? The table has to say of it what the seal says.
-fn task_live(Os I I I Bytes)->B:
+; The same for a text, empty for the owner.
+fn lin_says(Os I I)->Bytes:(let ((t (@lin $0)) (o (@lin_at t $1 0))) (if (< o 0) b"" (@lin_text t (w+ o $2))))
+
+; --- budgets ------------------------------------------------------------------------------------
+fn cost(I I I I I I)->Bytes:(@j (list Bytes (@st64 $0) (@st64 $1) (@st64 $2) (@st64 $3) (@st64 $4) (@st64 $5)))
+; Number $3 / 8 of $1 and of $2 by one of the kernel's rules, and all six.
+fn one6(I Bytes Bytes I)->Bytes:
+  (let ((a (@ld64 $1 $3)) (b (@ld64 $2 $3))) (@st64 (case $0 (0 (@left_after a b)) (1 (@left_back a b)) (_ (@count_up a b)))))
+fn six(I Bytes Bytes)->Bytes:
+  (@j (list Bytes (@one6 $0 $1 $2 0) (@one6 $0 $1 $2 8) (@one6 $0 $1 $2 16) (@one6 $0 $1 $2 24) (@one6 $0 $1 $2 32) (@one6 $0 $1 $2 40)))
+; First of the six from $3 on that $0 does not have as often as $1 asks for, or -1. $2 = places that go with it
+fn short6(Bytes Bytes I I)->I ~ (clamp (- 6 $3) 0 6):
+  (if (>= $3 6) -1 (if (@gives (@ld64 $0 (w* $3 8)) (@ld64 $1 (w* $3 8)) (if (== $3 0) $2 0)) (@short6 $0 $1 $2 (+ $3 1)) $3))
+; What $2 is short of when it gives $1 away and $3 places with it, or -1. The owner and the machine itself have no limit.
+fn lacks(Os I Bytes I)->I:
+  (if (< $1 16) (@short6 (@no_limit) $2 $3 0) (let ((t (@lin $0)) (o (@lin_at t $1 0))) (if (< o 0) 0 (@short6 (@sl t (w+ o 160) (w+ o 208)) $2 $3 0))))
+fn no_limit()->Bytes:(@cost -1 -1 -1 -1 -1 -1)
+; Can $1 pay for a step that costs $2? Whoever writes a step down has to know.
+fn pays(Os I Bytes)->B:(== (@lacks $0 $1 $2 0) -1)
+; Can $1 give a new task $2, and a place in the table?
+fn affords(Os I Bytes)->B:(== (@lacks $0 $1 $2 1) -1)
+; The request that runs could not pay for number $1 of the six, of which it needed $2.
+fn lacking(Os I I)->Os:(@w (@w $0 2168 (bor (shl (w+ (@r $0 984) 1) 3) $1)) 2176 $2)
+fn lacked(Os)->I:(let ((x (@r $0 2168))) (if (== (ushr x 3) (w+ (@r $0 984) 1)) (band x 7) -1))
+; The state $0 of a step that $1 cannot pay for, because of its cost $2
+fn unpaid(Os I Bytes)->Os:(let ((d (@lacks $0 $1 $2 0))) (if (< d 0) $0 (@lacking $0 d (@ld64 $2 (w* d 8)))))
+; The state $0 of a step in which $1 cannot give $2 away with a place in the table
+fn ungiven(Os I Bytes)->Os:(let ((d (@lacks $0 $1 $2 1))) (if (< d 0) $0 (@lacking $0 d (w+ (@ld64 $2 (w* d 8)) (if (== d 0) 1 0)))))
+fn dim(I)->Bytes:(@s (case $0 (0 "seals") (1 "writes") (2 "bytes") (3 "orders") (4 "amount") (_ "steps")))
+fn t_err_budget(Os)->Bytes:
+  (let ((d (@lacked $0)))
+    (@j (list Bytes (@s "{\"ok\":false,\"error\":\"budget_spent\",\"budget\":\"") (@dim d) (@s "\",\"left\":") (@dec (@lin_of $0 (@r $0 976) (w+ 160 (w* d 8)))) (@s ",\"needs\":") (@dec (@r $0 2176))
+      (@s ",\"committed\":false,\"hint\":\"Nothing was made durable. The maker of your seal can add to it with op give of adamant_factotum; then send the same call again\",\"status\":402}"))))
+; The six numbers at $1 of $0 as JSON members, $2 = 1: what is left, where a number that is absent has no limit; else those that are not 0.
+fn six_l(Bytes I I I Bytes)->Bytes ~ (clamp (- 6 $3) 0 6):
+  (if (>= $3 6) $4
+    (let ((v (@ld64 $0 (w+ $1 (w* $3 8)))))
+      (@six_l $0 $1 $2 (+ $3 1) (if (== v (if (== $2 1) -1 0)) $4 (@j (list Bytes $4 (@opt (> (bytes_len $4) 0) b"2c") b"22" (@dim $3) (@s "\":") (if (< v 0) (@s "null") (@dec v))))))))
+fn six_json(S Bytes I I)->Bytes:(@j (list Bytes (@s $0) (@six_l $1 $2 $3 0 b"") (@s "}")))
+fn six_some(S Bytes I)->Bytes:(@opt (!= (@sl $1 $2 (w+ $2 48)) (@zeros 48)) (@six_json $0 $1 $2 0))
+; What row $1 of table $0 may do besides its rights, and what of it is left.
+fn row_json(Bytes I)->Bytes:
+  (@j (list Bytes (@six_json ",\"left\":{" $0 (w+ $1 160) 1) (@six_some ",\"spent\":{" $0 (w+ $1 208)) (@six_some ",\"held\":{" $0 (w+ $1 256))
+    (@opt (> (@ld64 $0 (w+ $1 352)) 0) (@j (list Bytes (@s ",\"write\":\"") (@esc (@lin_text $0 (w+ $1 352))) b"22")))
+    (@opt (> (@ld64 $0 (w+ $1 408)) 0) (@j (list Bytes (@s ",\"order\":{\"to\":\"") (@esc (@lin_text $0 (w+ $1 408))) (@s "\",\"max\":") (@dec (@ld64 $0 (w+ $1 464))) (@s ",\"unit\":\"") (@unit $0 (w+ $1 472)) (@s "\"}"))))))
+; Eight characters, filled up with zeros
+fn unit(Bytes I)->Bytes:(let ((x (@sl $0 $1 (w+ $1 8))) (e (@find x b"00" 0))) (@esc (if (< e 0) x (@sl x 0 e))))
+fn you_left(Os)->Bytes:(let ((t (@lin $0)) (o (@lin_at t (@r $0 976) 0))) (@opt (>= o 0) (@row_json t o)))
+
+; --- changes of the table that go with an entry in the journal --------------------------------------
+; Entry $3 goes into the chain of the live task $1 that did it. What the step cost, $4, leaves what it had left, and was spent.
+fn lin_book(Os I Bytes Bytes Bytes)->Os:
   (let ((t (@lin $0)) (o (@lin_at t $1 0)))
-    (if (< o 0) false
-      (& (== (@sl t (w+ o 24) (w+ o 40)) (bytes_concat (@st64 $2) (@st64 $3)))
-        (& (== (@sl t (w+ o 56) (w+ o 112)) (bytes_concat (@st64 (bytes_len $4)) (@fit $4 48))) (@lin_under t $1 1)))))
-; One row: $0 number, $1 maker, $2 root, $3 word, $4 expiry, $5 depth, $6 uptime, $7 path, $8 = chain value it starts with, $9 = who asked for it
-fn lin_new(I I I I I I I Bytes Bytes Bytes)->Bytes:
-  (@j (list Bytes (@st64 $0) (@st64 $1) (@st64 $2) (@st64 $3) (@st64 $4) (@st64 $5) (@st64 $6) (@st64 (bytes_len $7)) (@fit $7 48) (@st64 1) (@zeros 8)
-        (@fit $8 32) (@zeros 168) (@st64 (bytes_len $9)) (@fit $9 48)))
+    (if (< o 0) $0
+      (@wlin $0 (@row_put t o 128 (@j (list Bytes (@jrn_link $2 (@sl t (w+ o 128) (w+ o 160)) $3) (@six 0 (@sl t (w+ o 160) (w+ o 208)) $4) (@six 2 (@sl t (w+ o 208) (w+ o 256)) $4)))))))
+; The same for a step in which it gives $4 away, and $5 places: neither is spent, and the places stay held until they come back.
+fn lin_gave(Os I Bytes Bytes Bytes I)->Os:
+  (let ((t (@lin $0)) (o (@lin_at t $1 0)) (p (@cost $5 0 0 0 0 0)))
+    (if (< o 0) $0
+      (@wlin $0 (@row_put t o 128 (@j (list Bytes (@jrn_link $2 (@sl t (w+ o 128) (w+ o 160)) $3) (@six 0 (@six 0 (@sl t (w+ o 160) (w+ o 208)) $4) p) (@sl t (w+ o 208) (w+ o 256)) (@six 2 (@sl t (w+ o 256) (w+ o 304)) p)))))))
+; Row that gets what the task in row $2 of table $0 had, when $1 ends (1: all): that of the maker, who is live, or else of its root.
+fn lin_heir(Bytes I I)->I:
+  (let ((m (if (== $1 1) 1 (@ld64 $0 (w+ (@lin_row $0 $1 0) 8))))) (@lin_row $0 (if (== m 1) (@ld64 $0 (w+ $2 16)) m) 0))
+; Table $0 with row $1 ended. All its numbers go to row $2, which also gets the place back that it held for this task.
+fn lin_fold(Bytes I I)->Bytes:
+  (let ((t (@row_put $0 $1 112 (@zeros 8))))
+    (if (| (== $1 $2) (< $2 0)) t
+      (let ((l (@six 1 (@sl t (w+ $2 160) (w+ $2 208)) (@sl t (w+ $1 160) (w+ $1 208)))) (s (@six 2 (@sl t (w+ $2 208) (w+ $2 256)) (@sl t (w+ $1 208) (w+ $1 256))))
+            (h (@six 2 (@sl t (w+ $2 256) (w+ $2 304)) (@sl t (w+ $1 256) (w+ $1 304)))) (p (@hold_rest (@ld64 h 0) 1)))
+        (@row_put (@row_put t $2 160 (@j (list Bytes (@st64 (@left_back (@ld64 l 0) 1)) (@from l 8) s (@st64 (if (< p 0) 0 p)) (@from h 8)))) $1 160 (@zeros 144)))))
+; Table $0 with $1 and everything made from it ended: (table, how many). $1 = 1 ends all. $2 = the table before, $3 = next place. A maker
+; comes before what was made from it, so the places that it holds arrive before they are given back.
+fn lin_end(Bytes I Bytes I I)->(* Bytes I) ~ (clamp (- (bytes_len $2) $3) 0 40960):
+  (if (>= $3 (bytes_len $2)) (tup $0 $4)
+    (if (& (== (@ld64 $2 (w+ $3 112)) 1) (@lin_under $2 (@ld64 $2 $3) $1))
+      (@lin_end (@lin_fold $0 $3 (@lin_heir $2 $1 $3)) $1 $2 (+ $3 640) (+ $4 1))
+      (@lin_end $0 $1 $2 (+ $3 640) $4)))
+; Table $0 without the live tasks whose time was over at $1: (table, how many). What was made from one ends no later. $2 = next place
+fn lin_over(Bytes I I I)->(* Bytes I) ~ (clamp (- (bytes_len $0) $2) 0 40960):
+  (if (>= $2 (bytes_len $0)) (tup $0 $3)
+    (if (& (== (@ld64 $0 (w+ $2 112)) 1) (@lin_dead $0 $2 $1))
+      (let ((e (@lin_end $0 (@ld64 $0 $2) $0 0 0))) (@lin_over (if (== (.1 e) 0) (@lin_fold $0 $2 -1) (.0 e)) $1 (+ $2 640) (+ $3 (if (== (.1 e) 0) 1 (.1 e)))))
+      (@lin_over $0 $1 (+ $2 640) $3)))
+; What tasks had whose time is over goes back to their makers, before a step that may need it.
+fn tasks_over(Os)->Os:
+  (let ((e (@lin_over (@lin $0) (@uptime $0) 0 0)))
+    (if (== (.1 e) 0) $0 (@wlin (@jot_free $0 0 35 (.1 e) (@s "factotum:expired")) (.0 e))))
+
+; --- who a seal is, and what it may do besides its rights --------------------------------------------
+; Number of the live task that seal $1 with word $2, expiry $3 and path $4 acts for, or 0. The table has to say of it what the seal says.
+fn task_acts(Os I I I Bytes)->I:
+  (let ((t (@lin $0)) (o (@lin_seat t $1 0)) (n (@ld64 t o)))
+    (if (< o 0) 0
+      (if (& (== (@sl t (w+ o 24) (w+ o 40)) (bytes_concat (@st64 $2) (@st64 $3)))
+        (& (== (@sl t (w+ o 56) (w+ o 112)) (bytes_concat (@st64 (bytes_len $4)) (@fit $4 48))) (@lin_under t n 1))) n 0)))
+; May the caller write this name? $2 = 1: $3 is the path of a site file, 2: a key. A task with a `write` path writes only below that.
+fn writes_to(Os Au I Bytes)->B:(if (< (.2 $1) 16) true (@in_write (@lin_says $0 (.2 $1) 352) $2 $3))
+fn in_write(Bytes I Bytes)->B:
+  (let ((n (bytes_len $0)))
+    (if (== n 0) true (if (!= (@limit_tree $0) $1) false (== (@cap_covers (w+ 4 (@common $0 $2 0)) n (w+ (bytes_len $2) 4) (@at $0 (w- n 1))) 1))))
+fn t_err_write(Os)->Bytes:
+  (@j (list Bytes (@s "{\"ok\":false,\"error\":\"outside_write_path\",\"write\":\"") (@esc (@lin_says $0 (@r $0 976) 352)) (@s "\",\"hint\":\"Your seal reads more than it writes. Nothing was changed\",\"status\":403}")))
+fn same_l(Bytes Bytes I)->I ~ (clamp (- (bytes_len $0) $2) 0 64):
+  (if (| (>= $2 (bytes_len $0)) (| (>= $2 (bytes_len $1)) (!= (@at $0 $2) (@at $1 $2)))) $2 (@same_l $0 $1 (+ $2 1)))
+fn last(Bytes)->I:(@at $0 (w- (bytes_len $0) 1))
+; Is every name that path $1 covers one that $0 covers?
+fn path_in(Bytes Bytes)->B:(if (== $0 $1) true (== (@cap_covers (@same_l $0 $1 0) (bytes_len $0) (bytes_len $1) (@last $0)) 1))
+; Is there no name that both paths cover?
+fn paths_apart(Bytes Bytes)->B:
+  (let ((n (@same_l $0 $1 0)) (a (@last $0)) (b (@last $1)) (la (w- (bytes_len $0) (if (== a 42) 1 0))) (lb (w- (bytes_len $1) (if (== b 42) 1 0))) (pa (| (== a 42) (== a 47))) (pb (| (== b 42) (== b 47))))
+    (& (if pa (< n la) (if pb true (!= $0 $1))) (if pb (< n lb) true)))
+; Can maker $1 make a task with word $2 and the conditions $3 (field 352 on)? Those for orders are within its own.
+fn terms_fit(Os I I Bytes)->B:
+  (let ((w (@lin_text $3 0)) (p (@lin_text $3 56)) (hw (> (bytes_len w) 0)) (hp (> (bytes_len p) 0)) (m (@lin_says $0 $1 408)))
+    (if (! (@task_terms $2 (if hw 1 0) (if hp 1 0) (if (& hw hp) (if (@paths_apart w p) 1 0) 0))) false
+      (if (! hp) true
+        (@order_terms (if (> (bytes_len m) 0) 1 0) (if (@path_in m p) 1 0) (if (== (@lin_of $0 $1 472) (@ld64 $3 120)) 1 0) (@lin_of $0 $1 464) (@ld64 $3 112) (if (== $1 1) 1 0)))))
+; Conditions as the row has them: `write`, `order`, largest order, unit, `for`
+fn terms(Bytes Bytes I Bytes Bytes)->Bytes:
+  (@j (list Bytes (@st64 (bytes_len $0)) (@fit $0 48) (@st64 (bytes_len $1)) (@fit $1 48) (@st64 $2) (@fit $3 8) (@st64 (bytes_len $4)) (@fit $4 48)))
+; One row: $0 number, $1 maker, $2 root, $3 word, $4 expiry, $5 depth, $6 uptime, $7 path, $8 what it gets, $9 conditions, $10 = chain value it starts with
+fn lin_new(I I I I I I I Bytes Bytes Bytes Bytes)->Bytes:
+  (@j (list Bytes (@st64 $0) (@st64 $1) (@st64 $2) (@st64 $3) (@st64 $4) (@st64 $5) (@st64 $6) (@st64 (bytes_len $7)) (@fit $7 48) (@st64 1) (@st64 $0)
+        (@fit $10 32) (@fit $8 48) (@zeros 96) (@fit $8 48) (@fit $9 184) (@st64 1) (@zeros 96)))
 ; The kernel's answer to the wish of caller $3 for a task with word $1 and expiry $2. Its number is the next one.
 fn admits(Os I I Au)->I:
-  (@task_admit (.0 $3) $1 (@r $0 968) $2 (.2 $3) (w+ (@r $0 16) 1) (@lin_of $0 (.2 $3) 40) (@lin_live (@lin $0) 0 (@uptime $0) 0))
-; Write that task into the table and use up its number. $3 = path that limits it, or empty, $4 = who asked the owner for it, or empty
-fn task_add(Os I I Bytes Bytes I Au)->Os ? (& (@allowed 35 $5 $6) (== (@admits $0 $1 $2 $6) 200)):
-  (let ((n (w+ (@r $0 16) 1)) (up (.2 $6)) (o (@jot (@w $0 16 n) up 35 n (@cost 1 0 0 0 0) (bytes_concat (@s "factotum:mint_cap") (@opt (> (bytes_len $4) 0) (bytes_concat (@s " for ") $4))))))
-    (@wlin o (bytes_concat (@lin_room (@lin o) 0 (@uptime o))
-      (@lin_new n up (@task_root up (@lin_of o up 16) n) $1 $2 (+ (clamp (@lin_of o up 40) 0 16) 1) (@uptime o) $3 (@sl (.9 o) 32 64) $4))))
+  (if (@task_place (.2 $3) (@lin_stay (@lin $0) 0 0))
+    (@task_admit (.0 $3) $1 (@r $0 968) $2 (.2 $3) (w+ (@r $0 16) 1) (@lin_of $0 (.2 $3) 40) (@lin_stay (@lin $0) 0 0)) 507)
+; Write that task into the table and use up its number. $3 = path that limits it, or empty, $4 = what it gets, $5 = its conditions
+fn task_add(Os I I Bytes Bytes Bytes I Au)->Os ? (& (@allowed 35 $6 $7) (& (== (@admits $0 $1 $2 $7) 200) (& (@affords $0 (.2 $7) $4) (@terms_fit $0 (.2 $7) $1 $5)))):
+  (let ((n (w+ (@r $0 16) 1)) (up (.2 $7)) (who (@lin_text $5 128)) (o (@w (@jot_gift $0 up n $4 (bytes_concat (@s "factotum:mint_cap") (@opt (> (bytes_len who) 0) (bytes_concat (@s " for ") who)))) 16 n)))
+    (@wlin o (bytes_concat (@lin_room (@lin o) 0)
+      (@lin_new n up (@task_root up (@lin_of o up 16) n) $1 $2 (+ (clamp (@lin_of o up 40) 0 16) 1) (@uptime o) $3 $4 $5 (@sl (.9 o) 32 64)))))
 ; May caller $0 end task $1 of table $2? Its own, and those made from it; for the owner that is every one.
 fn governs(Au I Bytes)->B:(@lin_under $2 $1 (.2 $0))
+; May caller $0 add to what task $1 of table $2 has? Its maker, who gets back what is left, and the owner.
+fn feeds(Au I Bytes)->B:(if (@governs $0 $1 $2) (if (== (.2 $0) 1) true (== (@ld64 $2 (w+ (@lin_at $2 $1 0) 8)) (.2 $0))) false)
 ; End task $1 and everything made from it, and audit that as event $2 with its number: (state, how many).
 fn task_end(Os I S I Au)->(* Os I) ? (& (@allowed 35 $3 $4) (@governs $4 $1 (@lin $0))):
-  (let ((t (bytes_concat (@s $2) (@dec $1))) (o (@jot $0 (.2 $4) $3 $1 (@cost 0 0 0 0 0) t)) (e (@lin_end (@lin o) $1 (@lin o) 0 0)))
+  (let ((t (bytes_concat (@s $2) (@dec $1))) (o (@jot_free $0 (.2 $4) $3 $1 t)) (e (@lin_end (@lin o) $1 (@lin o) 0 0)))
     (tup (@aud_ring (@wlin o (.0 e)) t 200) (.1 e)))
 ; End all of them.
 fn tasks_end(Os I Au)->Os ? (@allowed 36 $1 $2):
-  (let ((o (@jot $0 (.2 $2) $1 0 (@cost 0 0 0 0 0) (@s "factotum:revoke_all")))) (@wlin o (.0 (@lin_end (@lin o) 1 (@lin o) 0 0))))
+  (let ((o (@jot_free $0 (.2 $2) $1 0 (@s "factotum:revoke_all")))) (@wlin o (.0 (@lin_end (@lin o) 1 (@lin o) 0 0))))
+; Task $1 gets $2 more from the caller.
+fn task_give(Os I Bytes I Au)->Os ? (& (@allowed 35 $3 $4) (& (@feeds $4 $1 (@lin $0)) (@pays $0 (.2 $4) $2))):
+  (let ((x (bytes_concat (@s "factotum:give ") (@dec $1))) (o (@jot_give $0 (.2 $4) $1 $2 x)) (t (@lin o)) (a (@lin_at t $1 0))
+        (t1 (@row_put (@row_put t a 160 (@six 1 (@sl t (w+ a 160) (w+ a 208)) $2)) a 304 (@six 1 (@sl t (w+ a 304) (w+ a 352)) $2))) (r (@lin_at t1 (@ld64 t1 (w+ a 16)) 0)))
+    (@aud_ring (@wlin o (if (| (== r a) (!= (.2 $4) 1)) t1 (@row_put t1 r 304 (@six 1 (@sl t1 (w+ r 304) (w+ r 352)) $2)))) x 200))
 
 ; --- the operations of adamant_factotum ---------------------------------------------------------
+fn t_no_task(Os S I)->Tr:
+  (@bad (@refuse $0 (@j (list Bytes (@s "denied:factotum:") (@s $1) (@s " ") (@dec $2))) 404)
+    (@s "{\"ok\":false,\"error\":\"no_such_task\",\"hint\":\"principal is the number of a live seal that you made, or that was made from one of yours; op list_caps shows them\"}"))
 fn t_revoke_cap(Os Bytes I Au)->Tr ? (@allowed 35 $2 $3):
   (let ((p (@ju $1 (@s "\"principal\"") 10)))
     (if (!= (.0 p) 1) (@args $0)
-      (if (@governs $3 (.1 p) (@lin $0)) (@ended (@task_end $0 (.1 p) "factotum:revoke_cap " $2 $3) (.1 p))
-        (@bad (@refuse $0 (bytes_concat (@s "denied:factotum:revoke_cap ") (@dec (.1 p))) 404)
-          (@s "{\"ok\":false,\"error\":\"no_such_task\",\"hint\":\"principal is the number of a live seal that you made, or that was made from one of yours; op list_caps shows them\"}")))))
+      (if (@governs $3 (.1 p) (@lin $0)) (@ended (@task_end $0 (.1 p) "factotum:revoke_cap " $2 $3) (.1 p)) (@t_no_task $0 "revoke_cap" (.1 p)))))
 fn ended((* Os I) I)->Tr:
   (@ok (.0 $0) (@j (list Bytes (@s "{\"ok\":true,\"revoked\":") (@dec $1) (@s ",\"ended\":") (@dec (.1 $0)) (@s "}"))))
+; "budget" of arguments $0: (0 absent, 1 present, 2 not an object of these six with plain numbers; the object)
+fn budget_arg(Bytes)->(* I Bytes):
+  (let ((b (@jobj $0 (@s "\"budget\""))))
+    (if (!= (.0 b) 1) b
+      (if (| (!= (bytes_len (@stranger (.1 b) (@s "{\"seals\":0,\"writes\":0,\"bytes\":0,\"orders\":0,\"amount\":0,\"steps\":0}") 1)) 0) (@short_num (.1 b) 0)) (tup 2 (@s "{}")) b)))
+fn six_ask(Bytes I)->(* I I):(@ju $0 (@j (list Bytes b"22" (@dim $1) b"22")) 16)
+fn short_num(Bytes I)->B ~ (clamp (- 6 $1) 0 6):
+  (if (>= $1 6) false (let ((v (@six_ask $0 $1))) (if (| (== (.0 v) 2) (! (@left_ok (.1 v)))) true (@short_num $0 (+ $1 1)))))
+; Number $2 of what a new task gets: as the budget $1 says, or else no limit from a maker who has none, 8 places from one without a limit if the task
+; can make others ($3), no orders and no money, and nothing from a maker who has a limit.
+fn given1(Os Bytes I B)->Bytes:
+  (let ((v (@six_ask $1 $2)) (me (@r $0 976)) (free (if (< me 16) true (== (@lin_of $0 me (w+ 160 (w* $2 8))) -1))))
+    (@st64 (if (== (.0 v) 1) (.1 v) (if (! free) 0 (case $2 (0 (if $3 8 0)) (3 0) (4 0) (_ -1))))))
+fn given(Os Bytes B)->Bytes:
+  (@j (list Bytes (@given1 $0 $1 0 $2) (@given1 $0 $1 1 $2) (@given1 $0 $1 2 $2) (@given1 $0 $1 3 $2) (@given1 $0 $1 4 $2) (@given1 $0 $1 5 $2)))
+fn t_give(Os Bytes I Au)->Tr ? (@allowed 35 $2 $3):
+  (let ((p (@ju $1 (@s "\"principal\"") 10)) (b (@budget_arg $1)) (n (.1 p)) (z (.1 b)) (g (@j (list Bytes (@st64 (.1 (@six_ask z 0))) (@st64 (.1 (@six_ask z 1))) (@st64 (.1 (@six_ask z 2))) (@st64 (.1 (@six_ask z 3))) (@st64 (.1 (@six_ask z 4))) (@st64 (.1 (@six_ask z 5)))))))
+    (if (| (!= (.0 p) 1) (!= (.0 b) 1)) (@args $0)
+      (if (! (@feeds $3 n (@lin $0))) (@t_no_task $0 "give" n)
+        (if (@pays $0 (.2 $3) g)
+          (let ((o (@task_give $0 n g $2 $3)) (t (@lin o))) (@ok o (@j (list Bytes (@s "{\"ok\":true,\"principal\":") (@dec n) (@row_json t (@lin_at t n 0)) (@s "}")))))
+          (let ((o (@unpaid $0 (.2 $3) g))) (tup o 402 (@t_err_budget o)))))))
 ; The tasks that the caller governs, and itself; for the owner all of them, ended ones too.
-fn caps_l(Os Bytes I I Bytes)->Bytes ~ (clamp (- (bytes_len $1) $2) 0 24576):
+fn caps_l(Os Bytes I I Bytes)->Bytes ~ (clamp (- (bytes_len $1) $2) 0 40960):
   (if (>= $2 (bytes_len $1)) $4
     (let ((n (@ld64 $1 $2)) (me (@r $0 976)) (dead (@lin_dead $1 $2 (@uptime $0))) (f (w+ $2 24)))
-      (if (if (== me 1) false (if dead true (! (@lin_under $1 n me)))) (@caps_l $0 $1 (+ $2 384) $3 $4)
-        (@caps_l $0 $1 (+ $2 384) (+ $3 1)
+      (if (if (== me 1) false (if dead true (! (@lin_under $1 n me)))) (@caps_l $0 $1 (+ $2 640) $3 $4)
+        (@caps_l $0 $1 (+ $2 640) (+ $3 1)
           (@j (list Bytes $4 (@opt (> $3 0) b"2c") (@s "{\"principal\":") (@dec n) (@s ",\"maker\":") (@dec (@ld64 $1 (w+ $2 8))) (@s ",\"root\":") (@dec (@ld64 $1 (w+ $2 16)))
             (@s ",\"rights\":") (@dec (band (@ld64 $1 f) 511)) (@s ",\"ns_mask\":") (@dec (bits (@ld64 $1 f) 24 8))
             (@opt (> (@ld64 $1 (w+ $2 56)) 0) (@j (list Bytes (@t_you_path) (@lin_text $1 (w+ $2 56)) b"22")))
-            (@opt (> (@ld64 $1 (w+ $2 328)) 0) (@j (list Bytes (@s ",\"for\":\"") (@esc (@lin_text $1 (w+ $2 328))) b"22")))
-            (@t_fac_mnt6) (@dec (@ld64 $1 (w+ $2 32))) (@s ",\"live\":") (@tf (if dead 0 1)) (@s "}")))))))
-; The text at $1 of table $0: its length, then up to 48 bytes.
-fn lin_text(Bytes I)->Bytes:(@sl $0 (w+ $1 8) (w+ (w+ $1 8) (@ld64 $0 $1)))
+            (@opt (> (@ld64 $1 (w+ $2 480)) 0) (@j (list Bytes (@s ",\"for\":\"") (@esc (@lin_text $1 (w+ $2 480))) b"22")))
+            (@t_fac_mnt6) (@dec (@ld64 $1 (w+ $2 32))) (@s ",\"live\":") (@tf (if dead 0 1)) (@row_json $1 $2) (@s "}")))))))
 fn t_caps(Os I Au)->Tr ? (@allowed 35 $1 $2):
   (@ok $0 (@j (list Bytes (@s "{\"ok\":true,\"uptime_s\":") (@dec (@uptime $0)) (@s ",\"live\":") (@dec (@lin_live (@lin $0) 0 (@uptime $0) 0)) (@s ",\"of\":64,\"caps\":[") (@caps_l $0 (@lin $0) 0 0 b"") (@s "]}"))))
 ; Why the kernel did not admit a task.
 fn mint_no(Os I)->Tr:
   (case $1
-    (507 (@bad $0 (@s "{\"ok\":false,\"error\":\"too_many_seals\",\"hint\":\"64 seals are live. End one with op revoke_cap, or give seals a ttl_s\"}")))
+    (507 (@bad $0 (@s "{\"ok\":false,\"error\":\"too_many_seals\",\"hint\":\"The table has 64 places, and the last 8 are for the owner. End a seal with op revoke_cap, or give seals a ttl_s\"}")))
     (422 (@bad $0 (@s "{\"ok\":false,\"error\":\"lineage_too_deep\",\"hint\":\"a seal is at most 16 steps from the owner; ask your maker for one\"}")))
     (409 (@bad $0 (@t_err_internal)))
     (_ (@bad $0 (@t_err_cap_403))))
