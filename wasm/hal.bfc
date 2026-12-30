@@ -11,8 +11,8 @@
 ;   .0 registers   .1 live volume   .2 drafts: files that a principal has changed and not committed, or nothing at all
 ;   .3 disk: ring A, ring B, snapshot banks 0..7, refusal log (ledger.bfc)
 ;   .4 TLS certificate list   .5 UART log   .6 console session (ui.bfc)
-;   .7 refusal log   .8 table of tasks (lineage.bfc)   .9 journal (journal.bfc)
-type Os = (* Bytes Bytes Bytes [Bytes] Bytes Bytes Bytes Bytes Bytes Bytes)
+;   .7 refusal log   .8 table of tasks (lineage.bfc)   .9 journal (journal.bfc)   .10 orders (orders.bfc)
+type Os = (* Bytes Bytes Bytes [Bytes] Bytes Bytes Bytes Bytes Bytes Bytes Bytes)
 ;
 ; Registers (8-byte little-endian slots unless noted):
 ;   0 executive state word (x21)   8 seal epoch   16 last seal number   24 auth mode (0 locked,
@@ -39,23 +39,24 @@ type Os = (* Bytes Bytes Bytes [Bytes] Bytes Bytes Bytes Bytes Bytes Bytes)
 ;   1648 who wrote record i since the last commit, principal + 1, 0 = it is committed (64 slots)
 ;   2160 last request that made something last, + 1: all that one request makes last is stored in one write
 ;   2168 last request that could not pay, + 1, << 3 | which of the six numbers was too small (lineage.bfc)   2176 how much of it was needed
+;   2184 Unix time at uptime 0, or 0: not known
 
 fn r(Os I)->I:(@ld64 (.0 $0) $1)
 fn rb(Os I I)->Bytes:(@sl (.0 $0) $1 (w+ $1 $2))
-fn wregs(Os Bytes)->Os:(tup $1 (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0) (.8 $0) (.9 $0))
+fn wregs(Os Bytes)->Os:(tup $1 (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0) (.8 $0) (.9 $0) (.10 $0))
 fn w(Os I I)->Os:(@wregs $0 (@put64 (.0 $0) $1 $2))
 fn wb(Os I Bytes)->Os:(@wregs $0 (@put (.0 $0) $1 $2))
-fn wlive(Os Bytes)->Os:(tup (.0 $0) $1 (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0) (.8 $0) (.9 $0))
-fn wdrafts(Os Bytes)->Os:(tup (.0 $0) (.1 $0) $1 (.3 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0) (.8 $0) (.9 $0))
+fn wlive(Os Bytes)->Os:(tup (.0 $0) $1 (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0) (.8 $0) (.9 $0) (.10 $0))
+fn wdrafts(Os Bytes)->Os:(tup (.0 $0) (.1 $0) $1 (.3 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0) (.8 $0) (.9 $0) (.10 $0))
 fn wdisk(Os I Bytes)->Os:
   (match (list_set (.3 $0) $1 $2)
     ((_) $0)
-    ((d) (tup (.0 $0) (.1 $0) (.2 $0) d (.4 $0) (.5 $0) (.6 $0) (.7 $0) (.8 $0) (.9 $0))))
-fn wcert(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) $1 (.5 $0) (.6 $0) (.7 $0) (.8 $0) (.9 $0))
-fn wsess(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) $1 (.7 $0) (.8 $0) (.9 $0))
-fn wrlog(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) $1 (.8 $0) (.9 $0))
+    ((d) (tup (.0 $0) (.1 $0) (.2 $0) d (.4 $0) (.5 $0) (.6 $0) (.7 $0) (.8 $0) (.9 $0) (.10 $0))))
+fn wcert(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) $1 (.5 $0) (.6 $0) (.7 $0) (.8 $0) (.9 $0) (.10 $0))
+fn wsess(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) $1 (.7 $0) (.8 $0) (.9 $0) (.10 $0))
+fn wrlog(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) $1 (.8 $0) (.9 $0) (.10 $0))
 fn uart(Os Bytes)->Os:
-  (tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (bytes_concat (bytes_concat (.5 $0) $1) b"0a") (.6 $0) (.7 $0) (.8 $0) (.9 $0))
+  (tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (bytes_concat (bytes_concat (.5 $0) $1) b"0a") (.6 $0) (.7 $0) (.8 $0) (.9 $0) (.10 $0))
 fn disk(Os I)->Bytes:(match (list_get (.3 $0) $1) ((_) b"") ((x) x))
 fn x21(Os)->I:(@r $0 0)
 fn dirty(Os)->Os:(@w $0 0 (putbits (@x21 $0) 56 1 1))
@@ -583,7 +584,7 @@ fn snap_restore(Os I I Au)->(* Os I) ? (@allowed 14 $2 $3):
         (if (== (.1 c) 1) (tup (@all_done (@kv_raise (.0 c))) 1) (tup (@why_not $0 (.0 c)) 0)))))
 
 ; --- factory volume ----------------------------------------------------------------------
-fn blank()->Os:(tup (@zeros 2184) (@zeros 61696) b"" (list_new Bytes) b"" b"" b"" (@refusals_new) b"" (@jrn_new))
+fn blank()->Os:(tup (@zeros 2192) (@zeros 61696) b"" (list_new Bytes) b"" b"" b"" (@refusals_new) b"" (@jrn_new) b"")
 fn fac_loop([Bytes] I Bytes)->Bytes ~ (clamp (- (list_len $0) $1) 0 4611686018427387904):
   (match (list_get $0 $1)
     ((_) $2)
@@ -681,7 +682,7 @@ fn boot(Bytes Bytes Bytes I Bytes Bytes)->Os:
   (let ((x0 (putbits (@os_initial) 61 1 0)) (kept (== (bytes_len $4) 72)) (n (bytes_len $2))
         (mine (@has $0 0 (@s "ADMNTDS2"))) (bl (@blank)) (fv (@factory (@site_files)))
         (o0 (@w (@w (@w (@w (@w (@w bl 0 x0) 160 256) 168 256) 208 3145729) 1544 1000000) 264 $3))
-        (o1 (tup (.0 o0) fv b"" (if mine (@cut_l $0 0 11 52 (list_new Bytes)) (@banks 0 (list_new Bytes))) b"" b"" b"" (.7 o0) (.8 o0) (.9 o0)))
+        (o1 (tup (.0 o0) fv b"" (if mine (@cut_l $0 0 11 52 (list_new Bytes)) (@banks 0 (list_new Bytes))) b"" b"" b"" (.7 o0) (.8 o0) (.9 o0) (.10 o0)))
         (oi (@uart (@wb (@restore_rt o1 fv) 1264 (@fit $5 32)) (@s "Adamant OS 1.2 on WebAssembly (kernel and HAL compiled by BAIFAI)")))
         (o2 (if (== (bytes_len $5) 32) (@uart oi (bytes_concat (@s "[IMAGE] sha256=") (@hexb $5))) oi))
         (ok (@post))
@@ -699,7 +700,7 @@ fn boot(Bytes Bytes Bytes I Bytes Bytes)->Os:
 
 ; --- one flat value for the host ----------------------------------------------------------
 ; "ADMNTRM3", twenty u32 lengths, then registers, live, drafts, certificate, UART, session, refusal log, the eleven disk banks, the
-; table of tasks and the journal. ("ADMNTRM2" had no journal, "ADMNTRAM" a staged volume in place of the drafts.)
+; table of tasks and the journal. A build that forgets its state places no orders, so there are none to pack. ("ADMNTRM2" had no journal, "ADMNTRAM" a staged volume in place of the drafts.)
 ; Where the registers start, which come first.
 fn pack_regs()->I:88
 fn pack_l([Bytes] I Bytes Bytes)->Bytes ~ (clamp (- 20 $1) 0 20):
@@ -723,7 +724,7 @@ fn unpack(Bytes)->Os:
     (tup (@li_b p 0) (@li_b p 1) (@li_b p 2)
       (list Bytes (@li_b p 7) (@li_b p 8) (@li_b p 9) (@li_b p 10) (@li_b p 11) (@li_b p 12)
                   (@li_b p 13) (@li_b p 14) (@li_b p 15) (@li_b p 16) (@li_b p 17))
-      (@li_b p 3) (@li_b p 4) (@li_b p 5) (@li_b p 6) (@li_b p 18) (@li_b p 19))))
+      (@li_b p 3) (@li_b p 4) (@li_b p 5) (@li_b p 6) (@li_b p 18) (@li_b p 19) b"")))
 ; Disk image: "ADMNTDS2", eleven u32 lengths, then the banks. ("ADMNTDSK" held ten banks of format 1.)
 fn dsk_l(Os I Bytes Bytes)->Bytes ~ (clamp (- 11 $1) 0 11):
   (if (>= $1 11) (bytes_concat $2 $3)

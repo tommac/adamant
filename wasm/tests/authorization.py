@@ -42,7 +42,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import build  # noqa: E402
 import gate  # noqa: E402
 
-ROUTERS = ("tool", "tool_sys", "adm_do", "acp_op")
+ROUTERS = ("tool", "tool_more", "tool_sys", "adm_do", "acp_op")
 READ, OWNER = "7", '(tup -1 5 0 0 b"")'
 # A question, and what the code would hold if nobody had written it; %s = the state.
 ASKS = {"@authz": '(tup %s 200 b"" 0)', "@az": '(tup %s 200 b"")', "@az_if": '(tup %s 200 b"")'}
@@ -213,6 +213,28 @@ def variants(src: gate.Source, names: list[str]) -> list[tuple[str, str, str, se
             out += [(f"{name} does not ask who may add to the task", name, whole(put(t, p, lambda _: "true")), used),
                     (f"{name} asks who may add to another task", name, whole(put(t, (*p, 3), lambda _: "16")), used),
                     (f"{name} asks who may add to the task for the owner", name, whole(put(t, (*p, 2), lambda _: OWNER)), used)]
+        for p in places(t, call({"@orders_to"})):
+            if p[0] < body:
+                continue
+            out += [(f"{name} does not ask about the order", name, whole(put(t, p, lambda _: "200")), used),
+                    (f"{name} asks about an order of nothing", name, whole(put(t, (*p, 6), lambda _: "1")), used),
+                    (f"{name} asks about an order that has just ended", name, whole(put(t, (*p, 7), lambda _: "1")), used),
+                    (f"{name} asks about a recipient that nobody named", name, whole(put(t, (*p, 5), lambda _: 'b""')), used),
+                    (f"{name} asks about an order of the owner", name, whole(put(t, (*p, 3), lambda _: OWNER)), used)]
+        for p in places(t, call({"@unplaced"})):
+            if p[0] < body:
+                continue
+            out += [(f"{name} does not ask whether the id was used", name, whole(put(t, p, lambda _: "true")), used),
+                    (f"{name} asks whether another task used the id", name, whole(put(t, (*p, 3), lambda _: "1")), used),
+                    (f"{name} asks whether another id was used", name, whole(put(t, (*p, 4), lambda _: 'b""')), used)]
+        for p in places(t, call({"@receipt_good", "@decides"})):
+            if p[0] < body:
+                continue
+            out += [(f"{name} does not ask who says how the order ended", name, whole(put(t, p, lambda _: "true")), used),
+                    (f"{name} asks who says how another order ended", name, whole(put(t, (*p, 3), lambda _: "1")), used),
+                    (f"{name} asks about another end", name, whole(put(t, (*p, 4), lambda _: "3")), used),
+                    (f"{name} asks about an end that costs nothing", name, whole(put(t, (*p, 5), lambda _: "0")), used),
+                    (f"{name} asks about somebody else's word", name, whole(put(t, (*p, 6), lambda x: OWNER.replace("5 0", "5 1") if x == "$3" else 'b""')), used)]
         for p in places(t, call({"@" + a for a in used})):
             if p[0] < body:
                 continue

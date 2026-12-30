@@ -77,6 +77,14 @@ ACTIONS = {
     "jot": ["(@pays $0 $1 $4)"],
     "jot_gift": ["(@affords $0 $1 $3)"],
     "jot_give": ["(@pays $0 $1 $3)"],
+    "jot_hold": ["(@pays $0 $1 $3)"],
+    # No order without its amount reserved, for a recipient that the maker's place names, as often as the task said its id.
+    "order_place": ["(@allowed 33 $7 $8)", "(== (@orders_to $0 $8 $1 $2 $4 $5) 200)", "(@pays $0 (.2 $8) (@ord_cost $0 $4))", "(@unplaced $0 (.2 $8) $6)"],
+    "ord_sign": ["(@allowed 33 $2 $3)"],
+    "ord_reply": ["(@allowed 33 $3 $4)"],
+    "t_place": ["(@allowed 33 $6 $7)"],
+    "order_heard": ["(@allowed 33 $6 $7)", "(@receipt_good $0 $1 $2 $3 $4)"],
+    "order_said": ["(@allowed 35 $5 $6)", "(@decides $0 $1 $2 $3 $6)"],
 }
 # The rules themselves. The last ones accept one of several operations; the number behind one of `drafts` is what else has to hold.
 OPERATIONS = {"commits": (11, 13, 14, 32, 37), "publishes": (11, 32), "runs": (24, 51, 52)}
@@ -94,6 +102,15 @@ RULES = {
     "pays": "(== (@lacks $0 $1 $2 0) -1)",
     "affords": "(== (@lacks $0 $1 $2 1) -1)",
     "writes_to": "(if (< (.2 $1) 16) true (@in_write (@lin_says $0 (.2 $1) 352) $2 $3))",
+    "orders_to": "(@order_admit $4 (@lin_of $0 (.2 $1) 464) (@uptime $0) $5 (@lin_of $0 (.2 $1) 32) (if (@recipient $0 (.2 $1) $2 $3) 1 0))",
+    "recipient": "(let ((w (@lin_says $0 $1 408))) (if (| (== (bytes_len w) 0) (| (== (bytes_len $3) 0) (> (bytes_len $3) 128))) false "
+                 "(if (@in_write w 2 $2) (if (@utf8_ok $3 0) (== (@rec_said $0 $2) $3) false) false)))",
+    "unplaced": "(if (! (@keeps_orders)) false (if (>= (@ord_id (@ods $0) $1 $2 8) 0) false (< (bytes_len (@ord_room (@ods $0) (@lin $0))) 32776)))",
+    "ord_open": "(let ((t (@ods $0)) (o (@ord_at t $1 8))) (if (< o 0) false (if (== (@order_next (@ld64 t (w+ o 24)) $2 1) 0) false "
+                "(if (>= (@hold_rest (@ld64 t (w+ o 40)) $3) 0) (| (== $2 2) (== $3 0)) false))))",
+    "receipt_good": "(if (@ord_open $0 $1 $2 $3) (let ((t (@ods $0)) (o (@ord_at t $1 8)) (w (@sl t o (w+ o 512)))) "
+                    "(@ed_ok (@rcpt_key (@lin_text w 136)) $4 (@rcpt_msg (@rcpt_text (@ord_text $0 w) $2 $3)))) false)",
+    "decides": "(if (@ord_open $0 $1 $2 $3) (== (.2 $4) 1) false)",
     "drafts": "(case $1 " + " ".join(f"({n} (& (== $0 {removes}) (== (@may $1 $2) 200)))" for n, removes in DRAFTS.items()) + " (_ false))",
 } | {name: "(case $0 " + " ".join(f"({n} (== (@may $0 $1) 200))" for n in ops) + " (_ false))" for name, ops in OPERATIONS.items()}
 # Functions that write what the actions protect or say who is calling, and the only ones that may call each.
@@ -111,31 +128,41 @@ ONLY = {
     "reserved": {"reserve"},
     "reserve": {"kv_tx"},
     "wcert": {"t_cert", "restore_certs"},
-    "wlin": {"task_add", "task_end", "tasks_end", "task_give", "tasks_over", "lin_book", "lin_gave", "with_head", "fresh", "keep"},
-    "lin_book": {"jot", "jot_free"},
+    "wlin": {"task_add", "task_give", "lin_after", "lin_book", "lin_gave", "lin_held", "ord_done", "with_head", "fresh", "keep"},
+    "lin_after": {"task_end", "tasks_end", "tasks_over"},
+    "wods": {"order_place", "ord_done", "lin_after", "with_head", "keep"},
+    "ord_done": {"order_heard", "order_said"},
+    "lin_let": {"ord_done"},
+    "lin_book": {"jot", "jot_end"},
+    "lin_held": {"jot_hold"},
     "lin_gave": {"jot_gift", "jot_give"},
     "lin_end": {"lin_over", "task_end", "tasks_end"},
     "lin_over": {"tasks_over"},
-    "row_put": {"lin_book", "lin_gave", "lin_fold", "task_give"},
+    "row_put": {"lin_book", "lin_gave", "lin_held", "lin_let", "lin_fold", "task_give"},
     "wjrn": {"jrn_add", "with_head"},
-    "jrn_add": {"jot", "jot_free", "jot_gift", "jot_give"},
+    "jrn_add": {"jot", "jot_end", "jot_gift", "jot_give", "jot_hold"},
     "jot": {"commit_bank", "reserve"},
     "jot_free": {"task_end", "tasks_end", "tasks_over"},
+    "jot_end": {"jot_free", "ord_done"},
+    "jot_hold": {"order_place"},
     "jot_gift": {"task_add"},
     "jot_give": {"task_give"},
     "auth_mode": {"rotate", "unseal", "auth_init"},
     "app_exec_node": {"svc_result", "evaluate"},
     "svc_result": {"svc_run"},
-    "ed_sign": {"attest"},
+    "ed_sign": {"attest", "ord_sign"},
+    "ord_sign": {"ord_reply"},
     "p256_sign": {"t_p256"},
 }
 # Functions that make something last, and how each of them writes it down in the journal: charged, given away, or free because a task ends.
 LASTS = {"commit_bank": "jot", "reserve": "jot", "task_add": "jot_gift", "task_give": "jot_give",
-         "task_end": "jot_free", "tasks_end": "jot_free", "tasks_over": "jot_free"}
+         "task_end": "jot_free", "tasks_end": "jot_free", "tasks_over": "jot_free",
+         "order_place": "jot_hold", "ord_done": "jot_end"}
 # Where a caller value may come from. own_grant is a constant, so its promise is proven from the kernel's matrix.
 CALLER, GRANT = "asker", "own_grant"
-# The decision itself is an unknown number, and so is the answer about a new task.
-UNKNOWN = {"decision", "may", "admits"}
+# The decision itself is an unknown number, and so are the answer about a new task and whether this build keeps orders: with the page's
+# constant "no", nothing behind that question would be reached, and so nothing would be proven.
+UNKNOWN = {"decision", "may", "admits", "keeps_orders"}
 # Its result says which operation is asked for.
 KEPT = {"svc_call_op"}
 
@@ -328,7 +355,8 @@ class Writer:
             return "(tup " + " ".join(self.value(x, name) for x in split(t[2:-1])) + ")"
         if t.startswith("(+"):
             return "(inj 0 (+ () I) ())"
-        return {"I": "0" if name.startswith("x_") else self.unknown(name), "B": "false", "()": "()"}[t]
+        number = "0" if name.startswith("x_") and name != "x_clock" else self.unknown(name)
+        return {"I": number, "B": f"(== {number} 0)", "()": "()"}[t]
 
     def stand_in(self, name: str, args: list[str], ret: str, pre: str = "", post: str = "") -> str:
         """The types, precondition and promise of a function, with a body that says nothing else."""
@@ -445,9 +473,12 @@ def parley() -> list[Path]:
 
 
 def programs() -> list[tuple[Source, list[str]]]:
-    """Each program and the functions to prove in it. Parley's list leaves out what it shares with the port."""
+    """Each program and the functions to prove in it. Parley's list leaves out those whose proof is the port's, word for word: a function
+    with the same text can call one that differs."""
     port, own = (Source([p.read_text(encoding="utf-8") for p in ps]) for ps in (sources(), parley()))
-    return [(port, port.subjects()), (own, [n for n in own.subjects() if n not in port.fns or port.fns[n].text != own.fns[n].text])]
+    def proof(src: Source, name: str) -> list[str]:
+        return [line for line in src.module(name).split("\n") if not line.startswith("type ") or {line.split()[1]} <= port.types.keys() & own.types.keys()]
+    return [(port, port.subjects()), (own, [n for n in own.subjects() if n not in port.fns or proof(port, n) != proof(own, n)])]
 
 
 def jobs() -> int:

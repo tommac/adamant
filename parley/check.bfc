@@ -838,7 +838,7 @@ fn flips(Jb S S I I)->(+ S I) eff(fs.read fs.write net clock) ~ (clamp $3 0 1000
       (if (& left (if (| (== (% $3 5) 0) (< o top)) other (| same other))) (@flips $0 $1 $2 (- $3 1) (+ $4 (if other 1 0))) (err (@cat5 "damage to " f (@cat " at " (@i2 o)) ": " (@txt a))))))
 ; The current record is the short one of a seal, and names the one with the image: both are damaged, and each is taken away.
 fn damage(Jb)->(+ S S) eff(fs.read fs.write net clock):
-  (let ((_a (@play $0 "A new\nA kv_put {'key':'n','value':'7','commit':true}|'durable':true\nA put_file {'path':'/a','content':'text','commit':true}|'durable':true\nA factotum {'op':'mint_cap'}|cap_\nA factotum {'op':'mint_cap'}|cap_")?) (m (@cat (.1 $0) "/m/machine/"))
+  (let ((_a (@play $0 "A new\nA kv_put {'key':'n','value':'7','commit':true}|'durable':true\nA put_file {'path':'/a','content':'text','commit':true}|'durable':true\nA kv_put {'key':'to/a','value':'shop a','commit':true}|'durable':true\nA factotum {'op':'mint_cap','rights':257,'ns_mask':10,'order':{'to':'/kv/to/','max':9,'unit':'USD'},'budget':{'writes':3,'orders':3,'amount':9}}|cap_\nB seal\nB factotum {'op':'order','id':'o','to':'/kv/to/a','amount':5}|'number':1\nA factotum {'op':'mint_cap'}|cap_")?) (m (@cat (.1 $0) "/m/machine/"))
         (r (@cat3 m "disk." (@token (@cat (.1 $0) "/m") 50))) (rb1 (match (fs_read r) ((_) b"") ((x) x))) (d (@cat3 m "disk." (@rec_img rb1))) (db (match (fs_read d) ((_) b"") ((x) x)))
         (n (@flips $0 (@cat m "key") r 40 0)?) (n2 (@flips (tup (.0 $0) (.1 $0) (+ (.2 $0) 100)) (@cat m "key") d 40 0)?)
         (_b (@play $0 "A new\nA kv_get {'key':'n'}|'value':'7'\nA factotum {'op':'list_caps'}|'live':2")?) (gone "A new\nA kv_put {'key':'n','value':'8','commit':true}|storage_unavailable\nA > {'jsonrpc':'2.0','id':1,'method':'initialize'}|It does not run now")
@@ -877,16 +877,252 @@ fn environ(Jb)->(+ S S) eff(fs.read fs.write net clock):
         (if (< (@find e (@s "no_state_directory") 0) 0) (err (@txt e))
           (if (! (@has (@s m) 0 (@s "drwx------"))) (err m) (ok "directory, seal and permissions of the state directory"))))))
 
+; ---- orders ----
+; An order takes its amount before its text leaves, goes only to a recipient that the maker's place names, and has one number for ever.
+fn ORDERS()->S:"A new
+A about {'topic':'orders'}|recipient takes a number once
+A kv_put {'key':'to/a','value':'shop a'}|'committed':false
+A kv_put {'key':'to/long','value':'0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789'}|'committed':false
+A kv_put {'key':'too','value':'shop z','commit':true}|'durable':true
+A factotum {'op':'order','id':'x','to':'/kv/to/a','amount':1}|more_than_allowed
+A factotum {'op':'mint_cap','rights':259,'ns_mask':10,'order':{'to':'/kv/to/','max':5,'unit':'USD'},'budget':{'orders':1,'amount':5}}|condition_without_effect
+A factotum {'op':'mint_cap','rights':321,'ns_mask':10,'order':{'to':'/kv/to/','max':60,'unit':'USD'},'budget':{'seals':4,'writes':9,'orders':4,'amount':100}}|'id':16
+B seal
+B factotum {'op':'order','to':'/kv/to/a','amount':1}|'isError':true
+B factotum {'op':'order','id':'','to':'/kv/to/a','amount':1}|'isError':true
+B factotum {'op':'order','id':'o','to':'to/a','amount':1}|'isError':true
+B factotum {'op':'order','id':'o','to':'/kv/to/a'}|'isError':true
+B factotum {'op':'order','id':'o','to':'/kv/to/a','amount':-1}|'isError':true
+B factotum {'op':'order','id':'o','to':'/kv/to/a','amount':'1'}|'isError':true
+B factotum {'op':'order','id':'o','to':'/kv/to/a','amount':1,'ttl_s':0}|'isError':true
+B factotum {'op':'order','id':'o','to':'/kv/to/a','amount':1,'recipient':'me'}|'isError':true
+B factotum {'op':'order','id':'o','to':'/kv/to/a','amount':0}|no_such_amount
+B factotum {'op':'order','id':'o','to':'/kv/to/a','amount':61}|more_than_allowed
+B factotum {'op':'order','id':'o','to':'/kv/to/b','amount':1}|not_a_recipient
+B factotum {'op':'order','id':'o','to':'/kv/too','amount':1}|not_a_recipient
+B factotum {'op':'order','id':'o','to':'/kv/to/long','amount':1}|not_a_recipient
+A kv_put {'key':'to/a','value':'evil'}|'committed':false
+A factotum {'op':'list_caps'}|'left':{'seals':4,'writes':9,'orders':4,'amount':100
+B factotum {'op':'order','id':'o','to':'/kv/to/a','amount':60,'what':'9 pens'}|'new':true,'number':1,'state':'unknown'
+B factotum {'op':'order','id':'o','to':'/kv/to/a','amount':60,'what':'9 pens'}|'to':'shop a','amount':60,'unit':'USD','what':'9 pens'
+B factotum {'op':'order','id':'o','to':'/kv/to/a','amount':60,'what':'9 pens'}|'new':false,'number':1,
+B factotum {'op':'order','id':'o','to':'/kv/to/a','amount':60}|id_used
+B factotum {'op':'order','id':'o','to':'/kv/to/a','amount':59,'what':'9 pens'}|id_used
+B factotum {'op':'order','id':'o','to':'/kv/too','amount':60,'what':'9 pens'}|id_used
+B factotum {'op':'order','id':'p','to':'/kv/to/a','amount':41}|'budget':'amount','left':40,'needs':41
+B factotum {'op':'orders'}|!'number':2
+A factotum {'op':'list_caps'}|'left':{'seals':4,'writes':8,'orders':3,'amount':40},'spent':{'writes':1},'held':{'orders':1,'amount':60}
+B factotum {'op':'mint_cap','rights':257,'ns_mask':10,'order':{'to':'/kv/','max':60,'unit':'USD'},'budget':{'writes':3,'orders':2,'amount':30}}|condition
+B factotum {'op':'mint_cap','rights':257,'ns_mask':10,'order':{'to':'/kv/to/','max':61,'unit':'USD'},'budget':{'writes':3,'orders':2,'amount':30}}|condition
+B factotum {'op':'mint_cap','rights':257,'ns_mask':10,'order':{'to':'/kv/to/','max':60,'unit':'EUR'},'budget':{'writes':3,'orders':2,'amount':30}}|condition
+B factotum {'op':'mint_cap','rights':257,'ns_mask':10,'order':{'to':'/kv/to/','max':20,'unit':'USD'},'budget':{'writes':3,'orders':2,'amount':30}}|'id':17
+C seal
+C factotum {'op':'order','id':'o','to':'/kv/to/a','amount':21}|more_than_allowed
+C factotum {'op':'order','id':'o','to':'/kv/to/a','amount':20,'ttl_s':9}|'number':2,'state':'unknown'
+C factotum {'op':'order','id':'o','to':'/kv/to/a','amount':20}|'new':false,'number':2
+C factotum {'op':'order','id':'o','to':'/kv/to/a','amount':20,'ttl_s':8}|id_used
+C factotum {'op':'orders'}|!'number':1
+B factotum {'op':'orders'}|'number':2,'state':'unknown','id':'o','principal':17
+C factotum {'op':'settle','number':2,'state':'void'}|'isError':true
+B factotum {'op':'settle','number':2,'state':'void'}|not_believed
+B factotum {'op':'settle','number':1,'state':'settled','charged':1}|not_believed
+B factotum {'op':'receipt','number':1,'state':'settled','charged':1,'signature':'00'}|'isError':true
+C factotum {'op':'settle','number':1,'state':'void'}|'isError':true
+A factotum {'op':'settle','number':2,'state':'settled','charged':21}|no_such_charge
+A factotum {'op':'settle','number':2,'state':'void','charged':1}|no_such_charge
+A factotum {'op':'settle','number':2,'state':'settled'}|'isError':true
+A factotum {'op':'settle','number':2,'state':'unknown','charged':1}|'isError':true
+A factotum {'op':'settle','number':3,'state':'void'}|no_such_order
+B factotum {'op':'revoke_cap','principal':17}|'ended':1
+B factotum {'op':'orders','unknown':true}|'number':2,'state':'unknown','id':'o','principal':17,'to':'/kv/to/a','amount':20,'unit':'USD','what':'',
+B factotum {'op':'orders','unknown':true}|'held_by':16}]
+A factotum {'op':'list_caps'}|'left':{'seals':4,'writes':7,'orders':2,'amount':20},'spent':{'writes':2},'held':{'orders':2,'amount':80}
+A system_power {'action':'reboot'}|'power_scheduled':true
+B factotum {'op':'order','id':'o','to':'/kv/to/a','amount':60,'what':'9 pens'}|'new':false,'number':1,'state':'unknown'
+A factotum {'op':'settle','number':2,'state':'settled','charged':5}|'charged':5,'said_by':1
+A factotum {'op':'settle','number':2,'state':'void'}|already_ended
+A factotum {'op':'list_caps'}|'left':{'seals':4,'writes':7,'orders':2,'amount':35},'spent':{'writes':2,'orders':1,'amount':5},'held':{'orders':1,'amount':60}
+A factotum {'op':'settle','number':1,'state':'void'}|'charged':0,'said_by':1
+A factotum {'op':'list_caps'}|'left':{'seals':4,'writes':7,'orders':3,'amount':95},'spent':{'writes':2,'orders':1,'amount':5},'order'
+B factotum {'op':'order','id':'o','to':'/kv/to/a','amount':60,'what':'9 pens'}|'state':'void'
+B factotum {'op':'order','id':'o','to':'/kv/to/a','amount':60,'what':'9 pens'}|!signature
+A snapshot_create {}|'isError':false
+B factotum {'op':'order','id':'q','to':'/kv/to/a','amount':9}|'number':3
+A snapshot_restore {'slot':0}|'isError':false
+B factotum {'op':'orders','unknown':true}|'number':3
+A factotum {'op':'revoke_all'}|'isError':false
+B factotum {'op':'orders'}|unauthorized
+A factotum {'op':'orders','unknown':true}|'number':3
+A factotum {'op':'list_caps'}|'held':{'orders':1,'amount':9}
+A factotum {'op':'mint_cap','rights':257,'ns_mask':10,'ttl_s':60,'order':{'to':'/kv/to/','max':9,'unit':'USD'},'budget':{'writes':2,'orders':4,'amount':9}}|'id':18
+D seal
+D factotum {'op':'order','id':'q','to':'/kv/to/a','amount':1,'ttl_s':90}|valid_too_long
+D factotum {'op':'order','id':'q','to':'/kv/to/a','amount':1}|'number':4
+D factotum {'op':'order','id':'r','to':'/kv/to/a','amount':1}|'number':5
+D factotum {'op':'order','id':'s','to':'/kv/to/a','amount':1}|'budget':'writes'
+D factotum {'op':'order','id':'r','to':'/kv/to/a','amount':1}|'new':false,'number':5
+A factotum {'op':'settle','number':3,'state':'settled','charged':9}|'charged':9
+A factotum {'op':'journal'}|'did':'factotum:order 5 to /kv/to/a','result':5,'writes':1,'orders':1,'amount':1
+A factotum {'op':'journal'}|'did':'factotum:settle 3 settled','result':3,'orders':1,'amount':9
+A factotum {'op':'journal'}|'chain_ok':true"
+
+; The recipient of the tests: it has a key of its own, and what it says about the order with text $1 is signed with that. $0 = its secret
+fn shop_key(S)->Bytes:(@sl (@ed_expand (@hmac b"" (@s $0))) 0 64)
+fn shop_pub(S)->Bytes:(@ed_base (@sl (@shop_key $0) 0 32))
+fn shop_says(S Bytes I I)->S:(@txt (@hexb (@ed_sign (@shop_key $0) (@shop_pub $0) (@rcpt_msg (@rcpt_text $1 $2 $3)))))
+; "text" of an answer, as it was before it became JSON twice, and its other members
+fn told_at(Bytes S)->Bytes:(let ((k (@s (@cat3 "'" $1 "':'"))) (i (@find $0 k 0)) (a (+ i (bytes_len k)))) (if (< i 0) b"" (@sl $0 a (@find $0 b"27" a))))
+fn told_n(Bytes S)->I:(let ((k (@s (@cat3 "'" $1 "':"))) (i (@find $0 k 0))) (if (< i 0) -1 (@u64 (@from $0 (+ i (bytes_len k))))))
+fn o_text(Bytes)->Bytes:
+  (let ((k (@s "\\\"text\\\":\\\"")) (i (@find $0 k 0)) (a (+ i (bytes_len k))) (e (@find $0 (@s "}\\\",\\\"signature") a))) (if (| (< i 0) (< e 0)) b"" (@un_q (@sl $0 a (+ e 1)) 0 b"")))
+; Without any backslash: an order's text has quotes only around its members here.
+fn un_q(Bytes I Bytes)->Bytes ~ (clamp (- (bytes_len $0) $1) 0 1073741824):
+  (if (>= $1 (bytes_len $0)) $2 (@un_q $0 (+ $1 1) (if (== (@at $0 $1) 92) $2 (bytes_concat $2 (@sl $0 $1 (+ $1 1))))))
+; Answer of a process that was just started, as it is
+fn raw_ask(S Bytes S S)->Bytes eff(fs.read fs.write net clock):(.1 (@line (@open (@s $0) (tup (> (bytes_len $1) 0) $1)) (@call_line (@s $2) (@s $3))))
+fn receipts(Jb)->(+ S S) eff(fs.read fs.write net clock):
+  (let ((d (@cat (.1 $0) "/m")) (o b"") (F "factotum")
+        (_a (@play $0 (@cat3 "A new\nA kv_put {'key':'to/a','value':'shop a ed25519:" (@txt (@hexb (@shop_pub "a"))) "','commit':true}|'durable':true"))?)
+        (sl (@minted b"" (@flat (@raw_ask d o F "{'op':'mint_cap','rights':257,'ns_mask':10,'order':{'to':'/kv/to/','max':60,'unit':'USD'},'budget':{'writes':9,'orders':4,'amount':100}}"))))
+        (r (@raw_ask d sl F "{'op':'order','id':'1','to':'/kv/to/a','amount':50,'what':'pens'}")) (x (@o_text r)) (mk (@unhex (@told_at (@flat r) "public_key"))) (sg (@unhex (@told_at (@flat r) "signature")))
+        (r2 (@raw_ask d sl F "{'op':'order','id':'2','to':'/kv/to/a','amount':50}")) (x2 (@o_text r2))
+        (_b (if (& (@ed_ok (.1 mk) (.1 sg) (@ord_msg x)) (! (@ed_ok (.1 mk) (.1 sg) x))) (ok (+ S I) 0) (err (+ S I) "the order is not signed by the machine"))?)
+        (_c (if (== x x2) (err (+ S I) "two orders have one text") (ok (+ S I) 0))?)
+        (_d (@o_no d sl 1 "settled" 40 (@shop_says "b" x 2 40) "not_believed" "receipt of another")?)
+        (_e (@o_no d sl 1 "settled" 40 (@shop_says "a" x 2 41) "not_believed" "receipt for another amount")?)
+        (_f (@o_no d sl 1 "void" 0 (@shop_says "a" x 2 0) "not_believed" "receipt for another end")?)
+        (_g (@o_no d sl 2 "settled" 40 (@shop_says "a" x 2 40) "not_believed" "receipt for another order")?)
+        (_h (@o_no d sl 1 "settled" 51 (@shop_says "a" x 2 51) "no_such_charge" "receipt for more than was ordered")?)
+        (_i (@o_no d sl 1 "void" 3 (@shop_says "a" x 3 3) "no_such_charge" "receipt for a void order that cost something")?)
+        (_j (@o_no d sl 3 "void" 0 (@shop_says "a" x 3 0) "no_such_order" "receipt for no order")?)
+        (_k (@l_must (@flat (@raw_ask d sl F (@o_rcpt 1 "settled" 40 (@shop_says "a" x 2 40)))) "'charged':40,'said_by':'receipt'" "receipt")?)
+        (_l (@o_no d sl 1 "settled" 40 (@shop_says "a" x 2 40) "already_ended" "the same receipt again")?)
+        (_m (@l_must (@flat (@raw_ask d o F "{'op':'revoke_all'}")) "'isError':false" "revoke_all")?)
+        (_n (@l_must (@flat (@raw_ask d o F (@o_rcpt 2 "void" 0 (@shop_says "a" x2 3 0)))) "'charged':0,'said_by':'receipt'" "receipt after its task has ended")?)
+        (_o (@l_must (@flat (@raw_ask d o F "{'op':'list_caps'}")) "'orders':3,'amount':60},'spent':{'writes':2,'orders':1,'amount':40}," "balance")?)
+        (st (.0 (@l_os d))) (st2 (@wlive st (@kv_store (.1 st) (@s "to/a") (@s "evil") 99)))
+        (_q (if (& (== (@rec_said st2 (@s "to/a")) (@rec_said st (@s "to/a"))) (& (@has (@rec_said st (@s "to/a")) 0 (@s "shop a")) (== (@rec_data (.1 st2) (@kv_find (.1 st2) (@s "to/a"))) (@s "evil")))) (ok (+ S I) 0) (err (+ S I) "a record that nobody has committed names a recipient"))?))
+    (ok "an order is signed by the machine; only the receipt of its recipient, for this order, end and amount, ends it, and once"))
+fn o_rcpt(I S I S)->S:(@cat5 "{'op':'receipt','number':" (@i2 $0) (@cat3 ",'state':'" $1 "','charged':") (@i2 $2) (@cat3 ",'signature':'" $3 "'}"))
+; Order $2 can't end with this receipt
+fn o_no(S Bytes I S I S S S)->(+ S I) eff(fs.read fs.write net clock):(@l_must (@flat (@raw_ask $0 $1 "factotum" (@o_rcpt $2 $3 $4 $5))) $6 $7)
+
+; Random tasks that make tasks, order, bring receipts, end, and an owner who settles, against a list of orders that knows nothing of the
+; machine's. An order of the model: task that placed it, id, amount, state, charged, and the text that was signed.
+type Mo = (* I I I I I Bytes)
+; Sum of the amounts (unknown orders) and of what was charged
+fn mo_sum([Mo] I I)->I ~ (clamp (- (list_len $0) $1) 0 100000):
+  (match (list_get $0 $1) ((_) $2) ((x) (@mo_sum $0 (+ $1 1) (+ $2 (if (== (.3 x) 1) (.2 x) (.4 x))))))
+fn mo_find([Mo] I I I)->I ~ (clamp (- (list_len $0) $3) 0 100000):
+  (match (list_get $0 $3) ((_) -1) ((x) (if (& (== (.0 x) $1) (== (.1 x) $2)) $3 (@mo_find $0 $1 $2 (+ $3 1)))))
+fn mo_at([Mo] I)->Mo:(get_or $0 $1 (tup 0 0 0 0 0 b""))
+; Number of what holds the amount of order $1 of the model: a live task on the way up from the one that placed it, or the root
+fn m_held([Nd] I)->I ~ (clamp $1 0 100000):(let ((x (@nd $0 $1))) (if (| (.4 x) (< (.0 x) 16)) $1 (@m_held $0 (.0 x))))
+; Rows of the machine's orders from $2 on against the model: the first number that differs, or -1. $3 = nodes
+fn mo_same(Bytes [Mo] I [Nd])->I ~ (clamp (- (+ 1 (list_len $1)) $2) 0 100000):
+  (match (list_get $1 $2)
+    ((_) (if (== (bytes_len $0) (if (== $2 0) 0 (+ 8 (* 512 $2)))) -1 0))
+    ((x) (let ((o (+ 8 (* 512 $2))) (n (+ $2 1)))
+           (if (& (& (== (@ld64 $0 o) n) (== (@ld64 $0 (+ o 8)) (.0 x))) (& (& (== (@ld64 $0 (+ o 24)) (.3 x)) (== (@ld64 $0 (+ o 40)) (.2 x))) (& (== (@ld64 $0 (+ o 48)) (.4 x)) (| (!= (.3 x) 1) (== (@ld64 $0 (+ o 32)) (@m_held $3 (.0 x))))))) (@mo_same $0 $1 (+ $2 1) $3) n))))
+; What row $1 of the machine's table holds against the unknown orders that name it: the first task where they differ, or -1.
+fn mo_holds(Bytes Bytes I)->I ~ (clamp (- (bytes_len $0) $2) 0 40960):
+  (if (>= $2 (bytes_len $0)) -1 (let ((n (@ld64 $0 $2)) (h (@mo_held $1 n 8 0 0))) (if (& (== (.0 h) (@ld64 $0 (+ $2 280))) (== (.1 h) (@ld64 $0 (+ $2 288)))) (@mo_holds $0 $1 (+ $2 640)) n)))
+fn mo_held(Bytes I I I I)->(* I I) ~ (clamp (- (bytes_len $0) $2) 0 40960):
+  (if (>= $2 (bytes_len $0)) (tup $3 $4) (if (& (== (@ld64 $0 (+ $2 24)) 1) (== (@ld64 $0 (+ $2 32)) $1)) (@mo_held $0 $1 (+ $2 512) (+ $3 1) (+ $4 (@ld64 $0 (+ $2 40)))) (@mo_held $0 $1 (+ $2 512) $3 $4)))
+; Task $3 orders $5 with id $4. The machine says yes or no; if yes, the text is the one that it signed for this id before, or a new number.
+fn mk_order(S [Nd] [Mo] I I I)->(+ S [Mo]) eff(fs.read fs.write net clock):
+  (let ((x (@nd $1 $3)) (r (@raw_ask $0 (.3 x) "factotum" (@cat5 "{'op':'order','id':'" (@i2 $4) "','to':'/kv/to/a','amount':" (@i2 $5) "}"))) (f (@flat r)) (t (@o_text r)) (k (@mo_find $2 $3 $4 0)) (y (@mo_at $2 k)) (at1 (@cat5 (@i2 $3) " orders " (@i2 $5) " as " (@i2 $4))))
+    (if (! (.4 x)) (let ((_a (@l_must f "unauthorized" at1)?)) (ok $2))
+      (if (>= k 0)
+        (let ((_a (@l_must f (if (== (.2 y) $5) (@cat3 "'new':false,'number':" (@i2 (+ k 1)) ",") "id_used") at1)?)) (if (& (& (== (.2 y) $5) (== (.3 y) 1)) (!= t (.5 y))) (err (@cat at1 ": another text than before")) (ok $2)))
+        (if (> $5 40) (let ((_a (@l_must f "more_than_allowed" at1)?)) (ok $2)) (if (>= (@find f (@s "budget_spent") 0) 0) (let ((o (.0 (@l_os $0))) (a (@lin_at (.8 o) $3 0)) (l (.8 o))) (if (& (>= (@ld64 l (+ a 192)) $5) (& (>= (@ld64 l (+ a 184)) 1) (>= (@ld64 l (+ a 168)) 1))) (err (@cat at1 ": it could pay")) (ok $2)))
+          (let ((_a (@l_must f (@cat3 "'new':true,'number':" (@i2 (+ (list_len $2) 1)) ",") at1)?)) (ok (list_push $2 (tup $3 $4 $5 1 0 t)))))))))
+; Order $3 of the model ends in state $4 with $5 charged: by a receipt ($6 = 1), or by the owner.
+fn mk_end(S [Nd] [Mo] I I I I)->(+ S [Mo]) eff(fs.read fs.write net clock):
+  (let ((y (@mo_at $2 $3)) (c (if (== $4 3) 0 (% $5 (+ (.2 y) 1)))) (st (@txt (@ord_state $4))) (who (if (== $6 1) (@nd $1 (+ 16 (% $5 (list_len $1)))) (@nd $1 1)))
+        (f (@flat (@raw_ask $0 (if (.4 who) (.3 who) b"") "factotum" (if (== $6 1) (@o_rcpt (+ $3 1) st c (@shop_says "a" (.5 y) $4 c)) (@cat5 "{'op':'settle','number':" (@i2 (+ $3 1)) (@cat3 ",'state':'" st "','charged':") (@i2 c) "}")))))
+        (no (>= (@find f (@s "no_such_order") 0) 0)))
+    (if no (if (& (== $6 1) (& (.4 who) (! (@m_under $1 (.0 y) (- (% $5 (list_len $1)) -16))))) (ok $2) (err (@cat5 "order " (@i2 (+ $3 1)) " is not seen\n   got " (@txt f) "")))
+      (let ((_a (@l_must f (if (== (.3 y) 1) (@cat "'charged':" (@i2 c)) "already_ended") (@cat5 "end of " (@i2 (+ $3 1)) " " st ""))?))
+        (if (!= (.3 y) 1) (ok $2) (match (list_set $2 $3 (tup (.0 y) (.1 y) (.2 y) $4 c (.5 y))) ((_) (err "model")) ((m) (ok m)))))))
+fn mk_mint(S [Nd] I I I)->(+ S [Nd]) eff(fs.read fs.write net clock):
+  (let ((x (@nd $1 $2)) (n (+ 16 (list_len $1))) (f (@l_ask $0 x "factotum" (@cat5 "{'op':'mint_cap','rights':321,'ns_mask':10,'order':{'to':'/kv/to/','max':40,'unit':'USD'},'budget':{" (if (== $2 1) "'seals':12,'writes':60" "'seals':1,'writes':8") ",'orders':" (@cat3 (@i2 $3) ",'amount':" (@i2 $4)) "}}"))))
+    (if (>= (@find f (@s (@cat3 "'id':" (@i2 n) ",")) 0) 0) (ok (list_push $1 (tup $2 321 10 (@minted b"" f) true 3 20 0))) (let ((_a (@l_must f "'isError':true" "mint")?)) (ok $1))))
+; First live node from $1 on
+fn m_first([Nd] I)->I ~ (clamp (- (list_len $0) $1) 0 100000):(match (list_get $0 $1) ((_) 0) ((x) (if (.4 x) $1 (@m_first $0 (+ $1 1)))))
+fn mk_step(S [Nd] [Mo] I I)->(+ S (* [Nd] [Mo])) eff(fs.read fs.write net clock):
+  (let ((n (list_len $1)) (op (@rnd_i $3 $4 1 20)) (lo (if (== (@rnd_i $3 $4 13 6) 0) 0 (@m_first $1 0))) (who (+ (+ 16 lo) (@rnd_i $3 $4 2 (- n lo)))) (q (list_len $2)) (a (+ 1 (@rnd_i $3 $4 3 45))))
+    (if (| (== (@m_live $1) 0) (< op 5)) (let ((by (if (| (== (@m_live $1) 0) (== (@rnd_i $3 $4 4 6) 0)) 1 who)) (m (@mk_mint $0 $1 by (if (== by 1) 30 (@rnd_i $3 $4 5 5)) (if (== by 1) 500 (@rnd_i $3 $4 6 90)))?)) (ok (tup m $2)))
+      (if (< op 12) (let ((m (if (< (@rnd_i $3 $4 7 40) 38) (@mk_order $0 $1 $2 who (@rnd_i $3 $4 8 6) (if (== (% a 3) 0) 40 a)) (ok (+ S [Mo]) $2))?)) (ok (tup $1 m)))
+        (if (| (== q 0) (== op 19)) (let ((e (@m_end $1 who 0 (list_new Nd))) (_a (@l_must (@l_ask $0 (@nd $1 1) "factotum" (@cat3 "{'op':'revoke_cap','principal':" (@i2 who) "}")) (if (.4 (@nd $1 who)) (@cat3 "'ended':" (@i2 (.1 e)) "}") "'isError':true") "revoke")?)) (ok (tup (.0 e) $2)))
+          (let ((m (@mk_end $0 $1 $2 (@rnd_i $3 $4 9 q) (+ 2 (@rnd_i $3 $4 10 2)) (@rnd_i $3 $4 11 1000) (@rnd_i $3 $4 12 2))?)) (ok (tup $1 m)))))))
+fn mk_run(S [Nd] [Mo] I I I)->(+ S (* [Nd] [Mo])) eff(fs.read fs.write net clock) ~ (clamp (- $5 $4) 0 100000):
+  (if (>= $4 $5) (ok (tup $1 $2))
+    (let ((e (match (@mk_step $0 $1 $2 $3 $4) ((x) (err (+ S (* [Nd] [Mo])) (@cat3 (@i2 $4) ". " x))) ((x) (ok (+ S (* [Nd] [Mo])) x)))?) (o (.0 (@l_os $0))) (a (@mo_same (.10 o) (.1 e) 0 (.0 e))) (b (@mo_holds (.8 o) (.10 o) 0)) (c (@t_balance (.8 o) 0 0)))
+      (if (>= a 0) (err (@cat5 (@i2 $4) ". order " (@i2 a) " is not what the model says" "")) (if (>= b 0) (err (@cat5 (@i2 $4) ". " (@i2 b) " holds something else than its orders" ""))
+        (if (>= c 0) (err (@cat5 (@i2 $4) ". out of balance: row of " (@i2 (@ld64 (.8 o) c)) "" "")) (@mk_run $0 (.0 e) (.1 e) $3 (+ $4 1) $5))))))
+fn market(Jb)->(+ S S) eff(fs.read fs.write net clock):
+  (let ((d (@cat (.1 $0) "/m")) (_a (@play $0 (@cat3 "A new\nA kv_put {'key':'to/a','value':'shop a ed25519:" (@txt (@hexb (@shop_pub "a"))) "','commit':true}|'durable':true"))?)
+        (m (@mk_run d (list_new Nd) (list_new Mo) (.2 $0) 0 80)?))
+    (ok (@cat5 "80 random steps, each from a start: " (@i2 (list_len (.0 m))) " tasks, " (@i2 (list_len (.1 m))) " orders as the model has them, each amount held by the task that has to, every root in balance")))
+; Orders from number $2 to $3 by one process: each gets that number.
+fn o_fill(Pl I I)->(+ S Pl) eff(fs.read fs.write net clock) ~ (clamp (- (+ 1 $2) $1) 0 1000):
+  (if (> $1 $2) (ok $0) (let ((r (@line $0 (@call_line (@s "factotum") (@s (@cat3 "{'op':'order','to':'/kv/to/a','amount':1,'id':'" (@i2 $1) "'}"))))) (_a (@l_must (@flat (.1 r)) (@cat3 "'new':true,'number':" (@i2 $1) ",") "order")?)) (@o_fill (.0 r) (+ $1 1) $2)))
+; 64 orders and no more. One whose end is known keeps its place while its task lives, so its id stays used; then it goes, and no number comes twice.
+fn many(Jb)->(+ S S) eff(fs.read fs.write net clock):
+  (let ((d (@cat (.1 $0) "/m")) (o b"") (F "factotum") (_a (@play $0 "A new\nA kv_put {'key':'to/a','value':'shop a','commit':true}|'durable':true")?) (mint "{'op':'mint_cap','rights':257,'ns_mask':10,'order':{'to':'/kv/to/','max':60,'unit':'USD'},'budget':{'orders':90,'amount':90}}")
+        (sl (@minted b"" (@flat (@raw_ask d o F mint)))) (_b (@o_fill (@open (@s d) (tup true sl)) 1 64)?) (more "{'op':'order','to':'/kv/to/a','amount':1,'id':'65'}") (first1 "{'op':'order','to':'/kv/to/a','amount':1,'id':'1'}")
+        (_c (@l_must (@flat (@raw_ask d sl F more)) "too_many_orders" "65th")?) (_d (@l_must (@flat (@raw_ask d o F "{'op':'settle','number':1,'state':'void'}")) "'state':'void'" "settle 1")?) (_e (@l_must (@flat (@raw_ask d sl F more)) "too_many_orders" "65th, 1 is void")?)
+        (_f (@l_must (@flat (@raw_ask d sl F first1)) "'new':false,'number':1,'state':'void'" "1 again")?) (_g (@l_must (@flat (@raw_ask d o F "{'op':'settle','number':64,'state':'settled','charged':1}")) "'charged':1" "settle 64")?)
+        (s2 (@minted b"" (@flat (@raw_ask d o F mint)))) (_h (@l_must (@flat (@raw_ask d s2 F more)) "too_many_orders" "65th by another")?) (_i (@l_must (@flat (@raw_ask d o F "{'op':'revoke_cap','principal':16}")) "'ended':1" "revoke")?)
+        (_j (@l_must (@flat (@raw_ask d s2 F more)) "'new':true,'number':65," "65th at last")?) (_k (@l_must (@flat (@raw_ask d s2 F first1)) "'new':true,'number':66," "66th")?) (_l (@l_must (@flat (@raw_ask d s2 F "{'op':'order','to':'/kv/to/a','amount':1,'id':'67'}")) "too_many_orders" "67th")?)
+        (st (.0 (@l_os d))))
+    (if (| (!= (bytes_len (.10 st)) 32776) (| (>= (@t_balance (.8 st) 0 0) 0) (>= (@mo_holds (.8 st) (.10 st) 0) 0))) (err "out of balance") (ok "64 orders and no more; a known end makes room only when its task has ended; no number twice")))
+; Six processes with one seal, whose allowance is enough for one order: six ids give one order, six times the same id one text.
+fn rush(Jb)->(+ S S) eff(fs.read fs.write net clock):
+  (let ((d (@cat (.1 $0) "/m")) (_a (@play $0 "A new\nA kv_put {'key':'to/a','value':'shop a','commit':true}|'durable':true")?)
+        (sl (@minted b"" (@flat (@raw_ask d b"" "factotum" "{'op':'mint_cap','rights':257,'ns_mask':10,'order':{'to':'/kv/to/','max':60,'unit':'USD'},'budget':{'writes':9,'orders':3,'amount':100}}"))))
+        (go "/parley\t{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"adamant_factotum\",\"arguments\":{\"op\":\"order\",\"to\":\"/kv/to/a\",\"amount\":")
+        (pre (@cat5 "/usr/bin/xargs\t-P\t6\t-I\t%\t/usr/bin/env\tPARLEY_DIR=" d "\tPARLEY_SEAL=" (@txt sl) (@cat3 "\t" (.0 $0) go)))
+        (o (@px (@cat pre "60,\"id\":\"k%\"}}}") (@s "1\n2\n3\n4\n5\n6\n"))?) (f (@flat o)) (won (@times f (@s "'new':true") 0 0)) (lost (@times f (@s "budget_spent") 0 0))
+        (o2 (@px (@cat pre "40,\"id\":\"%\"}}}") (@s "7\n7\n7\n7\n7\n7\n"))?) (f2 (@flat o2)) (t (@o_text o2)) (st (.0 (@l_os d))))
+    (if (| (!= won 1) (!= lost 5)) (err (@cat5 "orders placed: " (@i2 won) ", refused for the budget: " (@i2 lost) ""))
+      (if (| (!= (@times f2 (@s "'new':true") 0 0) 1) (| (!= (@times f2 (@s "'number':2,") 0 0) 6) (!= (@times o2 (@s (@cat3 "valid_until\\\\\\\":" (@txt (@from t (+ 13 (@find t (@s "valid_until") 0)))) "")) 0 0) 6))) (err (@cat "one id, six times:\n" (@txt f2)))
+        (if (| (!= (bytes_len (.10 st)) 1032) (>= (@t_balance (.8 st) 0 0) 0)) (err "the machine has something else")
+          (ok "6 processes order at once with one allowance: one order; the same id from 6 processes: one order, one text")))))
+; Two orders, the first one asked for twice, with step $1 of the disk hit in mode $2 (0: how many steps there are). A signature that anybody got
+; belongs to an order that is stored. A second try with the same ids ends with two orders, whatever came before, and costs what those cost.
+fn cuto(Jb I S)->(+ S I) eff(fs.read fs.write net clock):
+  (let ((d (@cat5 (.1 $0) "/" (@i2 $1) $2 "")) (m (@cat d "/m")) (_m (@px (@cat "/bin/mkdir\t-p\t" d) b"")?) (at1 (@cat5 "step " (@i2 $1) $2 ": " "")) (_a (@play (tup (.0 $0) d (.2 $0)) "A new\nA kv_put {'key':'to/a','value':'shop a','commit':true}|'durable':true")?)
+        (sl (@minted b"" (@flat (@raw_ask m b"" "factotum" "{'op':'mint_cap','rights':257,'ns_mask':10,'order':{'to':'/kv/to/','max':60,'unit':'USD'},'budget':{'writes':9,'orders':3,'amount':100}}"))))
+        (A "{'op':'order','id':'1','to':'/kv/to/a','amount':60}") (B "{'op':'order','id':'2','to':'/kv/to/a','amount':40}") (one (@call_line (@s "factotum") (@s A)))
+        (o (@px (@cat5 (@cat5 "/usr/bin/env\tPARLEY_DIR=" m (@cat "\tPARLEY_SEAL=" (@txt sl)) (@cat3 "\tBF_FS_COUNT=" d "/n\tBF_FS_FAULT=") (@i2 $1)) (@cat " " $2) "\t/bin/sh\t-c\texec 2>/dev/null; \"$0\" serve; :\t" (.0 $0) "/fault") (@j (list Bytes one b"0a" one b"0a" (@call_line (@s "factotum") (@s B)) b"0a")))?))
+    (if (== $1 0) (ok (@u64 (@s (@env0 (@cat d "/n")))))
+      (let ((s1 (.0 (@l_os m))) (has (/ (bytes_len (.10 s1)) 512)) (t (@o_text o)) (new (@times (@flat o) (@s "'new':true") 0 0))
+            (r1 (@raw_ask m sl "factotum" A)) (r2 (@raw_ask m sl "factotum" B)) (s2 (.0 (@l_os m))) (l (@lines (@s (@env0 (@cat3 "@dir:" d "/m/machine"))) 0 (list_new Bytes))))
+        (if (| (> new has) (> has (+ new 1))) (err (@cat5 at1 (@i2 new) " orders answered, stored " (@i2 has) ""))
+          (if (| (>= (@t_balance (.8 s1) 0 0) 0) (>= (@mo_holds (.8 s1) (.10 s1) 0) 0)) (err (@cat at1 "out of balance"))
+            (if (& (> (bytes_len t) 0) (!= t (@o_text r1))) (err (@cat at1 "another text for the same order"))
+              (if (| (!= (bytes_len (.10 s2)) 1032) (| (== (bytes_len (@o_text r1)) 0) (== (bytes_len (@o_text r2)) 0))) (err (@cat5 at1 "the second try\n   got " (@txt (@flat r1)) (@txt (@flat r2)) ""))
+                (if (| (>= (@t_balance (.8 s2) 0 0) 0) (| (!= (@ld64 (.8 s2) 192) 0) (!= (@ld64 (.8 s2) 288) 100))) (err (@cat at1 "out of balance after the second try"))
+                  (if (!= (@count_l l 0 "now." 0) 1) (err (@cat at1 "old records left behind"))
+                    (let ((_r (@px (@cat "/bin/rm\t-rf\t" d) b"")?)) (ok (- has new))))))))))))
+fn cutso(Jb I I I)->(+ S I) eff(fs.read fs.write net clock) ~ (clamp (- (+ $2 4) $1) 0 100000):
+  (if (>= $1 $2) (ok $3) (let ((x (@cuto $0 (+ (/ $1 3) 1) (case (% $1 3) (0 "k") (1 "a") (_ "e")))?)) (@cutso $0 (+ $1 4) $2 (+ $3 x))))
+fn buys(Jb)->(+ S S) eff(fs.read fs.write net clock):
+  (let ((n (@cuto $0 0 "k")?) (w (@cutso $0 (- (.2 $0) 1) (* 3 n) 0)?))
+    (if (< n 8) (err (@cat "too few disk steps: " (@i2 n))) (ok (@cat5 "a quarter of " (@i2 (* 3 n)) " faults, " (@i2 w) " orders found that were not answered; never a signature without its order, or two orders for one id"))))
+
 ; ---- runner ----
 fn case1(S Jb)->(+ S S) eff(fs.read fs.write net clock):
-  (case $0 ("messages" (@play $1 (@MESSAGES))) ("resources" (@play $1 (@RESOURCES))) ("sessions" (@play $1 (@SESSIONS))) ("drafts" (@play $1 (@DRAFTS))) ("paths" (@play $1 (@PATHS))) ("seals" (@play $1 (@SEALS))) ("power" (@play $1 (@POWER))) ("tasks" (@play $1 (@TASKS))) ("lineage" (@lineage $1)) ("budgets" (@play $1 (@BUDGETS))) ("journal" (@play $1 (@JOURNAL))) ("long" (@long $1)) ("mints" (@mints $1)) ("full" (@full $1)) ("old" (@old $1)) ("way" (@way $1))
+  (case $0 ("messages" (@play $1 (@MESSAGES))) ("resources" (@play $1 (@RESOURCES))) ("sessions" (@play $1 (@SESSIONS))) ("drafts" (@play $1 (@DRAFTS))) ("paths" (@play $1 (@PATHS))) ("seals" (@play $1 (@SEALS))) ("power" (@play $1 (@POWER))) ("tasks" (@play $1 (@TASKS))) ("lineage" (@lineage $1)) ("budgets" (@play $1 (@BUDGETS))) ("journal" (@play $1 (@JOURNAL))) ("long" (@long $1)) ("mints" (@mints $1)) ("full" (@full $1)) ("old" (@old $1)) ("way" (@way $1)) ("orders" (@play $1 (@ORDERS))) ("receipts" (@receipts $1)) ("market" (@market $1)) ("many" (@many $1)) ("rush" (@rush $1)) ("buys" (@buys $1))
     ("race" (@race $1)) ("born" (@born $1)) ("crash" (@crash $1)) ("damage" (@damage $1)) ("fuzz" (@fuzz $1)) ("environ" (@environ $1)) (_ (err "no such case")))
 fn dir_of(Bytes I)->S ~ (clamp $1 0 4096):(if (<= $1 0) "" (if (== (@at $0 $1) 47) (@txt (@sl $0 0 $1)) (@dir_of $0 (- $1 1))))
 fn one(S S S)->Bytes eff(fs.read fs.write net clock):
   (let ((b (@s $2)) (e (@find b b"3a" 0)) (n (@txt (@sl b 0 e))) (sd (@u64 (@from b (+ e 1)))) (d (@cat5 $1 "/" n (@i2 sd) "")) (t (clock_now)) (_m (@px (@cat "/bin/mkdir\t-p\t" d) b""))
         (r (@case1 n (tup $0 d sd))) (ms (@cat3 " " (@i2 (- (clock_now) t)) " ms: ")))
     (@s (match r ((x) (@cat5 "FAIL " $2 ms x "\n")) ((x) (@cat5 "ok   " $2 ms x "\n")))))
-fn ALL()->S:"messages:1\nresources:1\nsessions:1\ndrafts:1\npaths:1\nseals:1\npower:1\ntasks:1\nbudgets:1\nlineage:1\nlineage:2\nlineage:3\nlineage:4\njournal:1\nlong:1\nfull:1\nold:1\nway:1\nrace:1\nborn:1\ndamage:1\ndamage:2\nmints:1\nmints:2\nmints:3\nmints:4\nfuzz:1\nfuzz:2\nenviron:1\ncrash:1\ncrash:2\ncrash:3\ncrash:4\ncrash:5\ncrash:6\ncrash:7\ncrash:8\n"
+fn ALL()->S:"messages:1\nresources:1\nsessions:1\ndrafts:1\npaths:1\nseals:1\npower:1\ntasks:1\nbudgets:1\nlineage:1\nlineage:2\nlineage:3\nlineage:4\njournal:1\nlong:1\nfull:1\nold:1\nway:1\norders:1\nreceipts:1\nmarket:1\nmarket:2\nmarket:3\nmany:1\nrush:1\nbuys:1\nbuys:2\nbuys:3\nbuys:4\nrace:1\nborn:1\ndamage:1\ndamage:2\nmints:1\nmints:2\nmints:3\nmints:4\nfuzz:1\nfuzz:2\nenviron:1\ncrash:1\ncrash:2\ncrash:3\ncrash:4\ncrash:5\ncrash:6\ncrash:7\ncrash:8\n"
 fn cli_main([S])->(* I [FW] Bytes Bytes) eff(fs.read fs.write net clock):
   (let ((exe (@env0 "@exe:")) (bin (@dir_of (@s exe) (bytes_len (@s exe)))) (quiet (list_new FW)))
     (case (get_or $0 1 "")

@@ -41,6 +41,35 @@ SHA-256 `4542965b0d9f24e64b836ee3ffa89f052a994f8381b8c882ae52fd8ca6906fe0`).
 | 25 | `BFC-GATE-BITS-037` | A decision procedure for `band`, `bor`, `bxor` and constant shifts, bit by bit | Unsigned proposal. Observed: the gate does not follow that a right absent in one set is absent in a set inside it |
 | 25 | `BFC-BRACKETS-038` | Every surplus or missing bracket in one answer, with the repair | Unsigned proposal. Observed: 22 declarations with one bracket too many in iteration 25, 31 in iteration 26 |
 | 26 | `BFC-PROOF-REACH-039` | A proof counts only the values it depends on, and a proof that gives up says so with the limit | Unsigned proposal. Observed: two new fields in the machine's state made the proof of an unchanged function fail that uses neither |
+| 27 | `BFC-CONST-CALLS-040` | A call whose arguments are constants is worked out once | Unsigned proposal. Observed: every call of Parley built the whole catalog of tools |
+| 27 | `BFC-PROOF-SPLIT-041` | Split a promise at every condition inside it, and name the case that stays open | Unsigned proposal. Observed: two functions were proven only after parts of their conditions had names of their own |
+| 28 | `BFC-PROOF-UNREACHED-042` | The strict gate names calls of guarded functions that the proof found unreachable | Unsigned proposal. Observed: a constant "no" in one build made every condition behind it look proven |
+
+## Iteration 28: orders that are signed, not sent
+
+Milestone M3 for Parley, by [the design](../docs/AGENT_OS_DESIGN.md). A task that may order gets a voucher signed with the machine's Ed25519 key: task,
+id, recipient, amount, end. The amount stays held until the recipient's signed receipt, or the owner, says how the order ended.
+
+- **The gate proves 114 functions and 41 actions.** New: no order without its amount held, for a recipient from a committed record below the path
+  that the seal names, with an id that the task has not used; none ends without a receipt whose signature holds, or the owner's word. 112
+  of them belong to the browser build and 2 to Parley alone. The proofs of 101 other functions of Parley are word for word the same and aren't
+  counted twice. Its test refuses 253 variants and accepts 45 controls.
+- **`make parley-check`:** 48 of 48 groups. `buys` kills or fails the disk around an order: never a signature without its order, never two orders for
+  one id. `rush` lets 6 processes order at once with one allowance: one order. `market` compares 80 random steps with a model, three times.
+- **33 mistakes made on purpose, in the last three iterations' code** ([`parley/breaks.py`](../parley/breaks.py)): 31 were noticed at first. Orders that weren't checked when loading, and a
+  recipient read from what nobody had committed, were not. `damage` and `receipts` now try both, and all 33 are noticed.
+- **Speed against 1.2.0:** 24 processes a build and state in random order, while other work kept the machine at a load of 144 to 199: reads 0.23 and 0.24
+  times the time on an empty and a full machine (limit 1.05), commits 1.03 and 1.07 (limit 1.10), a seal on a full machine 1.10 times one on an
+  empty machine (limit 1.5). To be repeated on a quiet machine.
+- **The browser build places no orders:** it would forget them when the page is reloaded.
+
+Attempts that failed, kept here:
+
+- **The gate accepted an order without its conditions.** The browser build answers "does this build keep orders?" with a constant "no", so everything
+  behind that question was unreachable and therefore proven. See `BFC-PROOF-UNREACHED-042`. The answer is now an unknown number.
+- **The count of groups in iteration 27's first report to Tom was wrong** (34 instead of 36).
+- **`wasm/check.py` stopped in BAIFAI's bootstrap compiler with a stack overflow,** because the program has grown. `wasm/build.py` now gives the compiler all the
+  stack that the system allows. Then the page passes 51 of 51, the audit rules 117, former gaps 4, the security suites 159, 64 do not apply.
 
 ## Iteration 27: budgets that add up
 

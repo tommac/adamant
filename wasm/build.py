@@ -32,11 +32,13 @@ OUT = ROOT / "target/wasm"
 KERNEL = """kernel/core kernel/capabilities kernel/tasks kernel/supervisor kernel/plan9_ns fs/merkle_cow fs/snapshots
 db/kv_store crypto/sha2 crypto/x25519_ed25519 crypto/chacha20_poly1305 crypto/tls13 net/firewall
 services/beacon/server services/runtime/app_vm services/mcp/control_plane""".split()
-HAL = "lib crypto x509 text tab site authority hal ledger journal json tools lineage http ui".split()
+HAL = "lib crypto x509 text tab site authority hal ledger journal json tools lineage orders http ui".split()
 
 
 def run(cmd: list, **kw) -> str:
-    r = subprocess.run([str(c) for c in cmd], text=True, capture_output=True, **kw)
+    """Run a command with all the stack that the system allows: BAIFAI's bootstrap compiler calls itself once for each level of a program, and
+    with the usual 8 MiB it stopped on this one. A shell raises the limit, because Python can't on macOS."""
+    r = subprocess.run(["/bin/sh", "-c", 'ulimit -s hard 2>/dev/null; exec "$0" "$@"', *map(str, cmd)], text=True, capture_output=True, **kw)
     if r.returncode:
         raise SystemExit(f"failed: {' '.join(map(str, cmd))}\n{(r.stdout + r.stderr)[-3000:]}")
     return r.stdout

@@ -301,17 +301,18 @@ fn pe_mul(Bytes I Pe Pe [I])->Pe ~ (clamp (+ $1 1) 0 256):
           (p (@pe_sel $2 $3 r)) (q (@pe_sel $3 $2 r))
           (q2 (@pe_add q p $4)) (p2 (@pe_add p p $4)))
       (@pe_mul $0 (- $1 1) (@pe_sel p2 q2 r) (@pe_sel q2 p2 r) $4)))
-fn ed_base(Bytes)->Bytes:
+fn pe_d2()->[I]:(@limbs b"59f1b226949bd6eb56b183829a14e00030d1f3eef2808e19e7fcdf56dcd90624" 0 (list_new I))
+; $0 times the base point, and a point as its 32 bytes.
+fn pe_base(Bytes)->Pe:
   (let ((o (@one16)) (z (@limbs b"" 0 (list_new I)))
         (bx (@limbs b"1ad5258f602d56c9b2a7259560c72c695cdcd6fd31e2a4c0fe536ecdd3366921" 0 (list_new I)))
         (by (@limbs b"5866666666666666666666666666666666666666666666666666666666666666" 0 (list_new I)))
-        (bt (@limbs b"a3ddb7a5b38ade6df5525177809ff0207de3ab648e4eea6665768bd70f5f8767" 0 (list_new I)))
-        (d2 (@limbs b"59f1b226949bd6eb56b183829a14e00030d1f3eef2808e19e7fcdf56dcd90624" 0 (list_new I)))
-        (r (@pe_mul $0 255 (tup z o o z) (tup bx by o bt) d2))
-        (zi (@finv (.2 r)))
-        (y (@fpack (@fm (.1 r) zi)))
-        (x (@fpack (@fm (.0 r) zi))))
+        (bt (@limbs b"a3ddb7a5b38ade6df5525177809ff0207de3ab648e4eea6665768bd70f5f8767" 0 (list_new I))))
+    (@pe_mul $0 255 (tup z o o z) (tup bx by o bt) (@pe_d2)))
+fn pe_pack(Pe)->Bytes:
+  (let ((zi (@finv (.2 $0))) (y (@fpack (@fm (.1 $0) zi))) (x (@fpack (@fm (.0 $0) zi))))
     (bytes_concat (@sl y 0 31) (@b1 (bxor (@at y 31) (shl (band (@at x 0) 1) 7)))))
+fn ed_base(Bytes)->Bytes:(@pe_pack (@pe_base $0))
 fn l_m()->[I]:(@limbs b"edd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010" 0 (list_new I))
 fn l_r2()->[I]:(@limbs b"010f9c44e31106a447938568a71b0ed065bef517d273ecce3d9a307c1b419903" 0 (list_new I))
 ; 64-byte little-endian value mod L, in Montgomery form.
@@ -332,6 +333,25 @@ fn ed_sign(Bytes Bytes Bytes)->Bytes:
         (sm (@madd rm (@mm km am m 32283) m)))
     (bytes_concat rp (@unlimbs (@mm sm (@one16) m 32283) 0 b"")))
 
+; $0 to the power 2^252 - 3, from bit $2 on; $1 = so far
+fn fp58([I] [I] I)->[I] ~ (clamp (+ $2 1) 0 252):
+  (if (< $2 0) $1 (let ((q (@fm $1 $1))) (@fp58 $0 (if (== $2 1) q (@fm q $0)) (- $2 1))))
+; The point whose bytes are $0, with its x negated: (it, 1), or 0 when they are none (RFC 8032, 5.1.3).
+fn pe_unpack_neg(Bytes)->(* Pe I):
+  (let ((o (@one16)) (z (@limbs b"" 0 (list_new I))) (yb (bytes_concat (@sl $0 0 31) (@b1 (band (@at $0 31) 127)))) (y (@limbs yb 0 (list_new I))) (y2 (@fm y y))
+        (d (@limbs b"a3785913ca4deb75abd841414d0a700098e879777940c78c73fe6f2bee6c0352" 0 (list_new I))) (i (@limbs b"b0a00e4a271beec478e42fad0618432fa7d7fb3d99004d2b0bdfc14f8024832b" 0 (list_new I)))
+        (u (@car (@fs y2 o))) (v (@car (@fa (@fm d y2) o))) (v3 (@fm (@fm v v) v)) (w (@fm (@fm (@fm v3 v3) v) u)) (x0 (@fm (@fm u v3) (@fp58 w w 250)))
+        (c (@fpack (@fm v (@fm x0 x0)))) (x (if (== c (@fpack u)) x0 (@fm x0 i))) (xb (@fpack x)) (nx (if (== (band (@at xb 0) 1) (ushr (@at $0 31) 7)) (@car (@fs z x)) x))
+        (good (& (& (== (@fpack y) yb) (| (== c (@fpack u)) (== c (@fpack (@fs z u))))) (! (& (== xb (@zeros 32)) (== (ushr (@at $0 31) 7) 1))))))
+    (tup (tup nx y o (@fm nx y)) (if good 1 0)))
+; Is $1 the signature of message $2 under the public key $0? Only its one canonical form counts.
+fn ed_ok(Bytes Bytes Bytes)->B:
+  (if (| (!= (bytes_len $0) 32) (!= (bytes_len $1) 64)) false
+    (let ((sb (@sl $1 32 64)) (a (@pe_unpack_neg $0)) (m (@l_m)))
+      (if (| (== (.1 a) 0) (!= (.1 (@sub_l (@limbs sb 0 (list_new I)) m 0 0 (list_new I))) 1)) false
+        (let ((k (@unlimbs (@mm (@l_wide (@sha512 (@j (list Bytes (@sl $1 0 32) $0 $2))) m (@l_r2)) (@one16) m 32283) 0 b""))
+              (ka (@pe_mul k 255 (tup (@limbs b"" 0 (list_new I)) (@one16) (@one16) (@limbs b"" 0 (list_new I))) (.0 a) (@pe_d2))))
+          (== (@pe_pack (@pe_add (@pe_base sb) ka (@pe_d2))) (@sl $1 0 32))))))
 ; --- ChaCha20-Poly1305 (RFC 8439) with the nonce 0 -------------------------------
 ; Used only for the sealed credentials of a volume, under a key that is used once.
 ; State: four words (s[i] << 32 | s[4+i]) and four words (s[8+i] << 32 | s[12+i]).

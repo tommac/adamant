@@ -13,7 +13,7 @@
 fn jrn_new()->Bytes:(@zeros 72)
 ; Can a journal have this many bytes?
 fn jrn_size(I)->B:(if (| (< $0 72) (> $0 45128)) false (== (% (- $0 72) 176) 0))
-fn wjrn(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0) (.8 $0) $1)
+fn wjrn(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0) (.8 $0) $1 (.10 $0))
 ; Chain value after entry $2, whose predecessor's value is $1. $0 = audit key.
 fn jrn_link(Bytes Bytes Bytes)->Bytes:(@hmac $0 (bytes_concat $1 $2))
 ; Write down that task $1 did $2 (row of the matrix) with the result $3 and the six numbers $4. $5 = text. (state, entry)
@@ -25,8 +25,13 @@ fn jrn_add(Os I I I Bytes Bytes)->(* Os Bytes):
 fn jot(Os I I I Bytes Bytes)->Os ? (@pays $0 $1 $4):
   (let ((a (@jrn_add $0 $1 $2 $3 $4 $5))) (@lin_book (.0 a) $1 (@rb $0 1104 32) (.1 a) $4))
 ; Of one that costs nothing, so that nobody is ever kept from it: a task ends.
-fn jot_free(Os I I I Bytes)->Os:
-  (let ((z (@zeros 48)) (a (@jrn_add $0 $1 $2 $3 z $4))) (@lin_book (.0 a) $1 (@rb $0 1104 32) (.1 a) z))
+fn jot_free(Os I I I Bytes)->Os:(@jot_end $0 $1 $2 $3 (@zeros 48) $4)
+; The same with six numbers $4 that were held and are now spent: an order ends.
+fn jot_end(Os I I I Bytes Bytes)->Os:
+  (let ((a (@jrn_add $0 $1 $2 $3 $4 $5))) (@lin_book (.0 a) $1 (@rb $0 1104 32) (.1 a) (@zeros 48)))
+; Of order $2, for which $3 leaves what $1 has: its step is spent, the order and its amount are held.
+fn jot_hold(Os I I Bytes Bytes)->Os ? (@pays $0 $1 $3):
+  (let ((a (@jrn_add $0 $1 33 $2 $3 $4))) (@lin_held (.0 a) $1 (@rb $0 1104 32) (.1 a) $3))
 ; Of the new task $2, which gets $3 and a place from $1.
 fn jot_gift(Os I I Bytes Bytes)->Os ? (@affords $0 $1 $3):
   (let ((a (@jrn_add $0 $1 35 $2 $3 $4))) (@lin_gave (.0 a) $1 (@rb $0 1104 32) (.1 a) $3 1))

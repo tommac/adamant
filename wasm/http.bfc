@@ -411,6 +411,8 @@ fn acp(Os Rq Bytes)->Rp:
       (@j (list Bytes (@s "ADMNTACP") (@st32 st) (@st32 (bytes_len pl)) (@st64 (@x21 o)) (@st64 (.2 a)) (@sl (.1 o) 128 160) pl)) 0))
 
 ; What the arguments of a tool are checked against.
+; A page forgets its state when it is loaded again, and with it which numbers it has given to orders, so it places none.
+fn keeps_orders()->B:false
 fn entry_of(I)->Bytes:(@tool_entry (@t_mcp_tools_res) $0 10)
 
 ; --- MCP (POST /mcp) ----------------------------------------------------------------------------------

@@ -22,8 +22,8 @@ branch that doubles an effect, or one restart that gives back spent budget refut
 | | Target | Acceptance test | State |
 |---|---|---|---|
 | **M1** | Lasting task identity, parentage, records of delegation, journal heads, roots only from outside | Random delegations and restarts keep the parentage and make no unauthorized root | Written and tested in Parley; its cost is not measured yet. The browser build has the same code, but its seals and journal end when the page is reloaded. The ARM64 image is open. |
-| **M2** | Conditions on arguments, revocation of one subtree, budgets with several dimensions | Changed arguments, old tokens, forks, retry storms and crashes are refused or bounded | Revocation of a subtree done with M1. The rest is open. |
-| **M3** | Effects outside as signed orders with a number, a key of the caller, receipts, and a state for "outcome unknown" | A crash around the submission never repeats an effect silently and never claims a rollback that did not happen | Open |
+| **M2** | Conditions on arguments, revocation of one subtree, budgets with several dimensions | Changed arguments, old tokens, forks, retry storms and crashes are refused or bounded | Written and tested in Parley. The browser build has the same code. The ARM64 image is open. |
+| **M3** | Effects outside as signed orders with a number, a key of the caller, receipts, and a state for "outcome unknown" | A crash around the submission never repeats an effect silently and never claims a rollback that did not happen | Written and tested in Parley. The browser build refuses orders, because it would forget them. The ARM64 image is open. |
 | **M4** | Branches of files and records that can be tried before a maker adopts or drops them. The report also asks for process and model state; the machine runs no model and has none | Of three branches one is adopted, the others leave only what they spent and their journal; branches share neither authority nor budget. One branch breaks a page, and a record that a service needs: both fail when they are tried in it, while every request outside it gets the published bytes and records, during the trial and after the branch is dropped. A sibling, a stranger and a request without a seal can't tell the branch from a number that never existed. A service tried in a branch changes no published record. An adoption that names the tried state is refused after the branch or the published state has changed | Open |
 | **M5** | Target hardware, fuzzing, measured cost, independent attempts to go around the path | Results on Graviton, not inferred from emulation | Open |
 
@@ -66,22 +66,36 @@ table in [`wasm/lineage.bfc`](../wasm/lineage.bfc).
 ### Still open in M1
 
 1. **The ARM64 image.** It still has only `revoke_all`, and it ends every seal at a restart.
-2. **One task can take every place.** A task that may make seals can fill the table, and then nobody else can make one until the owner ends
-   it. Only a budget (M2) prevents that.
-3. **Refusals are not in the journal.** They are in the audit log, which is part of the volume and loses at a restart what no commit has
+2. **Refusals are not in the journal.** They are in the audit log, which is part of the volume and loses at a restart what no commit has
    stored.
+
+## M2 and M3, the parts that exist
+
+- **Budgets.** Every task has six numbers: seals, writes, bytes, orders, amount, steps. A maker gives from its own, a durable step takes some,
+  and what is left comes back when the task ends. So one task can no longer fill the table of tasks for everybody else.
+- **Conditions.** A seal can carry a path below which alone it writes, and one that names the recipients of its orders, the largest amount and the unit.
+- **Orders.** The machine sends nothing. It signs a voucher that names task, id, recipient, amount and end, and holds the amount until the
+  recipient's own signed receipt, or the owner, says how it ended. The same id with other arguments is refused. The same id with the same
+  arguments gives the same voucher again. An order without an answer stays unknown and keeps its amount.
+
+| Claim | Evidence |
+|---|---|
+| What the live tasks of a root have left, spent and hold for orders adds up to what the owner gave | Proven for each rule by the strict gate (`make tasks`); compared after each of 100 random steps, each from a new start, by `lineage` and `market` in `parley/check.bfc` |
+| No order is written without its amount held, for a recipient that the maker's place names in the committed records, with an id that the task has not used | Proven by `wasm/gate.py` |
+| No order ends without a receipt signed by the recipient's key, or the owner's word | Proven by `wasm/gate.py`, up to what `ed_ok` says about a signature; `receipts` tries wrong keys, ends, amounts and orders |
+| A process that is killed at any step around an order leaves no signature without its order, and a retry never makes a second one | `buys` in `parley/check.bfc` kills or fails the disk at the steps of an order; `rush` has six processes order at once with one allowance: one order |
+
+### Still open in M2 and M3
+
+1. **No service checks vouchers yet.** The receivers in the tests are written for them.
+2. **The recipient's key is a record.** Whoever can write below the path that a seal names for its recipients decides who can be paid. A task that
+   places orders never can.
+3. **`steps` limits nothing yet.** It is for work on other machines.
 
 ## Next
 
-In this order, each with its attack before its happy path. [The design](AGENT_OS_DESIGN.md) has the details.
-
-1. **Budgets (M2).** Making a task moves a part of its maker's budget to it, a durable act takes some, ending it returns the rest.
-   Test: random makers, commits, crashes, retries and restored snapshots, and what is left plus what was spent stays what the root got.
-2. **Conditions (M2).** A path below which a task may write, and what an order may say. Test: a request changed after its approval is
-   refused.
-3. **Orders (M3)**, then **branches (M4)**.
-4. **One story as a test:** ask three suppliers, place at most one order below $500, with a crash, a race and a page that lies.
-   After it an agent that has not seen this work tries to go around the rules.
+[The design](AGENT_OS_DESIGN.md) has the details: **branches (M4)** that are tried and adopted, **handoff** to another agent, both stories as tests, then
+the ARM64 image. After that an agent that has not seen this work tries to go around the rules.
 
 ## What this will not claim
 

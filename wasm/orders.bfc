@@ -1,0 +1,203 @@
+; ============================================================================
+; Orders: what a task asks of a service outside. The machine opens no connection. It signs a text that names the recipient, the amount and a
+; number that no other order of this machine has, and whoever holds the text brings it to the service, which checks the signature and
+; refuses a number that it has seen with another text. A value beside the volume (.10 of the state), so no rollback and no snapshot changes it:
+;   0 number of the newest order (8)   8 at most 64 orders, oldest first, 512 bytes each:
+;      0 number   8 task that placed it   16 its root   24 state: 1 unknown, 2 settled, 3 void
+;      32 task that holds the amount as long as the state is unknown: the first live one above, or the root   40 amount   48 what was charged
+;      56 unit (8)   64 placed at, 72 valid until (uptime)
+;      80 record that names the recipient (8 + 48)   136 what that record said, which is the recipient (8 + 128)
+;      272 what is ordered (8 + 96)   376 id that the task gave it (8 + 48)
+;      432 who said how it ended: 0 the recipient by a receipt, else a task or the owner (1)   440 when
+;      448 zero (32)   480 MAC of the row, or zero: not worked out yet
+; The amount is reserved, and the order stored, before its text leaves the machine. Asking again with the same id gives the same bytes. An
+; order whose end nobody has told stays unknown, keeps its money and is never placed again by the machine. Nothing else follows from silence.
+; ============================================================================
+fn ods(Os)->Bytes:(.10 $0)
+fn wods(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0) (.8 $0) (.9 $0) $1)
+; Can the orders have this many bytes?
+fn ods_size(I)->B:(if (== $0 0) true (if (| (< $0 8) (> $0 32776)) false (== (% (- $0 8) 512) 0)))
+; Place of order $1 in $0 from $2 on, or -1, and of the one that task $1 placed with id $2.
+fn ord_at(Bytes I I)->I ~ (clamp (- (bytes_len $0) $2) 0 32776):
+  (if (>= $2 (bytes_len $0)) -1 (if (== (@ld64 $0 $2) $1) $2 (@ord_at $0 $1 (+ $2 512))))
+fn ord_id(Bytes I Bytes I)->I ~ (clamp (- (bytes_len $0) $3) 0 32776):
+  (if (>= $3 (bytes_len $0)) -1
+    (if (if (== (@ld64 $0 (w+ $3 8)) $1) (== (@lin_text $0 (w+ $3 376)) $2) false) $3 (@ord_id $0 $1 $2 (+ $3 512))))
+; Can the order at $1 go when its place is needed? Its end is known, and the task that placed it can't ask for it again.
+fn ord_free(Bytes I Bytes)->B:(if (== (@ld64 $0 (w+ $1 24)) 1) false (< (@lin_at $2 (@ld64 $0 (w+ $1 8)) 0) 0))
+fn ord_drop(Bytes Bytes I)->Bytes ~ (clamp (- (bytes_len $0) $2) 0 32776):
+  (if (| (< (bytes_len $0) 32776) (>= $2 (bytes_len $0))) $0
+    (if (@ord_free $0 $2 $1) (bytes_concat (@sl $0 0 $2) (@from $0 (+ $2 512))) (@ord_drop $0 $1 (+ $2 512))))
+; Orders $0 with a place left, if one can go.
+fn ord_room(Bytes Bytes)->Bytes:(if (== (bytes_len $0) 0) (@zeros 8) (@ord_drop $0 $1 8))
+
+; --- who may be ordered from ------------------------------------------------------------------------
+; Text of the record with key $1 as it was last committed, or empty.
+fn rec_said(Os Bytes)->Bytes:(let ((v (@running $0)) (i (@kv_find v $1))) (if (< i 0) b"" (@rec_data v i)))
+; Is $3 what the record $2 says, and is that one of those that task $1 may order from?
+fn recipient(Os I Bytes Bytes)->B:
+  (let ((w (@lin_says $0 $1 408)))
+    (if (| (== (bytes_len w) 0) (| (== (bytes_len $3) 0) (> (bytes_len $3) 128))) false
+      (if (@in_write w 2 $2) (if (@utf8_ok $3 0) (== (@rec_said $0 $2) $3) false) false)))
+; The kernel's answer to an order of caller $1 for recipient $3, whom record $2 names, with amount $4 and valid until $5.
+fn orders_to(Os Au Bytes Bytes I I)->I:
+  (@order_admit $4 (@lin_of $0 (.2 $1) 464) (@uptime $0) $5 (@lin_of $0 (.2 $1) 32) (if (@recipient $0 (.2 $1) $2 $3) 1 0))
+; Has task $1 placed nothing with id $2, and is there a place for one more? Only a build that keeps orders over a restart has any.
+fn unplaced(Os I Bytes)->B:
+  (if (! (@keeps_orders)) false (if (>= (@ord_id (@ods $0) $1 $2 8) 0) false (< (bytes_len (@ord_room (@ods $0) (@lin $0))) 32776)))
+; What placing an order of amount $1 takes: a durable step, and the order and its amount, which are held.
+fn ord_cost(Os I)->Bytes:(@cost 0 (@writes $0) 0 1 $1 0)
+
+; --- the text that leaves the machine -----------------------------------------------------------------
+fn unix(Os I)->I:(let ((b (@r $0 2184))) (if (== b 0) 0 (w+ b $1)))
+; Of order row $1, always the same.
+fn ord_text(Os Bytes)->Bytes:
+  (@j (list Bytes (@s "{\"adamant_order\":") (@dec (@ld64 $1 0)) (@s ",\"machine\":\"") (@hexb (@rb $0 352 32)) (@s "\",\"to\":\"") (@esc (@lin_text $1 136))
+    (@s "\",\"amount\":") (@dec (@ld64 $1 40)) (@s ",\"unit\":\"") (@coin $1 56) (@s "\",\"what\":\"") (@esc (@lin_text $1 272)) (@s "\",\"valid_until\":") (@dec (@unix $0 (@ld64 $1 72))) (@s "}")))
+; What is signed: a prefix that nothing else has, so no other signature of this key is an order.
+fn ord_msg(Bytes)->Bytes:(@j (list Bytes (@s "ADAMANT-ORDER-v1") b"00" (@st32 (bytes_len $0)) $0))
+fn ord_sign(Os Bytes I Au)->Bytes ? (@allowed 33 $2 $3):(@ed_sign (@rb $0 384 64) (@rb $0 352 32) (@ord_msg $1))
+; What a recipient signs with its own key when it says how the order with text $0 ended.
+fn rcpt_text(Bytes I I)->Bytes:
+  (@j (list Bytes (@s "{\"receipt_for\":\"") (@hexb (@sha256 $0)) (@s "\",\"state\":\"") (@ord_state $1) (@s "\",\"charged\":") (@dec $2) (@s "}")))
+fn rcpt_msg(Bytes)->Bytes:(@j (list Bytes (@s "ADAMANT-RECEIPT-v1") b"00" (@st32 (bytes_len $0)) $0))
+fn ord_state(I)->Bytes:(@s (case $0 (1 "unknown") (2 "settled") (3 "void") (_ "")))
+; Key of a recipient that signs receipts: 64 hex digits behind "ed25519:" in its record, or empty.
+fn rcpt_key(Bytes)->Bytes:
+  (let ((i (@find $0 (@s "ed25519:") 0)) (h (@unhex (@sl $0 (+ i 8) (+ i 72))))) (if (if (< i 0) true (!= (.0 h) 32)) b"" (.1 h)))
+
+; --- how an order ends ------------------------------------------------------------------------------
+; Can order $1 end in state $2 with $3 charged? Void costs nothing, and nobody charges more than was ordered.
+fn ord_open(Os I I I)->B:
+  (let ((t (@ods $0)) (o (@ord_at t $1 8)))
+    (if (< o 0) false (if (== (@order_next (@ld64 t (w+ o 24)) $2 1) 0) false (if (>= (@hold_rest (@ld64 t (w+ o 40)) $3) 0) (| (== $2 2) (== $3 0)) false))))
+; Is $4 the receipt of the recipient for order $1?
+fn receipt_good(Os I I I Bytes)->B:
+  (if (@ord_open $0 $1 $2 $3)
+    (let ((t (@ods $0)) (o (@ord_at t $1 8)) (w (@sl t o (w+ o 512)))) (@ed_ok (@rcpt_key (@lin_text w 136)) $4 (@rcpt_msg (@rcpt_text (@ord_text $0 w) $2 $3))))
+    false)
+; May caller $4 say how it ended, without a receipt? Only the owner. A task that could would get its money back, or that of a task it made,
+; and spend it again.
+fn decides(Os I I I Au)->B:(if (@ord_open $0 $1 $2 $3) (== (.2 $4) 1) false)
+; May the caller see it? The task that placed it, those above it, and the owner.
+fn ord_seen(Os I)->B:
+  (let ((t (@ods $0)) (me (@r $0 976))) (if (== me 1) true (if (== (@ld64 t (w+ $1 8)) me) true (@lin_under (@lin $0) (@ld64 t (w+ $1 32)) me))))
+
+; --- the changes --------------------------------------------------------------------------------------
+; Row $1 of table $0, whose task holds $2 for an order that has ended: $3 = 1 settled, else void; $4 = what was charged. The rest comes back.
+fn lin_let(Bytes I I I I)->Bytes:
+  (if (< $1 0) $0
+    (let ((h (@hold_rest (@ld64 $0 (w+ $1 280)) 1)) (m (@hold_rest (@ld64 $0 (w+ $1 288)) $2))
+          (l (@six 1 (@sl $0 (w+ $1 160) (w+ $1 208)) (@cost 0 0 0 (- 1 $3) (- $2 $4) 0))) (s (@six 2 (@sl $0 (w+ $1 208) (w+ $1 256)) (@cost 0 0 0 $3 $4 0))))
+      (if (| (< h 0) (< m 0)) $0
+        (@row_put $0 $1 160 (@j (list Bytes l s (@sl $0 (w+ $1 256) (w+ $1 280)) (@st64 h) (@st64 m)))))))
+; The order with number $1 ended: state $2, $3 charged, as $4 said (0 = the recipient). $5 = the event, $6 = row of the matrix
+fn ord_done(Os I I I I S I)->Os:
+  (let ((t (@ods $0)) (o (@ord_at t $1 8)) (w (@sl t o (w+ o 512))) (st (if (== $2 2) 1 0)) (x (@j (list Bytes (@s $5) (@dec $1) b"20" (@ord_state $2))))
+        (a (@jot_end $0 (@r $0 976) $6 $1 (@cost 0 0 0 st $3 0) x)) (tb (@lin a)) (hd (@lin_row tb (@ld64 w 32) 0)))
+    (@aud_ring (@wods (@wlin a (@lin_let tb hd (@ld64 w 40) st $3))
+      (@put t o (@j (list Bytes (@sl w 0 24) (@st64 $2) (@sl w 32 48) (@st64 $3) (@sl w 56 432) (@st64 $4) (@st64 (@uptime $0)) (@zeros 64))))) x 200))
+; The recipient's receipt $4 says so. $5 = the event, whose text goes on with the number
+fn order_heard(Os I I I Bytes S I Au)->Os ? (& (@allowed 33 $6 $7) (@receipt_good $0 $1 $2 $3 $4)):(@ord_done $0 $1 $2 $3 0 $5 $6)
+; The owner says so. $4 = the event
+fn order_said(Os I I I S I Au)->Os ? (& (@allowed 35 $5 $6) (@decides $0 $1 $2 $3 $6)):(@ord_done $0 $1 $2 $3 (.2 $6) $4 $5)
+; Place an order: $2 = recipient, whom record $1 names, $3 = what is ordered, $4 = amount, $5 = valid until, $6 = id.
+fn order_place(Os Bytes Bytes Bytes I I Bytes I Au)->Os
+  ? (& (@allowed 33 $7 $8) (& (== (@orders_to $0 $8 $1 $2 $4 $5) 200) (& (@pays $0 (.2 $8) (@ord_cost $0 $4)) (@unplaced $0 (.2 $8) $6)))):
+  (let ((me (.2 $8)) (n (w+ (if (== (bytes_len (@ods $0)) 0) 0 (@ld64 (@ods $0) 0)) 1)) (c (@ord_cost $0 $4)) (x (@j (list Bytes (@s "factotum:order ") (@dec n) (@s " to /kv/") $1)))
+        (o (@wrote (@jot_hold $0 me n c x))) (t (@ord_room (@ods $0) (@lin $0))))
+    (@aud_ring (@wods o (@j (list Bytes (@st64 n) (@from t 8) (@st64 n) (@st64 me) (@st64 (@lin_of $0 me 16)) (@st64 1) (@st64 me) (@st64 $4) (@st64 0) (@st64 (@lin_of $0 me 472))
+      (@st64 (@uptime $0)) (@st64 $5) (@st64 (bytes_len $1)) (@fit $1 48) (@st64 (bytes_len $2)) (@fit $2 128) (@st64 (bytes_len $3)) (@fit $3 96) (@st64 (bytes_len $6)) (@fit $6 48) (@zeros 80)))) x 200))
+; The first task from $1 up that is live in table $2, by the makers that table $0 names, or the root.
+fn heir_of(Bytes I Bytes)->I ~ (clamp $1 0 4294967296):
+  (if (>= (@lin_at $2 $1 0) 0) $1
+    (let ((up (@ld64 $0 (w+ (@lin_row $0 $1 0) 8)))) (if (| (< (@lin_row $0 $1 0) 0) (| (< up 16) (>= up $1))) $1 (@heir_of $0 up $2))))
+; Orders $0 after tasks have ended: $1 = table before, $2 = table now, whose rows hold the amounts already.
+fn ord_moved(Bytes Bytes Bytes I)->Bytes ~ (clamp (- (bytes_len $0) $3) 0 32776):
+  (if (>= $3 (bytes_len $0)) $0
+    (let ((h (@ld64 $0 (w+ $3 32))) (n (if (== (@ld64 $0 (w+ $3 24)) 1) (@heir_of $1 h $2) h)))
+      (@ord_moved (if (== n h) $0 (@put (@put64 $0 (w+ $3 32) n) (w+ $3 480) (@zeros 32))) $1 $2 (+ $3 512))))
+; Table $1 is in force, in which tasks have ended.
+fn lin_after(Os Bytes)->Os:(@wods (@wlin $0 $1) (@ord_moved (@ods $0) (@lin $0) $1 8))
+
+; --- the operations of adamant_factotum ---------------------------------------------------------------
+fn ord_json(Os Bytes I)->Bytes:
+  (@j (list Bytes (@s "\"number\":") (@dec (@ld64 $1 $2)) (@s ",\"state\":\"") (@ord_state (@ld64 $1 (w+ $2 24))) (@s "\",\"id\":\"") (@esc (@lin_text $1 (w+ $2 376))) (@s "\",\"principal\":") (@dec (@ld64 $1 (w+ $2 8)))
+    (@s ",\"to\":\"/kv/") (@esc (@lin_text $1 (w+ $2 80))) (@s "\",\"amount\":") (@dec (@ld64 $1 (w+ $2 40))) (@s ",\"unit\":\"") (@coin $1 (w+ $2 56)) (@s "\",\"what\":\"") (@esc (@lin_text $1 (w+ $2 272)))
+    (@s "\",\"valid_until_uptime_s\":") (@dec (@ld64 $1 (w+ $2 72)))
+    (@opt (== (@ld64 $1 (w+ $2 24)) 1) (bytes_concat (@s ",\"held_by\":") (@dec (@ld64 $1 (w+ $2 32)))))
+    (@opt (!= (@ld64 $1 (w+ $2 24)) 1) (@j (list Bytes (@s ",\"charged\":") (@dec (@ld64 $1 (w+ $2 48))) (@s ",\"said_by\":") (if (== (@ld64 $1 (w+ $2 432)) 0) (@s "\"receipt\"") (@dec (@ld64 $1 (w+ $2 432)))))))))
+; The answer to the task that placed the order at $1. Its text and signature are there only while its end is unknown.
+fn ord_reply(Os I B I Au)->Bytes ? (@allowed 33 $3 $4):
+  (let ((t (@ods $0)) (w (@sl t $1 (w+ $1 512))) (x (@ord_text $0 w)))
+    (@j (list Bytes (@s "{\"ok\":true,\"new\":") (@tf (if $2 1 0)) b"2c" (@ord_json $0 t $1)
+      (@opt (== (@ld64 w 24) 1) (@j (list Bytes (@s ",\"text\":\"") (@esc x) (@s "\",\"signature\":\"") (@hexb (@ord_sign $0 x $3 $4)) (@s "\",\"public_key\":\"") (@hexb (@rb $0 352 32)) b"22"))) (@s "}"))))
+fn ord_err(Os I S S)->Tr:(tup $0 $1 (@j (list Bytes (@s "{\"ok\":false,\"error\":\"") (@s $2) (@s "\",\"hint\":\"") (@s $3) (@s "\",\"status\":") (@dec $1) (@s "}"))))
+; Why no order was placed: $1 = what the kernel said.
+fn order_no(Os I)->Tr:
+  (case $1
+    (403 (@ord_err $0 403 "more_than_allowed" "The amount is above order.max of your seal, or your seal has no order condition; adamant_status shows it"))
+    (404 (@ord_err $0 404 "not_a_recipient" "to has to be a committed record below order.to of your seal, with a text of 1 to 128 bytes. The recipient is what it says"))
+    (408 (@ord_err $0 403 "valid_too_long" "ttl_s has to end before your seal does"))
+    (507 (@ord_err $0 507 "too_many_orders" "64 orders are unknown or belong to live seals. One leaves when its end is known and its seal has ended"))
+    (501 (@ord_err $0 501 "no_orders_here" "This build does not keep orders over a restart, so it places none"))
+    (_ (@ord_err $0 422 "no_such_amount" "amount has to be a whole number of the unit from 1 on")))
+; "op":"order" with id, to = the record of the recipient, amount, what and ttl_s: (1, id, record, amount, what, ttl_s or 0), or 0.
+fn order_args(Bytes)->(* I Bytes Bytes I Bytes I):
+  (let ((i (@jstr $0 (@s "\"id\"") 48)) (t (@jstr $0 (@s "\"to\"") 52)) (a (@ju $0 (@s "\"amount\"") 16)) (w (@jstr $0 (@s "\"what\"") 96)) (l (@ju $0 (@t_jkey_ttl) 10)))
+    (tup (if (& (& (== (.0 i) 1) (> (bytes_len (.1 i)) 0)) (& (& (== (.0 t) 1) (@has (.1 t) 0 (@s "/kv/"))) (& (== (.0 a) 1) (& (!= (.0 w) 2) (| (== (.0 l) 0) (& (== (.0 l) 1) (& (> (.1 l) 0) (< (.1 l) 2147483648)))))))) 1 0)
+      (.1 i) (@from (.1 t) 4) (.1 a) (.1 w) (if (== (.0 l) 1) (.1 l) 0)))
+; Did the order at $1 ask for the same as $2?
+fn order_same(Bytes I (* I Bytes Bytes I Bytes I))->B:
+  (& (& (== (@lin_text $0 (w+ $1 80)) (.2 $2)) (== (@ld64 $0 (w+ $1 40)) (.3 $2))) (& (== (@lin_text $0 (w+ $1 272)) (.4 $2)) (| (== (.5 $2) 0) (== (w- (@ld64 $0 (w+ $1 72)) (@ld64 $0 (w+ $1 64))) (.5 $2)))))
+; Until when: as asked, or for an hour, and then no longer than the seal of caller $2.
+fn order_until(Os I Au)->I:
+  (let ((e (@lin_of $0 (.2 $2) 32)) (h (w+ (@uptime $0) (if (== $1 0) 3600 $1)))) (if (& (== $1 0) (& (!= e 0) (< e h))) e h))
+fn t_order(Os Bytes I Au)->Tr ? (@allowed 33 $2 $3):
+  (let ((a (@order_args $1)) (o (@ord_id (@ods $0) (.2 $3) (.1 a) 8)))
+    (if (!= (.0 a) 1) (@args $0)
+      (if (< o 0) (@t_place $0 (.1 a) (.2 a) (.3 a) (.4 a) (@order_until $0 (.5 a) $3) $2 $3)
+        (if (@order_same (@ods $0) o a) (@ok $0 (@ord_reply $0 o false $2 $3))
+          (@ord_err $0 409 "id_used" "You have placed another order with this id. Nothing was placed; op orders shows it. A new order needs a new id")))))
+; A new one: $1 = id, $2 = record that names the recipient, $3 = amount, $4 = what, $5 = valid until
+fn t_place(Os Bytes Bytes I Bytes I I Au)->Tr ? (@allowed 33 $6 $7):
+  (let ((rc (@rec_said $0 $2)) (v (@orders_to $0 $7 $2 rc $3 $5)))
+    (if (!= v 200) (@order_no $0 v)
+      (if (! (@pays $0 (.2 $7) (@ord_cost $0 $3))) (let ((o (@unpaid $0 (.2 $7) (@ord_cost $0 $3)))) (tup o 402 (@t_err_budget o)))
+        (if (! (@unplaced $0 (.2 $7) $1)) (@order_no $0 (if (@keeps_orders) 507 501))
+          (let ((o (@order_place $0 $2 rc $4 $3 $5 $1 $6 $7))) (@ok o (@ord_reply o (@ord_id (@ods o) (.2 $7) $1 8) true $6 $7)))))))
+; "op":"receipt" (the recipient's signature) or "settle" (the word of the owner): number, state and charged. (number, state, charged), or a
+; state of 0: wrong arguments.
+fn end_args(Bytes)->(* I I I):
+  (let ((n (@ju $0 (@s "\"number\"") 16)) (st (@jstr $0 (@s "\"state\"") 8)) (c (@ju $0 (@s "\"charged\"") 16)) (k (if (== (.1 st) (@s "settled")) 2 (if (== (.1 st) (@s "void")) 3 0))))
+    (tup (.1 n) (if (| (!= (.0 n) 1) (| (!= (.0 st) 1) (| (== (.0 c) 2) (& (== k 2) (!= (.0 c) 1))))) 0 k) (.1 c)))
+; Why order $1 can't end as asked.
+fn end_no(Os (* I I I) S)->Tr:
+  (let ((t (@ods $0)) (o (@ord_at t (.0 $1) 8)))
+    (if (if (< o 0) true (! (@ord_seen $0 o))) (@ord_err $0 404 "no_such_order" "op orders shows those that you may see")
+      (if (!= (@ld64 t (w+ o 24)) 1) (@ord_err $0 409 "already_ended" "The end of this order is known and stays as it is; op orders shows it")
+        (if (! (@ord_open $0 (.0 $1) (.1 $1) (.2 $1))) (@ord_err $0 422 "no_such_charge" "charged is at most the amount of the order, and 0 for a void one. The order stays unknown")
+          (@ord_err $0 403 "not_believed" $2)))))
+fn t_receipt(Os Bytes I Au)->Tr ? (@allowed 33 $2 $3):
+  (let ((e (@end_args $1)) (h (@jstr $1 (@s "\"signature\"") 128)) (g (@unhex (.1 h))))
+    (if (| (== (.1 e) 0) (| (!= (.0 h) 1) (!= (.0 g) 64))) (@args $0)
+      (if (@receipt_good $0 (.0 e) (.1 e) (.2 e) (.1 g)) (@ended_ord (@order_heard $0 (.0 e) (.1 e) (.2 e) (.1 g) "factotum:receipt " $2 $3) (.0 e))
+        (@end_no $0 e "The signature is not that of the recipient for this order and this end, or its record names no key. The order stays unknown"))))
+fn t_settle(Os Bytes I Au)->Tr ? (@allowed 35 $2 $3):
+  (let ((e (@end_args $1)))
+    (if (== (.1 e) 0) (@args $0)
+      (if (@decides $0 (.0 e) (.1 e) (.2 e) $3) (@ended_ord (@order_said $0 (.0 e) (.1 e) (.2 e) "factotum:settle " $2 $3) (.0 e))
+        (@end_no $0 e "Only the recipient, by a receipt that it signed (op receipt), or the owner can say how an order ended. It stays unknown"))))
+fn ended_ord(Os I)->Tr:(let ((t (@ods $0))) (@ok $0 (@j (list Bytes (@s "{\"ok\":true,") (@ord_json $0 t (@ord_at t $1 8)) (@s "}")))))
+; The orders that the caller may see. $1 = from where, $2 = only those of which the end is unknown
+fn ord_l(Os I B Bytes)->Bytes ~ (clamp (- (bytes_len (.10 $0)) $1) 0 32776):
+  (let ((t (@ods $0)))
+    (if (>= $1 (bytes_len t)) $3
+      (if (if (@ord_seen $0 $1) (if $2 (!= (@ld64 t (w+ $1 24)) 1) false) true) (@ord_l $0 (+ $1 512) $2 $3)
+        (@ord_l $0 (+ $1 512) $2 (@j (list Bytes $3 (@opt (> (bytes_len $3) 0) b"2c") (@s "{") (@ord_json $0 t $1) (@s "}")))))))
+fn t_orders(Os Bytes)->Tr:
+  (let ((f (@jb $1 (@s "\"unknown\"")))) (if (== f 2) (@args $0) (@ok $0 (@j (list Bytes (@s "{\"ok\":true,\"uptime_s\":") (@dec (@uptime $0)) (@s ",\"orders\":[") (@ord_l $0 8 (== f 1) b"") (@s "]}"))))))
+; What row 33 stands for: place an order, bring a receipt, read them, or sign a challenge.
+fn t_orders_or(Os Bytes I Au)->Tr ? (@allowed 33 $2 $3):
+  (let ((n (.1 (@jstr $1 (@t_jkey_op) 24))))
+    (if (== n (@s "order")) (@t_order $0 $1 $2 $3) (if (== n (@s "receipt")) (@t_receipt $0 $1 $2 $3) (if (== n (@s "orders")) (@t_orders $0 $1) (@t_sign $0 $1 $2 $3)))))

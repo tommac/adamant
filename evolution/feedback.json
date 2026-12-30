@@ -338,6 +338,15 @@
       "observation": "The strict gate refused two functions whose promise it proved as soon as parts of the condition, `if` inside `&`, had names of their own (task_terms, order_terms of kernel/tasks.bfc). The compiler of 25 December refused the function `reserve`, which that of 28 December proves; it took a split into two functions to have it proven by both. The diagnostic is E_TOTAL_UNPROVEN in all cases and does not say which case was left open.",
       "proposal": "Split a promise at every condition inside it, before the search, up to a limit. When one case stays open, the diagnostic gives that case: the conditions that lead to it and the part of the promise that is not shown.",
       "acceptance_test": "task_terms and order_terms with their conditions written inline are proven. A promise that is false in one of eight cases gives a diagnostic that names this case and a value that breaks it."
+    },
+    {
+      "iteration": 28,
+      "id": "BFC-PROOF-UNREACHED-042",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "A function asked `(@keeps_orders)`, which one build defines as the constant false, before it called an action with a precondition. The strict gate accepted the function in that build although all conditions of the action had been removed: the call can't be reached there, so its precondition holds for no input. Nothing in the answer said so. A variant test found it.",
+      "proposal": "The report of the strict gate lists every call of a function with a precondition that the proof found unreachable, with the condition that rules it out. A flag makes such a call an error, for modules in which every guarded call is meant to be reached.",
+      "acceptance_test": "`fn no()->B:false`, an action `act` with a precondition and `fn f(I)->I:(if (@no) (@act $0) 0)`: the report names the call of act in f and the condition (@no). With the flag the build is refused. With `fn no(I)->B:(== $0 7)` the call is reached and the missing precondition gives E_COUNTEREXAMPLE."
     }
   ],
   "baifai_evolution_receipt_id": "8c5474942e0c8eaf73aba38ead1445227b0b9bd18dc1212affa79a3071519fab",

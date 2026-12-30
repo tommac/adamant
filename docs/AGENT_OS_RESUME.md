@@ -24,7 +24,7 @@ outside review of the cryptography.
 | 408 | `order`: path of the recipients (8 + 48), 464 largest amount, 472 unit (8) |
 | 480 | `for` (8 + 48) |
 | 536 | generation of the assignment, from 1 |
-| 544 | reserved, zero (64) |
+| 544 | 1 = works in a branch, 552 SHA-256 of its goal: for the next step, zero until then (64) |
 | 608 | MAC of the row (32); zero = to be worked out |
 
 - **Balance:** for a root and a dimension, the sum of left, spent and held over its live tasks is what it was given (`given` of the root).
@@ -32,6 +32,16 @@ outside review of the cryptography.
 - `jot` charges: the entry, the charge and the change become durable in one step. `commit_bank`, `reserve` and `task_add` have "can pay" as a
   precondition, and what calls them asks first and answers `budget_spent`.
 - The seal's number is looked up as an assignment and becomes the task's number, so drafts, journal and budget stay with the task.
+
+## Orders (512 bytes, 64 places, after a counter of 8 bytes), as built
+
+[`wasm/orders.bfc`](../wasm/orders.bfc) has the fields at its head. An order ends by a receipt or by the owner's word, and keeps its place while its task lives.
+Its text is what the machine signs; `ord_msg` and `rcpt_msg` put a purpose in front, so that no other signature of the machine passes as one.
+
+## Record of Parley, as built
+
+Head: sizes of table, journal, orders, and the name of the record with the disk image, then its MAC, then the three parts. `keep` writes one record
+per request; the head names the old image when only the head has changed.
 
 ## Building
 
@@ -42,6 +52,8 @@ The security suites need Python 3.10 or newer with `unicorn`: `PYTHON=~/code/ada
 
 ## State, 30 December 2026
 
-- **Step 1 (identity) and budgets, write paths: done for Parley and the browser build**, iteration 27 in `evolution/ADAMANT_ITERATIONS.md` has the numbers.
-- **Next:** orders with receipts, trials and adoption, handoff; then the same on ARM64.
-- `target/speed/` (not in git) has the harnesses: `speed4.py` compares builds, `breaks.py` breaks the code on purpose, `mcp.py` drives Parley.
+- **Identity, budgets, write paths and orders: done for Parley.** The browser build has all of it but orders, which it refuses. Iterations 27 and 28 in
+  `evolution/ADAMANT_ITERATIONS.md` have the numbers.
+- **Next:** trials and adoption, handoff (written, in `target/next`, not in git until their checks pass); then the same on ARM64.
+- `parley/breaks.py BAIFAI_ROOT [part of a name]` breaks the code on purpose and expects `parley-check` to notice (17 minutes for all).
+- `target/speed/` (not in git) has the harnesses: `speed4.py` compares builds, `mcp.py` drives Parley.
