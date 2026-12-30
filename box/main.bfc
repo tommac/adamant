@@ -1,0 +1,187 @@
+!bf2 box
+; ============================================================================
+; The workbench of the machine: BAIFAI's own compiler, prover and interpreters, linked into a program without an operating system. The supervisor
+; runs it as a job (../hal/arm64/jobs.S): one task in, one answer out, fixed memory and time, and nothing else within reach.
+;
+; Task and answer are files, one after another: length of the name (4 bytes, low first), name, length of the content, content. The file "!" says what to do.
+; An answer starts with a zero byte, or with 1 and the reason, as JSON.
+;
+;   check   does the module "source" do what the module "must" asks for? "open": JSON array of the names of functions whose body the source may choose.
+;           Everything else that "must" declares has to stand in "source" with the same meaning: types, conditions, effects, helpers, tests.
+;           "cases" and "hidden": JSON arrays of {"call","with","gives"} or {"call","with","refuses"}. "steps" (4 bytes): most steps of one call.
+;           "last": the module that was accepted before, if there is one. Files whose name ends in .bf: modules that the source may link with !use.
+;           -> "report" (JSON), and "module" when everything passed: compiled by the guest compiler, with the certificates of its proofs
+;   run     function "function" of the accepted module "module" on "arguments" (JSON array), at most "steps" -> "result" (JSON), "steps"
+;   compile module "source" -> "module"        wire: the same for the wire form, in which the compiler's own source is kept
+;
+; An answer of `check` says what was found about these bytes. It rests on the compiler, prover and interpreters of BAIFAI 2.2.0 (../toolchain), and on this file.
+; ============================================================================
+fn serve_init()->I:0
+fn serve_line(I Bytes)->(* I [(* S Bytes)] Bytes):
+  (tup 0 (list (* S Bytes)) (match (@x_do (@x_files $1 0 (map_new S Bytes))) ((e) (bytes_concat b"01" (str_to_bytes e))) ((r) (bytes_concat b"00" r))))
+fn cli_main([S])->(* I [(* S Bytes)] Bytes Bytes):(tup 2 (list (* S Bytes)) b"" b"")
+
+; --- files -------------------------------------------------------------------------------------------
+fn x_sl(Bytes I I)->Bytes:(match (bytes_slice $0 $1 $2) ((_) b"") ((b) b))
+fn x_at(Bytes I)->I:(match (byte_at $0 $1) ((_) 0) ((c) c))
+fn x_txt(Bytes)->S:(match (bytes_to_str $0) ((_) "") ((s) s))
+fn x_32(Bytes I)->I:(bor (bor (@x_at $0 $1) (shl (@x_at $0 (+ $1 1)) 8)) (bor (shl (@x_at $0 (+ $1 2)) 16) (shl (@x_at $0 (+ $1 3)) 24)))
+fn x_st(I)->Bytes:(u8_list_to_bytes (list I (band $0 255) (band (ushr $0 8) 255) (band (ushr $0 16) 255) (band (ushr $0 24) 255)))
+fn x_file(Bytes S Bytes)->Bytes:(let ((n (str_to_bytes $1))) (bytes_concat $0 (bytes_concat (bytes_concat (@x_st (bytes_len n)) n) (bytes_concat (@x_st (bytes_len $2)) $2))))
+fn x_files(Bytes I {S Bytes})->{S Bytes} ~ (clamp (- (bytes_len $0) $1) 0 1000000000):
+  (let ((n (@x_32 $0 $1)) (a (+ $1 4)) (b (+ a n)))
+    (if (| (< n 0) (> (+ b 4) (bytes_len $0))) $2
+      (let ((k (@x_32 $0 b)) (e (+ (+ b 4) k))) (if (| (< k 0) (| (> e (bytes_len $0)) (<= e $1))) $2 (@x_files $0 e (map_put $2 (@x_txt (@x_sl $0 a b)) (@x_sl $0 (+ b 4) e)))))))
+fn x_f({S Bytes} S)->Bytes:(get_or $0 $1 b"")
+fn x_s({S Bytes} S)->S:(@x_txt (@x_f $0 $1))
+fn x_join([Bytes])->Bytes:(fold $0 b"" @x_join_step)
+fn x_join_step(Bytes Bytes)->Bytes:(bytes_concat $0 $1)
+fn x_sep([S])->S:(fold $0 "" @x_sep_step)
+fn x_sep_step(S S)->S:(if (== $0 "") $1 (@x_cat (list S $0 "," $1)))
+fn x_cat([S])->S:(fold $0 "" @x_cat_step)
+fn x_cat_step(S S)->S:(str_concat $0 $1)
+
+; --- JSON as its text --------------------------------------------------------------------------------
+; Where the string that starts at $1 - 1 ends; behind its quote
+fn js_str(Bytes I)->I ~ (clamp (- (bytes_len $0) $1) 0 1000000000):
+  (if (>= $1 (bytes_len $0)) (bytes_len $0) (case (@x_at $0 $1) (34 (+ $1 1)) (92 (@js_str $0 (+ $1 2))) (_ (@js_str $0 (+ $1 1)))))
+fn js_ws(Bytes I)->I ~ (clamp (- (bytes_len $0) $1) 0 1000000000):
+  (if (>= $1 (bytes_len $0)) $1 (case (@x_at $0 $1) ((9 10 13 32) (@js_ws $0 (+ $1 1))) (_ $1)))
+; Where the value at $1 ends. $2 = brackets that are open
+fn js_end(Bytes I I)->I ~ (clamp (- (bytes_len $0) $1) 0 1000000000):
+  (if (>= $1 (bytes_len $0)) (bytes_len $0)
+    (case (@x_at $0 $1)
+      (34 (let ((e (@js_str $0 (+ $1 1)))) (if (<= $2 0) e (if (> e $1) (@js_end $0 e $2) e))))
+      ((91 123) (@js_end $0 (+ $1 1) (+ $2 1)))
+      ((93 125) (if (<= $2 1) (if (== $2 1) (+ $1 1) $1) (@js_end $0 (+ $1 1) (- $2 1))))
+      ((44 58 9 10 13 32) (if (<= $2 0) $1 (@js_end $0 (+ $1 1) $2)))
+      (_ (@js_end $0 (+ $1 1) $2))))
+; The elements of the array or object at $1 - 1; those of an object are key and value by turns
+fn js_all(Bytes I [Bytes])->[Bytes] ~ (clamp (- (bytes_len $0) $1) 0 1000000000):
+  (let ((a (@js_ws $0 $1)))
+    (if (>= a (bytes_len $0)) $2
+      (case (@x_at $0 a)
+        ((93 125) $2)
+        ((44 58) (@js_all $0 (+ a 1) $2))
+        (_ (let ((e (@js_end $0 a 0))) (if (<= e $1) $2 (@js_all $0 e (list_push $2 (@x_sl $0 a e)))))))))
+fn js_items(Bytes)->[Bytes]:(let ((a (@js_ws $0 0))) (case (@x_at $0 a) ((91 123) (@js_all $0 (+ a 1) (list Bytes))) (_ (list Bytes))))
+fn js_has([Bytes] Bytes I)->I ~ (clamp (- (list_len $0) $2) 0 1000000000):
+  (if (>= (+ $2 1) (list_len $0)) -1 (if (== (get_or $0 $2 b"") $1) (+ $2 1) (@js_has $0 $1 (+ $2 2))))
+; Value of the member $1 of the object $0, or nothing
+fn js_get(Bytes S)->Bytes:(let ((l (@js_items $0)) (i (@js_has l (str_to_bytes (@x_cat (list S "\"" $1 "\""))) 0))) (if (< i 0) b"" (get_or l i b"")))
+; The name in a JSON string: letters, digits, _ and . only
+fn js_name(Bytes)->S:(let ((n (bytes_len $0))) (if (| (< n 3) (| (> n 130) (! (fold (range 1 (- n 2)) true @js_plain $0)))) "" (@x_txt (@x_sl $0 1 (- n 1)))))
+fn js_plain(B I Bytes)->B:(& $0 (let ((c (@x_at $2 $1))) (| (& (>= c 97) (<= c 122)) (| (& (>= c 48) (<= c 57)) (| (& (>= c 65) (<= c 90)) (| (== c 95) (== c 46)))))))
+; $0 without the space between its parts
+fn js_tight(Bytes I [Bytes])->Bytes ~ (clamp (- (bytes_len $0) $1) 0 1000000000):
+  (let ((a (@js_ws $0 $1)))
+    (if (>= a (bytes_len $0)) (@x_join $2)
+      (let ((e (if (== (@x_at $0 a) 34) (@js_str $0 (+ a 1)) (+ a 1)))) (if (<= e $1) b"" (@js_tight $0 e (list_push $2 (@x_sl $0 a e)))))))
+
+; --- the requirement ---------------------------------------------------------------------------------
+; The declarations of a wire form by their names
+fn w_decls(S)->{S Bytes}:(fold (@js_items (@js_get (str_to_bytes $0) "declarations")) (map_new S Bytes) @w_decl)
+fn w_decl({S Bytes} Bytes)->{S Bytes}:(map_put $0 (@js_name (@js_get $1 "bind")) $1)
+; What of declaration $2 differs in $3, or nothing. $1: its body may be another one
+fn w_same(S B Bytes Bytes)->S:
+  (if (== $2 $3) ""
+    (if (== (bytes_len $3) 0) (@w_no $0 "it is missing")
+      (fold (list S "k" "in" "out" "eff" "pre" "post") (if $1 "" (@w_no $0 "it is not the same")) @w_part $0 $2 $3)))
+fn w_part(S S S Bytes Bytes)->S:
+  (if (== (@js_get $3 $1) (@js_get $4 $1)) $0
+    (@w_no $2 (case $1 ("in" "other arguments") ("out" "another type of result") ("eff" "other effects") ("pre" "another condition for its callers") ("post" "another promise") (_ "another kind of declaration"))))
+fn w_no(S S)->S:(@x_cat (list S "{\"name\":\"" $0 "\",\"what\":\"" $1 "\"}"))
+fn w_step([S] S {S Bytes} {S Bytes} {S I})->[S]:
+  (let ((w (@w_same $1 (== (get_or $4 $1 0) 1) (get_or $2 $1 b"") (get_or $3 $1 b"")))) (if (== w "") $0 (list_push $0 w)))
+; New functions may be pure ones only.
+fn w_new([S] S {S Bytes} {S Bytes})->[S]:
+  (if (> (bytes_len (get_or $2 $1 b"")) 0) $0
+    (let ((d (get_or $3 $1 b"")) (k (@js_get d "k")))
+      (if (& (== (@js_get d "eff") (str_to_bytes "[]")) (| (== k (str_to_bytes "\"fn\"")) (== k (str_to_bytes "\"test\"")))) $0 (list_push $0 (@w_no $1 "it has effects, or is no function")))))
+fn w_open({S I} Bytes)->{S I}:(map_put $0 (@js_name $1) 1)
+fn w_opens(Bytes)->{S I}:(fold (@js_items $0) (map_new S I) @w_open)
+; How $1 departs from $0; $2 = names of the open functions
+fn departs(S S Bytes)->[S]:
+  (let ((m (@w_decls $0)) (c (@w_decls $1)) (o (@w_opens $2)))
+    (fold (map_keys c) (fold (map_keys m) (fold (map_keys o) (list S) @w_known m) @w_step m c o) @w_new m c))
+fn w_known([S] S {S Bytes})->[S]:(if (> (bytes_len (get_or $2 $1 b"")) 0) $0 (list_push $0 (@w_no $1 "the requirement leaves it open and does not have it")))
+; What the source may not choose, as one text: its digest names the requirement
+fn policy({S Bytes} [S] {S I})->Bytes:(@x_join (fold $1 (list Bytes) @policy_step $0 $2))
+fn policy_step([Bytes] S {S Bytes} {S I})->[Bytes]:
+  (let ((d (get_or $2 $1 b""))) (list_push $0 (if (== (get_or $3 $1 0) 1) (@x_join (fold (list S "bind" "k" "in" "out" "eff" "pre" "post") (list Bytes (str_to_bytes "open")) @policy_part d)) d)))
+fn policy_part([Bytes] S Bytes)->[Bytes]:(list_push $0 (bytes_concat (@js_get $2 $1) b"0a"))
+
+; --- cases -------------------------------------------------------------------------------------------
+; The case $1 with module $2, at most $3 steps: (it is as it should be, steps, JSON of what is not)
+fn case_run(Bytes Bytes I)->(* B I S):
+  (let ((f (@js_name (@js_get $0 "call"))) (a (@js_get $0 "with")) (g (@js_get $0 "gives")) (no (@js_get $0 "refuses")))
+    (match (@eval_export $1 f (@x_txt a) false false $2 1000)
+      ((e) (if (if (> (bytes_len no) 2) (@x_in (str_to_bytes e) (@x_sl no 1 (- (bytes_len no) 1)) 0) false) (tup true 0 "") (tup false 0 (@x_cat (list S "{\"case\":" (@x_txt $0) ",\"refused\":" e "}")))))
+      ((r) (if (if (> (bytes_len g) 0) (== (@js_tight g 0 (list Bytes)) (@js_tight (str_to_bytes (.0 r)) 0 (list Bytes))) false) (tup true (.2 r) "")
+             (tup false (.2 r) (@x_cat (list S "{\"case\":" (@x_txt $0) ",\"got\":" (.0 r) "}")))))))
+; Does $1 stand in $0, from $2 on?
+fn x_in(Bytes Bytes I)->B ~ (clamp (- (bytes_len $0) $2) 0 1000000000):
+  (if (> (+ $2 (bytes_len $1)) (bytes_len $0)) false (if (== (@x_sl $0 $2 (+ $2 (bytes_len $1))) $1) true (@x_in $0 $1 (+ $2 1))))
+type Tally = (* I I I S)          ; those that passed, all, steps, the first that did not
+fn case_step(Tally Bytes Bytes I)->Tally:(let ((r (@case_run $1 $2 $3))) (tup (+ (.0 $0) (if (.0 r) 1 0)) (+ (.1 $0) 1) (+ (.2 $0) (.1 r)) (if (== (.3 $0) "") (.2 r) (.3 $0))))
+fn cases(Bytes Bytes I)->Tally:(fold (@js_items $0) (tup 0 0 0 "") @case_step $1 $2)
+; Where the module accepted before gives something else
+fn case_was([S] Bytes Bytes Bytes I)->[S]:
+  (if (>= (list_len $0) 4) $0
+    (let ((n (@told $1 $2 $4)) (o (@told $1 $3 $4))) (if (== n o) $0 (list_push $0 (@x_cat (list S "{\"case\":" (@x_txt $1) ",\"before\":" o ",\"now\":" n "}"))))))
+fn told(Bytes Bytes I)->S:(match (@eval_export $1 (@js_name (@js_get $0 "call")) (@x_txt (@js_get $0 "with")) false false $2 1000) ((e) e) ((r) (.0 r)))
+
+; --- check -------------------------------------------------------------------------------------------
+fn lowered(Bytes {S Bytes})->(+ S S):
+  (if (== (@x_at $0 (@js_ws $0 0)) 123) (err "{\"code\":\"E_SOURCE\",\"message\":\"BAIFAI source starts with !bf2 and a name\"}")
+    (@lower_bfc_to_wire (@x_txt $0) "" (fold (map_keys $1) (list (* S Bytes)) @link_step $1) (map_new S Bytes)))
+fn link_step([(* S Bytes)] S {S Bytes})->[(* S Bytes)]:(if (@x_in (str_to_bytes $1) (str_to_bytes ".bf") 0) (list_push $0 (tup $1 (get_or $2 $1 b""))) $0)
+fn verdict(S S S)->Bytes:(@x_file b"" "report" (str_to_bytes (@x_cat (list S "{\"passed\":false,\"stage\":\"" $0 "\"," $1 $2 "}"))))
+fn as_json(S)->S:(if (& (> (str_len $0) 0) (== (@x_at (str_to_bytes $0) 0) 123)) $0 (@x_cat (list S "{\"message\":" (@json_str $0) "}")))
+fn check({S Bytes})->Bytes:
+  (match (@lowered (@x_f $0 "must") $0)
+    ((e) (@verdict "requirement" "\"why\":" (@as_json e)))
+    ((mw) (match (@lowered (@x_f $0 "source") $0)
+      ((e) (@verdict "build" "\"why\":" (@as_json e)))
+      ((cw) (match (@selfhost.compile_wire_to_bf (str_to_bytes cw))
+        ((e) (@verdict "build" "\"why\":" (@as_json e)))
+        ((bf) (let ((d (@departs mw cw (@x_f $0 "open"))))
+          (if (> (list_len d) 0) (@verdict "promises" "\"why\":" (@x_cat (list S "[" (@x_sep d) "]"))) (@proved $0 bf mw)))))))))
+; What the first finding of a report of the prover says, with its counterexample
+fn first_no(Bytes)->S:(let ((w (@js_items (@js_get $0 "diagnostics")))) (if (> (list_len w) 0) (@x_txt (get_or w 0 b"")) (@as_json (@x_txt $0))))
+fn proved({S Bytes} Bytes S)->Bytes:
+  (match (@verify_total_proof_gate_bf $1)
+    ((e) (@verdict "proof" "\"why\":" (@first_no (str_to_bytes e))))
+    ((v) (let ((rep (str_to_bytes (.1 v))))
+      (if (!= (@js_get rep "total_proven") (str_to_bytes "true"))
+        (@verdict "proof" "\"why\":" (@first_no rep))
+        (@tested $0 $1 (.0 v) $2 (@js_get rep "proven_pure_fn_count"))))))
+fn test_no([S] (* S B I I S))->[S]:(if (.1 $1) $0 (list_push $0 (@x_cat (list S "{\"test\":\"" (.0 $1) "\",\"output\":" (@json_str (.4 $1)) "}"))))
+fn test_steps(I (* S B I I S))->I:(+ $0 (+ (.2 $1) (.3 $1)))
+; $1 = the module as compiled, for the interpreter that is part of the compiler; $2 = with its certificates, for the other one
+fn tested({S Bytes} Bytes Bytes S Bytes)->Bytes:
+  (let ((most (@x_32 (@x_f $0 "steps") 0)))
+    (match (@selfhost.run_bf_tests $1 false most)
+      ((e) (@verdict "tests" "\"why\":" (@as_json e)))
+      ((ts) (let ((no (fold ts (list S) @test_no)) (c (@cases (@x_f $0 "cases") $2 most)) (h (@cases (@x_f $0 "hidden") $2 most)))
+        (if (> (list_len no) 0) (@verdict "tests" "\"why\":" (@x_cat (list S "[" (@x_sep no) "]")))
+          (if (< (.0 c) (.1 c)) (@verdict "cases" "\"why\":" (.3 c))
+            (if (< (.0 h) (.1 h)) (@verdict "hidden" "\"why\":" (@x_cat (list S "{\"failed\":" (i64_to_str (- (.1 h) (.0 h))) ",\"of\":" (i64_to_str (.1 h)) "}")))
+              (@accepted $0 $2 $3 (list S (@x_txt $4) (i64_to_str (list_len ts)) (i64_to_str (.1 c)) (i64_to_str (.1 h)) (i64_to_str (+ (fold ts 0 @test_steps) (+ (.2 c) (.2 h)))))))))))))
+fn accepted({S Bytes} Bytes S [S])->Bytes:
+  (let ((m (@w_decls $2)) (o (@w_opens (@x_f $0 "open"))) (l (@x_f $0 "last"))
+        (was (if (== (bytes_len l) 0) (list S) (fold (@js_items (@x_f $0 "cases")) (list S) @case_was $1 l (@x_32 (@x_f $0 "steps") 0)))))
+    (@x_file (@x_file b"" "report" (str_to_bytes (@x_cat (list S "{\"passed\":true,\"proven\":" (get_or $3 0 "") ",\"tests\":" (get_or $3 1 "") ",\"cases\":" (get_or $3 2 "") ",\"hidden\":" (get_or $3 3 "") ",\"steps\":" (get_or $3 4 "")
+      ",\"policy_sha256\":\"" (@sha256_hex (@policy m (map_keys m) o)) "\",\"module_sha256\":\"" (@sha256_hex $1) "\",\"differs\":[" (@x_sep was) "]}")))) "module" $1))
+
+fn x_do({S Bytes})->(+ S Bytes):
+  (case (@x_s $0 "!")
+    ("check" (ok (@check $0)))
+    ("run" (let ((r (@eval_export (@x_f $0 "module") (@x_s $0 "function") (@x_s $0 "arguments") false false (@x_32 (@x_f $0 "steps") 0) 1000)?)) (ok (@x_file (@x_file b"" "result" (str_to_bytes (.0 r))) "steps" (@x_st (.2 r))))))
+    ("compile" (let ((w (@lowered (@x_f $0 "source") $0)?) (m (@selfhost.compile_wire_to_bf (str_to_bytes w))?)) (ok (@x_file b"" "module" m))))
+    ("wire" (let ((m (@selfhost.compile_wire_to_bf (@x_f $0 "source"))?)) (ok (@x_file b"" "module" m))))
+    (_ (err "{\"code\":\"E_TASK\",\"message\":\"unknown task\"}")))
+!use "compiler.bf" (@selfhost.compile_wire_to_bf @selfhost.run_bf_tests)
+!use "compact.bf" (@lower_bfc_to_wire)
+!use "verifier.bf" (@verify_total_proof_gate_bf)
+!use "vm_host.bf" (@eval_export @json_str @sha256_hex)
