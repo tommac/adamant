@@ -1526,7 +1526,8 @@ def mutate(rng: random.Random, f: bytes) -> bytes:
 
 def foreign_ranges(end: int = 0xE000) -> list[tuple[int, int]]:
     """STATE without the fields a frame may change: counters, ENA indexes, the firewall bucket, TCP slots and the network's section."""
-    own = [(EQU["ST_NET_PRIV"], EQU["ST_NET_PRIV"] + 0x100), (EQU["ST_TCP_TABLE"], EQU["ST_TCP_TABLE"] + 0x400), (0x0C00, 0x0E00)]
+    own = [(EQU["ST_PROGRAM"], EQU["ST_PROGRAM"] + 0x590), (EQU["CPU_SAVED_SP"], EQU["CPU_ELR"] + 8)] if PROGRAM else []       # its registers, after a question of the test itself
+    own += [(EQU["ST_NET_PRIV"], EQU["ST_NET_PRIV"] + 0x100), (EQU["ST_TCP_TABLE"], EQU["ST_TCP_TABLE"] + 0x400), (0x0C00, 0x0E00)]
     for name, off in EQU.items():
         if name.startswith("ST_ENA_") or name in ("ST_IPV6_PKTS", "ST_RX_PKTS", "ST_TX_PKTS", "ST_FW_DROPS", "ST_FW_SYN_TOKENS", "ST_SCHED_CURSOR", "ST_IP_ID"):
             own.append((off, off + 8))

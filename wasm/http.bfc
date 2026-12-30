@@ -212,7 +212,7 @@ fn metrics(Os)->Bytes:
   (let ((x (@x21 $0)))
     (@j (list Bytes
       (@t_met_hdr) (@dec (@r $0 176)) (@t_met_tls_hs) (@dec (@r $0 2208)) (@t_met_tls_rx) (@dec (@r $0 2216)) (@t_met_tls_tx) (@dec (@r $0 2224))
-      (@t_met_fw_drops) (@dec (w+ (@r $0 184) (@r $0 2232))) (@t_met_mmu_ptes) (@dec (@r $0 2192)) (@t_met_faults) (@dec (w+ (@r $0 192) (@r $0 2240)))
+      (@t_met_fw_drops) (@dec (w+ (@r $0 184) (@r $0 2232))) (@t_met_mmu_ptes) (@dec (@r $0 2192)) (@t_met_faults) (@dec (w+ (@r $0 192) (band (@r $0 2240) 4294967295)))
       (@t_met_commits) (@dec (@r $0 200)) (@t_met_gen) (@dec (@r $0 288)) (@t_met_files) (@dec (bits x 48 8))
       (@t_met_kv) (@dec (@r $0 112)) (@t_met_svc) (@dec (@r $0 120)) (@t_met_snaps) (@dec (@r $0 104))
       (@t_met_audit) (@dec (@r $0 128)) (@t_met_ipv6) (@dec (@r $0 2248)) b"0a")))

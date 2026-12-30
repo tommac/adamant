@@ -29,13 +29,10 @@ OTHER_SUITES = {
     "test_network": "Ethernet, ARP, TCP",
     "test_tls": "TLS records and handshake; in a tab the browser or the relay ends TLS",
 }
-RING = "the port keeps refusals in a ring of their own, see port_l04_*"
 DEVICE = "the NVMe controller, its queues, cache and power cuts; the page stores disk and floor in one IndexedDB transaction, see tests/page.mjs"
 FIRMWARE = "UEFI variables; the page keeps root key and floor in one record"
 PRIMITIVE = "calls a primitive or a calling convention the port does not have, see port_m12_*"
 SKIP = {
-    "test_l04_every_refused_change_names_its_actor": RING, "test_l04_refusals_cannot_push_out_the_log": RING, "test_l04_slow_refusals_cannot_push_out_the_log": RING,
-    "test_h13_the_digest_is_that_of_the_running_code": "hashes ARM64 machine code; the port publishes the digest of the handler's source",
     "test_h08_fuel_and_isolation_failures_are_reported": "there is no EL0 to be missing",
     "test_h03_failed_attempts_are_limited_per_peer": "a tab has one peer, so one budget: port_h03_failed_attempts_are_limited",
     "test_m04_a_request_may_arrive_in_pieces": "TCP segments",
@@ -76,47 +73,7 @@ SKIP = {
 TAB = ("test_h03_failed_attempts_are_limited_per_peer",)         # a reason that holds in a tab only: on the program of ../../bare these run
 
 
-def refusals(m) -> dict:
-    log = m.mcp("audit_logs", token=m.token).data
-    return {**log, "refusals": log["refusals"]["entries"]}
-
-
 # --- where the port differs on purpose
-def port_l04_every_refused_change_names_its_actor():
-    from test_control_plane import ALL_NS, P_audit, SPEC, check, forge, prepare, word
-    m = prepare()
-    cap, n = forge(m, word(0, ALL_NS)), 0
-    who = int(cap[20:28], 16)
-    for op in SPEC:
-        if not P_audit(op) or op.owner:
-            continue
-        before = refusals(m)
-        st = op.call(m, token=cap)
-        after = refusals(m)
-        new = [e for e in after["refusals"] if e["seq"] > max((x["seq"] for x in before["refusals"]), default=0)]
-        check(st == 403 and [(e["status"], e["principal"]) for e in new] == [(403, who)], f"{op.name}: {st}, recorded {new}")
-        check(after["entries"] == before["entries"], f"{op.name}: a refusal reached the ring of changes")
-        n += 1
-    check(n > 30, f"only {n} operations")
-    check(m.mcp("put_file", {"path": "/x", "content": "x"}).status == 401, "an anonymous change")
-    new = max(refusals(m)["refusals"], key=lambda e: e["seq"])
-    check((new["principal"], new["status"]) == (0, 401), f"recorded as {new}")
-
-
-def port_l04_refusals_cannot_push_out_the_log():
-    from test_control_plane import check, prepare
-    m = prepare()
-    check(not m.mcp("put_file", {"path": "/evidence.txt", "content": "x"}, token=m.token).error, "the change to be remembered")
-    before = refusals(m)
-    first = max((e["seq"] for e in before["refusals"]), default=0)
-    for _ in range(100):
-        check(m.mcp("put_file", {"path": "/x", "content": "x"}).status == 401, "an anonymous change")
-    log = refusals(m)
-    check(log["entries"] == before["entries"], "refusals changed the record of the changes")
-    check(sorted(e["seq"] for e in log["refusals"]) == list(range(first + 85, first + 101)), "not the sixteen newest refusals")
-    check(log["denials_not_recorded"] == 0, "every refusal is recorded")
-
-
 def port_r4_a_failed_commit_cannot_come_back_under_the_number_of_a_later_one():
     from test_storage import OWNER, check, cf, commit, expect_refused, keys, mode, newest, owned, page, put_bank, ring
     m = owned()

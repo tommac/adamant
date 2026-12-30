@@ -19,7 +19,15 @@ fn t_whole(Km Os I)->Os eff(fs.read) ~ (clamp (- 10 $2) 0 10):
 fn t_does(Km Bytes)->(* Km Bytes) eff(fs.read fs.write):
   (let ((o (.0 $0)) (r (case (@at $1 1) (99 (@commit o (@settled o) 11 (@own_grant))) (115 (@snap_create o 13 (@own_grant))) (98 (@snap_restore (@wdisk o (+ 2 (@at $1 2)) (@st_volume (+ 2 (@at $1 2)))) (@at $1 2) 14 (@own_grant))) (_ (@reserve o)))) (k (@st_keep $0 (.0 r) (@km_now $0 0))))
     (if (== (.0 k) 0) (tup (@km_os (.1 k) (@st_slim (.0 (.1 k)) 0)) (@st64 (.1 r))) (tup (@km_os (.1 k) (@stirred (.0 (.1 k)))) (@st64 (if (== (@at $1 1) 115) -1 0)))))
+; 'Z', a mode and a number: something that takes that many rounds. n = numbers only, h = with a heap that the collector has to tidy, w = the disk is written first,
+; and the state has a new register 2264, which nobody may ever see when the message is stopped
+fn t_spin(I I)->I:(w+ (w* $0 6364136223846793005) (bxor $1 1442695040888963407))
+fn t_heap(Bytes I)->Bytes:(let ((b (bytes_concat (@st64 $1) (@sl $0 0 60000)))) (bytes_concat b (@st64 $1)))
+fn t_burn(Km Bytes)->(* Km Bytes) eff(fs.write):
+  (let ((n (@ld64 $1 2)) (w (if (== (@at $1 1) 119) (if (@st_write 49151 (@zeros 4096)) 1 0) 0))
+        (r (if (== (@at $1 1) 104) (bytes_len (fold (range 0 n) b"" @t_heap)) (fold (range 0 n) w @t_spin))))
+    (tup (@km_os $0 (@w (.0 $0) 2264 9)) (@st64 r)))
 fn serve_init()->Km:(@km_new)
 fn serve_line(Km Bytes)->(* Km [(* S Bytes)] Bytes) eff(fs.read fs.write):
-  (let ((r (case (@at $1 0) (66 (@km_start $1)) (72 (@km_ask $0 $1)) (84 (tup $0 (@km_tls (.0 $0)))) (73 (tup (@km_id $0 (@from $1 1)) b"")) (87 (@t_does $0 $1)) (86 (let ((s (@at $1 1))) (tup $0 (@snap_load (@wdisk (.0 $0) (+ s 2) (@st_volume (+ s 2))) s)))) (68 (tup $0 (@disk_image (@t_whole $0 (@t_other $0) 2)))) (_ (@t_more $0 $1))))) (tup (.0 r) (list_new (* S Bytes)) (.1 r)))
+  (let ((r (case (@at $1 0) (66 (@km_start $1)) (72 (@km_ask $0 $1)) (84 (tup $0 (@km_tls (.0 $0)))) (73 (tup (@km_id $0 (@from $1 1)) b"")) (87 (@t_does $0 $1)) (90 (@t_burn $0 $1)) (86 (let ((s (@at $1 1))) (tup $0 (@snap_load (@wdisk (.0 $0) (+ s 2) (@st_volume (+ s 2))) s)))) (68 (tup $0 (@disk_image (@t_whole $0 (@t_other $0) 2)))) (_ (@t_more $0 $1))))) (tup (.0 r) (list_new (* S Bytes)) (.1 r)))
 fn cli_main([S])->(* I [(* S Bytes)] Bytes Bytes):(tup 0 (list_new (* S Bytes)) b"" b"")

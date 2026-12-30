@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 import struct
 
 from harness import *
@@ -112,12 +113,13 @@ def test_h08_plumbing_needs_the_flag_and_the_senders_rights():
 
 # --- H-13: the code a deployment names
 def test_h13_the_digest_is_that_of_the_running_code():
+    """A handler is a function of services/runtime/app_vm.bfc: the digest is that of its text and the number of the operation."""
     m = Machine()
-    code = bytes(m.sim.cpu.mem_read(EFI_LOAD_BASE + m.syms["bf_app_exec_node"], 4096))
-    end = next(i for i in range(0, 4096, 4) if code[i : i + 4] == bytes.fromhex("c0035fd6")) + 4
-    want = [hashlib.sha256(code[:end] + struct.pack("<I", op)).hexdigest() for op in range(1, 8)]
+    src = (ROOT / "services/runtime/app_vm.bfc").read_text()
+    code = hashlib.sha256(re.search(r"^fn app_exec_node .*?(?=\n(?:;|fn |\n))", src, re.S | re.M).group(0).encode()).digest()
+    want = [hashlib.sha256(code + struct.pack("<I", op)).hexdigest() for op in range(1, 8)]
     got = m.mcp("status", {"full": True}).data["service_handlers"]
-    check(got == want, f"published digests {got[:2]}..., the image says {want[:2]}...")
+    check(got == want, f"published digests {got[:2]}..., the source says {want[:2]}...")
 
 
 def test_h13_a_deployment_must_name_the_right_code():
@@ -231,6 +233,11 @@ def test_m14_service_parameters():
 # --- execution reports
 def test_h08_fuel_and_isolation_failures_are_reported():
     m = prepare()
+    if PROGRAM:                     # services are part of it, and none of it runs without isolation
+        m.poke_state("CPU_EL0_READY", bytes(4))
+        for ask in (lambda: get(m, "/api/public?param=1")[0], lambda: m.mcp("rcpu_eval", {"handler_op": 1, "param": 1}, token=m.token).http):
+            check(ask() == 500, "a service ran without isolation")
+        return
     m.poke_state("CPU_EL0_READY", bytes(4))
     check(get(m, "/api/public?param=1")[0] == 503, "a service ran without isolation")
     r = m.mcp("rcpu_eval", {"handler_op": 1, "param": 1}, token=m.token)

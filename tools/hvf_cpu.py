@@ -63,8 +63,8 @@ def available() -> bool:
 class HvfCpu:
     backend = "hvf"
 
-    def __init__(self, el: int = 1) -> None:
-        self.el = el
+    def __init__(self, el: int = 1, gic: tuple[int, int] | None = None) -> None:
+        self.el, self.gic = el, gic
         self.ram: list[tuple[int, int, int]] = []   # ipa, shm offset, bytes
         self.mmio: dict[int, bytearray] = {}
         self.total = 0
@@ -101,7 +101,7 @@ class HvfCpu:
         try:
             os.ftruncate(fd, self.total)
             self.view = mmap.mmap(fd, self.total)
-            args = [str(helper_path()), name, str(self.total), str(self.el)] + [f"{b:x}:{o:x}:{n:x}" for b, o, n in self.ram]
+            args = [str(helper_path()), name, str(self.total), str(self.el) + (",%x,%x" % self.gic if self.gic else "")] + [f"{b:x}:{o:x}:{n:x}" for b, o, n in self.ram]
             self.proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
             if self.proc.stdout.read(4) != struct.pack("<I", 0x48565231):
                 raise RuntimeError("hvrun did not start")
@@ -260,6 +260,8 @@ class HvfCpu:
             self.sync_dma()
             self.last_exit = {"kind": kind, "esr": esr, "far": far, "ipa": ipa, "pc": self.regs[33]}
             if kind == 2:
+                # With an interrupt controller the hypervisor waits in `wfi` itself: nothing wakes a kernel that has halted.
+                self.halted = b"\x7f\x20\x03\xd5" in bytes(self.mem_read(self.regs[33] - 4, 8))
                 return
             if kind != 1:
                 raise RuntimeError(f"hvrun exit {kind} code {code:#x}")

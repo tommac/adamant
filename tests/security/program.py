@@ -73,6 +73,8 @@ class Inside(port.Sim):
         kinds = {"storage_commit_staged": b"c", "cow_snapshot_create": b"s", "storage_reserve_versions": b"r", "cow_snapshot_restore": b"b"}
         if name in kinds:
             return struct.unpack("<Q", self.m.tell(b"W" + kinds[name] + bytes(args)))[0]
+        if name == "uptime_s":
+            return self.m.kernel_call("prog_uptime_us") // 1_000_000
         if name == "cow_snapshot_load":
             vol, at = self.m.tell(b"V" + bytes(args)), 0x7000_0000 + args[0]
             self.scratch[at] = vol.ljust(port.VOLUME, b"\0")
@@ -85,6 +87,7 @@ HEADS = (20480, 28672)       # blocks of 4096 bytes, see bare/store.bfc
 
 class Machine(H.Machine):
     placed = (0, 0)
+    keeps_seals = True
     parts, volume, staged, patch = port.Port.parts, port.Port.volume, port.Port.staged, port.Port.patch
     MORE_TOOLS = frozenset({"task"})
 
@@ -93,7 +96,21 @@ class Machine(H.Machine):
             self.enter(sim)
             if prepare:
                 prepare(sim)
-        return super().boot(also, expect_ready, **over)
+        out = super().boot(also, expect_ready, **over)
+        if self.sim.ready_reached:
+            self.ready()
+        return out
+
+    def ready(self) -> None:
+        """Other work of the computer that runs the tests is no reason to stop a message."""
+        self.limit(300)
+
+    def limit(self, seconds: float) -> None:
+        at = self.sim.cpu.reg_read(H.UC_ARM64_REG_X19) + PRG + Q["PRG_LIMIT"]
+        self.kernel_write(at, struct.pack("<Q", int(seconds * self.state("ST_TIMER_HZ", 8))))
+
+    def prg(self, name: str, size: int = 4) -> int:
+        return int.from_bytes(self.kernel_read(self.sim.cpu.reg_read(H.UC_ARM64_REG_X19) + PRG + Q[name], size), "little")
 
     def enter(self, sim) -> None:
         self.made: dict[int, bytes] = {}
@@ -120,7 +137,11 @@ class Machine(H.Machine):
         sim.call, cpu.mem_read, cpu.mem_write, sim.inside = call, read, write, inside
 
     def tell(self, message: bytes) -> bytes:
-        """One message to the program, as the supervisor gives it one."""
+        """One message to the program, as the supervisor gives it one, when no other thread of the test has the machine."""
+        with self.sim.busy:
+            return self._tell(message)
+
+    def _tell(self, message: bytes) -> bytes:
         if not (H.BUILD / "units").exists():
             raise H.Skip("needs the program with messages for tests")
         x19 = self.sim.cpu.reg_read(H.UC_ARM64_REG_X19)

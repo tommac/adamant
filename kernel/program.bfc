@@ -9,6 +9,15 @@ fn prog_event 2:
   (sel (== $0 64) 3
     (sel (== $0 21) (sel (== $1 128) 1 2) 2))
 
+; An interrupt came while the program ran, with $0 ticks left for its message. $1 = 1: its collector is at the state, or it tidies up after
+; a trap, $2 = 1: this message was stopped before, $3 = times that it may still end what it is at.
+; Returns 0 = go on, 1 = go on for a moment, 2 = stop the message, 3 = start the program again.
+fn prog_overtime 4:
+  (sel (> $0 0) 0
+    (sel (== $2 0)
+      (sel (> $3 0) (sel (== $1 1) 1 2) 3)
+      3))
+
 ; May the kernel read or write $1 bytes at $0 for the program? Only inside the $3 bytes from $2 on. Nothing wraps:
 ; an address or a length with bit 63 set is negative here.
 fn prog_inside 4:

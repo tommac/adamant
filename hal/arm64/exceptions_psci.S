@@ -1,7 +1,7 @@
 // ============================================================================
 // Exception vectors, panic, and PSCI power control.
 // A vector starts from SP_EL1 and TPIDR_EL1, which EL0 cannot change, and never from a register it was entered with.
-// bf_exc_classify decides what an exception means; interrupts are masked everywhere and never expected.
+// bf_exc_classify decides what an exception means; interrupts are masked everywhere but where the program runs (timer.S).
 // ============================================================================
 
 .section .text.vectors,"ax"
@@ -28,7 +28,7 @@ adamant_vector_table:
     .balign 128
     b    vec_el0_sync
     .balign 128
-    b    vec_el1_async
+    b    vec_el0_irq
     .balign 128
     b    vec_el1_async
     .balign 128
@@ -116,6 +116,24 @@ vec_el0_sync:
     str  x9, [x19, #ST_FAULT_ISOLATIONS]
     mov  x1, #1
     b    el0_leave
+
+// Only the program runs with interrupts on.
+vec_el0_irq:
+#ifdef ADAMANT_PROGRAM
+    stp  x0, x1, [sp, #-96]!
+    stp  x2, x3, [sp, #16]
+    stp  x9, x10, [sp, #32]
+    stp  x11, x12, [sp, #48]
+    stp  x19, x20, [sp, #64]
+    str  x30, [sp, #80]
+    mrs  x19, tpidr_el1
+    ldr  x20, [x19, #CPU_X20]
+    ldr  w3, [x19, #CPU_MODE]
+    mov  x0, #64
+    mov  x1, #0
+    cmp  w3, #CPU_M_PROGRAM
+    b.eq prog_left
+#endif
 
 vec_el1_async:
     mrs  x19, tpidr_el1

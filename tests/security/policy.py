@@ -7,6 +7,7 @@ in kernel/plan9_ns.bfc changes the test with it. What the rows ought to say is w
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 MASK = (1 << 64) - 1
@@ -39,7 +40,7 @@ _OPS = {
 
 class Policy:
     def __init__(self, path: Path | None = None):
-        path = path or Path(__file__).resolve().parents[2] / "target/adamant/adamant.bf2.json"
+        path = path or Path(os.environ.get("ADAMANT_BUILD") or Path(__file__).resolve().parents[2] / "target/adamant") / "adamant.bf2.json"
         self.fns = {d["bind"]: d for d in json.loads(path.read_text())["declarations"] if d["k"] == "fn"}
 
     def __getattr__(self, name: str):

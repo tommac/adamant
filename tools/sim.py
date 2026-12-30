@@ -20,6 +20,7 @@ import ssl
 import struct
 import subprocess
 import tempfile
+import threading
 import time
 
 from unicorn import (
@@ -61,6 +62,7 @@ WS_ALLOC_BASE = 0x20000000
 WS_ALLOC_SIZE = 0x10000000  # what is there to allocate; the image takes less
 
 UART_MMIO = 0x09000000
+GIC = (0x0C000000, 0x0E000000)      # distributor, redistributors: modelled by the hypervisor
 NVME_MMIO = 0x50000000
 ENA_MMIO = 0x51000000
 ENA_MEM = 0x52000000         # memory BAR (low-latency queue), present if bar_len["ena_mem"] is set
@@ -232,6 +234,7 @@ class AdamantGravitonSimulator:
         mmu_on: bool = True,
         el: int = 1,
         runtime: str = "good",
+        gic: str = "range",
         ena: dict | None = None,
         clock=time.time,
     ):
@@ -241,12 +244,14 @@ class AdamantGravitonSimulator:
         self.user_data = user_data
         self.corrupt = corrupt
 
+        self.busy = threading.RLock()                # one thread of a test at a time has the CPU
         self.backend = pick_backend(backend)
+        self.gic = gic                              # range | cpu: how the MADT names the redistributors; none: it names no interrupt controller; short: the redistributors end before that of this CPU
         self.mmu_on = mmu_on
         if self.backend == "hvf":
             import hvf_cpu
 
-            self.cpu = hvf_cpu.HvfCpu(el)
+            self.cpu = hvf_cpu.HvfCpu(el, GIC if gic != "none" else None)
         else:
             require(el == 1, "EL2 needs the hvf backend")
             self.cpu = UnicornCpu()
@@ -472,6 +477,14 @@ class AdamantGravitonSimulator:
             madt_b[off] = 0x0B
             madt_b[off + 1] = 80
             struct.pack_into("<I", madt_b, off + 12, 1)  # Enabled
+            struct.pack_into("<Q", madt_b, off + 68, core)      # MPIDR
+            if self.gic == "cpu":
+                struct.pack_into("<Q", madt_b, off + 60, GIC[1] + core * 0x20000)
+        if self.backend == "hvf" and self.gic != "none":
+            madt_b += struct.pack("<BBHIQIB3x", 0x0C, 24, 0, 0, GIC[0], 0, 3)
+            if self.gic != "cpu":
+                madt_b += struct.pack("<BBHQI", 0x0E, 16, 0, GIC[1], 0x10000 if self.gic == "short" else 4 * 0x20000)
+            struct.pack_into("<I", madt_b, 4, len(madt_b))
         cpu.mem_write(madt, bytes(madt_b))
 
         # ACPI XSDT -> [SPCR, FACP, MADT]
@@ -1314,12 +1327,17 @@ class AdamantGravitonSimulator:
         return self.uart_out.decode("latin-1")
 
     def step_os(self, instructions: int = 1_500_000) -> None:
-        pc = self.cpu.reg_read(UC_ARM64_REG_PC)
-        self.stop_on_ready = False
-        self.saw_poll_since_step = False
-        self.cpu.emu_start(pc, UEFI_MEM_BASE + 0xFF000, count=instructions)
+        with self.busy:
+            pc = self.cpu.reg_read(UC_ARM64_REG_PC)
+            self.stop_on_ready = False
+            self.saw_poll_since_step = False
+            self.cpu.emu_start(pc, UEFI_MEM_BASE + 0xFF000, count=instructions)
 
-    def call(self, name: str, *args: int, count: int = 1_000_000_000) -> int:
+    def call(self, *args, **kw) -> int:
+        with self.busy:
+            return self._call(*args, **kw)
+
+    def _call(self, name: str, *args: int, count: int = 1_000_000_000) -> int:
         """Call one assembly function of the idle kernel, on its stack, and return x0."""
         cpu, back = self.cpu, EFI_LOAD_BASE + 0x1000        # _start: nothing jumps there
         regs = [UC_ARM64_REG_X0 + i for i in range(29)] + [UC_ARM64_REG_X29, UC_ARM64_REG_LR, UC_ARM64_REG_SP, UC_ARM64_REG_PC]

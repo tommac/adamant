@@ -21,6 +21,47 @@
 .global _start
 
 #include "state.inc"
+#ifdef ADAMANT_PROGRAM
+// From the MADT, x2 = record, w9 = its type, w10 = its length. Uses w9, x11, x12.
+.macro gic_madt_record
+    cmp  w9, #0x0C              // distributor
+    b.ne 1f
+    cmp  w10, #24
+    b.lo 3f
+    ldrb w11, [x2, #20]         // version, 0 = look yourself
+    cmp  w11, #3
+    b.lo 3f
+    ldur x11, [x2, #8]
+    str  x11, [x19, #ST_GICD]
+    b    3f
+1:  cmp  w9, #0x0E              // redistributors of all CPUs
+    b.ne 2f
+    cmp  w10, #16
+    b.lo 3f
+    ldr  x11, [x19, #ST_GICR]
+    cbnz x11, 3f
+    ldur x11, [x2, #4]
+    ldur w12, [x2, #12]
+    str  x11, [x19, #ST_GICR]
+    str  x12, [x19, #(ST_GICR + 8)]
+    b    3f
+2:  cmp  w9, #0x0B              // a CPU that has its own
+    b.ne 3f
+    cmp  w10, #76
+    b.lo 3f
+    ldur x11, [x2, #68]
+    mrs  x12, mpidr_el1
+    eor  x11, x11, x12
+    and  x11, x11, #0xffffff
+    cbnz x11, 3f
+    ldur x11, [x2, #60]
+    cbz  x11, 3f
+    mov  x12, #0x20000
+    str  x11, [x19, #ST_GICR]
+    str  x12, [x19, #(ST_GICR + 8)]
+3:
+.endm
+#endif
 
 // Entry point invoked by UEFI firmware: x0 = ImageHandle, x1 = EFI_SYSTEM_TABLE*
 _start:
@@ -275,6 +316,10 @@ uefi_find_acpi_and_uart:
     ldrb w10, [x2, #1]          // Record Length
     cmp  w10, #2
     b.lo 404f
+#ifdef ADAMANT_PROGRAM
+    gic_madt_record
+    ldrb w9,  [x2, #0]
+#endif
     cmp  w9, #0x0B              // GIC CPU Interface (GICC)
     b.ne 4035f
     cmp  w10, #16
@@ -1134,6 +1179,7 @@ uart_put_mac:
 #include "net_dual.S"
 .section .text.boot,"ax"
 #ifdef ADAMANT_PROGRAM
+#include "timer.S"
 #include "program.S"
 #else
 #include "auth.S"

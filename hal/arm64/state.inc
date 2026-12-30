@@ -391,6 +391,10 @@
 .equ ST_IMDS_PAUSE,         0x3B6C          // u32 ms between the last failure and the next connection (bf_imds_pause)
 .equ ST_IMDS_DUE,           0x3B70          // u64 counter: the open connection is given up then, or the next one opened
 .equ ST_IMDS_SETTLED,       0x3B78          // u32 1 once the start no longer waits for the instance id
+.equ ST_GICD,               0x3B80          // u64 interrupt controller, 0 = the firmware names none that we can use
+.equ ST_GICR,               0x3B88          // u64 redistributors, u64 length of all of them
+.equ ST_TIMER_IRQ,          0x3B98          // u32 1 once an interrupt of the timer has arrived
+.equ GICR_RANGE_MAX,        0x1000000       // 128 CPUs
 .equ ST_NVME_PRIV,          0x3C00          // 256B nvme_cow.S, uefi_seal.S
 .equ ST_AUDIT_HEAD,         0x3C00          // 32B head of the audit chain; ST_AUDIT_CHAIN shows its first 8 bytes
 .equ ST_KV_ISSUED,          0x3C20          // u64 highest record version given out since boot
@@ -475,6 +479,12 @@
 .equ PRG_HEAD,              0x250
 .equ PRG_HEAD_BYTES,        0x110
 .equ PRG_V,                 0x360           // 32 * 16B its vector registers
+.equ PRG_LIMIT,             0x560           // u64 ticks that it may compute for one message
+.equ PRG_LEFT,              0x568           // u64 ticks that are left
+.equ PRG_UNTIL,             0x570           // u64 counter when it is interrupted
+.equ PRG_OVER,              0x578           // u32 1 = it was stopped for this message, and tidies up
+.equ PRG_GRACE,             0x57C           // u32 times that it may still go on for a millisecond, because the collector is at the state
+.equ PRG_STOPS,             0x580           // u32 messages that took too long
 
 .equ ST_DRAFT_TEXT,         0x4800          // 1 KiB text of the last draft conflict (drafts.S)
 .equ ST_KV_AUTHOR,          0x5000          // 64 * u64: who wrote record i since the last commit, principal + 1; 0 = committed

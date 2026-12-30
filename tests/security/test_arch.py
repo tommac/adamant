@@ -11,7 +11,11 @@ def stub(m: Machine, name: str) -> int:
 
 def el0(m: Machine, name: str, arg: int = 0) -> tuple[int, int]:
     """(x0, status) of one EL0 stub: 0 = done, 1 = fault, 2 = out of fuel."""
+    if PROGRAM:                     # which has floating point at EL0; the stubs run as they do in the self-test, before it
+        m.sim.cpu.set_sysreg("CPACR_EL1", 1 << 20)
     x0 = m.sim.call("el0_enter", arg, 0, 0, stub(m, name))
+    if PROGRAM:
+        m.sim.cpu.set_sysreg("CPACR_EL1", 3 << 20)
     return x0, m.sim.call_x1
 
 
@@ -109,6 +113,10 @@ def test_h11_a_handler_reaches_nothing_but_its_own_stack():
     ro, rw = UC_PROT_READ | UC_PROT_EXEC, UC_PROT_READ | UC_PROT_WRITE
     user = {va - WS: page_permissions(d, True)[1] for va, d in tables(m).items() if page_permissions(d, True)[1]}
     code = EQU["WS_EL0_CODE_OFF"]
+    if PROGRAM:                     # the program has its image, its stack and its arena, and nothing in between
+        image = range(m.syms["program_begin"] + EFI_LOAD_BASE - WS, m.syms["program_end"] + EFI_LOAD_BASE - WS, 4096)
+        own = {at: rw for off, size in (("WS_PRG_STACK_OFF", "WS_PRG_STACK_BYTES"), ("WS_ARENA_OFF", "WS_ARENA_BYTES")) for at in range(EQU[off], EQU[off] + EQU[size], 4096)} | dict.fromkeys(image, ro)
+        check({at: user.pop(at, 0) for at in own} == own, "the program's own memory")
     check(user == {code: ro, code + 0x1000: ro, EQU["WS_EL0_STACK_OFF"]: rw}, f"EL0 can reach {user}")
     secret = {"kernel state": "WS_STATE_OFF", "live volume": "WS_LIVE_COW_OFF", "staged volume": "WS_STAGE_COW_OFF", "page tables": "WS_PTABLES_OFF",
               "NVMe queues": "WS_NVME_OFF", "ENA buffers": "WS_ENA_OFF", "kernel code": "WS_STAGE2_OFF"}
@@ -144,9 +152,9 @@ def test_h11_services_do_not_run_when_isolation_is_not_in_force():
     check(st == 200, f"the service does not work at all: {st} {body[:100]!r}")
     m.poke_state("CPU_EL0_READY", bytes(4))
     st, _, body = m.http("GET", "/api/n?param=5")
-    check(st == 503, f"a service ran without isolation: {st} {body[:100]!r}")
+    check(st == (500 if PROGRAM else 503), f"a service ran without isolation: {st} {body[:100]!r}")
     st, _, _ = m.http("GET", "/_adamant/status", token=owner)
-    check(st == 200, f"the kernel should be unaffected: {st}")
+    check(st == (500 if PROGRAM else 200), f"the status without isolation: {st}")     # all of the program is behind that boundary, so nothing of it runs
 
 
 def test_h11_a_faulting_service_leaves_the_kernel_intact():
@@ -205,3 +213,107 @@ def test_runtime_a_firmware_fault_is_survived_once():
     check(not m.sim.cpu.halted and m.state("CPU_MODE") == 0, "the kernel did not get control back")
     st, _, _ = m.http("GET", "/")
     check(st == 200, f"no service after a firmware fault: {st}")
+
+
+# --- a message that does not end (only with the program at EL0)
+def burn(m: Machine, mode: bytes, rounds: int) -> bytes | None:
+    """Something that computes for that many rounds. None: the machine stopped it."""
+    try:
+        return m.tell(b"Z" + mode + struct.pack("<Q", rounds))
+    except AssertionError:
+        return None
+
+
+def timed(**over) -> Machine:
+    if not PROGRAM:
+        raise Skip("only the program at EL0 has a time limit")
+    m = Machine(boot=False)
+    if m.sim_args.get("backend", pick_backend()) != "hvf":
+        raise Skip("needs an interrupt controller")
+    m.boot(**over)
+    return m
+
+
+def test_time_a_message_that_takes_too_long_is_stopped():
+    m = timed()
+    owner = m.claim()
+    check(m.state("ST_TIMER_IRQ") == 1, "no interrupt arrived")
+    check(m.mcp("status", {"full": True}, token=owner).data["message_time_limit_s"] == 300, "the limit in the status")
+    check(not m.mcp("kv_put", {"key": "kept", "value": "not committed"}, token=owner).error, "kv_put")
+    before = m.packed
+    check(burn(m, b"n", 1000) is not None, "a short one was stopped")
+    check(m.packed != before, "a message that ends keeps what it did")
+    before = m.packed
+    for seconds in (0.05, 0.3):
+        m.limit(seconds)
+        t = time.monotonic()
+        check(burn(m, b"n", 1 << 40) is None, "it ended")
+        took = time.monotonic() - t
+        m.ready()
+        check(took >= seconds, f"stopped after {took:.3f} s of {seconds}")
+        check(m.packed == before, "something of the message that was stopped is there")
+    check((m.prg("PRG_STOPS"), m.prg("PRG_LOST")) == (2, 0), f"stops and starts {m.prg('PRG_STOPS')} {m.prg('PRG_LOST')}")
+    check(m.mcp("kv_get", {"key": "kept"}, token=owner).data["value"] == "not committed", "what was there before")
+    m.limit(0.00002)
+    st, _, body = m.http("GET", "/_adamant/status", token=owner)
+    check(st == 500 and b"request_stopped" in body, f"{st} {body[:100]!r}")
+    m.ready()
+    m.http("GET", "/_adamant/status", token=owner)      # there was no time to tidy up either, so it starts again with this one
+    d = m.mcp("status", {"full": True}, token=owner)
+    check(not d.error and d.data["fault_isolations"] > 3 and d.data["message_time_limit_s"] == 300, f"{d.http} {d.data}")
+
+
+def test_time_the_collector_ends_what_it_is_at():
+    """Stopped at any moment of a heap that is tidied all the time, the state is never lost."""
+    m = timed()
+    owner = m.claim()
+    for i in range(12):             # a state that takes a while to copy
+        check(not m.mcp("put_file", {"path": f"/f{i}", "content": chr(97 + i) * 100000}, token=owner).error, "put_file")
+    before = m.packed
+    for i in range(60):
+        m.limit(0.004 + 0.0007 * i)
+        check(burn(m, b"h", 1 << 40) is None, "it ended")
+        m.ready()
+        check(m.prg("PRG_LOST") == 0, f"the state was lost at stop {i}")
+        check(m.packed == before, f"the state changed at stop {i}")
+    check(m.prg("PRG_STOPS") == 60, f"{m.prg('PRG_STOPS')} stops")
+    check(not m.mcp("commit", {}, token=owner).error, "commit")
+
+
+def test_time_after_a_write_the_machine_starts_again_from_its_disk():
+    m = timed()
+    owner = m.claim()
+    check(not m.mcp("kv_put", {"key": "k", "value": "durable", "commit": True}, token=owner).error, "kv_put")
+    check(not m.mcp("kv_put", {"key": "k", "value": "not committed"}, token=owner).error, "kv_put")
+    m.limit(0.2)
+    check(burn(m, b"w", 1 << 40) is None, "it ended")
+    m.ready()
+    check((m.prg("PRG_STOPS"), m.prg("PRG_LOST")) == (1, 1), f"stops and starts {m.prg('PRG_STOPS')} {m.prg('PRG_LOST')}")
+    check(m.http("GET", "/_adamant/status", token=owner)[0] in (200, 500), "no answer")
+    check(m.mcp("kv_get", {"key": "k"}, token=owner).data["value"] == "durable", "the state is not the disk's")
+
+
+def test_time_the_program_starts_again_from_a_disk_that_was_new():
+    """The kernel says once that a disk is new. A program that starts again in the same run must not hear it again."""
+    for commits in (0, 1, 3):
+        m = timed()
+        owner = m.claim()
+        for i in range(commits):
+            check(not m.mcp("kv_put", {"key": "k", "value": f"v{i}", "commit": True}, token=owner).error, "kv_put")
+        at, generation = len(m.sim.uart_out), m.state("ST_COW_GEN64", 8)
+        for _ in range(3):
+            check(m.sim.call("prog_boot") == 1, "it does not start again")
+        said = m.sim.uart_out[at:].decode("latin-1")
+        check(said.count("[STORAGE] disk reason=0") == 3 and m.state("ST_COW_GEN64", 8) == generation, said)
+        got = m.mcp("kv_get", {"key": "k"}, token=owner)
+        check(not got.error and got.data.get("value") == (f"v{commits - 1}" if commits else None), f"{got}")
+
+
+def test_time_a_machine_without_its_interrupt_says_so():
+    for el in (1, 2):
+        for gic in ("none", "short", "cpu"):
+            m = timed(gic=gic, el=el)
+            works = gic == "cpu"
+            check(m.state("ST_TIMER_IRQ") == works, f"EL{el} {gic}: {m.state('ST_TIMER_IRQ')}")
+            check(("the timer cannot interrupt" in m.uart) != works, f"EL{el} {gic}: the console")
+            check(m.mcp("status", {"full": True}, token=m.claim()).data["message_time_limit_s"] == (300 if works else 0), f"EL{el} {gic}: the status")

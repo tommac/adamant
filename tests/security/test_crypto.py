@@ -349,6 +349,8 @@ def test_m11_data_independent_timing_survives_a_service():
 
     check(dit(), "off after boot, where the EL0 self-test has run")
     # Services answer over TLS only, and the TLS code sets the bit too: look at the state right behind the return from EL0.
+    if PROGRAM:                     # it may use floating point at EL0, which the self-test wants refused, as at the start
+        m.sim.cpu.set_sysreg("CPACR_EL1", 1 << 20)
     check(m.sim.call("el0_self_test") == 1, "EL0 did not run")
     check(dit(), "off after EL0 code ran")
 

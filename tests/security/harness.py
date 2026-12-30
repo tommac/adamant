@@ -380,7 +380,8 @@ def _has_program() -> bool:
     return "port" not in sys.modules and elf.exists() and b"\0program_begin\0" in elf.read_bytes()
 
 
-if _has_program():              # its volumes lie in the program's own memory: addresses that no machine has stand for them
+PROGRAM = _has_program()
+if PROGRAM:              # its volumes lie in the program's own memory: addresses that no machine has stand for them
     EQU.update(WS_LIVE_COW_OFF=0x1000000000, WS_STAGE_COW_OFF=0x1001000000, WS_DRAFT_COW_OFF=0x1002000000, WS_SNAP_BANKS_OFF=0x1010000000)
     import program  # noqa: E402
 

@@ -130,7 +130,7 @@ fn status(Os I)->Bytes:
       (@t_st_p4) (@dec (@r $0 96)) (@t_st_p5) (@dec (@r $0 288))
       (@t_st_merkle) (@hexb (@sl (.1 $0) 128 160)) (@t_st_p6) (@dec (bits x 48 8))
       (@t_st_kvc) (@dec (@r $0 112)) (@t_st_svcc) (@dec (@r $0 120)) (@t_st_snapm) (@dec (@r $0 104))
-      (@t_st_fwd) (@dec (w+ (@r $0 184) (@r $0 2232))) (@t_st_flti) (@dec (w+ (@r $0 192) (@r $0 2240)))
+      (@t_st_fwd) (@dec (w+ (@r $0 184) (@r $0 2232))) (@t_st_flti) (@dec (w+ (@r $0 192) (band (@r $0 2240) 4294967295))) (@s ",\"message_time_limit_s\":") (@dec (ushr (@r $0 2240) 32))
       (@t_st_audc) (@dec (@r $0 128)) (@t_st_audh) (@hex64 (@r $0 136))
       (@t_st_p7) (@tf (bits x 56 1)) (@t_st_p8) (@tf (bits x 57 1)) (@t_st_p9) (@dec (bits x 58 2))
       (@t_st_p10) (@dec (@r $0 200)) (@t_st_p11) (@dec (@r $0 176))

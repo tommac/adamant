@@ -228,6 +228,21 @@ mmu_init_strict_wx:
     bl   mmu_map_bar
     cbz  x0, 9f
 
+#ifdef ADAMANT_PROGRAM
+    ldr  x1, [x19, #ST_GICD]
+    mov  x0, x22
+    mov  x2, #0x10000
+    mov  x3, x2
+    bl   mmu_map_bar
+    cbz  x0, 9f
+    ldr  x1, [x19, #ST_GICR]
+    ldr  x2, [x19, #(ST_GICR + 8)]
+    mov  x0, x22
+    mov  x3, #GICR_RANGE_MAX
+    bl   mmu_map_bar
+    cbz  x0, 9f
+#endif
+
     // Firmware's runtime memory last: if it does not fit, only its variable service is lost.
     mov  x0, x22
     bl   mmu_map_runtime
@@ -336,6 +351,17 @@ cpu_drop_to_el1:
     mrs  x9, mpidr_el1
     msr  vmpidr_el2, x9
     msr  cntvoff_el2, xzr
+#ifdef ADAMANT_PROGRAM
+    mrs  x9, id_aa64pfr0_el1
+    ubfx x9, x9, #24, #4
+    cbz  x9, 11f
+    mrs  x9, S3_4_C12_C9_5      // ICC_SRE_EL2: EL1 has the registers of its interrupt controller
+    orr  x9, x9, #15
+    msr  S3_4_C12_C9_5, x9
+    isb
+    msr  S3_4_C12_C11_0, xzr    // ICH_HCR_EL2: none of them is virtual
+11:
+#endif
     msr  hstr_el2, xzr
     msr  vttbr_el2, xzr
     mrs  x9, id_aa64dfr0_el1

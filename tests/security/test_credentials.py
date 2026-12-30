@@ -340,7 +340,11 @@ def test_m08_expiry_and_attenuation_only_shrink():
         r = mint(m.token, **{"ns_mask": 1, "rights": 1, **bad})
         check(r.error and r.status == 400, f"mint_cap with {bad}: {r}")
     m.reboot()
-    check(works(m, parent.data["token"]) == 401, "a seal survived the reboot although its key did not")
+    if getattr(m, "keeps_seals", False):            # a task outlives a restart, and so does its seal, for the time it was given and no longer
+        check(works(m, parent.data["token"]) == 200, "the task of this seal is still there")
+        for _ in range(9):
+            forget_failures(m)
+    check(works(m, parent.data["token"]) == 401, "a seal outlived the reboot or its time")
 
 
 def test_m08_mint_cap_refuses_a_limit_it_does_not_know():

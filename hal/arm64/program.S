@@ -17,6 +17,8 @@ program_end:
 
 .equ PRG_CALLS,             18
 .equ PRG_FACTS_BYTES,       64
+.equ PRG_TRAP_TIME,         65
+.equ PRG_GRACES,            2048
 .equ PRG_H_BYTES,           (14 + PRG_FACTS_BYTES)
 
 .macro prog_vectors op, base
@@ -301,6 +303,7 @@ uefi_read_clock:
 // ---- enter and leave ------------------------------------------------------------------------------------------
 // After el0_self_test: memory, clock, and floating point at EL0, which that test wants refused.
 prog_init:
+    str  x30, [sp, #-16]!
     staddr x11, ST_PROGRAM
     ldr  x9, [x19, #ST_WS_BASE]
     mov  x10, #WS_ARENA_OFF
@@ -319,7 +322,21 @@ prog_init:
     udiv x12, x12, x13
     add  x9, x9, x12
     str  x9, [x11, #PRG_UNIX_MS]
-1:  mov  x9, #0x3c0             // EL0, everything masked
+1:  bl   timer_init
+    cbnz w0, 11f
+    addr x0, str_prog_timer
+    bl   uart_puts
+    mov  w0, #0
+11:
+    staddr x11, ST_PROGRAM
+    ldr  x9, [x19, #ST_TIMER_HZ]
+    mov  x10, #PROG_LIMIT_S
+    mul  x9, x9, x10
+    str  x9, [x11, #PRG_LIMIT]
+    cmp  w0, #0
+    mov  x9, #0x3c0             // EL0, everything masked
+    mov  x10, #0x340            // but for the timer
+    csel x9, x9, x10, eq
     mrs  x10, id_aa64mmfr1_el1
     tst  x10, #(15 << 20)
     b.eq 2f
@@ -332,6 +349,7 @@ prog_init:
     mov  x9, #(3 << 20)
     msr  cpacr_el1, x9
     isb
+    ldr  x30, [sp], #16
     ret
 
 // Its registers as at the start; w0 = why it starts: 0 the first time, else the trap that ended what ran before.
@@ -384,7 +402,16 @@ prog_enter:
     ldp  x9, x10, [x30, #PRG_PC]
     msr  elr_el1, x9
     msr  spsr_el1, x10
-    mov  w9, #CPU_M_PROGRAM
+    ldr  w9, [x19, #ST_TIMER_IRQ]
+    cbz  w9, 1f
+    ldr  x9, [x30, #PRG_LEFT]
+    mrs  x10, cntvct_el0
+    add  x9, x9, x10
+    str  x9, [x30, #PRG_UNTIL]
+    msr  cntv_cval_el0, x9
+    mov  x9, #1
+    msr  cntv_ctl_el0, x9
+1:  mov  w9, #CPU_M_PROGRAM
     str  w9, [x19, #CPU_MODE]
     prog_get_registers ldp
     ldr  x30, [x30, #(PRG_X + 240)]
@@ -430,7 +457,15 @@ prog_left:
     add  x9, x30, #PRG_V
     prog_vectors stp, x9
     str  wzr, [x19, #CPU_MODE]
-    bl   exc_record
+    ldr  w9, [x19, #ST_TIMER_IRQ]
+    cbz  w9, 1f
+    msr  cntv_ctl_el0, xzr
+    mrs  x9, cntvct_el0
+    ldr  x10, [x30, #PRG_UNTIL]
+    subs x9, x10, x9
+    csel x9, xzr, x9, le
+    str  x9, [x30, #PRG_LEFT]
+1:  bl   exc_record
     bl   crypto_dit_on
     invoke prog_event
     ldr  x9, [x19, #CPU_SAVED_SP]
@@ -455,6 +490,8 @@ prog_run:
     staddr x22, ST_PROGRAM
 prog_again:
     bl   prog_enter
+    cmp  x0, #3
+    b.eq prog_interrupted
     cmp  x0, #1
     b.ne 8f
     ldr  x9, [x22, #PRG_PSTATE]
@@ -495,6 +532,50 @@ prog_waits:
     ldp  x22, x23, [sp, #16]
     ldp  x29, x30, [sp], #80
     ret
+
+// The time for this message is over, or the interrupt came too late to be one. The collector of the program keeps in its arena what it
+// is at (rt.bfc, 216 and 224): the one moment when its state is in two places. That one it may end.
+prog_interrupted:
+    bl   timer_taken
+    ldr  x9, [x22, #PRG_ARENA]
+    add  x9, x9, #216
+    ldtr x1, [x9]
+    ldtr x2, [x9, #8]
+    cmp  x1, #1
+    ccmp x2, #1, #4, ne
+    cset x1, eq
+    ldr  x0, [x22, #PRG_LEFT]
+    ldr  w2, [x22, #PRG_OVER]
+    ldr  w3, [x22, #(PRG_OVER + 4)]
+    invoke prog_overtime
+    cbz  x0, prog_again
+    cmp  x0, #1
+    b.eq 1f
+    cmp  x0, #2
+    b.ne prog_gone
+    ldr  w9, [x22, #PRG_STOPS]
+    add  w9, w9, #1
+    str  w9, [x22, #PRG_STOPS]
+    mov  w9, #1
+    str  w9, [x22, #PRG_OVER]
+    ldr  x9, [x22, #PRG_LIMIT]
+    str  x9, [x22, #PRG_LEFT]
+    addr x0, str_prog_time
+    bl   uart_puts
+    ldr  x9, [x22, #PRG_ARENA]          // where its heap ends, which it writes itself when it traps
+    ldr  x10, [x22, #(PRG_X + 27 * 8)]
+    add  x9, x9, #208
+    sttr x10, [x9]
+    mov  w0, #PRG_TRAP_TIME
+    bl   prog_reset
+    b    prog_again
+1:  ldr  w9, [x22, #PRG_GRACE]
+    sub  w9, w9, #1
+    str  w9, [x22, #PRG_GRACE]
+    ldr  x9, [x19, #ST_TIMER_HZ]
+    lsr  x9, x9, #10
+    str  x9, [x22, #PRG_LEFT]
+    b    prog_again
 
 prog_op_next:                           // 1 -> length of the next message
     ldr  w9, [x22, #PRG_DONE]
@@ -724,6 +805,10 @@ prog_op_floor:                          // 16 address, 40: number and HMAC of th
     bl   user_get
     add  x0, x22, #PRG_SECRET
     bl   storage_raise_floor
+    ldr  w9, [x22, #PRG_DISK]           // a new disk is one no longer: a program that starts again finds a head there
+    cmp  w9, #2
+    csinc w9, w9, wzr, ne
+    str  w9, [x22, #PRG_DISK]
     mov  x0, #0
     b    prog_answer
 
@@ -744,6 +829,8 @@ str_imds_tail:
     .asciz "\r\nConnection: close\r\n\r\n"
 str_prog:       .asciz "[PROGRAM] "
 str_prog_trap:  .asciz "[PROGRAM] trap "
+str_prog_timer: .asciz "[WARN] the timer cannot interrupt: a message may take any time\r\n"
+str_prog_time:  .asciz "[PROGRAM] a message took too long\r\n"
 str_prog_fault: .asciz "[PROGRAM] stopped: esr="
 str_prog_at:    .asciz " at="
 str_prog_far:   .asciz " address="
@@ -809,13 +896,27 @@ prog_print:
 prog_ask:
     staddr x9, ST_PROGRAM
     ldr  w10, [x9, #PRG_READY]
-    cbz  w10, 8f
+    ldr  w11, [x19, #CPU_EL0_READY]
+    cmp  w11, #0
+    ccmp w10, #0, #4, ne
+    b.eq 8f
     stp  x0, x1, [x9, #PRG_BODY]
     str  wzr, [x9, #PRG_DONE]
     str  xzr, [x9, #PRG_ANSWER_LEN]
     ldr  x10, [x9, #PRG_HEAD_LEN]
     add  x10, x10, x1
     str  x10, [x9, #PRG_X]      // what the call that it waits in returns
+    mov  w11, #1
+    ldrb w10, [x9, #PRG_HEAD]
+    cmp  w10, #'B'
+    mov  w10, #PROG_START_LIMITS
+    csel w11, w10, w11, eq
+    ldr  x10, [x9, #PRG_LIMIT]
+    mul  x10, x10, x11
+    str  x10, [x9, #PRG_LEFT]
+    mov  w10, #PRG_GRACES
+    str  wzr, [x9, #PRG_OVER]
+    str  w10, [x9, #(PRG_OVER + 4)]
     b    prog_run
 8:  str  xzr, [x9, #PRG_ANSWER_LEN]
     mov  x0, #2
@@ -863,6 +964,8 @@ prog_boot:
     str  x24, [sp, #32]
     staddr x22, ST_PROGRAM
     str  wzr, [x22, #PRG_READY]
+    ldr  w9, [x19, #CPU_EL0_READY]
+    cbz  w9, 8f                 // every barrier around EL0 was seen to hold, or nothing runs there
     add  x9, x22, #PRG_NEED     // nobody waits for the rest of a request that the last run has seen
     mov  w10, #TCP_MAX_SLOTS
 1:  str  wzr, [x9], #4
@@ -870,6 +973,11 @@ prog_boot:
     b.ne 1b
     mov  w0, #0
     bl   prog_reset
+    ldr  x9, [x22, #PRG_LIMIT]
+    str  x9, [x22, #PRG_LEFT]
+    mov  w9, #PRG_GRACES
+    str  wzr, [x22, #PRG_OVER]
+    str  w9, [x22, #(PRG_OVER + 4)]
     mov  w9, #1
     str  w9, [x22, #PRG_DONE]
     bl   prog_run
@@ -1097,6 +1205,15 @@ http_check_complete:
     ldr  x11, [x19, #ST_FW_DROPS]
     stp  x9, x11, [x10, #32]
     ldr  w9, [x25, #PRG_LOST]
+    ldr  w11, [x25, #PRG_STOPS]
+    add  w9, w9, w11
+    ldr  x11, [x25, #PRG_LIMIT] // seconds that a message may take, 0 = there is no limit
+    ldr  x12, [x19, #ST_TIMER_HZ]
+    udiv x11, x11, x12
+    ldr  w12, [x19, #ST_TIMER_IRQ]
+    cmp  w12, #0
+    csel x11, x11, xzr, ne
+    orr  x9, x9, x11, lsl #32
     ldr  x11, [x19, #ST_IPV6_PKTS]
     stp  x9, x11, [x10, #48]
     mov  x9, #PRG_H_BYTES

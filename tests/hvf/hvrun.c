@@ -2,7 +2,7 @@
 // It is never linked into the image. tools/sim.py owns every device model and policy; this file only
 // maps shared memory, runs the vCPU and reports each exit.
 //
-//   hvrun <shm-name> <shm-bytes> <1|2: exception level> <ipa>:<shm-offset>:<bytes> ...
+//   hvrun <shm-name> <shm-bytes> <1|2: exception level>[,<GIC distributor>,<redistributors>] <ipa>:<shm-offset>:<bytes> ...
 //
 // Requests and replies are fixed-size structs on stdin and stdout (native byte order).
 #include <Hypervisor/Hypervisor.h>
@@ -74,13 +74,23 @@ int main(int argc, char **argv) {
   hv_vm_config_t config = hv_vm_config_create();
   if (el2) CHECK(hv_vm_config_set_el2_enabled(config, true));
   CHECK(hv_vm_create(config));
+  uint64_t gicd = 0, gicr = 0;
+  bool gic = sscanf(argv[3] + 1, ",%llx,%llx", (unsigned long long *)&gicd, (unsigned long long *)&gicr) == 2;
+  if (gic) {
+    if (__builtin_available(macOS 15.0, *)) {
+      hv_gic_config_t g = hv_gic_config_create();
+      CHECK(hv_gic_config_set_distributor_base(g, gicd));
+      CHECK(hv_gic_config_set_redistributor_base(g, gicr));
+      CHECK(hv_gic_create(g));
+    } else return 2;
+  }
   for (int i = 4; i < argc; i++) {
     uint64_t ipa, off, n;
     if (sscanf(argv[i], "%llx:%llx:%llx", (unsigned long long *)&ipa, (unsigned long long *)&off, (unsigned long long *)&n) != 3) return 2;
     CHECK(hv_vm_map(shm + off, ipa, n, HV_MEMORY_READ | HV_MEMORY_WRITE | HV_MEMORY_EXEC));
   }
   CHECK(hv_vcpu_create(&vcpu, &vexit, NULL));
-  CHECK(hv_vcpu_set_vtimer_mask(vcpu, true));
+  CHECK(hv_vcpu_set_vtimer_mask(vcpu, !gic));
   CHECK(hv_vcpu_set_sys_reg(vcpu, HV_SYS_REG_MPIDR_EL1, 0x80000000));
 
   // A run that never exits on its own (a guest spinning) is ended from this timer.

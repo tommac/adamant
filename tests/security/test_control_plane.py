@@ -144,27 +144,29 @@ def P_audit(op: Op) -> bool:
     return any(p.authz_audited(p.authz_row(r)) for r in op.rows) and not op.name.startswith("call")
 
 
+def refusals(m) -> dict:
+    log = m.mcp("audit_logs", token=m.token).data
+    return {**log, "refusals": log["refusals"]["entries"]}
+
+
 def test_l04_every_refused_change_names_its_actor():
     m = prepare()
-    cap = forge(m, word(0, ALL_NS))
+    cap, n = forge(m, word(0, ALL_NS)), 0
     who = int(cap[20:28], 16)
-    n = 0
     for op in SPEC:
         if not P_audit(op) or op.owner:
             continue
-        if n % 16 == 0:                                                  # the ring holds 16 refusals: replace them by changes
-            for _ in range(64):
-                m.mcp("kv_put", {"key": "k", "value": "41"}, token=m.token)
-        before = last(m)["seq"]
-        m.poke_state("SVP_DENY_TOKENS", struct.pack("<I", 16))           # the budget has its own test
+        before = refusals(m)
         st = op.call(m, token=cap)
-        new = [e for e in entries(m) if e["seq"] > before]
+        after = refusals(m)
+        new = [e for e in after["refusals"] if e["seq"] > max((x["seq"] for x in before["refusals"]), default=0)]
         check(st == 403 and [(e["status"], e["principal"]) for e in new] == [(403, who)], f"{op.name}: {st}, recorded {new}")
+        check(after["entries"] == before["entries"], f"{op.name}: a refusal reached the ring of changes")
         n += 1
     check(n > 30, f"only {n} operations")
-    before = last(m)["seq"]
     check(m.mcp("put_file", {"path": "/x", "content": "x"}).status == 401, "an anonymous change")
-    check(last(m)["seq"] == before + 1 and last(m)["principal"] == 0 and last(m)["status"] == 401, f"recorded as {last(m)}")
+    new = max(refusals(m)["refusals"], key=lambda e: e["seq"])
+    check((new["principal"], new["status"]) == (0, 401), f"recorded as {new}")
 
 
 def test_l04_a_refused_power_request_is_recorded():
@@ -182,28 +184,14 @@ def test_l04_a_refused_power_request_is_recorded():
 def test_l04_refusals_cannot_push_out_the_log():
     m = prepare()
     check(not m.mcp("put_file", {"path": "/evidence.txt", "content": "x"}, token=m.token).error, "the change to be remembered")
-    seq = last(m)["seq"]
+    before = refusals(m)
+    first = max((e["seq"] for e in before["refusals"]), default=0)
     for _ in range(100):
         check(m.mcp("put_file", {"path": "/x", "content": "x"}).status == 401, "an anonymous change")
-    log = m.mcp("audit_logs", token=m.token).data
-    check(any(e["seq"] == seq for e in log["entries"]), "one hundred refusals pushed out the record of a change")
-    check(log["denials_not_recorded"] >= 80, f"refusals that were not recorded are not counted: {log['denials_not_recorded']}")
-
-
-def test_l04_slow_refusals_cannot_push_out_the_log():
-    """One anonymous change every nine seconds, below the rate limit, for ten minutes."""
-    m = prepare()
-    check(not m.mcp("put_file", {"path": "/evidence.txt", "content": "x"}, token=m.token).error, "the change to be remembered")
-    kept, hz = [e for e in entries(m) if e["status"] < 400], m.state("ST_TIMER_HZ", 8)
-    for _ in range(70):
-        check(m.mcp("put_file", {"path": "/x", "content": "x"}).status == 401, "an anonymous change")
-        m.poke_state("ST_BOOT_TICKS", struct.pack("<Q", (m.state("ST_BOOT_TICKS", 8) - 9 * hz) & (1 << 64) - 1))
-    log = m.mcp("audit_logs", token=m.token).data
-    check([e for e in log["entries"] if e["status"] < 400] == kept, "slow refusals pushed out the record of a change")
-    check(sum(e["status"] == 401 for e in log["entries"]) == 16 and log["denials_not_recorded"] == 54, f"recorded or counted wrongly: {log['denials_not_recorded']}")
-    for i in range(64):
-        check(not m.mcp("kv_put", {"key": "k", "value": str(i)}, token=m.token).error, "kv_put")
-    check(m.mcp("put_file", {"path": "/x", "content": "x"}).status == 401 and last(m)["status"] == 401, "refusals are recorded again once changes replaced the old ones")
+    log = refusals(m)
+    check(log["entries"] == before["entries"], "refusals changed the record of the changes")
+    check(sorted(e["seq"] for e in log["refusals"]) == list(range(first + 85, first + 101)), "not the sixteen newest refusals")
+    check(log["denials_not_recorded"] == 0, "every refusal is recorded")
 
 
 def test_l04_a_restore_keeps_the_whole_story():
