@@ -149,14 +149,15 @@ class Machine:
         """An HTTPS request given to the handler as the TLS layer gives it, without a handshake: that takes seconds of
         emulation on Unicorn. The first two requests of a boot, and all of them on HVF, are real TLS."""
         rx = WS_ALLOC_BASE + EQU["WS_TCP_RX_OFF"] + 15 * 0x20000
-        peer = self.sim.cpu.reg_read(UC_ARM64_REG_X19) + EQU["ST_TCP_TABLE"] + 15 * 64 + EQU["TCS_PEER_IP"]
-        before = self.sim.cpu.mem_read(peer, 4)
-        self.sim.cpu.mem_write(peer, struct.pack("<I", sim_module.CLIENT_IP))
+        slot = self.sim.cpu.reg_read(UC_ARM64_REG_X19) + EQU["ST_TCP_TABLE"] + 15 * 64
+        before = bytes(self.sim.cpu.mem_read(slot, 64))
+        self.sim.cpu.mem_write(slot + EQU["TCS_PEER_IP"], struct.pack("<I", sim_module.CLIENT_IP))
+        self.sim.cpu.mem_write(slot + EQU["TCS_IS_TLS"], b"\1")
         out = WS_ALLOC_BASE + EQU["WS_HTTP_PLAIN_OFF"]
         self.sim.cpu.mem_write(rx, request)
         check(self.sim.call("http_check_complete", rx, len(request)) & 0xFFFFFFFF, "the machine waits for more of the request")
         size = self.sim.call("beacon_handle_http", rx, len(request), out, 1, count=4_000_000_000) & 0xFFFFFFFF
-        self.sim.cpu.mem_write(peer, bytes(before))
+        self.sim.cpu.mem_write(slot, before)
         check(0 < size <= EQU["HTTP_RESP_MAX"], f"a reply of {size} bytes")
         head, body = bytes(self.sim.cpu.mem_read(out, size)).split(b"\r\n\r\n", 1)
         self.sim.step_os(400_000)

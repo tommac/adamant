@@ -35,7 +35,7 @@ fn build2(Mod Mod I [(* S I)])->(+ S Bytes):
         (d0 (fold (.1 $0) (tup z (@zeros b"" 16)) @lay)) (d1 (fold (.2 $0) (tup z (.1 d0)) @lay)) (d2 (fold (.1 $1) (tup z (.1 d1)) @lay)) (d3 (fold (.2 $1) (tup z (.1 d2)) @lay))
         (na (list_len (.3 $0))) (ia (.0 (fold (.3 $0) (tup (map_new Bytes I) 0) @index))) (ir (.0 (fold (.3 $1) (tup (map_new Bytes I) na) @index)))
         (is (if (== how 1) (@turn (@turn ir (.4 $1) "step" "fault.step") (.4 $1) "quit" "fault.quit") ir))
-        (cy (tup (fold (.3 $1) (.3 $0) @wn) na (list M (tup (.1 t0) (.0 d0) (.0 d1) ia (if (== how 3) (map_new Bytes I) (fold (.4 $1) (map_new Bytes I) @tune (.4 $1) is))) (tup (.1 t1) (.0 d2) (.0 d3) is (fold (.4 $1) (map_new Bytes I) @rawno (@raws))))
+        (cy (tup (fold (.3 $1) (.3 $0) @wn) na (list M (tup (.1 t0) (.0 d0) (.0 d1) ia (if (== how 3) (map_new Bytes I) (fold (.4 $1) (fold (.4 $1) (map_new Bytes I) @tune (.4 $1) is) @give (.4 $0) is))) (tup (.1 t1) (.0 d2) (.0 d3) is (fold (.4 $1) (map_new Bytes I) @rawno (@raws))))
               (fold (.4 $0) (fold (.4 $1) (map_new S I) @alias "" is) @alias "app." ia) may))
         (cx (tup (.0 cy) (.1 cy) (.2 cy) (fold $3 (.3 cy) @mark) (.4 cy)))
         (roots (map (list S "main" "quit" "gc" "trap" "utrap" "rr" "push" "set") @rtn cx)) (r (@reach (.0 t1) cx (fold roots (tup z (map_new I B)) @visit) 0 (list F))) (fns (.1 r)) (tys (.0 (.0 r)))
@@ -61,6 +61,10 @@ fn cli_main([S])->(* I [FW] Bytes Bytes) eff(fs.read):
 ; Code, then constants. It runs at any address that is divisible by 4096.
 fn macho(Bytes Bytes)->Bytes:(if (> (bytes_len $1) 0x3f0000) (@name "" (@bug 9)) (@cat $0 $1))
 ; new
+; given.X of the runtime does the work of the program's function X, whatever that says: what the supervisor has to do for it (rt.bfc)
+fn give({Bytes I} (* Bytes Bytes) [(* Bytes Bytes)] {Bytes I})->{Bytes I}:
+  (if (!= (@slice (.0 $1) 0 6) b"676976656e2e") $0
+    (let ((h (fold $2 b"" @find (@text (@slice (.0 $1) 6 (bytes_len (.0 $1))))))) (if (== h b"") $0 (map_put $0 h (get_or $3 (.1 $1) -1)))))
 ; place of the checked code of function $1, or -1
 fn checked(Cx I)->I:(get_or (.3 $0) (str_concat "#" (i64_to_str $1)) -1)
 fn mark({S I} (* S I))->{S I}:(let ((i (get_or $0 (str_concat "app." (.0 $1)) -1))) (if (< i 0) $0 (map_put $0 (str_concat "#" (i64_to_str i)) (.1 $1))))
@@ -80,3 +84,17 @@ fn emit2((* [I] Bytes) F EN)->(* [I] Bytes):
     (if (< p 0) (@emit $0 $1 $2)
       (tup (fold (range 0 14) (@ws (.0 $0) (list I -1 0xF9401B90 (bor 0x91400210 (shl (ushr p 12) 10)) (bor 0x91000210 (shl (band p 4095) 10)) 0xD61F0200)) @mark1) (.1 $0))))
 fn mark1([I] I)->[I]:(@w $0 -1)
+; The backend as a program of such a machine itself (tools/bare.py): one message has the number of options (8 bytes), and then each option, the module, the runtime and the
+; list of checked functions, each behind its length (8 bytes). The answer is 0 and the image, or 1 and why there is none.
+fn u64(Bytes I)->I:(fold (range 0 8) 0 @u64b $0 $1)
+fn u64b(I I Bytes I)->I:(bor $0 (shl (@u8 $2 (+ $3 $1)) (* 8 $1)))
+fn piece(Bytes I I)->Bytes ~ (clamp $2 0 1000):
+  (let ((a (+ $1 8)) (b (+ a (clamp (@u64 $0 $1) 0 (clamp (- (bytes_len $0) a) 0 1000000000))))) (if (<= $2 0) (@slice $0 a b) (@piece $0 b (- $2 1))))
+fn word(I Bytes)->S:(@text (@piece $1 8 $0))
+fn tool([S] Bytes Bytes Bytes)->(+ S Bytes):
+  (let ((o (@options $0 0 0)?) (c (@names $3 0 (list (* S I)))))
+    (if (!= (.0 o) (list_len $0)) (err "E_USAGE: [--fault|--names|--plain] [--allow PERMISSION,...]") (if (& (> (bytes_len $3) 0) (== (list_len c) 0)) (err "E_CHECKED: no line `NAME PLACE`") (@native $1 $2 (.1 o) c))))
+fn serve_init()->I:0
+fn serve_line(I Bytes)->(* I [FW] Bytes):
+  (let ((k (clamp (@u64 $1 0) 0 100)))
+    (tup 0 (list FW) (match (@tool (map (range 0 k) @word $1) (@piece $1 8 k) (@piece $1 8 (+ k 1)) (@piece $1 8 (+ k 2))) ((e) (@cat b"01" (str_to_bytes e))) ((b) (@cat b"00" b)))))

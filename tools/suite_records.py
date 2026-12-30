@@ -5,7 +5,8 @@ image and the disk by digest, the test sources by digest, and each test with its
 the tests that must exist: deleting a test, or a run that found none, is a failure and not a smaller success.
 
 Unicorn runs everywhere, the hypervisor backend (hvf) only on a Mac. The gate wants unicorn always and hvf where this
-machine has it. A skipped test is not a passed one: a skip needs a line with its reason under `security_may_skip` for that
+machine has it. A test that has to look into the program at EL0 runs on the image for tests of the same build; the record says so and names that image too.
+A skipped test is not a passed one: a skip needs a line with its reason under `security_may_skip` for that
 backend, and where both backends ran, each test must have passed on one of them.
 """
 from __future__ import annotations
@@ -18,7 +19,8 @@ import platform
 
 import safe_run
 
-SCHEMA = 1
+SCHEMA = 2
+NEEDS_MESSAGES = "needs the program with messages for tests"      # why a test can't run on the image for users
 BACKENDS = ("unicorn", "hvf")
 REQUIRED = "tests/required_tests.json"
 RESULTS = ("passed", "failed", "skipped")
@@ -79,23 +81,24 @@ def load_required(root: Path) -> dict:
     return required
 
 
-def make(root: Path, efi: bytes, disk_sha256: str, backend: str, results: dict[str, tuple[str, str]]) -> dict:
-    """`results` is {name: (result, reason or empty)} of one complete run."""
+def make(root: Path, efi: bytes, for_tests: bytes, disk_sha256: str, backend: str, results: dict[str, tuple[str, str]], looked: list[str]) -> dict:
+    """`results` is {name: (result, reason or empty)} of one complete run, `looked` the tests that ran on the image for tests."""
     counts = {r: sum(got == r for got, _ in results.values()) for r in RESULTS}
     return {
         "schema": SCHEMA,
         "suite": "tests/security/run.py",
         "verified": bool(results) and counts["failed"] == 0 and set(results) == set(discover(root)),
         "efi_sha256": hashlib.sha256(efi).hexdigest(),
+        "test_image_sha256": hashlib.sha256(for_tests).hexdigest(),
         "disk_sha256": disk_sha256,
         "sources_sha256": sources_sha256(root),
         "backend": backend,
         "counts": counts,
-        "tests": {name: {"result": result, **({"reason": why} if why else {})} for name, (result, why) in sorted(results.items())},
+        "tests": {name: {"result": result, **({"image": "tests"} if name in looked else {}), **({"reason": why} if why else {})} for name, (result, why) in sorted(results.items())},
     }
 
 
-def problems(root: Path, report: object, *, backend: str, efi_sha256: str, disk_sha256: str | None) -> list[str]:
+def problems(root: Path, report: object, *, backend: str, efi_sha256: str, test_image_sha256: str | None, disk_sha256: str | None) -> list[str]:
     """Everything wrong with a security report for this image; an empty list is a pass. Counts are recomputed."""
     if not isinstance(report, dict) or report.get("schema") != SCHEMA or not isinstance(report.get("tests"), dict):
         return [f"the security suite has no readable report: run tests/security/run.py --backend {backend}"]
@@ -104,6 +107,8 @@ def problems(root: Path, report: object, *, backend: str, efi_sha256: str, disk_
         out.append(f"the security report is not of the {backend} backend")
     if report.get("efi_sha256") != efi_sha256:
         out.append("the security report is for another image")
+    if test_image_sha256 is None or report.get("test_image_sha256") != test_image_sha256:
+        out.append("the security report is for another image for tests")
     if disk_sha256 is not None and report.get("disk_sha256") != disk_sha256:
         out.append("the security report is for another disk image")
     if report.get("sources_sha256") != sources_sha256(root):

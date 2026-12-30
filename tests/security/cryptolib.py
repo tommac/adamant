@@ -452,6 +452,25 @@ def rfc6979(d: int, msg: bytes, extra: bytes = b"") -> tuple[int, int]:
         v = hmac256(k, v)
 
 
+def der_sig(r: int, s: int) -> bytes:
+    n = lambda v: tlv(2, v.to_bytes(v.bit_length() // 8 + 1, "big"))  # noqa: E731
+    return tlv(0x30, n(r) + n(s))
+
+
+def signed(what: int, data: bytes) -> bytes:
+    """What the supervisor's call 18 gives for these bytes (hal/arm64/program.S, prog_op_sign)."""
+    if what == 0:
+        return _ed_enc(_ed_mul(int.from_bytes(data[:32], "little"), _ED_B))
+    if what == 1:
+        a, pub, msg = int.from_bytes(data[:32], "little"), data[64:96], data[96:]
+        r = int.from_bytes(hashlib.sha512(data[32:64] + msg).digest(), "little") % _ED_L
+        R = _ed_enc(_ed_mul(r, _ED_B))
+        k = int.from_bytes(hashlib.sha512(R + pub + msg).digest(), "little") % _ED_L
+        return R + ((r + k * a) % _ED_L).to_bytes(32, "little")
+    d = int.from_bytes(data[:32], "big")
+    return p256_pub(d) if what == 2 else der_sig(*rfc6979(d, data[32:]))
+
+
 # --- DER writing, for certificates and requests good and bad ---
 def tlv(tag: int, body: bytes) -> bytes:
     n = len(body)

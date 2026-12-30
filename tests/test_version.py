@@ -16,8 +16,8 @@ SHORT = VERSION.rsplit(".", 1)[0]
 # "Adamant OS 1.1", "Adamant-OS/1.1", "ADAMANT-OS/1.1", and the version field that follows the name in a JSON text.
 STATED = re.compile(r"adamant[- ]os[ /-](\d+(?:\.\d+)+)|adamant[- ]os(?:-beacon)?\\*\",\s*\\*\"version\\*\":\s*\\*\"(\d+(?:\.\d+)+)", re.I)
 PLACES = (
-    "hal/arm64/boot.S", "hal/arm64/services_http_mcp.S", "tools/default_fs.py", "tools/build.py", "tools/adamantctl.py",
-    "wasm/hal.bfc", "wasm/tab.bfc", "wasm/text.bfc", "wasm/site.bfc", "cloud/aws/deploy_ec2.py", "cloud/aws/marketplace/publish.py",
+    "hal/arm64/boot.S", "bare/text.bfc", "tools/default_fs.py", "tools/build.py", "tools/adamantctl.py",
+    "bare/machine.bfc", "wasm/ui.bfc", "wasm/tab.bfc", "wasm/text.bfc", "wasm/site.bfc", "cloud/aws/deploy_ec2.py", "cloud/aws/marketplace/publish.py",
     "cloud/aws/marketplace/cloudformation.yaml", "README.md", "TLDR.md", "docs/ARCHITECTURE.md", "docs/SECURITY.md", "docs/AI_AGENT_PROTOCOL.md",
 )
 

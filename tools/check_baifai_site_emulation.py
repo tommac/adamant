@@ -52,13 +52,14 @@ def main() -> None:
     manifest = json.loads((OUT / "build_manifest.json").read_text())
     ce.require(manifest["purity"]["c_bytes"] == 0 and manifest["purity"]["rust_bytes"] == 0, "impure build")
     ce.require(manifest["factory_merkle_cow"]["default_files"] == 74, f"expected 74 files, got {manifest['factory_merkle_cow']}")
-    ce.require(manifest["mcp_docs"]["mcp_docs_count"] == 133, f"expected 133 MCP docs, got {manifest['mcp_docs']}")
+
+    sections = len(json.loads((SITE_DIR / "agents/catalog.json").read_text()))
 
     efi_bytes = artifacts.efi_path()[0].read_bytes()
     elf_syms = ce.parse_elf_symbols((OUT / "adamant.elf").read_bytes())
     disk_bytes = bytearray(artifacts.disk_path()[0].read_bytes())
 
-    print("[SITE-EMU 1/6] Booting production baifai.dev ARM64 UEFI image (74 files, 133 MCP docs) under Unicorn...", flush=True)
+    print(f"[SITE-EMU 1/6] Booting production baifai.dev ARM64 UEFI image (74 files, {sections} MCP docs) under Unicorn...", flush=True)
     sim = ce.AdamantGravitonSimulator(efi_bytes, elf_syms, disk_bytes)
     entry = ce.EFI_LOAD_BASE + 0x1000
     sim.cpu.emu_start(entry, ce.UEFI_MEM_BASE + 0xFF000, count=1_200_000_000)
@@ -186,7 +187,7 @@ def main() -> None:
         f"1.67 MiB TLS 1.3 stream mismatch: st={st_big443} len={len(b_big443)} vs {len(exp_reader)}",
     )
 
-    print("[SITE-EMU 5/6] Verifying full baifai-docs Streamable HTTP /mcp parity (initialize, search, fetch, 133 resources, negatives)...", flush=True)
+    print(f"[SITE-EMU 5/6] Verifying full baifai-docs Streamable HTTP /mcp parity (initialize, search, fetch, {sections} resources, negatives)...", flush=True)
     st, hm, bm = mcp_post(
         sim,
         41020,
@@ -253,7 +254,7 @@ def main() -> None:
 
     st, _, bm = mcp_post(sim, 41026, {"jsonrpc": "2.0", "id": 6, "method": "resources/list"})
     rlist = json.loads(bm.decode("utf-8"))["result"]["resources"]
-    ce.require(len(rlist) == 133, f"expected 133 resources, got {len(rlist)}")
+    ce.require(len(rlist) == sections, f"expected {sections} resources, got {len(rlist)}")
 
     st, _, bm = mcp_post(
         sim,
@@ -331,7 +332,7 @@ def main() -> None:
         "efi_sha256": hashlib.sha256(efi_bytes).hexdigest(),
         "backend": sim.backend,
         "site_files_embedded": 74,
-        "mcp_docs_sections": 133,
+        "mcp_docs_sections": sections,
         "prover_reader_1_67mib_tls13_sha256": exp_reader_sha,
         "range_206_416_verified": True,
         "www_and_http80_301_redirects_verified": True,

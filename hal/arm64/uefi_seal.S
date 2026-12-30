@@ -410,8 +410,6 @@ storage_raise_floor:
 
 .section .rodata.boot,"a"
 .balign 16
-seal_labels:
-    .ascii "ADAMANT-KEY-MAC\0ADAMANT-KEY-ENC\0ADAMANT-KEY-AUD\0"
 seal_label_rec:
     .ascii "ADAMANT-KEY-REC\0"
 seal_label_head:

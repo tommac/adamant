@@ -131,11 +131,15 @@ def main() -> None:
         b"GET /.well-known/adamant.json HTTP/1.1\r\nHost: adamant.local\r\n\r\n", 52990
     )
     wk = json.loads(b_wk)
+    rpc_tlist = json.dumps({"jsonrpc": "2.0", "id": 700, "method": "tools/list", "params": {}}).encode()
+    _, _, b_tl, _, _ = sim.tls13_exchange(
+        f"POST /mcp HTTP/1.1\r\nHost: adamant.local\r\nAuthorization: Bearer {OWNER}\r\nContent-Type: application/json\r\nContent-Length: {len(rpc_tlist)}\r\n\r\n".encode() + rpc_tlist, 52989
+    )
     require(
         st_wk == 200
         and wk["paradigm"] == "by-ai-for-ai-zero-shell"
         and wk["repository"] == "https://github.com/tommac/adamant"
-        and wk["mcp"]["tools"] == 25
+        and wk["mcp"]["tools"] == len(json.loads(b_tl)["result"]["tools"]) == 26
         and wk["mcp"]["public_open_mcp"]["auth_required"] is False
         and "strict-transport-security" in h_wk,
         f"TLS 1.3 discovery mismatch: {wk}",
@@ -711,10 +715,9 @@ def main() -> None:
     ):
         refused("adamant_firewall_rule", bad_rule, 422)
         require(fw_rule() == fw_in_force, f"refused firewall rule {bad_rule} changed the rule in force: {fw_rule()}")
-    # Changing only the burst cap neither touches nor judges the address rule, even one kept from an older volume.
-    sim.cpu.mem_write(sim.cpu.reg_read(UC_ARM64_REG_X19) + 0x032C, struct.pack("<I", 0xFE000000))
+    # Changing only the burst cap leaves the address rule as it is (one from an older volume too, see tests/security/test_network.py).
     _, fw_cap = mcp_tool("adamant_firewall_rule", {"deny_ipv4": None, "syn_burst_cap": 512})
-    require(not fw_cap["isError"] and fw_rule() == (ATTACKER_IP, 0xFE000000, 512), f"burst cap change failed: {fw_cap} {fw_rule()}")
+    require(not fw_cap["isError"] and fw_rule() == (ATTACKER_IP, 0xFFFFFFFF, 512), f"burst cap change failed: {fw_cap} {fw_rule()}")
     _, fw_all = mcp_tool("adamant_firewall_rule", {"syn_burst_cap": 256, "deny_mask": 0xFFFFFFFF})
     require(not fw_all["isError"] and fw_rule() == fw_in_force, f"firewall rule update failed: {fw_all} {fw_rule()}")
     sim.client_rx_frames.clear()

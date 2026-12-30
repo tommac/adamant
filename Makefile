@@ -76,7 +76,7 @@ tasks: target/tasks/tasks.bf
 target/tasks/tasks.bf: $(TASKS_SRC) toolchain/rebuilt.bf
 	mkdir -p $(@D)
 	{ echo '!bf2 tasks'; cat $(TASKS_SRC); } > $@c
-	BAIFAI_COMPILER=$(CURDIR)/toolchain/rebuilt.bf $(BAIFAI_ROOT)/target/release/baifai --json build-total --no-cache $@c $@ > $@.json || { cat $@.json; exit 1; }
+	BAIFAI_MAX_MEMORY=14336 BAIFAI_COMPILER=$(CURDIR)/toolchain/rebuilt.bf $(BAIFAI_ROOT)/target/release/baifai --json build-total --no-cache $@c $@ > $@.json || { cat $@.json; exit 1; }
 
 # Every test of it, written in BAIFAI too. Takes one to two minutes.
 parley-check: $(PARLEY)/parley $(PARLEY)/fault $(PARLEY)/check
@@ -108,28 +108,28 @@ $(BARE)/merge: bare/merge.bfc $(PARLEY_GUEST) $(PARLEY_NATIVE) $(PARLEY_RUNTIME)
 	mkdir -p $(BARE)
 	$(call BARE_GUEST,$<,$@.bf)
 	$(call BARE_LINK,$@.bf,$@)
-$(BARE)/native: $(BARE)/merge bare/target.bfc $(BAIFAI_ROOT)/toolchain/native.bfc
-	$(BARE)/merge $(BAIFAI_ROOT)/toolchain/native.bfc bare/target.bfc $@.bfc
+$(BARE)/native: $(BARE)/merge bare/target.bfc toolchain/native.bfc
+	$(BARE)/merge toolchain/native.bfc bare/target.bfc $@.bfc
 	$(call BARE_GUEST,$@.bfc,$@.bf)
 	$(call BARE_LINK,$@.bf,$@)
-$(BARE)/rt.bf: $(BARE)/merge bare/rt.bfc $(BAIFAI_ROOT)/toolchain/native_rt.bfc
-	$(BARE)/merge $(BAIFAI_ROOT)/toolchain/native_rt.bfc bare/rt.bfc $(BARE)/rt.bfc
+$(BARE)/rt.bf: $(BARE)/merge bare/rt.bfc toolchain/native_rt.bfc
+	$(BARE)/merge toolchain/native_rt.bfc bare/rt.bfc $(BARE)/rt.bfc
 	$(call BARE_GUEST,$(BARE)/rt.bfc,$@)
 $(BARE)/parley.img: $(PARLEY)/parley.bf $(BARE)/native $(BARE)/rt.bf
 	$(BARE)/native $(PARLEY_MAY) $< $(BARE)/rt.bf $@
 
 # The program of the image, and the same with messages for the tests, which also call single functions of it.
-BARE_SRC := $(MACHINE_SRC) $(addsuffix .bfc,wasm/http bare/docs bare/image bare/tools bare/store bare/machine)
-$(BARE)/tests.bfc: tests/bare/native.py wasm/tests/units.bfc $(BARE_SRC)
+BARE_SRC := $(filter-out bare/main.bfc,$(shell $(PYTHON) -B tools/el0_program.py sources))
+$(BARE)/tests.bfc: tools/el0_program.py wasm/tests/units.bfc tests/bare/units.bfc $(BARE_SRC)
 	mkdir -p $(BARE)
-	$(PYTHON) -B tests/bare/native.py --dispatch wasm/tests/units.bfc $(BARE_SRC) > $@.new && mv $@.new $@
+	"$$PYTHON" -B tools/el0_program.py tests > $@.new && mv $@.new $@
 # What the kernel has as checked machine code, the program calls there (tools/checked_code.py)
 $(BARE)/checked.txt: $(addsuffix .bfc,$(basename $(wildcard kernel/*.bfc fs/*.bfc db/*.bfc crypto/*.bfc net/*.bfc services/*/*.bfc))) tools/checked_code.py tools/build.py tools/backend.py
-	$(PYTHON) -B tools/checked_code.py $(BARE) && touch $@
+	"$$PYTHON" -B tools/checked_code.py $(BARE) && touch $@
 $(BARE)/adamant.img: bare/main.bfc
-$(BARE)/units.img: $(BARE)/tests.bfc tests/bare/units.bfc
+$(BARE)/units.img: $(BARE)/tests.bfc
 $(BARE)/adamant.img $(BARE)/units.img: $(BARE)/%.img: $(BARE_SRC) $(BARE)/native $(BARE)/rt.bf $(BARE)/checked.txt
-	{ echo '!bf2 $*'; for f in $(BARE_SRC) $(filter bare/main.bfc $(BARE)/tests.bfc tests/bare/units.bfc,$^); do cat "$$f"; echo; done; } > $(BARE)/$*.bfc
+	{ echo '!bf2 $*'; for f in $(BARE_SRC) $(filter bare/main.bfc $(BARE)/tests.bfc,$^); do cat "$$f"; echo; done; } > $(BARE)/$*.bfc
 	printf '; Which program this is\nfn program_sha()->S:"%s"\n' "$$(shasum -a 256 $(BARE)/$*.bfc | cut -c1-64)" >> $(BARE)/$*.bfc
 	$(call BARE_GUEST,$(BARE)/$*.bfc,$(BARE)/$*.bf)
 	$(BARE)/native --checked $(BARE)/checked.txt --allow fs.read,fs.write $(BARE)/$*.bf $(BARE)/rt.bf $@
@@ -142,12 +142,14 @@ $(BARE)/tuned.img: fs/merkle_cow.bfc wasm/lib.bfc tests/bare/tuned.bfc $(BARE)/n
 	$(BARE)/native --plain $(BARE)/tuned.bf $(BARE)/rt.bf $(BARE)/tuned_plain.img
 	$(BARE)/native $(BARE)/tuned.bf $(BARE)/rt.bf $@
 bare-check: $(BARE)/parley.img $(BARE)/adamant.img $(BARE)/units.img $(BARE)/tuned.img
-	$(PYTHON) -B tests/bare/tuned.py $(BARE)/tuned.img $(BARE)/tuned_plain.img $(BARE)/native $(BARE)/rt.bf $(BARE)/rt.bfc $(BARE)/tuned.bf
-	$(PYTHON) -B tests/bare/transcripts.py $<
-	for t in exhaust late cuts calls; do $(PYTHON) -B tests/bare/arena.py $< $$t || exit 1; done
-	$(PYTHON) -B wasm/tests/security.py $(CURDIR)/$(BARE)/units.img
-	$(PYTHON) -B tests/bare/entries.py $(BARE)/adamant.img
-	$(PYTHON) -B tests/bare/disk.py $(BARE)/adamant.img
+	"$$PYTHON" -B tests/bare/tuned.py $(BARE)/tuned.img $(BARE)/tuned_plain.img $(BARE)/native $(BARE)/rt.bf $(BARE)/rt.bfc $(BARE)/tuned.bf
+	"$$PYTHON" -B tests/bare/signs.py $(BARE)/native $(BARE)/checked.txt $(BARE)/adamant.bf $(BARE)/rt.bf
+	"$$PYTHON" -B tests/bare/transcripts.py $<
+	for t in exhaust late cuts calls; do "$$PYTHON" -B tests/bare/arena.py $< $$t || exit 1; done
+	"$$PYTHON" -B wasm/tests/security.py $(CURDIR)/$(BARE)/units.img
+	"$$PYTHON" -B tests/bare/same.py $(CURDIR)/$(BARE)/units.img
+	"$$PYTHON" -B tests/bare/entries.py $(BARE)/adamant.img
+	"$$PYTHON" -B tests/bare/restarts.py $(BARE)/adamant.img
 
 aws-ami:
 	$(DEPLOY) register-ami $(LOCAL)

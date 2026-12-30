@@ -172,16 +172,17 @@ class SuiteRecords(unittest.TestCase):
         (self.root / suite_records.REQUIRED).write_text(json.dumps({"baifai": ["t"], "security": names, "security_may_skip": {"unicorn": skip} if skip else {}}))
 
     def make(self, backend: str = "unicorn", **results) -> dict:
-        return suite_records.make(self.root, EFI, "d" * 64, backend, {f"test_x::{n}": (r, "why" if r == "skipped" else "") for n, r in results.items()})
+        return suite_records.make(self.root, EFI, b"for tests", "d" * 64, backend, {f"test_x::{n}": (r, "why" if r == "skipped" else "") for n, r in results.items()}, ["test_x::test_b"])
 
-    def problems(self, report: object = None, efi: bytes = EFI, disk: str = "d" * 64, backend: str = "unicorn") -> str:
-        return "; ".join(suite_records.problems(self.root, self.report if report is None else report, backend=backend, efi_sha256=sha(efi), disk_sha256=disk))
+    def problems(self, report: object = None, efi: bytes = EFI, disk: str = "d" * 64, backend: str = "unicorn", for_tests: bytes | None = b"for tests") -> str:
+        return "; ".join(suite_records.problems(self.root, self.report if report is None else report, backend=backend, efi_sha256=sha(efi), disk_sha256=disk,
+                                                test_image_sha256=sha(for_tests) if for_tests is not None else None))
 
     def test_a_complete_run_passes(self):
         self.assertEqual(self.problems(), "")
 
     def test_no_result_is_not_a_pass(self):
-        for nothing in ({}, [], "passed", {"schema": 1, "verified": True}, {"verified": True, "efi_sha256": sha(EFI)}):
+        for nothing in ({}, [], "passed", {"schema": 1, "verified": True}, {"schema": 2, "verified": True}, {"verified": True, "efi_sha256": sha(EFI)}):
             self.assertIn("no readable report", self.problems(nothing))
         self.assertFalse(self.make()["verified"])
         self.assertIn("covers 0 tests, the suite has 2", self.problems({**self.make(), "verified": True}))
@@ -189,6 +190,11 @@ class SuiteRecords(unittest.TestCase):
     def test_another_image_or_disk(self):
         self.assertIn("another image", self.problems(efi=DEV))
         self.assertIn("another disk image", self.problems(disk="e" * 64))
+        self.assertIn("another image for tests", self.problems(for_tests=b"another"))
+        self.assertIn("another image for tests", self.problems(for_tests=None))
+
+    def test_the_report_says_which_tests_looked_into_the_program(self):
+        self.assertEqual({n: t.get("image") for n, t in self.report["tests"].items()}, {"test_x::test_a": None, "test_x::test_b": "tests"})
 
     def test_a_failure_is_found_whatever_the_summary_says(self):
         report = self.make(test_a="passed", test_b="failed")
@@ -271,7 +277,7 @@ class TamperedBuild(unittest.TestCase):
             raise unittest.SkipTest("target/ has no release build and disk image of these sources (tools/build.py, tools/disk.py)")
         cls._tmp = tempfile.TemporaryDirectory(dir=ROOT / "target")
         cls.root = Path(cls._tmp.name)
-        for name in ("kernel", "fs", "db", "crypto", "net", "services", "hal", "tests", "tools", "proof", "AdamantProof", "toolchain", "docs", "paper", "cloud"):
+        for name in ("kernel", "fs", "db", "crypto", "net", "services", "hal", "tests", "tools", "proof", "AdamantProof", "toolchain", "docs", "paper", "cloud", "wasm", "bare"):
             shutil.copytree(ROOT / name, cls.root / name, ignore=shutil.ignore_patterns("__pycache__", "baifai"))
         for name in ("LICENSE", "README.md", "TLDR.md", "llms-install.md", "server.json", "glama.json"):
             shutil.copy(ROOT / name, cls.root)
@@ -280,17 +286,19 @@ class TamperedBuild(unittest.TestCase):
         for p in out.iterdir():
             if p.is_file() and p.name != "esp_fat32.img" and not p.name.startswith("."):
                 shutil.copy(p, cls.out)
+        shutil.copytree(out / artifacts.TESTS, cls.out / artifacts.TESTS)
         cls.raw = cls.root / "target" / artifacts.DISK_NAME[artifacts.RELEASE]
         clone(artifacts.disk_path()[0], cls.raw)
         # The image comparison is slow; only the disk test needs the real one.
         cls.want_disk = cls.raw.read_bytes()
+        cls.want_program = ((cls.out / "program.img").read_bytes(), (cls.out / artifacts.TESTS / "program.img").read_bytes(), manifest["program"])
         # Reports as the suites write them, so that this file does not depend on when the suites last ran.
         required = suite_records.load_required(cls.root)
         efi = (cls.out / "BOOTAA64.EFI").read_bytes()
         for backend in suite_records.wanted_backends():
             may = required["security_may_skip"].get(backend, {})
             results = {n: ("skipped", may[n]) if n in may else ("passed", "") for n in suite_records.discover(cls.root)}
-            report = suite_records.make(cls.root, efi, sha(cls.want_disk), backend, results)
+            report = suite_records.make(cls.root, efi, (cls.out / artifacts.TESTS / artifacts.EFI_NAME[artifacts.DEVELOPMENT]).read_bytes(), sha(cls.want_disk), backend, results, [])
             (cls.out / suite_records.report_name("security", backend)).write_text(json.dumps(report, indent=2))
             emulation = {"verified": True, "efi_sha256": sha(efi), "backend": backend}
             (cls.out / suite_records.report_name("emulation", backend)).write_text(json.dumps(emulation, indent=2))
@@ -300,9 +308,10 @@ class TamperedBuild(unittest.TestCase):
     def tearDownClass(cls):
         cls._tmp.cleanup()
 
-    def gate(self, real_lean: bool = False, real_disk: bool = False) -> dict:
+    def gate(self, real_lean: bool = False, real_disk: bool = False, real_program: bool = False) -> dict:
         proof = {k: v for k, v in self.manifest["lean4_proof"].items() if not k.startswith("committed")}
         with mock.patch.object(release_gate, "check_lean", release_gate.check_lean if real_lean else lambda *a: (proof, self.manifest["os_invariants"])), \
+             mock.patch.object(release_gate, "check_program", release_gate.check_program if real_program else lambda *a: self.want_program), \
              mock.patch.object(release_gate.disk, "disk_bytes", release_gate.disk.disk_bytes if real_disk else lambda *a: self.want_disk), \
              mock.patch.object(release_gate.disk, "esp_bytes", release_gate.disk.esp_bytes if real_disk else lambda efi: b""):
             return release_gate.require_verified_build(self.out, local_build=True, root=self.root)
@@ -333,7 +342,7 @@ class TamperedBuild(unittest.TestCase):
 
     def test_the_untouched_build_passes_with_lean_and_disk(self):
         try:
-            suite = self.gate(real_lean=True, real_disk=True)["gate"]["security_suite"]
+            suite = self.gate(real_lean=True, real_disk=True, real_program=True)["gate"]["security_suite"]
             self.assertEqual(suite["backends"], sorted(suite_records.wanted_backends()))
         except release_gate.UnverifiedBuild as exc:
             if "no lean with a digest" in str(exc):
@@ -366,7 +375,8 @@ class TamperedBuild(unittest.TestCase):
 
     def test_a_source_change_after_the_build(self):
         self.edited("kernel/capabilities.bfc", lambda b: b + b"\n; x\n", "sources: changed since the build: kernel/capabilities.bfc")
-        self.edited("hal/arm64/auth.S", lambda b: b + b"\n", "changed since the build: hal/arm64/auth.S")
+        self.edited("hal/arm64/tls13.S", lambda b: b + b"\n", "changed since the build: hal/arm64/tls13.S")
+        self.edited("wasm/tools.bfc", lambda b: b + b"\n", "changed since the build: wasm/tools.bfc")
         self.edited("toolchain/rebuilt.bf", lambda b: b + b"\0", "is not the file toolchain/lock.json lists")
 
     def test_machine_code(self):
@@ -387,6 +397,14 @@ class TamperedBuild(unittest.TestCase):
             finally:
                 for n, data in saved.items():
                     (self.out / n).write_bytes(data)
+
+    def test_the_program(self):
+        flip = lambda b: b[:-9] + bytes([b[-9] ^ 1]) + b[-8:]  # noqa: E731
+        self.edited("target/adamant/program.img", flip, "program: program.img is not what the sources")
+        self.edited("target/adamant/tests/program.img", flip, "program: the program for the tests is not")
+        self.edited("target/adamant/tests/BOOTAA64.DEV.EFI", flip, "security suite: the image for the tests is not the one of this build")
+        self.manifest_edit(lambda m: m["program"].update(proven=True), "program: program in build_manifest.json")
+        self.manifest_edit(lambda m: m["test_image"].update(efi_sha256="0" * 64), "the image for the tests is not the one of this build")
 
     def test_the_lean_file_is_the_one_for_these_bytes(self):
         self.edited("AdamantProof/Arm64Verified.lean", lambda b: b + b"\n", "is not the Lean proof of this image")

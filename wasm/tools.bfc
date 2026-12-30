@@ -10,7 +10,7 @@ type Tr = (* Os I Bytes)
 ; The same with a number: an ETag or a version.
 type Vr = (* Os I Bytes I)
 
-; --- who is calling, and may they (auth.S) ----------------------------------------------
+; --- who is calling, and may they ----------------------------------------------
 fn caller(Os I I I I Bytes)->Os:
   (@wb (@w (@w (@w (@w $0 952 $1) 960 $2) 968 $3) 976 $4) 1584 (bytes_concat (@st64 (bytes_len $5)) $5))
 fn nobody(Os)->Os:(@caller $0 0 0 0 0 b"")
@@ -30,7 +30,7 @@ fn covers(Os I Bytes)->B:(@reaches (@asker $0) $1 $2)
 ; Its task and every one above it have to be live (lineage.bfc). The caller is that task, whatever number the seal has.
 fn seal_accept(Os I I Bytes Bytes)->(* Os I):
   (let ((pl (bytes_len $4)) (tr (@limit_tree $4))
-        (v (@cap_verify $1 1 (if (== (@seal_tag $0 $1 $2 $4) $3) 1 0) (@r $0 8))))
+        (v (@cap_verify $1 1 (if (@same_tag (@seal_tag $0 $1 $2 $4) $3) 1 0) (@r $0 8))))
     (if (| (& (> pl 0) (== tr 0)) (== (@cap_limit_ok $1 tr (sel (> pl 0) 1 0)) 0)) (tup $0 0)
       (let ((n (if (| (== v 0) (== (@cap_alive (@m32 $2) (@uptime $0)) 0)) 0 (@task_acts $0 (ushr $2 32) $1 (@m32 $2) $4))))
         (if (== n 0) (tup $0 0) (tup (@caller $0 2 $1 (@m32 $2) n $4) 1)))))

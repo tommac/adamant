@@ -11,6 +11,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "target/adamant"
+TESTS = "tests"             # in a build directory: the same kernel with a program that has messages for the tests
 RELEASE, DEVELOPMENT = "release", "development"
 EFI_NAME = {RELEASE: "BOOTAA64.EFI", DEVELOPMENT: "BOOTAA64.DEV.EFI"}
 DISK_NAME = {RELEASE: "adamant-os-arm64.raw", DEVELOPMENT: "adamant-os-arm64.dev.raw"}

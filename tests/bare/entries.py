@@ -13,8 +13,8 @@ import sys
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import disk  # noqa: E402
+sys.path[:0] = [str(Path(__file__).resolve().parents[2] / "tools"), str(Path(__file__).resolve().parent)]
+import restarts  # noqa: E402
 from transcripts import flat, quoted, scripts  # noqa: E402
 
 TOOLS = "the machine has tools, texts and values that Parley hasn't"
@@ -42,7 +42,7 @@ SHIFT = {"BRANCHES": {6: 1, 10: 2}, "SHOP2": {6: 1}}
 
 
 def play(name: str, lines: list[str]) -> tuple[int, int, list[str]]:
-    b, who_is, seal, wrong, steps, pipe = disk.Box().claim(), {}, "", [], 0, 0
+    b, who_is, seal, wrong, steps, pipe = restarts.Box().claim(), {}, "", [], 0, 0
     other = ELSE.get(name, {})
     for i, line in enumerate(lines):
         if not line.strip():
@@ -56,7 +56,7 @@ def play(name: str, lines: list[str]) -> tuple[int, int, list[str]]:
             b.up += int(float(rest) * 1_000_000)
             continue
         if "|" not in rest:
-            who_is[who] = {"new": disk.OWNER, "seal": seal, "none": "", "torn": seal[:-1] + ("1" if seal[-1:] == "0" else "0")}[rest.strip()]
+            who_is[who] = {"new": restarts.OWNER, "seal": seal, "none": "", "torn": seal[:-1] + ("1" if seal[-1:] == "0" else "0")}[rest.strip()]
             continue
         less = lambda g: g - next((n for k, n in reversed(SHIFT.get(name, {}).items()) if g >= k), 0)
         rest = re.sub(r"('(?:generation|published)':)(\d+)", lambda m: m[1] + str(less(int(m[2]))), rest)
@@ -85,7 +85,7 @@ def play(name: str, lines: list[str]) -> tuple[int, int, list[str]]:
 
 
 def main() -> None:
-    disk.IMAGE, only, bad = Path(sys.argv[1]).read_bytes(), sys.argv[2:], 0
+    restarts.IMAGE, only, bad = Path(sys.argv[1]).read_bytes(), sys.argv[2:], 0
     for name, lines in scripts().items():
         if only and name not in only:
             continue

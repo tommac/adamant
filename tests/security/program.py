@@ -16,6 +16,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parents[1] / "wasm/tests"), str(HERE.parent / "bare")]
 
 import harness as H  # noqa: E402
+import suite_records  # noqa: E402
 import port  # noqa: E402  the same volumes, registers and functions as in the browser build
 from fields import FIELDS  # noqa: E402
 from native import Rpc as NativeRpc  # noqa: E402
@@ -37,6 +38,12 @@ class Rpc(NativeRpc):
 
     def ask(self, message: bytes) -> bytes:
         return self.m.tell(message)
+
+
+def keys() -> port.Bare:
+    """cryptolib.Bare for what the program does with its keys: certificates, requests for them, signatures."""
+    port.Bare.rpc = Rpc(H.Machine())
+    return port.Bare()
 
 
 class Scratch:
@@ -143,7 +150,7 @@ class Machine(H.Machine):
 
     def _tell(self, message: bytes) -> bytes:
         if not (H.BUILD / "units").exists():
-            raise H.Skip("needs the program with messages for tests")
+            raise H.Skip(suite_records.NEEDS_MESSAGES)
         x19 = self.sim.cpu.reg_read(H.UC_ARM64_REG_X19)
         at = H.WS_ALLOC_BASE + Q["WS_TCP_TX_OFF"] + 8 * 0x400000
         H.check(len(message) <= 0x2000000, "message for the program")

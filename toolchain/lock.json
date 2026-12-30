@@ -5,9 +5,19 @@
   "source_date_epoch": 0,
   "baifai_guest_compiler": {
     "path": "toolchain/rebuilt.bf",
-    "sha256": "4542965b0d9f24e64b836ee3ffa89f052a994f8381b8c882ae52fd8ca6906fe0",
-    "program_id": "f285962d7af953062aa85851f7383983b22979d6531cfa1579ecd629ea94c51b",
-    "bytes": 171823
+    "sha256": "e1ecab6985814e6b205fd3bec2028c1e03b266cdecf5625962798b85ef128beb",
+    "program_id": "ba3381b63177506f8b635c9616c8117d9264a296852677ccd5f2d47039d634c2",
+    "bytes": 175630
+  },
+  "baifai_native_compiler": {
+    "release": "BAIFAI v2.2.0, https://github.com/tommac/baifai",
+    "note": "native.bfc and native_rt.bfc are toolchain/native.bfc and toolchain/native_rt.bfc of that tag. merge.img and native.img are bare/merge.bfc and native.bfc with bare/target.bfc, compiled for a machine without an operating system (tools/el0_program.py). They were first made by the program `native` in the darwin-arm64 download of that release, on 2026-12-30; since then each build makes them again from their sources and compares.",
+    "files": {
+      "toolchain/native.bfc": "49ebf1d46821892f4cca98531eb9d95e9b63a49ab2cef23d3cf24921d7a7ed2b",
+      "toolchain/native_rt.bfc": "2a4ff847e964c1d05b7c6e8dbf3f3726d95dfcd392feae9d8d55d052138ae2f1",
+      "toolchain/merge.img": "f9358ab262c2c2bc910539adb610c2500d1aba8fa643dbf08ad22033c4ba3307",
+      "toolchain/native.img": "1d8587aa5c24670da6a172dfec906c032479271bf2e5457723213e6792a914bf"
+    }
   },
   "lean_proof_model": {
     "toolchain": "leanprover/lean4:v4.37.1",
@@ -18,10 +28,11 @@
     "note": "Programs that built and proved the reviewed image. tools/build.py uses a tool only if its digest is listed. Add an entry by hand after `python3 tools/toolchain.py`. linux-x86_64 is what the image job of .github/workflows/verify.yml runs: the programs in the files of ci_downloads, whose digests were computed on a Mac. Run in a Linux container there, clang, rust-lld and rust-objcopy turned the assembly of the 1.2.1 build into the same object files, ELF and payload as the darwin-arm64 tools, and BAIFAI 2.2.0 built the same module and image as 2.0.0. llvm-mc is not used: clang assembles. proof_cache none: the program keeps no proof cache, so its report states none. For BAIFAI 2.2.0 its usage says \"--cache and --no-cache have no effect: every run checks everything itself\", and build-total in an empty directory left no cache file there.",
     "darwin-arm64": {
       "baifai": {
-        "version": "baifai 2.0.0",
+        "version": "baifai 2.2.0",
         "sha256": [
-          "70835e75bdc2341c1d3ea8943ea7ae330fe5258f35a3e40d7e47655be1548b0f"
-        ]
+          "cd204e5217611aecd88af890f5fbe13c242c8a9a7a05bc58afc0d2a93eb26c1c"
+        ],
+        "proof_cache": "none"
       },
       "clang": {
         "version": "Apple clang version 21.0.0 (clang-2100.5.3.3)",

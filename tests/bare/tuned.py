@@ -14,7 +14,7 @@ import subprocess
 import sys
 import tempfile
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path[:0] = [str(Path(__file__).resolve().parents[2] / "tools"), str(Path(__file__).resolve().parent)]
 os.environ.setdefault("BARE_CPU", "hvf" if sys.platform == "darwin" else "")
 from machine import Arena, Disk  # noqa: E402
 

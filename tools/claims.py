@@ -65,6 +65,7 @@ def values(r: dict) -> dict[str, str]:
     numbers = {
         "functions": r["functions"],
         "functions_called": r["functions_called_from_assembly"],
+        "functions_called_by_program": r["functions_called_by_program"],
         "functions_reachable": r["functions_reachable"],
         "functions_never_called": len(r["functions_never_called"]),
         "policy_functions": r["policy_functions"],
@@ -82,6 +83,7 @@ def values(r: dict) -> dict[str, str]:
         "code_bytes": r["executable_bytes_proven"],
         "executable_bytes": r["executable_bytes"],
         "trusted_bytes": r["executable_bytes_trusted"],
+        "program_bytes": r["executable_bytes_program"],
     }
     out = {k: f"{v:,}" for k, v in numbers.items()}
     out["proven_percent"] = f"{r['executable_permille_proven'] / 10:.1f}%"
@@ -92,8 +94,11 @@ def coverage_text(r: dict) -> str:
     v = values(r)
     return (
         f"Of the {v['executable_bytes']} executable bytes in the image, {v['code_bytes']} ({v['proven_percent']}) are BAIFAI functions whose machine code "
-        f"Lean has checked against their source. The other {v['trusted_bytes']} bytes are handwritten assembly. They are tested, not proven. "
-        f"The assembly can reach {v['functions_reachable']} of the {v['functions']} functions. A theorem about a function says nothing about the code "
+        f"Lean has checked against their source. Another {v['program_bytes']} bytes are the program that runs without rights at EL0: storage, credentials, tasks, "
+        f"services, HTTP and MCP, written in BAIFAI and compiled by BAIFAI's native compiler. Its machine code is tested, not proven. It calls "
+        f"{v['functions_called_by_program']} of the checked functions instead of having copies of its own. The last {v['trusted_bytes']} bytes are handwritten assembly: "
+        f"boot, exceptions, memory, drivers, TCP, TLS and the supervisor. They are tested, not proven. Assembly and program can reach "
+        f"{v['functions_reachable']} of the {v['functions']} functions. A theorem about a function says nothing about the code "
         f"that calls it. The build writes these numbers to `{RECORD}`; `tools/release_gate.py` recomputes them.\n"
     )
 

@@ -7,7 +7,7 @@ import sys
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path[:0] = [str(Path(__file__).resolve().parents[2] / "tools"), str(Path(__file__).resolve().parent)]
 from machine import TRAPS, Arena, Cut, Disk, Late, Stopped  # noqa: E402
 
 MB = 1 << 20

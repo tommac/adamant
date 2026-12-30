@@ -1,6 +1,6 @@
 ; ============================================================================
 ; Adamant OS for WebAssembly: what the two signing keys may sign, and which
-; certificates are accepted. BAIFAI counterpart of hal/arm64/x509.S.
+; certificates are accepted.
 ; ============================================================================
 
 ; One DER element: start and end of its content and its tag; start -1 = refused.

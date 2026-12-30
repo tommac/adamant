@@ -504,7 +504,6 @@ tcp_initial_seq:
 // Queue & ACK-pace a buffer (up to 4 MiB) over an active TCP slot with nothing queued:
 // Input: x0 = tcp_slot_ptr, x1 = buf_ptr, w2 = total_len, w3 = send_fin_on_last (0/1)
 // The slot counts as busy while TX_LEN or SEND_FIN is set, until all of it (and the FIN) is acknowledged.
-tcp_send_buffer:
 tcp_queue_buffer:
     ldr  w9, [x0, #TCS_SND_NXT]
     str  w9, [x0, #TCS_TX_BASE_SEQ]

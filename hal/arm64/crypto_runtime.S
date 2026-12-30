@@ -166,6 +166,21 @@ sha256_compress_block:
     add  sp, sp, #336
     ret
 
+// w0 = 1 when x0[0..x2) equals x1[0..x2). For public data only.
+mem_eq:
+    mov  x9, #0
+1:  cmp  x9, x2
+    b.eq 2f
+    ldrb w10, [x0, x9]
+    ldrb w11, [x1, x9]
+    add  x9, x9, #1
+    cmp  w10, w11
+    b.eq 1b
+    mov  w0, #0
+    ret
+2:  mov  w0, #1
+    ret
+
 // Wipe the stack this deep below the caller once a secret computation is over. Deeper than any frame chain here.
 .equ CRYPTO_STACK_SPAN,     8192
 crypto_scrub_stack:
@@ -1154,32 +1169,6 @@ poly1305_final:                 // x0 = ctx (wiped), x1 = tag16 out
     bl   mem_zero_bytes
     ldp  x22, x23, [sp, #16]
     ldp  x29, x30, [sp], #32
-    ret
-
-// x0 = one-time key32, x1 = msg, x2 = msg_len, x3 = tag16 out
-crypto_poly1305_mac:
-    sub  sp, sp, #176
-    stp  x29, x30, [sp, #0]
-    stp  x22, x23, [sp, #16]
-    str  x24, [sp, #32]
-    mov  x22, x1
-    mov  x23, x2
-    mov  x24, x3
-    mov  x1, x0
-    add  x0, sp, #48
-    bl   poly1305_init
-    add  x0, sp, #48
-    mov  x1, x22
-    mov  x2, x23
-    mov  x3, #1
-    bl   poly1305_update
-    add  x0, sp, #48
-    mov  x1, x24
-    bl   poly1305_final
-    ldr  x24, [sp, #32]
-    ldp  x22, x23, [sp, #16]
-    ldp  x29, x30, [sp, #0]
-    add  sp, sp, #176
     ret
 
 // RFC 8439 Section 2.8 tag over aad || pad16 || ct || pad16 || le64(aad_len) || le64(ct_len), read in place:
@@ -2821,7 +2810,6 @@ crypto_ed25519_sign:
     b    ed25519_sign_parts
 
 #include "p256.S"
-#include "x509.S"
 
 // ============================================================================
 // 5. Boot Cryptographic Power-On Self-Test (POST) & Ephemeral TLS 1.3 Cert Init
@@ -2836,9 +2824,8 @@ crypto_dit_on:
     .inst 0xd503415f            // msr dit, #1
 1:  ret
 
-// Power-on self-test of every primitive against published vectors, then this machine's keys. Each key is its own draw
-// from the generator under its own label: ST_CAP_KEY, the attestation key, the TLS key. There is no per-boot X25519
-// key: tls13.S makes one per handshake. Returns x0 = 1, or 0 when a test fails (the machine then does not serve).
+// Power-on self-test of every primitive against published vectors. Returns x0 = 1, or 0 when a test fails (the machine then
+// does not serve). The keys of the machine are the program's, which hands over the one for TLS (prog_identity).
 crypto_boot_init:
     sub  sp, sp, #256
     stp  x29, x30, [sp, #0]
@@ -2949,45 +2936,6 @@ crypto_boot_init:
     add  x1, sp, #96
     bl   crypto_eq32
     cbnz x0, 8f
-
-    // Capability master key
-    addr x0, str_key_cap
-    mov  x1, #15
-    mov  x2, #ST_CAP_KEY
-    add  x2, x19, x2
-    bl   crypto_random_key
-
-    // Attestation key: Ed25519, signs only through crypto_attest_sign
-    addr x0, str_key_attest
-    mov  x1, #14
-    mov  x2, #ST_ATT_SEED
-    add  x2, x19, x2
-    bl   crypto_random_key
-    mov  x0, #ST_ATT_SEED
-    add  x0, x19, x0
-    mov  x1, #ST_ATT_EXP
-    add  x1, x19, x1
-    mov  x2, #ST_ATT_PUB
-    add  x2, x19, x2
-    bl   crypto_ed25519_keypair
-    mov  x0, #ST_ATT_SEED
-    add  x0, x19, x0
-    mov  x1, #32
-    bl   mem_zero_bytes
-
-    // TLS key: P-256, a uniform draw from 1..n-1 by rejection
-4:  addr x0, str_key_tls
-    mov  x1, #16
-    mov  x2, #ST_TLS_P256_PRIV
-    add  x2, x19, x2
-    bl   crypto_random_key
-    mov  x0, #ST_TLS_P256_PRIV
-    add  x0, x19, x0
-    mov  x1, #ST_TLS_P256_PUB
-    add  x1, x19, x1
-    bl   crypto_p256_pubkey
-    cbz  w0, 4b
-    bl   crypto_p256_build_selfsigned_cert
 
     mov  w9, #1
     str  w9, [x19, #ST_CRYPTO_POST_OK]
@@ -3106,12 +3054,6 @@ tbl_post_ed25519_pub:
     .byte 0xd7,0x5a,0x98,0x01,0x82,0xb1,0x0a,0xb7,0xd5,0x4b,0xfe,0xd3,0xc9,0x64,0x07,0x3a
     .byte 0x0e,0xe1,0x72,0xf3,0xda,0xa6,0x23,0x25,0xaf,0x02,0x1a,0x68,0xf7,0x07,0x51,0x1a
 // Labels that keep one draw of the generator from ever serving two purposes
-str_key_cap:
-    .ascii "ADAMANT-CAPS-v1"
-str_key_attest:
-    .ascii "ADAMANT-ATT-v1"
-str_key_tls:
-    .ascii "ADAMANT-TLS-P256"
 
 tbl_x509_p256_sigalg:
     .byte 0x30,0x0a,0x06,0x08,0x2a,0x86,0x48,0xce,0x3d,0x04,0x03,0x02

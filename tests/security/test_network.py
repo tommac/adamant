@@ -1616,3 +1616,16 @@ def test_fuzz_segments_of_a_live_connection():
     m.sim.run_for(1.2)
     check(not m.slots(), f"slots are held for good: {m.slots()}")
     print(f"{n} connections")
+
+
+def test_fw_a_new_burst_cap_keeps_the_address_rule_of_an_older_volume():
+    """Changing only the burst cap neither touches nor judges the address rule: a mask that would be refused today stays in force."""
+    m = Machine()
+    owner = m.claim()
+    rule = lambda: (m.state("ST_FW_DENY_IP"), m.state("ST_FW_DENY_MASK"), m.state("ST_FW_SYN_CAP"))  # noqa: E731
+    check(not m.mcp("firewall_rule", {"deny_ipv4": 0xCB007109, "deny_mask": 0xFFFFFFFF}, token=owner).error, "a rule")
+    m.poke_state("ST_FW_DENY_MASK", struct.pack("<I", 0xFE000000))
+    r = m.mcp("firewall_rule", {"deny_ipv4": None, "syn_burst_cap": 512}, token=owner)
+    check(not r.error and rule() == (0xCB007109, 0xFE000000, 512), f"{r} {rule()}")
+    r = m.mcp("firewall_rule", {"deny_ipv4": 0xCB007109, "deny_mask": 0xFE000000}, token=owner)
+    check(r.error and r.data["status"] == 422 and rule() == (0xCB007109, 0xFE000000, 512), f"asked for, such a mask is refused: {r} {rule()}")

@@ -33,11 +33,13 @@ import artifacts  # noqa: E402
 import bfc  # noqa: E402
 import bridge  # noqa: E402
 import build  # noqa: E402
+import checked_code  # noqa: E402
 import claims  # noqa: E402
 import committed  # noqa: E402
 import coverage  # noqa: E402
 import default_fs  # noqa: E402
 import disk  # noqa: E402
+import el0_program  # noqa: E402
 import evidence  # noqa: E402
 import pe_efi  # noqa: E402
 import prove  # noqa: E402
@@ -120,6 +122,14 @@ def check_lean(root: Path, text: str, module: dict, offsets: dict[str, int]) -> 
         path = Path(tmp) / "AdamantVerified.lean"
         path.write_text(text, encoding="utf-8")
         return prove.check(module, text, path, lean), bridge.gate(root, path, offsets, Path(tmp), lean)
+
+
+def check_program(root: Path, offsets: dict[str, int]) -> tuple[bytes, bytes, dict]:
+    """The program at EL0, compiled once more from the sources in this checkout: (the program, the one for the tests, its record)."""
+    lock = toolchain.load_lock(root / "toolchain/lock.json")
+    baifai = toolchain.find("baifai", lock=lock).path
+    with tempfile.TemporaryDirectory() as tmp:
+        return el0_program.build(build.guest_compiler(baifai, Path(tmp)), checked_code.listing(offsets), lock, root)
 
 
 def run_suites(root: Path, default_content: bool) -> None:
@@ -212,13 +222,22 @@ def _recompute(root: Path, out: Path, manifest: dict, efi: bytes) -> list[str]:
         _same("os_invariants", manifest.get("os_invariants"), bridged)
         return proof, bridged
 
+    def program() -> dict:
+        """Nothing proves this machine code. What can be said is which sources it comes from."""
+        made, for_tests, record = check_program(root, have["code"][1])
+        _same("program", manifest.get("program"), record)
+        _need((out / "program.img").read_bytes() == made, "program.img is not what the sources of the program give")
+        _need((out / artifacts.TESTS / "program.img").read_bytes() == for_tests, "the program for the tests is not what its sources give")
+        return record
+
     def cover() -> dict:
         got = coverage.compute((out / "adamant.elf").read_bytes(), (out / "adamant.bin").read_bytes(), have["module"], lean_checked=True)
         _same("coverage", manifest.get("coverage"), got)
+        _need(got["program"]["sha256"] == have["program"]["image_sha256"], "the program in the image is another one")
         return got
 
     def purity() -> None:
-        objects = {name: (out / f"{Path(name).stem}.o").read_bytes() for name in ("boot.S", "kernel.S", "mcp_docs.S", "default_site.S")}
+        objects = {name: (out / f"{Path(name).stem}.o").read_bytes() for name in ("boot.S", "kernel.S", "default_site.S")}
         got = pe_efi.check_elf_purity((out / "adamant.elf").read_bytes(), (out / "adamant.bin").read_bytes(), len(have["module"]["declarations"]), objects)
         _same("purity", manifest.get("purity"), got)
 
@@ -227,9 +246,11 @@ def _recompute(root: Path, out: Path, manifest: dict, efi: bytes) -> list[str]:
         _, symbols = coverage.read_elf((out / "adamant.elf").read_bytes())
         at = {name: addr - coverage.BASE for addr, _, name in symbols}
         blob = (out / "adamant.bin").read_bytes()[at["default_cow_begin"] : at["default_cow_end"]]
-        if manifest.get("default_content") is True:
-            _need(blob == default_fs.build_factory_cow_bytes(), "the pages in the image are not the ones in this checkout")
-        _same("factory_merkle_cow root", manifest["factory_merkle_cow"]["merkle_root_sha256"], blob[0x80:0xA0].hex())
+        if manifest.get("default_content") is True:       # these pages are in the program (bare/site.bfc)
+            _need(blob == b"", "the image has a site beside the default pages")
+            build.run_checked([sys.executable, "-I", "-B", str(root / "wasm/sync_text.py"), "--check"])
+        volume = blob or default_fs.build_factory_cow_bytes()
+        _same("factory_merkle_cow root", manifest["factory_merkle_cow"]["merkle_root_sha256"], volume[0x80:0xA0].hex())
         return blob
 
     def disk_image() -> str:
@@ -265,11 +286,14 @@ def _recompute(root: Path, out: Path, manifest: dict, efi: bytes) -> list[str]:
 
     def security() -> dict:
         reports, found = {}, []
+        own = out / artifacts.TESTS / artifacts.EFI_NAME[artifacts.DEVELOPMENT]
+        for_tests = _sha(own.read_bytes())
+        _need((manifest.get("test_image") or {}).get("efi_sha256") == for_tests, "the image for the tests is not the one of this build")
         for backend in suite_records.wanted_backends():
             path = out / suite_records.report_name("security", backend)
             _need(path.is_file(), f"the security suite did not run on {backend}: tests/security/run.py --backend {backend}")
             report = json.loads(path.read_text())
-            found += suite_records.problems(root, report, backend=backend, efi_sha256=_sha(efi), disk_sha256=have.get("disk image"))
+            found += suite_records.problems(root, report, backend=backend, efi_sha256=_sha(efi), test_image_sha256=for_tests, disk_sha256=have.get("disk image"))
             reports[backend] = report
         _need(not found, "; ".join(found))
         nowhere = suite_records.passed_nowhere(reports)
@@ -277,6 +301,7 @@ def _recompute(root: Path, out: Path, manifest: dict, efi: bytes) -> list[str]:
         return {
             "backends": sorted(reports),
             "passed": {b: sum(t["result"] == "passed" for t in r["tests"].values()) for b, r in reports.items()},
+            "of_these_on_the_image_for_tests": {b: sum(t["result"] == "passed" and t.get("image") == "tests" for t in r["tests"].values()) for b, r in reports.items()},
             "skipped": {b: suite_records.skipped(r) for b, r in reports.items()},
             "passed_on_no_backend": nowhere,
         }
@@ -288,7 +313,8 @@ def _recompute(root: Path, out: Path, manifest: dict, efi: bytes) -> list[str]:
     step("container", container)
     step("code", code, "module")
     step("lean", lean, "code")
-    step("coverage", cover, "module")
+    step("program", program, "sources", "code")
+    step("coverage", cover, "module", "program")
     step("purity", purity, "module")
     step("content", content)
     step("disk image", disk_image)

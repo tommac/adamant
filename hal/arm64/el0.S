@@ -161,23 +161,6 @@ el0_leave:
     ldp  x29, x30, [sp], #96
     ret
 
-// Run one admitted service handler: x0 = handler_op, x1 = request parameter, x2 = KV value, w3 = 1 to touch the guard page
-// instead. Returns x0 = result, x1 = status: 0 = ran, 1 = fault isolated, 2 = fuel exhausted, 3 = isolation not in force.
-el0_run_handler:
-    ldr  w9, [x19, #CPU_EL0_READY]
-    cbz  w9, 8f
-    cbnz w3, 1f
-    ldr  x3, [x19, #CPU_EL0_HANDLER]
-    b    el0_enter
-1:  ldr  x0, [x19, #ST_WS_BASE]
-    mov  x9, #WS_EL0_GUARD_LO
-    add  x0, x0, x9
-    mov  x3, #(el0_stub_load - el0_stubs)
-    b    el0_enter
-8:  mov  x0, #0
-    mov  x1, #3
-    ret
-
 // {u16 stub, u16 expected status, u32 workspace offset passed in x0}
 .pushsection .rodata.boot,"a"
 .balign 8

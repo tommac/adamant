@@ -586,7 +586,7 @@ def parley() -> list[Path]:
 def image() -> list[Path]:
     """The program of the ARM64 image (Makefile): HTTP too, and its own disk."""
     return [p for p in sources() if p.stem not in ("tab", "site", "ui")] + [build.HERE / "record.bfc", build.HERE / "catalog.bfc"] \
-        + [build.ROOT / f"bare/{m}.bfc" for m in ("image", "tools", "store", "machine")]
+        + [build.ROOT / f"bare/{m}.bfc" for m in ("docs", "text", "site", "tools", "store", "machine")]
 
 
 def programs() -> list[tuple[Source, list[str]]]:

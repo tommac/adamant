@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+"""The program at EL0: from its BAIFAI source to machine code, by programs written in BAIFAI.
+
+  tools/el0_program.py sources          the modules it is made of, in their order (the Makefile reads them here)
+  tools/el0_program.py tests            the module that the program for the tests has instead of bare/main.bfc
+  tools/el0_program.py seeds BAIFAI     makes toolchain/merge.img and toolchain/native.img again and writes them, with their digests, to toolchain/
+
+toolchain/native.bfc and native_rt.bfc are the native compiler and the runtime of the BAIFAI release that toolchain/lock.json names. bare/merge.bfc puts the
+declarations of bare/target.bfc and bare/rt.bfc in the places of theirs. The result compiles programs for a machine without an operating system, and it is such a
+program itself: toolchain/native.img, which this file runs in tools/machine.py, on the processor of a Mac or in Unicorn. No assembler or linker takes part.
+
+A seed is a binary, so a build trusts it no further than this: it compiles the seeds' own sources with them and stops unless it gets the same bytes. That
+says that the seeds are what these sources give, not that no fault ever got into them. Nothing here proves the machine code of the program; the tests run it.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import struct
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT / "tools") not in sys.path:
+    sys.path.insert(0, str(ROOT / "tools"))
+
+KERNEL = """kernel/core kernel/capabilities kernel/tasks kernel/supervisor kernel/plan9_ns fs/merkle_cow fs/snapshots db/kv_store crypto/sha2
+crypto/x25519_ed25519 crypto/chacha20_poly1305 crypto/tls13 net/firewall services/beacon/server services/runtime/app_vm services/mcp/control_plane""".split()
+SHARED = """wasm/lib wasm/crypto wasm/x509 wasm/text wasm/authority wasm/hal wasm/ledger wasm/journal wasm/json wasm/tools wasm/lineage wasm/orders wasm/papers
+wasm/branches wasm/handoff wasm/record wasm/catalog wasm/http""".split()
+OWN = "bare/docs bare/text bare/site bare/tools bare/store bare/machine bare/main".split()
+SOURCES = [f"{m}.bfc" for m in KERNEL + SHARED + OWN]
+TESTS = ("wasm/tests/units.bfc", "tests/bare/units.bfc")
+TOOLCHAIN = ("toolchain/native.bfc", "toolchain/native_rt.bfc", "toolchain/merge.img", "toolchain/native.img")
+OVERLAYS = ("bare/merge.bfc", "bare/target.bfc", "bare/rt.bfc")
+INPUTS = (*SOURCES, *TESTS, *TOOLCHAIN, *OVERLAYS, "tools/el0_program.py", "tools/machine.py", "tools/hvf_cpu.py", "tools/checked_code.py")
+MAY, TOOL_MAY = ["--allow", "fs.read,fs.write"], ["--allow", "fs.read"]
+
+
+class ProgramError(RuntimeError):
+    pass
+
+
+def sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def text(name: str, sources: list[str], root: Path = ROOT, more: str = "") -> str:
+    """One module. It knows its own sources: receipts of adopted branches name them."""
+    body = f"!bf2 {name}\n" + "".join((root / s).read_text(encoding="utf-8") + "\n" for s in sources) + more
+    return f'{body}; Which program this is\nfn program_sha()->S:"{sha(body.encode())}"\n'
+
+
+def _helpers(text: str) -> str:
+    """The functions of units.bfc: a test in it ends at the next line that starts at the margin."""
+    out, on = [], True
+    for line in text.splitlines(keepends=True):
+        if re.match(r"[a-z;]", line):
+            on = not line.startswith("test ")
+        out += [line] * on
+    return "".join(out)
+
+
+def _dispatch(texts: list[str]) -> str:
+    """fn t_named: the function with name $0 on the arguments $1, for every function whose arguments and result are numbers or bytes."""
+    seen, arms = set(), []
+    get = {"I": "(@ld64 (@li_b $1 {i}) 0)", "B": "(!= (@at (@li_b $1 {i}) 0) 0)", "Bytes": "(@li_b $1 {i})"}
+    put = {"I": "(@st64 {x})", "B": "(@st64 (if {x} 1 0))", "Bytes": "{x}"}
+    for source in texts:
+        # `fn name 4:` is short for four numbers in and one out
+        text = re.sub(r"^fn ([a-z_0-9]+) (\d+)(?=[ :])", lambda m: f"fn {m[1]}({' '.join('I' * int(m[2]))})->I", source, flags=re.M)
+        for m in re.finditer(r"^fn ([a-z_0-9]+)\(([^()]*)\)->(Bytes|I|B)\b( eff|)", text, re.M):
+            args = m[2].split()
+            if m[1] in seen or m[4] or not set(args) <= set(get):
+                continue
+            seen.add(m[1])
+            call = " ".join([f"@{m[1]}", *(get[t].format(i=i) for i, t in enumerate(args))])
+            arms.append(f'  ("{m[1]}" ' + put[m[3]].format(x=f"({call})") + ")")
+    # One case for all would nest too deep.
+    parts = [arms[i:i + 60] for i in range(0, len(arms), 60)]
+    out = [f"fn t_named_{i}(S [Bytes])->Bytes:(case $0\n" + "\n".join(p) + f"\n  (_ {f'(@t_named_{i + 1} $0 $1)' if i + 1 < len(parts) else '(@s chr)'.replace('chr', chr(34) + 'no such function' + chr(34))}))" for i, p in enumerate(parts)]
+    return "; Generated by tools/el0_program.py.\n" + "\n".join(reversed(out)) + "\n"
+
+
+def test_main(root: Path = ROOT) -> str:
+    """What stands in the place of bare/main.bfc in the program for the tests: messages that no other program knows. They hand out the packed state or put another
+    one in its place, and call one function by name."""
+    own, units = [(root / s).read_text(encoding="utf-8") for s in SOURCES[:-1]], (root / TESTS[0]).read_text(encoding="utf-8")
+    return _helpers(units) + _dispatch(own + [units]) + "\n" + (root / TESTS[1]).read_text(encoding="utf-8")
+
+
+def _part(data: bytes) -> bytes:
+    return struct.pack("<Q", len(data)) + data
+
+
+def ask(image: bytes, message: bytes) -> bytes:
+    """One question to a tool that is a program of tools/machine.py. It has a gigabyte and ten minutes, and can reach nothing."""
+    os.environ.setdefault("BARE_CPU", "hvf" if (platform.system(), platform.machine()) == ("Darwin", "arm64") else "soft")
+    import machine
+    run = machine.Arena(image, machine.Disk(blocks=1), size=1 << 30, ms=600_000, checked=b"")
+    try:
+        out = run.ask(message)
+    finally:
+        run.cpu.close()
+    if run.traps or out[:1] != b"\0":
+        raise ProgramError(f"{out[1:].decode('utf-8', 'replace')[:2000]} {run.traps} {run.log[-3:]}".strip())
+    return out[1:]
+
+
+def merge(seed: bytes, base: bytes, overlay: bytes) -> bytes:
+    return ask(seed, _part(base) + overlay)
+
+
+def native(seed: bytes, options: list[str], module: bytes, runtime: bytes, checked: str = "") -> bytes:
+    return ask(seed, struct.pack("<Q", len(options)) + b"".join(_part(o.encode()) for o in options) + _part(module) + _part(runtime) + _part(checked.encode()))
+
+
+def tools(compile_, root: Path = ROOT) -> dict[str, bytes]:
+    """{runtime, merge, native}: the runtime's module, and both seeds as their own sources give them. `compile_(name, source)` is BAIFAI's compiler."""
+    read = lambda p: (root / p).read_bytes()  # noqa: E731
+    old = {n: read(f"toolchain/{n}.img") for n in ("merge", "native")}
+    runtime = compile_("native_rt", merge(old["merge"], read("toolchain/native_rt.bfc"), read("bare/rt.bfc")))
+    backend = compile_("native", merge(old["merge"], read("toolchain/native.bfc"), read("bare/target.bfc")))
+    return {"runtime": runtime, "merge": native(old["native"], TOOL_MAY, compile_("merge", read("bare/merge.bfc")), runtime),
+            "native": native(old["native"], TOOL_MAY, backend, runtime)}
+
+
+def pinned(lock: dict, root: Path = ROOT) -> dict[str, str]:
+    """The digests of the four files of TOOLCHAIN, once they are those in the lock file."""
+    want = lock["baifai_native_compiler"]["files"]
+    got = {p: sha((root / p).read_bytes()) for p in TOOLCHAIN}
+    if got != want:
+        raise ProgramError(f"not the files toolchain/lock.json lists: {', '.join(p for p in TOOLCHAIN if got[p] != want.get(p))}")
+    return got
+
+
+def build(compile_, listing: str, lock: dict, root: Path = ROOT) -> tuple[bytes, bytes, dict]:
+    """(the program, the same with messages for the tests, what the manifest says about the first)"""
+    files, made = pinned(lock, root), tools(compile_, root)
+    for name in ("merge", "native"):
+        if sha(made[name]) != files[f"toolchain/{name}.img"]:
+            raise ProgramError(f"toolchain/{name}.img is not what its sources give: tools/el0_program.py seeds writes the one they do")
+    source = text("adamant", SOURCES, root)
+    module = compile_("program", source.encode())
+    image = native(made["native"], MAY, module, made["runtime"], listing)
+    units = compile_("program_tests", text("units", SOURCES[:-1], root, test_main(root) + "\n").encode())
+    return image, native(made["native"], MAY, units, made["runtime"], listing), {"image_bytes": len(image), "image_sha256": sha(image), "module_sha256": sha(module), "source_sha256": sha(source.encode()), "modules": len(SOURCES),
+                   "may": MAY[1].split(","), "compiled_by": files, "seeds_reproduced": True, "proven": False}
+
+
+def main() -> int:
+    if sys.argv[1:] == ["sources"]:
+        print(" ".join(SOURCES))
+        return 0
+    if sys.argv[1:] == ["tests"]:
+        sys.stdout.write(test_main())
+        return 0
+    if len(sys.argv) != 3 or sys.argv[1] != "seeds":
+        print(__doc__, file=sys.stderr)
+        return 2
+    import build as whole
+    work = ROOT / "target/program"
+    work.mkdir(parents=True, exist_ok=True)
+    before = None
+    for generation in range(4):                         # a change of the compiler needs a second one before it compiles itself the same way
+        made = tools(whole.guest_compiler(str(Path(sys.argv[2]).resolve()), work))
+        now = {n: made[n] for n in ("merge", "native")}
+        for n, data in now.items():
+            (ROOT / f"toolchain/{n}.img").write_bytes(data)
+        if now == before:
+            break
+        before = now
+    else:
+        raise ProgramError("the seeds don't settle")
+    path = ROOT / "toolchain/lock.json"
+    lock = json.loads(path.read_text())
+    lock["baifai_native_compiler"]["files"] = {p: sha((ROOT / p).read_bytes()) for p in TOOLCHAIN}
+    path.write_text(json.dumps(lock, indent=2, ensure_ascii=False) + "\n")
+    print(json.dumps(lock["baifai_native_compiler"]["files"], indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

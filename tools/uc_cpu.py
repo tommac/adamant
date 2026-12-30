@@ -32,7 +32,10 @@ SHADOW = {                                      # (op0, op1, crn, crm, op2)
     (2, 0, 0, 2, 2): "MDSCR_EL1", (3, 0, 13, 0, 4): "TPIDR_EL1",
 }
 XREGS = [UC_ARM64_REG_X0 + i for i in range(29)] + [UC_ARM64_REG_X29, UC_ARM64_REG_LR]
-SPSR_SS, STEP_LIMIT = 1 << 21, 2_000_000
+SPSR_SS = 1 << 21
+# Unicorn counts instructions with a call for each one, which makes it many times slower. Where a count only has to stop something that would never end,
+# time does it: a run of more than COUNTED instructions gets a microsecond for every ten, and the program at EL0 gets EL0_US without a word to the kernel.
+COUNTED, EL0_US = 50_000_000, 900_000_000
 
 
 def walk_tables(mem_read, root: int) -> dict[int, int]:
@@ -170,10 +173,14 @@ class UnicornCpu:
 
     def _make_el0(self) -> Uc:
         uc = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
-        for va, (_, prot) in self.pages.items():
-            if prot:
-                base, _, _, host = next(r for r in self.ram if r[0] <= va < r[0] + r[1])
-                uc.mem_map_ptr(va, 4096, prot, host + va - base)
+        for base, size, _, host in self.ram:                    # as few pieces as there are: Unicorn takes longer for each the more it has
+            start, prot = base, self.pages.get(base, (0, 0))[1]
+            for va in range(base + 4096, base + size + 4096, 4096):
+                p = self.pages.get(va, (0, 0))[1] if va < base + size else None
+                if p != prot:
+                    if prot:
+                        uc.mem_map_ptr(start, va - start, prot, host + start - base)
+                    start, prot = va, p
         uc.reg_write(UC_ARM64_REG_CP_REG, (1, 0, 3, 0, 2, self.regs["CPACR_EL1"]))
         uc.reg_write(UC_ARM64_REG_PSTATE, 0x3C0)
         uc.hook_add(UC_HOOK_INTR, self._el0_intr)
@@ -232,7 +239,7 @@ class UnicornCpu:
             self.el0_event = (trap, None)
         else:
             try:
-                uc.emu_start(pc, 1 << 63, 0, 1 if stepping else STEP_LIMIT)
+                uc.emu_start(pc, 1 << 63, 0 if stepping else EL0_US, 1 if stepping else 0)
             except UcError:
                 if self.el0_event is None:
                     raise
@@ -258,6 +265,8 @@ class UnicornCpu:
 
     def emu_start(self, begin: int, until: int, timeout: int = 0, count: int = 0) -> None:
         pc = begin
+        if count > COUNTED:
+            timeout, count = max(timeout, count // 10), 0
         while not self.halted:
             self.event = None
             try:

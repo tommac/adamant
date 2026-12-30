@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build Adamant OS for WebAssembly with the BAIFAI toolchain.
 
-  1. text.bfc and site.bfc must match the ARM64 sources (sync_text.py --check).
+  1. tab.bfc and site.bfc must match their sources (sync_text.py --check).
   2. gate.py proves that no call reaches a privileged action without the kernel's
      decision; the build stops if one can.
   3. The pinned guest compiler, written in BAIFAI, compiles the kernel modules

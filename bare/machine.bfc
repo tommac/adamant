@@ -19,7 +19,7 @@
 ; Orders are in the head, so none is lost or numbered twice.
 fn keeps_orders()->B:true
 fn uart_hello()->Bytes:(@s "Adamant OS 1.2 on ARM64: storage, credentials, tasks, HTTP and MCP in BAIFAI at EL0")
-fn uart_live()->Bytes:(@s "[PORTAL] LIVE")
+fn uart_live()->Bytes:b""         ; the supervisor says so, once it listens
 fn km_new()->Km:(tup (@w (@blank) 256 2) 0 0 0 b"" 1 b"" (@dx_new 0 0))
 ; Time of the machine $0 at uptime $1
 fn km_now(Km I)->I:(@maxi 0 (+ $1 (.2 $0)))

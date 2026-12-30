@@ -42,6 +42,14 @@ fn cli_main([S])->(* I [(* S Bytes)] Bytes Bytes) eff(fs.read):
   (match (@merge (@load (get_or $0 1 "")) (@load (get_or $0 2 "")))
     ((e) (tup 1 (list (* S Bytes)) b"" (@b e)))
     ((m) (if (< (list_len $0) 4) (tup 2 (list (* S Bytes)) b"" (@b "merge BASE OVERLAY OUT\n")) (tup 0 (list (* S Bytes) (tup (get_or $0 3 "") m)) b"" b""))))
+; The same as a program of a machine without an operating system (tools/bare.py): a message is the length of BASE (8 bytes), BASE and OVERLAY, the answer 0 and the
+; module, or 1 and what is wrong.
+fn u64(Bytes I)->I:(fold (range 0 8) 0 @u64b $0 $1)
+fn u64b(I I Bytes I)->I:(bor $0 (shl (@at $2 (+ $3 $1)) (* 8 $1)))
+fn serve_init()->I:0
+fn serve_line(I Bytes)->(* I [(* S Bytes)] Bytes):
+  (let ((n (+ 8 (clamp (@u64 $1 0) 0 (clamp (- (bytes_len $1) 8) 0 1000000000)))))
+    (tup 0 (list (* S Bytes)) (match (@merge (@sl $1 8 n) (@sl $1 n (bytes_len $1))) ((e) (bytes_concat b"01" (@b e))) ((m) (bytes_concat b"00" m)))))
 
 test merges:(do
   (assert (== (@merge (@b "!bf2 a\n; one\nfn f(I)->I:\n  (+ $0\n  1)\n; two\nfn g()->I:2\n") (@b "; of f\nfn f(I)->I:$0\n; new\nfn h()->I:3\n")) (ok (+ S Bytes) (@b "!bf2 a\n; one\nfn f(I)->I:$0\n; two\nfn g()->I:2\nfn h()->I:3\n"))))

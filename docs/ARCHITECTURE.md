@@ -16,8 +16,8 @@ leakage).
 **Adamant OS** eliminates the shell, `POSIX` userland, `sshd`, `C`, `Rust`,
 `Go`, and `Linux` altogether. The entire operating system boots directly from
 ARM64 UEFI firmware (`\EFI\BOOT\BOOTAA64.EFI`) into bare-metal AArch64 machine
-code: <!--n functions-->216<!--/n--> total BAIFAI functions (<!--n words-->18,628<!--/n--> AArch64 words, checked by
-<!--n theorems_machine_code-->231<!--/n--> Lean 4 theorems, <!--n proven_percent-->40.7%<!--/n--> of the executable bytes) and a larger
+code: <!--n functions-->223<!--/n--> total BAIFAI functions (<!--n words-->19,371<!--/n--> AArch64 words, checked by
+<!--n theorems_machine_code-->238<!--/n--> Lean 4 theorems, <!--n proven_percent-->11.1%<!--/n--> of the executable bytes) and a larger
 handwritten hardware layer, which is tested and not proven (`0` bytes of C, `0` bytes of Rust, `0` bytes of Go).
 
 Human end-users consume the **workloads** hosted on Adamant—fast HTTPS/HTTP web
@@ -138,7 +138,7 @@ The volume is structurally checked before every use and before every commit.
 
 
 Changed files wait in a bank of their own (`WS_DRAFT_COW_OFF`), in memory, with their author and the ETag of the file they replace.
-A commit takes the live volume, puts the caller's drafts into it and writes the result. `hal/arm64/drafts.S` does the bookkeeping;
+A commit takes the live volume, puts the caller's drafts into it and writes the result. `wasm/hal.bfc` does the bookkeeping;
 `draft_publish_ok` and `draft_quota_ok` in `fs/merkle_cow.bfc` decide.
 
 1. **Inode Directory (128 files)**: Public web assets served by Beacon on

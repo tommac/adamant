@@ -225,8 +225,9 @@ def emit_rodata_site_asm(out_asm: Path, site_dir: Path | None = None) -> dict[st
     site_files = load_site_files(site_dir, hidden)
     if hidden:
         print(f"default_fs: {len(hidden)} hidden site entries are not published: {', '.join(hidden[:8])}", file=sys.stderr)
-    blob = build_factory_cow_bytes(site_dir)
-    merkle_hex = blob[0x80:0xA0].hex()
+    # A site is in the image as the volume that a new machine starts with. The default pages are in the program itself (bare/site.bfc).
+    volume = build_factory_cow_bytes(site_dir)
+    merkle_hex, blob = volume[0x80:0xA0].hex(), volume if site_dir else b""
     lines = [
         '.section .rodata.site,"a"',
         ".balign 16",
@@ -240,7 +241,7 @@ def emit_rodata_site_asm(out_asm: Path, site_dir: Path | None = None) -> dict[st
     lines.append("default_cow_end:")
     out_asm.write_text("\n".join(lines) + "\n")
     return {
-        "factory_cow_bytes": len(blob),
+        "factory_cow_bytes": len(volume),
         "default_files": len(site_files),
         "merkle_root_sha256": merkle_hex,
     }

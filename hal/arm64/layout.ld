@@ -20,7 +20,6 @@ SECTIONS
     *(.rodata.ops)
     *(.rodata.boot)
     *(.rodata.tools)
-    *(.rodata.mcpdocs)
     *(.rodata.site)
     *(.rodata.program)
   } :rodata

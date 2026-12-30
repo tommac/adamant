@@ -15,7 +15,8 @@ program_begin:
 program_end:
 .popsection
 
-.equ PRG_CALLS,             18
+.equ PRG_CALLS,             19
+.equ PRG_SIGN_MAX,          0x10000         // what a signature may be over, with its keys
 .equ PRG_FACTS_BYTES,       64
 .equ PRG_TRAP_TIME,         65
 .equ PRG_GRACES,            2048
@@ -89,31 +90,6 @@ buf_put_u64:
     b.lo 2b
     add  sp, sp, #32
     ret
-
-// The 32 bytes at x0 as 64 hexadecimal digits on the console
-uart_put_hash:
-    stp  x29, x30, [sp, #-48]!
-    stp  x22, x23, [sp, #16]
-    mov  x22, x0
-    mov  w23, #0
-1:  ldrb w9, [x22, w23, uxtw #0]
-    ubfx w0, w9, #4, #4
-    str  w9, [sp, #32]
-    bl   2f
-    ldr  w9, [sp, #32]
-    and  w0, w9, #15
-    bl   2f
-    add  w23, w23, #1
-    cmp  w23, #32
-    b.lo 1b
-    ldp  x22, x23, [sp, #16]
-    ldp  x29, x30, [sp], #48
-    ret
-2:  add  w10, w0, #'0'
-    add  w11, w0, #('a' - 10)
-    cmp  w0, #10
-    csel w0, w10, w11, lo
-    b    uart_putc
 
 // SHA-256 of the x1 bytes at x0, which end behind the program: its pages are read with its own rights. -> 32 bytes at x2
 prog_image_sha256:
@@ -837,6 +813,83 @@ prog_op_floor:                          // 16 address, 40: number and HMAC of th
     mov  x0, #0
     b    prog_answer
 
+// 18 what, address, length, room for 72 bytes -> length of the result. Public keys and signatures with a key that the program sends along: 0 scalar (32)
+// -> point of Ed25519 (32), 1 expanded Ed25519 key (64), public key (32), message -> signature (64), 2 P-256 key (32) -> public key (65), 3 P-256 key (32),
+// message -> signature of RFC 6979 (DER, up to 72). They are here because their time must not depend on the key: a compiler promises nothing about that.
+prog_op_sign:
+    ldr  x26, [x22, #(PRG_X + 24)]
+    mov  x23, x0
+    mov  x24, x1
+    mov  x25, x2
+    cmp  x23, #3
+    b.hi prog_refused
+    mov  x9, #PRG_SIGN_MAX
+    cmp  x25, x9
+    b.hi prog_refused
+    mov  x9, #32
+    mov  x10, #96
+    cmp  x23, #1
+    csel x9, x10, x9, eq
+    cmp  x25, x9
+    b.lo prog_refused
+    mov  x0, x24
+    mov  x1, x25
+    bl   prog_shown
+    cbz  x0, prog_refused
+    mov  x0, x26
+    mov  x1, #72
+    bl   prog_arena
+    cbz  x0, prog_refused
+    bl   prog_scratch
+    mov  x27, x0                // the result, and 128 bytes on what it is made of
+    add  x0, x27, #128
+    mov  x1, x24
+    mov  x2, x25
+    bl   user_get
+    add  x24, x27, #128
+    cmp  x23, #1
+    b.lo 1f
+    b.eq 2f
+    cmp  x23, #2
+    b.eq 3f
+    mov  x0, x24
+    add  x1, x24, #32
+    sub  x2, x25, #32
+    mov  x3, x27
+    mov  x4, #0
+    mov  x5, #0
+    bl   ecdsa_p256_sign
+    mov  w23, w0
+    b    4f
+1:  mov  x0, x27
+    mov  x1, x24
+    bl   ed25519_scalarbase
+    mov  w23, #32
+    b    4f
+2:  mov  x0, x24
+    add  x1, x24, #64
+    add  x2, x24, #96
+    sub  x3, x25, #96
+    mov  x4, x27
+    bl   crypto_ed25519_sign
+    mov  w23, #64
+    b    4f
+3:  mov  x0, x24
+    mov  x1, x27
+    bl   crypto_p256_pubkey
+    mov  w9, #65
+    cmp  w0, #0
+    csel w23, w9, wzr, ne
+4:  mov  x0, x26
+    mov  x1, x27
+    mov  x2, x23
+    bl   user_put
+    mov  x0, x27
+    add  x1, x25, #128
+    bl   mem_zero_bytes
+    mov  x0, x23
+    b    prog_answer
+
 .pushsection .rodata.boot,"a"
 .balign 2
 prog_calls:
@@ -844,7 +897,7 @@ prog_calls:
     .hword prog_op_log - prog_run,   prog_op_clock - prog_run,  prog_op_random - prog_run, prog_op_read - prog_run
     .hword prog_op_write - prog_run, prog_op_flush - prog_run,  prog_op_trap - prog_run,   prog_gone - prog_run
     .hword prog_op_given_up - prog_run, prog_op_blocks - prog_run, prog_gone - prog_run,   prog_op_env - prog_run
-    .hword prog_op_floor - prog_run, prog_op_check - prog_run
+    .hword prog_op_floor - prog_run, prog_op_check - prog_run,  prog_op_sign - prog_run
 str_crlf:       .asciz "\r\n"
 str_imds_put_tok:
     .asciz "PUT /latest/api/token HTTP/1.1\r\nHost: 169.254.169.254\r\nX-aws-ec2-metadata-token-ttl-seconds: 21600\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"

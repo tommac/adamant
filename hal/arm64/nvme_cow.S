@@ -451,35 +451,6 @@ nvme_flush:
     mov  x1, #0
     b    nvme_page_io
 
-// x0 = 1 when the page at LBA x0 holds the 4 KiB at x1, 0 when it differs, -1 when it cannot be read
-nvme_page_is:
-    stp  x29, x30, [sp, #-32]!
-    str  x22, [sp, #16]
-    mov  x22, x1
-    mov  x1, x0
-    mov  w0, #2
-    bl   nvme_page_io
-    cbnz x0, 8f
-    ldr  x10, [x19, #ST_WS_BASE]
-    mov32 x9, (WS_NVME_OFF + NVME_DMA_OFF)
-    add  x10, x10, x9
-    mov  x11, #0
-    mov  x14, #0
-1:  ldr  x12, [x10, x11]
-    ldr  x13, [x22, x11]
-    eor  x12, x12, x13
-    orr  x14, x14, x12
-    add  x11, x11, #8
-    cmp  x11, #4096
-    b.lo 1b
-    cmp  x14, #0
-    cset x0, eq
-    b    9f
-8:  mov  x0, #-1
-9:  ldr  x22, [sp, #16]
-    ldp  x29, x30, [sp], #32
-    ret
-
 // CRC-32 (IEEE) of x1 bytes at x0 -> w0
 crc32_ieee:
     mov  w9, #-1

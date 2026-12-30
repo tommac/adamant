@@ -1,13 +1,12 @@
 ; ============================================================================
-; Adamant OS for WebAssembly: volumes, KV, services, snapshots and boot.
-; BAIFAI counterpart of hal/arm64/nvme_cow.S, svc_runtime.S, boot.S and the
-; state block. Every policy decision is taken by the unchanged kernel modules;
-; this file does what the assembly does around them: table scans, copies,
-; hashing and sealing.
+; Adamant OS: volumes, drafts, KV, services, snapshots and boot, for the image
+; (bare/), a browser tab and Parley. Every policy decision is taken by the
+; unchanged kernel modules; this file does what stands around them: table scans,
+; copies, hashing and sealing.
 ; ============================================================================
 ;
-; Machine state. A browser tab has no fixed memory map, so the state block, the
-; two RAM volumes and the disk are values:
+; Machine state. There is no fixed memory map: the state block, the volumes and the
+; disk are values:
 ;   .0 registers   .1 live volume   .2 drafts: files that a principal has changed and not committed, or nothing at all
 ;   .3 disk: ring A, ring B, snapshot banks 0..7, refusal log (ledger.bfc)
 ;   .4 TLS certificate list   .5 UART log   .6 console session (ui.bfc)
@@ -57,7 +56,7 @@ fn wcert(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) $1 (.5 $0) (.6 $0) (
 fn wsess(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) $1 (.7 $0) (.8 $0) (.9 $0) (.10 $0) (.11 $0))
 fn wrlog(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) $1 (.8 $0) (.9 $0) (.10 $0) (.11 $0))
 fn uart(Os Bytes)->Os:
-  (tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (bytes_concat (bytes_concat (.5 $0) $1) b"0a") (.6 $0) (.7 $0) (.8 $0) (.9 $0) (.10 $0) (.11 $0))
+  (tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (if (== (bytes_len $1) 0) (.5 $0) (bytes_concat (bytes_concat (.5 $0) $1) b"0a")) (.6 $0) (.7 $0) (.8 $0) (.9 $0) (.10 $0) (.11 $0))
 fn disk(Os I)->Bytes:(match (list_get (.3 $0) $1) ((_) b"") ((x) x))
 fn x21(Os)->I:(@r $0 0)
 fn dirty(Os)->Os:(@w $0 0 (putbits (@x21 $0) 56 1 1))
@@ -336,7 +335,7 @@ fn vol_put(Bytes I Bytes Bytes I Bytes)->(* Bytes I I I):
       (let ((v1 (if (< o 0) v (@rec_del v o 192))) (off (@used v1)) (slot (@rec_free v1 256 192 128 0)) (rec (@file_rec $2 $3 off $4 $5)))
         (tup (@arena_add v1 off $3 slot rec) st (@ld64 rec 16) slot))))
 
-; --- drafts (drafts.S) --------------------------------------------------------------------
+; --- drafts --------------------------------------------------------------------
 ; A file that a principal has changed is that principal's until it is committed. A draft is a record like any other, in .2,
 ; with more in it: 28 flags (1 = it removes the file, 2 = the file existed), 176 principal, 184 the ETag the file had then.
 ; Drafts of principal $1: the one of file $2 or -1. $3 = next record.

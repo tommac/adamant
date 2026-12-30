@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test harness: a supervisor for images of the freestanding backend (bare/). It has what bare/rt.bfc asks for and nothing else:
+"""A supervisor for images of the freestanding backend (bare/), for tests and for the tools that are such programs (program.py). It has what bare/rt.bfc asks for and nothing else:
 messages, a log, time, random bytes, a disk with a cache that forgets, and traps. Each Arena is one run of an image; several can share a Disk.
 BARE_CPU=hvf runs the image on this Mac's processor, at EL0 behind page tables (tools/hvf_cpu.py)."""
 from __future__ import annotations
@@ -12,7 +12,7 @@ from pathlib import Path
 from unicorn import UC_ARCH_ARM64, UC_HOOK_INTR, UC_MODE_ARM, UC_PROT_ALL, UC_PROT_EXEC, UC_PROT_READ, UC_PROT_WRITE, Uc, UcError
 from unicorn.arm64_const import UC_ARM64_REG_CPACR_EL1, UC_ARM64_REG_NZCV, UC_ARM64_REG_PC, UC_ARM64_REG_SP, UC_ARM64_REG_X0, UC_ARM64_REG_X16, UC_ARM64_REG_X27, UC_ARM64_REG_X29
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[1]
 CODE, ARENA = 0x4000_0000, 0x1_0000_0000
 BLOCK = 4096
 TRAPS = {1: "E_OVERFLOW", 2: "E_DIV_ZERO", 3: "E_PRECONDITION", 4: "E_POSTCONDITION", 5: "E_LOOP_INVARIANT", 6: "E_DEC_NEGATIVE", 7: "E_DEC_NOT_DECREASING",
@@ -96,9 +96,8 @@ def pages(data: bytes) -> int:
 class Soft:
     """The processor in software. Page rights are kept, exception levels and page tables aren't there."""
 
-    def __init__(self, image: bytes, size: int, stack: int, top: int):
+    def __init__(self, image: bytes, size: int, stack: int, top: int, checked: bytes):
         uc = self.uc = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
-        checked = kernel_code()
         uc.mem_map(CODE, pages(image) + pages(checked), UC_PROT_READ | UC_PROT_EXEC)
         uc.mem_write(CODE, image)
         uc.mem_write(CODE + pages(image), checked)
@@ -153,14 +152,13 @@ class Hard:
 
     STUB = 0x3000_0000
 
-    def __init__(self, image: bytes, size: int, stack: int, top: int):
+    def __init__(self, image: bytes, size: int, stack: int, top: int, checked: bytes):
         sys.path.insert(0, str(ROOT / "tools"))
         from hvf_cpu import HvfCpu
         if size % (2 << 20) or stack % (2 << 20):
             raise ValueError("sizes are multiples of 2 MiB here")
         cpu = self.cpu = HvfCpu(1)
         cpu.mem_map(self.STUB, 0x10000)
-        checked = kernel_code()
         whole = pages(image) + pages(checked)
         cpu.mem_map(CODE, (whole + 0x3FFF) & -0x4000)
         cpu.mem_map(ARENA, size)
@@ -224,7 +222,7 @@ class Hard:
 
 
 class Arena:
-    def __init__(self, image: bytes, disk: Disk, size: int = 256 << 20, stack: int = 8 << 20, clock=None, env: dict[str, str] | None = None, ms: int = 0):
+    def __init__(self, image: bytes, disk: Disk, size: int = 256 << 20, stack: int = 8 << 20, clock=None, env: dict[str, str] | None = None, ms: int = 0, checked: bytes | None = None):
         self.image, self.disk, self.size, self.stack, self.ms = image, disk, size, stack, ms
         self.clock = clock or (lambda: 1_800_000_000_000)
         self.env = {"HOME": "/m", **(env or {})}
@@ -236,7 +234,7 @@ class Arena:
         self.inbox: bytes | None = None
         self.answer: bytes | None = None
         self.top = ARENA + size + (16 << 20) + stack
-        self.cpu = (Hard if os.environ.get("BARE_CPU") == "hvf" else Soft)(image, size, stack, self.top)
+        self.cpu = (Hard if os.environ.get("BARE_CPU") == "hvf" else Soft)(image, size, stack, self.top, kernel_code() if checked is None else checked)
         self.enter(0)
 
     def enter(self, why: int) -> None:

@@ -110,7 +110,8 @@ class ThisImage(unittest.TestCase):
         import audit_reachability
 
         source, r = audit_reachability.audit(), self.record["baifai_functions"]
-        self.assertEqual((source["functions"], source["called_directly"], source["reachable"]), (r["total"], r["called_from_assembly"], r["reachable"]))
+        self.assertEqual((source["functions"], source["called_directly"], source["called_by_program"], source["reachable"]),
+                         (r["total"], r["called_from_assembly"], r["called_by_program"], r["reachable"]))
         self.assertEqual(source["never_called"], r["never_called"])
 
 

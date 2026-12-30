@@ -2,8 +2,9 @@
 
 Every byte of the two sections is given to exactly one entry. BAIFAI functions are `proven` when this image's machine code
 was decoded, matched to the source rows and accepted by Lean. The assembly between them is `trusted`: it was tested, and
-nothing here proves it. For the assembly this module checks one thing only, that it enters the proven code at function
-entries. All public numbers are taken from this record (tools/claims.py).
+nothing here proves it. The program at EL0 is `compiled`: BAIFAI's native compiler made it from BAIFAI, it was tested, and
+nothing here proves its machine code. For both this module checks one thing only, that they enter the proven code at
+function entries. All public numbers are taken from this record (tools/claims.py).
 """
 from __future__ import annotations
 
@@ -139,6 +140,28 @@ def _pieces(section: tuple[int, bytes, int], symbols: list[tuple[int, str]]) -> 
     return out
 
 
+# What stands in the program for a function that it takes from the kernel (bare/target.bfc): x16 = the checked code + place, go there.
+_STUB, _BR = 0xF9401B90, 0xD61F0200
+
+
+def program_code(program: bytes, entries: dict[int, str]) -> tuple[int, set[str]]:
+    """(bytes of code, functions of the kernel that it calls). `entries` is {place: name}. The constants follow the code; the start of the program forms their address."""
+    words = [w for (w,) in struct.iter_unpack("<I", program[: len(program) & ~3])]
+    require(len(words) > 10 and words[7] == 0x10000010 and words[8] & 0xFFE0001F == 0xD2800011 and words[9] & 0xFFE0001F == 0xF2A00011, "the program does not start as bare/target.bfc makes it")
+    size = 28 + (words[8] >> 5 & 0xFFFF) + ((words[9] >> 5 & 0xFFFF) << 16)
+    require(size % 4 == 0 and 40 < size <= len(program), "the program's code does not end in the program")
+    called = set()
+    for i, w in enumerate(words[: size // 4]):
+        if w & 0xFFFFFC1F == _BR or w == _STUB:                         # the only jumps to an address that is computed
+            j = i if w == _STUB else i - 3
+            hi, lo = words[j + 1], words[j + 2]
+            require(words[j] == _STUB and words[j + 3] == _BR and hi & 0xFFC003FF == 0x91400210 and lo & 0xFFC003FF == 0x91000210, f"word {i} of the program is no whole call of checked code")
+            place = (hi >> 10 & 0xFFF) << 12 | lo >> 10 & 0xFFF
+            require(place in entries, f"the program enters the checked code at 0x{place:x}, which is no function")
+            called.add(entries[place])
+    return size, called
+
+
 def compute(elf: bytes, image: bytes, module: dict, *, lean_checked: bool) -> dict:
     """The record for this image. `lean_checked` is whether Lean accepted the proof generated from these bytes."""
     code, offsets, first = v.linked_text(elf, image)
@@ -174,14 +197,17 @@ def compute(elf: bytes, image: bytes, module: dict, *, lean_checked: bool) -> di
             if target in entries:
                 called.add(entries[target])
         for pc, addr in addresses_formed(words, a):
-            if first < addr < last or addr == first and at.get("bf_" + entries[first]) == addr:
+            if first < addr < last:             # the first function's address is also where the code begins, which is what the assembly takes it for
                 require(addr in entries, f"0x{pc:x} forms an address inside a proven function (0x{addr:x})")
                 called.add(entries[addr])
 
+    program = rodata[1][at["program_begin"] - rodata[0] : at["program_end"] - rodata[0]]
+    program_bytes, taken = program_code(program, {off: name for name, off in sorted(offsets.items(), reverse=True)})
+
     nodes, names = v.source_functions(module)
     calls = {n: {r[1] for r in v.source_rows(fn, nodes, names)[:-1] if r[0] == "call"} for n, fn in nodes.items()}
-    called = {names[n] for n in called}
-    reach, todo = set(called), list(called)
+    called, taken = {names[n] for n in called}, {names[n] for n in taken}
+    reach, todo = called | taken, list(called | taken)
     while todo:
         for callee in calls[todo.pop()] - reach:
             reach.add(callee)
@@ -204,26 +230,30 @@ def compute(elf: bytes, image: bytes, module: dict, *, lean_checked: bool) -> di
         data.append({**p, "address": f"0x{p['address']:x}", "status": "re-encoded" if inside else "trusted"})
 
     done = sum(f["bytes"] for f in functions if f["status"] != "trusted")
-    total = len(text[1])
-    require(done == len(code) and sum(f["bytes"] for f in functions) == total, "the functions do not add up to the section")
+    assembly = len(text[1]) - done
+    total = len(text[1]) + program_bytes
+    require(done == len(code) and sum(f["bytes"] for f in functions) == len(text[1]), "the functions do not add up to the section")
     dead = sorted(set(nodes) - reach)
     return {
         "schema": SCHEMA,
         "payload_sha256": hashlib.sha256(image).hexdigest(),
         "code_sha256": report["code_sha256"],
         "sections": {
-            ".text": {"bytes": total, "proven_bytes": done if lean_checked else 0, "trusted_bytes": total - (done if lean_checked else 0)},
-            ".rodata": {"bytes": len(ops[1]), "proven_bytes": 0, "trusted_bytes": len(ops[1]), "re_encoded_bytes": len(records)},
+            ".text": {"bytes": len(text[1]), "proven_bytes": done if lean_checked else 0, "trusted_bytes": len(text[1]) - (done if lean_checked else 0)},
+            ".rodata": {"bytes": len(ops[1]), "proven_bytes": 0, "trusted_bytes": len(ops[1]) - program_bytes, "program_code_bytes": program_bytes, "re_encoded_bytes": len(records)},
         },
         "executable": {
             "bytes": total,
             "proven_bytes": done if lean_checked else 0,
             "proven_and_reachable_bytes": sum(f["bytes"] for f in functions if f.get("reachable")) if lean_checked else 0,
-            "trusted_bytes": total - (done if lean_checked else 0),
+            "trusted_bytes": len(text[1]) - (done if lean_checked else 0),
+            "assembly_bytes": assembly,
+            "program_bytes": program_bytes,
             "proven_permille": 1000 * done // total if lean_checked else 0,
         },
-        "baifai_functions": {"total": len(nodes), "called_from_assembly": len(called), "reachable": len(reach), "never_called": dead},
+        "baifai_functions": {"total": len(nodes), "called_from_assembly": len(called), "called_by_program": len(taken), "reachable": len(reach), "never_called": dead},
         "assembly_functions": sum(f["status"] == "trusted" for f in functions),
+        "program": {"sha256": hashlib.sha256(program).hexdigest(), "bytes": len(program), "code_bytes": program_bytes, "status": "compiled", "checked_functions": sorted(taken)},
         "self_reassembly_records": len(records) // 4,
         "functions": functions,
         "data": data,

@@ -72,6 +72,14 @@ def test_m12_vectors_hash_hmac_hkdf():
     check(out.get().hex() == "19ef24a32c717b167f33a91d6f648bdf96596776afdb6377ac434c1c293ccb04", "RFC 5869 A.3")
 
 
+def poly1305_mac(b, key: int, msg: int, n: int, tag: int, call="call") -> list:
+    ctx, go = b.buf(128), getattr(b, call)
+    out = [go("poly1305_init", ctx.addr, key), go("poly1305_update", ctx.addr, msg, n, 1), go("poly1305_final", ctx.addr, tag)]
+    ctx.intact()
+    check(ctx.get() == bytes(128), "the key is left in the context")
+    return out
+
+
 def test_m12_vectors_chacha20_poly1305():
     b = Bare()
     key, nonce = bytes(range(32)), H("000000090000004a00000000")
@@ -84,7 +92,7 @@ def test_m12_vectors_chacha20_poly1305():
     def mac(k, m):
         b.reset()
         t = b.buf(16)
-        b.call("crypto_poly1305_mac", b.data(k), b.data(m), len(m), t.addr)
+        poly1305_mac(b, b.data(k), b.data(m), len(m), t.addr)
         t.intact()
         return t.get().hex()
 
@@ -328,7 +336,7 @@ def test_m12_secrets_stay_on_the_stack():
     drbg = b.state + EQU["ST_DRBG_KEY"]
     for name, make in (("crypto_aead_seal", lambda o: (k, n12, m, 5, m, 16384, o)), ("crypto_hmac_sha256", lambda o: (m, 99, m, 4096, o)),
                        ("crypto_ed25519_sign", lambda o: (m, k, m, 1024, o)), ("crypto_p256_sign_der", lambda o: (k, m, 4096, o)),
-                       ("crypto_poly1305_mac", lambda o: (k, m, 4096, o)), ("crypto_random", lambda o: (o, 16400))):
+                       ("crypto_random", lambda o: (o, 16400))):
         out = b.buf(16400)
         for lo, hi in b.written(name, *make(out.addr)):
             ok = stack[0] <= lo and hi <= stack[1] or out.addr <= lo and hi <= out.addr + 16400 or drbg <= lo and hi <= drbg + 32
@@ -421,13 +429,20 @@ def test_m11_symmetric_primitives_and_tag_checks_are_constant_time():
     b = Bare()
     k, n12, m, out = b.buf(32), b.buf(12, bytes(12)), b.buf(200), b.buf(216)
     for name, args in (("crypto_aead_seal", (k.addr, n12.addr, m.addr, 13, m.addr, 200, out.addr)), ("crypto_hmac_sha256", (k.addr, 32, m.addr, 200, out.addr)),
-                       ("crypto_poly1305_mac", (k.addr, m.addr, 200, out.addr)), ("crypto_sha512", (m.addr, 200, out.addr))):
+                       ("crypto_sha512", (m.addr, 200, out.addr))):
         base = None
         for kv, mv in ((bytes(32), bytes(200)), (b"\xff" * 32, b"\xff" * 200), (data(32), data(200))):
             k.put(kv), m.put(mv)
             t = b.trace(name, *args)
             base = base or t
             check(t == base, f"{name} depends on its data")
+    base = None
+    for kv, mv in ((bytes(32), bytes(200)), (b"\xff" * 32, b"\xff" * 200), (data(32), data(200))):
+        k.put(kv), m.put(mv)
+        brk = b.brk
+        t = poly1305_mac(b, k.addr, m.addr, 200, out.addr, "trace")
+        b.brk, base = brk, base or t
+        check(t == base, "Poly1305 depends on its data")
     for name, n in (("crypto_eq32", 32), ("crypto_eq16", 16)):
         base = None
         x, y = b.buf(n), b.buf(n)
@@ -556,9 +571,17 @@ def test_h18_generator_erases_its_key_and_matches_its_definition():
 
 
 # --- H-07: what each key may sign ---
-def with_key(rndr=None) -> tuple[Bare, int, bytes]:
+# The program does all of this (wasm/x509.bfc, wasm/crypto.bfc). The kernel makes the signatures for it, because their time must not depend on the key.
+def keys() -> Bare:
+    if not PROGRAM:
+        return Bare()
+    import program
+    return program.keys()
+
+
+def with_key() -> tuple[Bare, int, bytes]:
     """A machine whose TLS key is known to the test."""
-    b, d = Bare(rndr=rndr), random.Random(256).randrange(1, P256_N)
+    b, d = keys(), random.Random(256).randrange(1, P256_N)
     pub = p256_pub(d)
     b.poke("ST_TLS_P256_PRIV", d.to_bytes(32, "big")), b.poke("ST_TLS_P256_PUB", pub)
     return b, d, pub
@@ -748,40 +771,49 @@ def test_h07_leaf_certificate_must_be_for_this_key():
 
 
 def test_h07_attestation_is_domain_separated_and_bounded():
-    b = Bare()
-    seed = data(32, 77)
-    check(b.call("crypto_boot_init") == 1, "self-test")
-    check(b.peek("ST_ATT_SEED", 32) == bytes(32), "the attestation seed is kept")
-    att = b.buf(64)
-    b.call("crypto_ed25519_keypair", b.data(seed), b.state + EQU["ST_ATT_EXP"], b.state + EQU["ST_ATT_PUB"])
+    b, seed = keys(), data(32, 77)
+    exp, pub = b.buf(64), b.buf(32)
+    b.call("crypto_ed25519_keypair", b.data(seed), exp.addr, pub.addr)
+    named = lambda name, *a: b.rpc("bytes", name, *a)  # noqa: E731
     cv = b"\x20" * 64 + b"TLS 1.3, server CertificateVerify\0" + data(32)
-    base = b.brk
     for m in (b"", b"x", cv, csr_info(p256_pub(5)), data(993), data(1024), data(4096)):
-        b.brk = base
-        src = b.buf(len(m) or 1, m or b"-")
-        check(b.call("crypto_attest_sign", src.addr, len(m), att.addr) == 1, f"refused {len(m)} bytes")
-        att.intact()
-        check(att.get() == ed25519_sign(seed, b"ADAMANT-ATTEST-v1\0" + struct.pack("<I", len(m)) + m)[1], f"not the prefixed message ({len(m)} bytes)")
-        check(att.get() != ed25519_sign(seed, m)[1], "signs the bare message")
-    att.put(b"\xee" * 64)
-    for n in (4097, 1 << 32, (1 << 64) - 1):
-        check(b.call("crypto_attest_sign", b.brk, n, att.addr) == 0 and att.get() == b"\xee" * 64, f"signed {n} bytes")
+        text = named("attest_msg", m)
+        check(text == b"ADAMANT-ATTEST-v1\0" + struct.pack("<I", len(m)) + m, f"not the prefixed message ({len(m)} bytes)")
+        sig = named("ed_sign", exp.get(), pub.get(), text)
+        check(sig == ed25519_sign(seed, text)[1], f"signature over {len(m)} bytes")
+        check(sig != ed25519_sign(seed, m)[1], "signs the bare message")
+
+
+def test_m11_the_program_signs_like_the_references():
+    """Public keys and signatures with keys of the program: over every length around a block, and at both ends of the scalars."""
+    b, rnd = keys(), random.Random(18)
+    named = lambda name, *a: b.rpc("bytes", name, *a)  # noqa: E731
+    for d in (1, 2, P256_N - 1, 1 << 255, (1 << 128) - 1, rnd.randrange(1, P256_N)):
+        key, msg = d.to_bytes(32, "big"), rnd.randbytes(d % 200)
+        check(named("p256_pub", key) == p256_pub(d), f"public key of {d:x}")
+        check(der_rs(named("p256_sign", key, msg)) == rfc6979(d, msg), f"signature with {d:x}")
+    for n in (0, 1, 55, 56, 63, 64, 111, 112, 127, 128, 1000, 4096):
+        seed, msg = rnd.randbytes(32), rnd.randbytes(n)
+        exp = named("ed_expand", seed)
+        pub = named("ed_base", exp[:32])
+        check((pub, named("ed_sign", exp, pub, msg)) == ed25519_sign(seed, msg), f"Ed25519 over {n} bytes")
+    d, msg = rnd.randrange(1, P256_N), rnd.randbytes(3000)
+    check(der_rs(named("p256_sign", d.to_bytes(32, "big"), msg)) == rfc6979(d, msg), "a long message")
 
 
 def test_h07_every_key_is_its_own():
-    b = Bare(seed=data(32))
-    check(b.call("crypto_boot_init") == 1, "self-test")
-    keys = {n: b.peek(n, 32) for n in ("ST_CAP_KEY", "ST_ATT_EXP", "ST_ATT_PUB", "ST_TLS_P256_PRIV")}
-    check(all(any(v) for v in keys.values()) and len(set(keys.values())) == len(keys), "a key is missing or shared")
-    d = int.from_bytes(keys["ST_TLS_P256_PRIV"], "big")
-    check(0 < d < P256_N and p256_pub(d) == b.peek("ST_TLS_P256_PUB", 65), "TLS key pair")
-    out = b.buf(32)
-    b.call("crypto_spki_sha256", out.addr)
-    out.intact()
-    check(out.get() == hashlib.sha256(spki(p256_pub(d))).digest(), "SPKI pin")
-    stack = bytes(b.uc.mem_read(b.sp - 0x2000, 0x2000))
-    check(not any(v in stack for v in keys.values()), "a key is still on the stack")
-    n = struct.unpack("<I", b.peek("ST_TLS_CERT_LEN", 4))[0]
-    cert = b.peek("ST_TLS_CERT_DER", n)
-    r = subprocess.run(["openssl", "x509", "-inform", "DER", "-noout", "-text"], input=cert, capture_output=True)
-    check(r.returncode == 0 and b"ecdsa-with-SHA256" in r.stdout, r.stderr.decode())
+    names, seen = ("ST_CAP_KEY", "ST_ATT_EXP", "ST_ATT_PUB", "ST_TLS_P256_PRIV", "ST_SEAL_KMAC", "ST_SEAL_KENC", "ST_SEAL_KAUD"), set()
+    for _ in range(2):
+        m = Machine()
+        found = [m.state_bytes(n, 32) for n in names]
+        check(all(map(any, found)) and not seen & set(found), "a key is missing or shared")
+        seen |= set(found)
+        check(len(seen) % len(names) == 0, "two keys are the same")
+        d = int.from_bytes(m.state_bytes("ST_TLS_P256_PRIV", 32), "big")
+        check(0 < d < P256_N and p256_pub(d) == m.state_bytes("ST_TLS_P256_PUB", 65), "TLS key pair")
+        check(hashlib.sha256(spki(p256_pub(d))).hexdigest() in m.uart, "SPKI pin on the console")
+        stack = bytes(m.sim.cpu.mem_read(WS_ALLOC_BASE + EQU["WS_STACK_TOP"] - 0x4000, 0x4000))
+        check(not any(v in stack for v in found), "a key is still on the stack")
+        n = struct.unpack("<I", m.state_bytes("ST_TLS_CERT_LEN", 4))[0]
+        r = subprocess.run(["openssl", "x509", "-inform", "DER", "-noout", "-text"], input=m.state_bytes("ST_TLS_CERT_DER", n), capture_output=True)
+        check(r.returncode == 0 and b"ecdsa-with-SHA256" in r.stdout, r.stderr.decode())

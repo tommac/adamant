@@ -1,7 +1,6 @@
 ; ============================================================================
-; Adamant OS for WebAssembly: Beacon HTTP, admin REST, binary ACP and MCP.
-; BAIFAI counterpart of hal/arm64/services_http_mcp.S and auth.S. Routing,
-; headers, admission of requests and every authorization decision come from the
+; Adamant OS: Beacon HTTP, admin REST, binary ACP and MCP, for the image (bare/)
+; and for a browser tab. Routing, headers, admission of requests and every authorization decision come from the
 ; unchanged kernel modules; this file parses, copies and formats around them.
 ; ============================================================================
 
@@ -133,7 +132,7 @@ fn range(Bytes)->(* I I I):
                     (if (| (== (.1 e) (w+ d 1)) (! (@stop_c (@at $0 (.1 e))))) (tup 4 0 0)
                       (tup 1 (.0 v) (.0 e))))))))))))
 
-; --- credentials (auth.S) -----------------------------------------------------------------
+; --- credentials -----------------------------------------------------------------
 ; Ten wrong credentials, one more every four seconds. The page is the only peer: (state, tries left).
 fn tries(Os)->(* Os I):
   (let ((now (@m32 (@uptime $0))) (since (@r $0 1528)) (had (if (== since 0) 10 (@r $0 1520)))

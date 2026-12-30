@@ -18,7 +18,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 
 import adamantctl  # noqa: E402
 import default_fs  # noqa: E402
-import mcp_catalog  # noqa: E402
 import site_files  # noqa: E402
 
 READERS = {
@@ -178,21 +177,6 @@ class Corpus(unittest.TestCase):
         with mock.patch.object(site_files.os, "read", grow):
             with self.assertRaisesRegex(site_files.SiteError, "changed while"):
                 site_files.read_site(self.site)
-
-    def test_the_agent_catalogue_is_read_the_same_way(self):
-        (self.site / "agents").mkdir()
-        outside = self.work / "catalog.json"
-        outside.write_text("[]")
-        os.symlink(outside, self.site / "agents/catalog.json")
-        with self.assertRaisesRegex(ValueError, "symbolic link"):
-            mcp_catalog.emit_mcp_docs_asm(self.work / "docs.S", self.site)
-        os.unlink(self.site / "agents/catalog.json")
-        self.assertEqual(mcp_catalog.emit_mcp_docs_asm(self.work / "docs.S", self.site)["mcp_docs_count"], 0)
-
-    def test_more_sections_than_the_search_can_score(self):
-        with self.assertRaisesRegex(ValueError, "1025 documentation sections"):
-            with mock.patch.object(mcp_catalog.site_files, "read_one", return_value=json.dumps([{"id": str(i)} for i in range(1025)]).encode()):
-                mcp_catalog.emit_mcp_docs_asm(self.work / "docs.S", self.site)
 
     def test_missing_directory(self):
         for read in READERS.values():

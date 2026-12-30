@@ -129,6 +129,8 @@ class Tools(unittest.TestCase):
         lock = toolchain.load_lock()
         linux, mac = (lock["host_tools"][h]["baifai"] for h in ("linux-x86_64", "darwin-arm64"))
         self.assertTrue(toolchain.keeps_no_proof_cache({"version": linux["version"], "sha256": linux["sha256"][0]}, lock))
+        self.assertTrue(toolchain.keeps_no_proof_cache({"version": mac["version"], "sha256": mac["sha256"][0]}, lock))
+        del mac["proof_cache"]                      # listed, but nothing is said about a cache
         self.assertFalse(toolchain.keeps_no_proof_cache({"version": mac["version"], "sha256": mac["sha256"][0]}, lock))
         for junk in (None, {}, {"version": linux["version"], "sha256": "0" * 64}, {"version": "baifai 9", "sha256": linux["sha256"][0]}):
             self.assertFalse(toolchain.keeps_no_proof_cache(junk, lock))
@@ -176,11 +178,13 @@ class BuildChoices(unittest.TestCase):
 
     def test_every_input_of_the_image_is_listed(self):
         listed = set(build.input_digests())
-        for path in [*build.MODULES, "hal/arm64/boot.S", "hal/arm64/layout.ld", "hal/arm64/state.inc", "tools/default_fs.py", "toolchain/lock.json", "AdamantProof/OSInvariants.lean"]:
+        for path in [*build.MODULES, *build.el0_program.SOURCES, *build.el0_program.TOOLCHAIN, *build.el0_program.OVERLAYS, "hal/arm64/boot.S", "hal/arm64/layout.ld", "hal/arm64/state.inc", "tools/default_fs.py", "toolchain/lock.json", "AdamantProof/OSInvariants.lean"]:
             self.assertIn(path, listed)
         for path in sorted((ROOT / "hal/arm64").iterdir()):
             self.assertIn(path.relative_to(ROOT).as_posix(), listed)
-            self.assertNotIn(b".incbin", path.read_bytes(), "a file the list would not know")
+            # The one file that is taken in whole is the program, which each build makes from listed files (tools/el0_program.py).
+            taken = [line.strip() for line in path.read_bytes().splitlines() if b".incbin" in line]
+            self.assertEqual(taken, [b'.incbin "program.img"'] if path.name == "program.S" else [], "a file the list would not know")
 
 
 SOURCE = "test a:\n  (assert (== 1 1))\ntest b:\n  (assert (== 1 1))\n"

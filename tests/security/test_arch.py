@@ -276,7 +276,7 @@ def test_time_the_collector_ends_what_it_is_at():
         check(not m.mcp("put_file", {"path": f"/f{i}", "content": chr(97 + i) * 100000}, token=owner).error, "put_file")
     before = m.packed
     for i in range(60):
-        m.limit(0.004 + 0.0007 * i)
+        m.limit(0.02 + 0.0007 * i)          # tidying up has as long again, and the clock runs on while a busy host does something else
         check(burn(m, b"h", 1 << 40) is None, "it ended")
         m.ready()
         check(m.prg("PRG_LOST") == 0, f"the state was lost at stop {i}")

@@ -209,12 +209,6 @@ p256_mul_p:
     mov  x4, #1
     b    p256_mont_mul
 
-p256_sqr_p:
-    mov  x2, x1
-    addr x3, tbl_p256_p
-    mov  x4, #1
-    b    p256_mont_mul
-
 // Modular exponentiation / inversion in Montgomery domain (Fermat a^(m-2)):
 // Input: x0=out_mont, x1=a_mont, x2=exp_limbs, x3=mod, x4=m0_inv, x5=one_mont. The branches follow the public exponent.
 p256_mod_inv:

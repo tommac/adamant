@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The image's program and its disk: what lasts, what a power cut leaves, and which disks are refused.
 
-  disk.py IMAGE [NAME...]    IMAGE = the image's program as it is (target/bare/adamant.img)
+  restarts.py IMAGE [NAME...]    IMAGE = the image's program as it is (target/bare/adamant.img)
 """
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from pathlib import Path
 import struct
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path[:0] = [str(Path(__file__).resolve().parents[2] / "tools"), str(Path(__file__).resolve().parent)]
 os.environ.setdefault("BARE_CPU", "hvf")
 from machine import ARENA, BLOCK, Cut, Disk  # noqa: E402
 from native import Kernel, boot_message  # noqa: E402

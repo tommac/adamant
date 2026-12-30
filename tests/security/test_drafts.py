@@ -1,5 +1,5 @@
 """Several agents on one machine: whose change is published, what a seal for one path reaches, and requests that say something
-nobody understands. The policy is in kernel/capabilities.bfc and fs/merkle_cow.bfc, the bookkeeping in hal/arm64/drafts.S."""
+nobody understands. The policy is in kernel/capabilities.bfc and fs/merkle_cow.bfc, the bookkeeping in wasm/hal.bfc."""
 import json
 import random
 import time

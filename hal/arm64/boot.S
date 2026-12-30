@@ -784,18 +784,13 @@ bare_metal_entry:
     bl   uart_puts
 
     // Which image this is: SHA-256 of all its loaded bytes, `payload_sha256` in proof/build_record.json. The image has no
-    // relocations, so what is in memory is what was built. Every volume it writes carries this value under the MAC.
+    // relocations, so what is in memory is what was built. Every volume it writes carries this value under the MAC, and the
+    // program names it on the console.
     addr x0, _start
     addr x1, image_data_end
     sub  x1, x1, x0
     staddr x2, ST_IMAGE_SHA256
     bl   prog_image_sha256
-    addr x0, str_boot_image
-    bl   uart_puts
-    staddr x0, ST_IMAGE_SHA256
-    bl   uart_put_hash
-    addr x0, str_crlf
-    bl   uart_puts
     ldr  w9, [x19, #CPU_EL0_READY]
     cbnz w9, 6f
     addr x0, str_warn_el0
@@ -1154,12 +1149,6 @@ str_fail_el0:
     .asciz "[FAIL] the service handler code cannot be moved to EL0; not starting\r\n"
 str_boot_banner2:
     .asciz " CRYPTO_POST=OK FACTOTUM=ED25519 (0B C, 0B Rust)\r\n"
-str_boot_image:
-    .asciz "[IMAGE] sha256="
-str_boot_nvme:
-    .asciz "[MERKLE-COW] ring="
-str_boot_gen:
-    .asciz " gen="
 str_boot_ptes:
     .asciz " wx_ptes="
 str_boot_ena:
@@ -1180,5 +1169,3 @@ str_boot_rx_csum:
     .asciz " bad_checksum="
 str_boot_ready:
     .asciz "[PORTAL] LIVE TLS13=:443 HTTP=:80 ACP=/_acp MCP=/mcp SHELL=NONE\r\n"
-str_aud_boot:
-    .asciz "boot:adamant_live"

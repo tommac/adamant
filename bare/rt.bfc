@@ -7,6 +7,7 @@
 ;   10 trap, what the collector did: ends this run, the image is entered again with that number   11 the state is lost: entered again with 0
 ;   12 trap: the message that was taken gets no other answer   13 -> blocks of the disk   14 status: the program has ended
 ;   16 address, length: the rollback floor, which the supervisor keeps apart from the disk   17 block, address, length: is this what the disk has there?
+;   18 what, address, length, address -> length of a public key or a signature that is made in constant time (hal/arm64/program.S, prog_op_sign)
 ;   15 address and length of a name, address and room for its value -> length of the value: what the supervisor says about this run, as "@env:" elsewhere
 ; A block has 4096 bytes; a length that isn't divisible by that is filled up with zeros when it is written.
 ;
@@ -225,3 +226,11 @@ fn tuned.w_st64(I)->I:(@k.word $0 8)
 fn tuned.w_sb16(I)->I:(@k.word (ushr (@raw.rev $0) 48) 2)
 fn tuned.w_sb32(I)->I:(@k.word (ushr (@raw.rev $0) 32) 4)
 fn tuned.w_sb64(I)->I:(@k.word (@raw.rev $0) 8)
+; Functions of the program that the supervisor does in their place, by name (target.bfc, give), because their time must not depend on the key: a compiler promises
+; nothing about that. They mean what wasm/crypto.bfc says; tests/security/test_crypto.py compares both.
+fn k.sign(I I)->I:
+  (let ((p (@buf 72 0 1)) (n (@raw.svc 18 $0 (@at $1) (@len $1) p 0))) (if (<= n 0) (@trap 3) (let ((_a (@raw.st4 (wsub p 8) n))) (@seq 1 n p))))
+fn given.ed_base(I)->I:(@k.sign 0 $0)
+fn given.ed_sign(I I I)->I:(@k.sign 1 (@cat (@cat $0 $1) $2))
+fn given.p256_pub(I)->I:(@k.sign 2 $0)
+fn given.p256_sign(I I)->I:(@k.sign 3 (@cat $0 $1))

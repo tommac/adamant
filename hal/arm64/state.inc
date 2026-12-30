@@ -337,14 +337,10 @@
 .equ ST_REQ_TLS,            0x3904          // u32 1 while the request being served arrived over TLS
 .equ ST_REQ_ID,             0x3908          // u64 request counter
 .equ ST_ROOT_VERIFIER,      0x3910          // 32B SHA-256("ADAMANT-ROOT-v1" || 0x00 || token)
-.equ ST_CAP_KEY,            0x3930          // 32B HMAC-SHA-256 key of capability seals
 .equ ST_CAP_EPOCH64,        0x3950          // u64 revocation epoch
 .equ ST_CALLER_ID,          0x3958          // u64 principal of the current request: 0=anonymous 1=owner, else the seal's id
 .equ ST_CALLER_META,        0x3960          // u64 capability word of the current request (owner: all ones)
 .equ ST_IMAGE_SHA256,       0x3970          // 32B SHA-256 of the running image
-.equ ST_ATT_SEED,           0x3990          // 32B attestation Ed25519 seed (never a TLS key)
-.equ ST_ATT_PUB,            0x39B0          // 32B attestation Ed25519 public key
-.equ ST_ATT_EXP,            0x39D0          // 64B expanded attestation secret
 .equ ST_NVME_BAR_LEN,       0x3A10          // u64 BAR lengths reported by the firmware
 .equ ST_ENA_BAR_LEN,        0x3A18
 .equ ST_ENA_MEM_LEN,        0x3A20
@@ -389,7 +385,7 @@
 .equ ST_FLOOR_PENDING,      0x3C54          // u32 1 while the firmware's rollback floor is behind the last commit
 .equ ST_SNAP_LOADED,        0x3C58          // u32 snapshot banks in memory that have been verified
 .equ ST_FLOOR_MAC,          0x3C60          // 32B COWH_MAC of the volume of generation ST_SEAL_FLOOR
-.equ ST_SVC_PRIV,           0x3D00          // 256B auth.S, svc_runtime.S, services_http_mcp.S
+.equ ST_SVC_PRIV,           0x3D00          // 256B caller of the last request, as tests/security/program.py shows it
 .equ SVP_CLASS,             0x3D00          // u32 caller of this request: 0 nobody 1 owner 2 seal 3 bootstrap token
 .equ SVP_DIRTY,             0x3D04          // u32 namespaces with uncommitted changes (authz_cell bits), SVP_DIRTY_SVC
 .equ SVP_DIRTY_SVC,         0x100           // uncommitted results of services: anybody who may commit may commit these too
@@ -467,7 +463,6 @@
 .equ PRG_GRACE,             0x57C           // u32 times that it may still go on for a millisecond, because the collector is at the state
 .equ PRG_STOPS,             0x580           // u32 messages that took too long
 
-.equ ST_DRAFT_TEXT,         0x4800          // 1 KiB text of the last draft conflict (drafts.S)
 .equ ST_KV_AUTHOR,          0x5000          // 64 * u64: who wrote record i since the last commit, principal + 1; 0 = committed
 
 // Parsed HTTP head at SVP_HEAD; offsets are relative to the start of the request
