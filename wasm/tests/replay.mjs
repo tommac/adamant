@@ -48,10 +48,10 @@ function extents(v) {
       if (d.getUint32(p, true)) out.push([lat(v.slice(p + 32, p + 32 + d.getUint32(p + len, true))), d.getUint32(p + 8, true), d.getUint32(p + 12, true)]);
   return out;
 }
-const HDR = 80;   // of the packed state, see pack in hal.bfc
+const HDR = 88;   // of the packed state, see pack in hal.bfc
 function parts(os) {
   const s = os.bytes(), d = new DataView(s.buffer); let at = HDR;
-  return Array.from({ length: 18 }, (_, i) => { const n = d.getUint32(8 + 4 * i, true); at += n; return s.slice(at - n, at); });
+  return Array.from({ length: 20 }, (_, i) => { const n = d.getUint32(8 + 4 * i, true); at += n; return s.slice(at - n, at); });
 }
 // The port has the live volume and the drafts. The staged volume of ARM64 is what a commit starts from: the live one, in which the
 // call and fault counters of the services have not moved. A volume without drafts is not kept in the port.

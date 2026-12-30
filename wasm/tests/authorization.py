@@ -9,7 +9,9 @@ The variants are made from the sources, one change each:
   - a caller that names operation 7 to the action;
   - a caller that does not compare a name with the path that limits the seal, compares it for
     the wrong tree, or for the owner;
+  - a caller that ends a task without asking whether it governs that one, or makes a task that the kernel did not admit;
   - a promise of authz, az or az_if that is not kept;
+  - a function that makes something last and does not write it down in the journal;
   - in a router, each arm alone, reached with operation 7.
 Each router arm is also proven unchanged, so a refusal is not an effect of cutting it out.
 All variants compile in an ordinary build: only the strict gate objects. Parley uses effects
@@ -161,6 +163,19 @@ def variants(src: gate.Source, names: list[str]) -> list[tuple[str, str, str, se
             out += [(f"{name} does not compare the name", name, whole(put(t, p, lambda _: "true")), used),
                     (f"{name} compares the name for another tree", name, whole(put(t, (*p, 3), lambda x: "2" if x == "1" else "1")), used),
                     (f"{name} compares the name for the owner", name, whole(put(t, (*p, 2), lambda _: OWNER)), used)]
+        for p in places(t, call({"@governs"})):
+            if p[0] < body:
+                continue
+            out += [(f"{name} does not ask who made the task", name, whole(put(t, p, lambda _: "true")), used),
+                    (f"{name} asks who made another task", name, whole(put(t, (*p, 3), lambda _: "16")), used),
+                    (f"{name} asks who made the task for the owner", name, whole(put(t, (*p, 2), lambda _: OWNER)), used)]
+        for p in places(t, call({"@admits"})):
+            if p[0] < body:
+                continue
+            out += [(f"{name} does not ask whether the task is admitted", name, whole(put(t, p, lambda _: "200")), used),
+                    (f"{name} asks about a task without rights", name, whole(put(t, (*p, 3), lambda _: "0")), used),
+                    (f"{name} asks about a task that never ends", name, whole(put(t, (*p, 4), lambda _: "0")), used),
+                    (f"{name} asks whether the owner's task is admitted", name, whole(put(t, (*p, 5), lambda _: OWNER)), used)]
         for p in places(t, call({"@" + a for a in used})):
             if p[0] < body:
                 continue
@@ -208,7 +223,7 @@ def compiles(paths: list[Path], compiler: Path, extra: list[str]) -> None:
 
 def read_off(src: gate.Source) -> list[str]:
     """What gate.py reads off the text: the wording of preconditions and rules, and who calls what."""
-    bad = [f"the sources themselves are refused: {f.__name__} {f(src)}" for f in (gate.missing, gate.around, gate.made_up) if f(src)]
+    bad = [f"the sources themselves are refused: {f.__name__} {f(src)}" for f in (gate.missing, gate.around, gate.made_up, gate.untold) if f(src)]
     for a in gate.ACTIONS:
         for i, v in enumerate(conditions(gate.tree(src.fns[a].raw))):
             if gate.missing(with_fn(src, a, whole(v))) != [a]:
@@ -220,6 +235,9 @@ def read_off(src: gate.Source) -> list[str]:
     for raw in gate.ONLY:
         if gate.around(with_fn(src, "around", f"fn around()->I:(let ((x (@{raw}))) 0)")) != ["around"]:
             bad.append(f"{raw} may be called from anywhere")
+    for name in gate.LASTS:
+        if gate.untold(with_fn(src, name, src.fns[name].raw.replace("(@jot ", "(@unsaid "))) != [name]:
+            bad.append(f"{name} may leave out its journal entry")
     for how, value in {"written out": OWNER, "changed": "(tup (.0 $3) 5 (.2 $3) 0 b\"\")", "from a call": "(@other $3)", "named": "x"}.items():
         if gate.made_up(with_fn(src, "forger", f"fn forger(Os Bytes I Au)->Os:(let ((x {OWNER})) (.0 (@snap_create $0 13 {value})))")) != ["forger"]:
             bad.append(f"a caller value may be made up: {how}")

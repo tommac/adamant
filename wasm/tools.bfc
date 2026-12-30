@@ -27,11 +27,12 @@ fn limit_tree(Bytes)->I:
 ; May the caller of now see this name? $1 = 1: $2 is the path of a site file, 2: a key.
 fn covers(Os I Bytes)->B:(@reaches (@asker $0) $1 $2)
 ; Seal word $1, extension $2 (number << 32 | expiry), tag $3, path $4 or empty: (state with its bearer as the caller, 1), or 0.
+; Its task and every one above it have to be live (lineage.bfc).
 fn seal_accept(Os I I Bytes Bytes)->(* Os I):
   (let ((pl (bytes_len $4)) (tr (@limit_tree $4))
         (v (@cap_verify $1 1 (if (== (@seal_tag $0 $1 $2 $4) $3) 1 0) (@r $0 8))))
     (if (| (& (> pl 0) (== tr 0)) (== (@cap_limit_ok $1 tr (sel (> pl 0) 1 0)) 0)) (tup $0 0)
-      (if (| (== v 0) (== (@cap_alive (@m32 $2) (@uptime $0)) 0)) (tup $0 0)
+      (if (| (== v 0) (| (== (@cap_alive (@m32 $2) (@uptime $0)) 0) (! (@task_live $0 (ushr $2 32) $1 (@m32 $2) $4)))) (tup $0 0)
         (tup (@caller $0 2 $1 (@m32 $2) (ushr $2 32) $4) 1))))
 fn low_hex(Bytes I)->B:(& (@all_in $0 $1 48 102) (@no_upper $0 $1))
 fn no_upper(Bytes I)->B ~ (clamp (- (bytes_len $0) $1) 0 128):
@@ -671,23 +672,47 @@ fn factotum_row(Bytes)->I:
   (let ((f (@jstr $0 (@t_jkey_op) 24)) (n (.1 f)))
     (if (== (.0 f) 0) 22
       (if (== n (@s "pubkeys")) 22 (if (== n (@s "sign")) 33 (if (| (== n (@s "sign_p256_csr")) (== n (@s "sign_p256"))) 34
-      (if (== n (@s "mint_cap")) 35 (if (== n (@s "revoke_all")) 36 (if (== n (@s "export_private_key")) 1 0))))))))
+      (if (| (== n (@s "mint_cap")) (| (== n (@s "revoke_cap")) (| (== n (@s "list_caps")) (== n (@s "journal"))))) 35 (if (== n (@s "revoke_all")) 36 (if (== n (@s "export_private_key")) 1 0))))))))
+; Make a seal, end one with all that was made from it, list them, or read what they did.
+fn t_seals(Os Bytes I Au)->Tr ? (@allowed 35 $2 $3):
+  (let ((n (.1 (@jstr $1 (@t_jkey_op) 24))))
+    (if (== n (@s "revoke_cap")) (@t_revoke_cap $0 $1 $2 $3) (if (== n (@s "list_caps")) (@t_caps $0 $2 $3)
+      (if (== n (@s "journal")) (@t_journal $0 $1 $2 $3) (@t_mint $0 $1 $2 $3)))))
 ; A seal for another agent, never more than the caller has itself; with a "path" it covers what that names and nothing else.
 fn t_mint(Os Bytes I Au)->Tr ? (@allowed 35 $2 $3):
+  (let ((w (@wish $0 $1)))
+    (case (.0 w)
+      (1 (@t_task $0 (.1 w) (.2 w) (.3 w) (.4 w) $2 $3))
+      (2 (@bad $0 (@t_err_mint_path)))
+      (3 (@bad $0 (@t_err_cap_403)))
+      (4 (@bad $0 (@s "{\"ok\":false,\"error\":\"not_the_owner\",\"hint\":\"for says who asked the owner. Seals made from yours keep what the owner said\"}")))
+      (_ (@args $0))))
+; What arguments $1 ask for, cut down to what the caller has: (1, capability word, expiry, path or empty, who asked the owner or empty),
+; or 0 = wrong arguments, 2 = the path names no part of /web or /kv or another tree than ns_mask, 3 = the caller's own seal does not
+; reach there, 4 = only the owner says who asked.
+type Ws = (* I I I Bytes Bytes)
+fn wish_no(I)->Ws:(tup $0 0 0 b"" b"")
+fn wish(Os Bytes)->Ws:
   (let ((pj (@jstr $1 (@t_jkey_path) 48)) (path (.1 pj)) (tr (@limit_tree path)) (lim (!= (.0 pj) 0))
         (nj (@ju $1 (@t_jkey_nsmask) 10)) (ns (if (== (.0 nj) 1) (.1 nj) (if lim tr 1)))
-        (rt (@jn $1 (@t_jkey_rights) 1 511)) (tj (@ju $1 (@t_jkey_ttl) 10)) (ttl (.1 tj)) (exp (if (== (.0 tj) 1) (w+ ttl (@uptime $0)) 0)))
-    (if (& lim (== tr 0)) (@bad $0 (@t_err_mint_path))
-      (if (== (.0 nj) 2) (@args $0)
-        (if (& lim (!= ns tr)) (@bad $0 (@t_err_mint_path))
-          (if (| (| (> ns 255) (< rt 0)) (| (== (.0 tj) 2) (& (== (.0 tj) 1) (| (| (< ttl 1) (> ttl 2147483648)) (> exp 4294967295))))) (@args $0)
+        (rt (@jn $1 (@t_jkey_rights) 1 511)) (tj (@ju $1 (@t_jkey_ttl) 10)) (ttl (.1 tj)) (exp (if (== (.0 tj) 1) (w+ ttl (@uptime $0)) 0))
+        (fj (@jstr $1 (@s "\"for\"") 48)))
+    (if (& lim (== tr 0)) (@wish_no 2)
+      (if (| (== (.0 nj) 2) (== (.0 fj) 2)) (@wish_no 0)
+        (if (& (== (.0 fj) 1) (!= (@r $0 976) 1)) (@wish_no 4) (if (& lim (!= ns tr)) (@wish_no 2)
+          (if (| (| (> ns 255) (< rt 0)) (| (== (.0 tj) 2) (& (== (.0 tj) 1) (| (| (< ttl 1) (> ttl 2147483648)) (> exp 4294967295))))) (@wish_no 0)
             (let ((e (@m32 (@cap_child_expiry (@r $0 968) exp))) (wc (@cap_child (@r $0 960) rt ns (@r $0 8))) (wd (if lim (@cap_limit wc) wc)))
-              (if (& lim (== (@cap_limit_ok wd tr 1) 0)) (@bad $0 (@t_err_cap_403))
-                (let ((o (@audit (@bump $0 16) "factotum:mint_cap" 200)) (ext (bor (shl (@r o 16) 32) e)))
-                  (@ok o (@j (list Bytes (@t_fac_mnt1) (@seal_new o wd ext path)
-                    (@t_fac_mnt2) (@dec (bits wd 24 8)) (@t_fac_mnt3) (@dec (bits wd 0 16)) (@t_fac_mnt4) (@dec (@r o 8))
-                    (@t_fac_mnt5) (@dec (@m32 (@r o 16))) (@t_fac_mnt6) (@dec e)
-                    (@opt lim (@j (list Bytes (@t_you_path) path b"22"))) (@s "}"))))))))))))
+              (if (& lim (== (@cap_limit_ok wd tr 1) 0)) (@wish_no 3)
+                (tup 1 wd e (if lim path b"") (.1 fj))))))))))
+; The seal with word $1 and expiry $2, limited to path $3 or not (empty), if the kernel admits its task. $4 = who asked the owner for it
+fn t_task(Os I I Bytes Bytes I Au)->Tr ? (@allowed 35 $5 $6):
+  (let ((v (@admits $0 $1 $2 $6)))
+    (if (!= v 200) (@mint_no $0 v)
+      (let ((o (@audit (@task_add $0 $1 $2 $3 $4 $5 $6) "factotum:mint_cap" 200)) (ext (bor (shl (@r o 16) 32) $2)))
+        (@ok o (@j (list Bytes (@t_fac_mnt1) (@seal_new o $1 ext $3)
+          (@t_fac_mnt2) (@dec (bits $1 24 8)) (@t_fac_mnt3) (@dec (bits $1 0 16)) (@t_fac_mnt4) (@dec (@r o 8))
+          (@t_fac_mnt5) (@dec (@m32 (@r o 16))) (@t_fac_mnt6) (@dec $2)
+          (@opt (> (bytes_len $3) 0) (@j (list Bytes (@t_you_path) $3 b"22"))) (@s "}")))))))
 fn seal_new(Os I I Bytes)->Bytes:
   (@j (list Bytes (@s "cap_") (@hex64 $1) (@hex64 $2) (@s "_") (@hexb (@seal_tag $0 $1 $2 $3)) $3))
 fn t_sign(Os Bytes I Au)->Tr ? (@allowed 33 $2 $3):
@@ -705,7 +730,7 @@ fn t_p256(Os Bytes I Au)->Tr ? (@allowed 34 $2 $3):
 fn t_revoke(Os I Au)->Tr ? (@allowed 36 $1 $2):
   (let ((e (@cap_epoch_next (@r $0 8))))
     (if (== e 0) (@bad $0 (@t_err_internal))
-      (@ok (@audit (@w $0 8 e) "factotum:revoke_all" 200) (@j (list Bytes (@t_fac_rev1) (@dec e) (@s "}"))))))
+      (@ok (@audit (@w (@tasks_end $0 $1 $2) 8 e) "factotum:revoke_all" 200) (@j (list Bytes (@t_fac_rev1) (@dec e) (@s "}"))))))
 ; One run of a built-in handler, nothing deployed. A key is read, and by the persisting handlers written, with the
 ; caller's rights.
 ; (200, or the status of the error; its text; namespaces, handler, parameter, key; reads the key, writes it)
@@ -789,7 +814,7 @@ fn tool_sys(Os I Bytes B Au)->Tr ? (& (== (@may $1 $4) 200) (== (@may_if 32 $3 $
     (26 (@t_cert $0 $2 $3 $1 $4))
     (33 (@t_sign $0 $2 $1 $4))
     (34 (@t_p256 $0 $2 $1 $4))
-    (35 (@t_mint $0 $2 $1 $4))
+    (35 (@t_seals $0 $2 $1 $4))
     (36 (@t_revoke $0 $1 $4))
     (37 (@t_rotate $0 $2 "mcp:adamant_configure" $1 $4))
     (_ (@tool_read $0 $1 $2 $4)))

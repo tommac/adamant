@@ -8,8 +8,8 @@
 
 type FW = (* S Bytes)
 ; Directory, key file, record that runs, machine, seal this process was started with (empty: it is the owner's), why the
-; machine does not run (empty: it does).
-type Pl = (* S Bytes S Os Bytes Bytes)
+; machine does not run (empty: it does), record whose file has the disk image that runs.
+type Pl = (* S Bytes S Os Bytes Bytes S)
 
 fn cat(S S)->S:(str_concat $0 $1)
 fn txt(Bytes)->S:(match (bytes_to_str $0) ((_) "") ((x) x))
@@ -42,11 +42,11 @@ fn about_rights()->Bytes:
   (@s "The process was started as the owner, or with a capability seal that limits it.
 Rights, added up: READ 1, WRITE 2, EXEC 4, COMMIT 8, BIND 16, CONNECT 32, ADMIN 64, UPGRADE 128, SIGN 256.
 Namespaces (ns_mask), added up: /web 1, /kv 2, /dump 4, /factotum 8, /net 16, /srv 32, /plumb 64, /sys 128.
-To give another agent less than you have: adamant_factotum with op mint_cap, rights, ns_mask and ttl_s, then start its own Parley process with the seal in PARLEY_SEAL. A seal never grants more than its maker has. op revoke_all (owner) ends every seal. A commit by a seal needs COMMIT and every namespace that has uncommitted records or services.
+To give another agent less than you have: adamant_factotum with op mint_cap, rights, ns_mask and ttl_s, then start its own Parley process with the seal in PARLEY_SEAL. A seal never grants more than its maker has. The machine remembers who made which seal, also after a restart: op list_caps shows those made from yours, and op revoke_cap with principal, the id that mint_cap answered, ends one of them and every seal made from it, in processes that run too. Others go on. No snapshot brings an ended seal back. op revoke_all (owner) ends every seal. op journal tells what a seal and those made from it have made durable; the owner can say with for, when making a seal, who asked for it. At most 64 seals are live, each at most 16 steps from the owner. A commit by a seal needs COMMIT and every namespace that has uncommitted records or services.
 With path instead of ns_mask a seal is limited to one part of /web or /kv: /kv/orders/ is everything below, /kv/order-* every key that starts like this, /web/index.html one file. For such a seal other names do not exist, and tools that compare no names refuse it.
 A seal that is wrong, expired or revoked leaves adamant_about and adamant_status.")
 fn about_limits()->Bytes:
-  (@s "Message: 1 MiB, JSON nested at most 16 deep, at most 64 members in an object, no batches. Files: 128, path 2 to 124 printable characters starting with /, at most 192512 bytes of text for one adamant_put_file and 94208 for old and new of adamant_edit_file. Drafts of a seal: 64 files of 3 MiB together. Files and values together: 6160384 bytes. Key-value records: 64, key at most 64 characters, value at most 16384 bytes; control characters other than tab and line ends read back as spaces. adamant_search: a text of 1 to 128 bytes, 100 lines, 200 bytes of each. Services: 16, built-in handlers only. Snapshots: 8. Audit log: the newest 64 entries, and the newest 16 refusals.
+  (@s "Message: 1 MiB, JSON nested at most 16 deep, at most 64 members in an object, no batches. Files: 128, path 2 to 124 printable characters starting with /, at most 192512 bytes of text for one adamant_put_file and 94208 for old and new of adamant_edit_file. Drafts of a seal: 64 files of 3 MiB together. Files and values together: 6160384 bytes. Key-value records: 64, key at most 64 characters, value at most 16384 bytes; control characters other than tab and line ends read back as spaces. adamant_search: a text of 1 to 128 bytes, 100 lines, 200 bytes of each. Services: 16, built-in handlers only. Snapshots: 8. Audit log: the newest 64 entries, and the newest 16 refusals. Journal: the newest 256 durable steps, 64 of them in one answer.
 Paths under /mcp, /api, /_a and /_b are reserved.")
 fn about_security()->Bytes:
   (@s "Authorization, limits and storage decisions are made by the kernel modules of Adamant, the same source as in the ARM64 build. The Lean proofs of that build are about its ARM64 machine code. They say nothing about this program, which BAIFAI's own backend compiles to machine code, with a runtime written in BAIFAI; it is tested, not proven.
@@ -77,7 +77,7 @@ fn tools_kv()->Bytes:
 fn tools_srv()->Bytes:
   (@q ",{'name':'adamant_service_deploy','title':'Deploy a service','description':'Bind a service to the next free port of /srv: a built-in handler and the record it works on. handler_op, with p = param and v = the record as a number: 1 p+v, 2 v+1, 3 hash of p and v, 4 p*v, 5 p limited to 0..v, 6 larger of p and v, 7 v-p if v is at least p; 1, 2, 6 and 7 store the result. module_sha256 is the digest of that handler from adamant_status with full. plumb true lets adamant_plumb run it; kv_read and kv_write open kv_key to it. Needs EXEC on /srv, EXEC on /plumb for plumb, your own rights on /kv for the record, and COMMIT to commit.','inputSchema':{'type':'object','properties':{'route':{'type':'string','description':'/api/<name>, the name of the service'},'handler_op':{'type':'integer','minimum':1,'maximum':7},'module_sha256':{'type':'string'},'kv_key':{'type':'string'},'kv_read':{'type':'boolean'},'kv_write':{'type':'boolean'},'plumb':{'type':'boolean'},'commit':{'type':'boolean'}},'required':['route','handler_op','module_sha256']},'annotations':{'readOnlyHint':false,'destructiveHint':false,'openWorldHint':false}},{'name':'adamant_plumb','title':'Run a service','description':'Send param to the service on port dst_port of /srv, if it was deployed with plumb, and get its result. Needs WRITE on /plumb and every right on /kv that the service uses.','inputSchema':{'type':'object','properties':{'dst_port':{'type':'integer'},'param':{'type':'integer'}},'required':['dst_port']},'annotations':{'readOnlyHint':false,'destructiveHint':false,'openWorldHint':false}},{'name':'adamant_rcpu_eval','title':'Run a handler once','description':'Run a built-in handler (see adamant_service_deploy) once without deploying it. kv_key needs READ on /kv, and WRITE for a handler that stores its result. Needs EXEC on /srv.','inputSchema':{'type':'object','properties':{'handler_op':{'type':'integer','minimum':1,'maximum':7},'param':{'type':'integer'},'kv_key':{'type':'string'},'ns_mask':{'type':'integer'},'module_sha256':{'type':'string'}},'required':['handler_op']},'annotations':{'readOnlyHint':false,'destructiveHint':false,'openWorldHint':false}}")
 fn tools_sys()->Bytes:
-  (@q ",{'name':'adamant_ns_walk','title':'Read a namespace path','description':'Read a path of the namespace. / lists your trees, /web, /kv, /dump, /srv, /plumb and /sys what is in them; /web/<path>, /kv/<prefix>, /dump/<0..7>/web/<path>, /dump/<0..7>/kv/<key>, /factotum/pub, /sys/status and /sys/audit are read. Needs READ on the tree, inside /dump also on /web or /kv.','inputSchema':{'type':'object','properties':{'path':{'type':'string'}},'required':['path']},'annotations':{'readOnlyHint':true,'openWorldHint':false}},{'name':'adamant_audit_logs','title':'Audit log','description':'The hash-chained log of changes, each with the path or key it was about, and the log of refusals. principal: 0 nobody, 1 owner, from 16 the number of a seal. Needs READ on /sys.','inputSchema':{'type':'object','properties':{}},'annotations':{'readOnlyHint':true,'openWorldHint':false}},{'name':'adamant_factotum','title':'Keys and seals','description':'pubkeys: public keys of this machine, READ. sign: Ed25519 signature over ADAMANT-ATTEST-v1 and challenge, SIGN. mint_cap: a capability seal with rights, ttl_s and ns_mask or path for another process (adamant_about topic rights), ADMIN; path limits it to one part of /web or /kv. revoke_all: end every seal, owner only.','inputSchema':{'type':'object','properties':{'op':{'type':'string','enum':['pubkeys','sign','mint_cap','revoke_all']},'challenge':{'type':'string'},'rights':{'type':'integer'},'ns_mask':{'type':'integer'},'path':{'type':'string'},'ttl_s':{'type':'integer'}},'required':['op']},'annotations':{'readOnlyHint':false,'destructiveHint':true,'openWorldHint':false}},{'name':'adamant_system_power','title':'Restart or shut down','description':'Commit your changes, unless commit is false, and restart the machine or shut it down. After a shutdown this process answers nothing but adamant_about until it is started again. Needs UPGRADE on /sys, and COMMIT to commit.','inputSchema':{'type':'object','properties':{'action':{'type':'string','enum':['reboot','shutdown']},'commit':{'type':'boolean'}},'required':['action']},'annotations':{'readOnlyHint':false,'destructiveHint':true,'openWorldHint':false}}")
+  (@q ",{'name':'adamant_ns_walk','title':'Read a namespace path','description':'Read a path of the namespace. / lists your trees, /web, /kv, /dump, /srv, /plumb and /sys what is in them; /web/<path>, /kv/<prefix>, /dump/<0..7>/web/<path>, /dump/<0..7>/kv/<key>, /factotum/pub, /sys/status and /sys/audit are read. Needs READ on the tree, inside /dump also on /web or /kv.','inputSchema':{'type':'object','properties':{'path':{'type':'string'}},'required':['path']},'annotations':{'readOnlyHint':true,'openWorldHint':false}},{'name':'adamant_audit_logs','title':'Audit log','description':'The hash-chained log of changes, each with the path or key it was about, and the log of refusals. principal: 0 nobody, 1 owner, from 16 the number of a seal. Needs READ on /sys.','inputSchema':{'type':'object','properties':{}},'annotations':{'readOnlyHint':true,'openWorldHint':false}},{'name':'adamant_factotum','title':'Keys and seals','description':'pubkeys: public keys of this machine, READ. sign: Ed25519 signature over ADAMANT-ATTEST-v1 and challenge, SIGN. mint_cap: a capability seal with rights, ttl_s and ns_mask or path for another process (adamant_about topic rights), ADMIN; path limits it to one part of /web or /kv. list_caps: the seals made from yours, by whom, and what they may do, ADMIN. revoke_cap: end the seal with number principal, one of those, and every seal made from it, ADMIN. journal: what your seal and those made from it have made durable, or only principal, ADMIN. revoke_all: end every seal, owner only. for, with mint_cap, owner only: who asked for the seal.','inputSchema':{'type':'object','properties':{'op':{'type':'string','enum':['pubkeys','sign','mint_cap','list_caps','revoke_cap','journal','revoke_all']},'challenge':{'type':'string'},'principal':{'type':'integer'},'rights':{'type':'integer'},'ns_mask':{'type':'integer'},'path':{'type':'string'},'ttl_s':{'type':'integer'},'for':{'type':'string'}},'required':['op']},'annotations':{'readOnlyHint':false,'destructiveHint':true,'openWorldHint':false}},{'name':'adamant_system_power','title':'Restart or shut down','description':'Commit your changes, unless commit is false, and restart the machine or shut it down. After a shutdown this process answers nothing but adamant_about until it is started again. Needs UPGRADE on /sys, and COMMIT to commit.','inputSchema':{'type':'object','properties':{'action':{'type':'string','enum':['reboot','shutdown']},'commit':{'type':'boolean'}},'required':['action']},'annotations':{'readOnlyHint':false,'destructiveHint':true,'openWorldHint':false}}")
 fn tools_all()->Bytes:(@j (list Bytes (@tools_open) (@tools_files) (@tools_kv) (@tools_srv) (@tools_sys) (@s "]}")))
 ; Number of the tool $0 (tool_id), or 0 when it is not one of the above.
 fn tool_no(Bytes)->I:
@@ -87,8 +87,13 @@ fn tool_no(Bytes)->I:
 ; --- the state directory ------------------------------------------------------------------------
 ; <directory>/machine, made whole or not at all, by one process:
 ;   key           root key (32), birth in ms (8), instance id
-;   now.<record>  empty; exactly one exists. A commit renames it, so of two commits on the same record one fails.
-;   disk.<record> "PARLEY01", rollback floor (40), seal epoch, last seal, HMAC of these 64 bytes, disk image (hal.bfc)
+;   now.<record>  empty; exactly one exists. Whatever lasts renames it, so of two changes of the same record one fails.
+;   disk.<record> "PARLEY02", rollback floor (40), seal epoch, last seal, length of the table of tasks, length of the journal, name of the
+;                 record that has the disk image (48, empty: this one), HMAC (32), table of tasks (lineage.bfc), journal (journal.bfc),
+;                 and the disk image (hal.bfc) unless another record has it. The HMAC is over everything before the image but itself.
+;                 A seal that is made or ended changes no volume, so its record is short, and names the one with the image. Table and
+;                 journal are not in the image, so no snapshot and no rollback brings an ended task back or removes an entry.
+;                 "PARLEY01" had neither: its seals have no lineage, and all of them have ended.
 ; <record> is <number>-<random>, or 0 until the machine has made its first commit, which is part of its first start: only a
 ; commit reserves the versions that records get.
 fn dir_ok(Bytes I)->B ~ (clamp (- (bytes_len $0) $1) 0 4096):
@@ -114,78 +119,102 @@ fn birth(S)->B eff(fs.read fs.write net clock):
                (if d true
                  (let ((_a (fs_remove (@cat t "/key"))) (_b (fs_remove (@cat t "/now.0"))) (_c (fs_remove t))) false)))))))
 
-; What a record holds besides the disk: it changes exactly when there is something to store.
-fn mark(Os)->Bytes:(@j (list Bytes (@rb $0 296 8) (@rb $0 1552 32) (@rb $0 8 8) (@rb $0 16 8)))
-fn rec_head(Bytes Bytes)->Bytes:
-  (let ((h (bytes_concat (@s "PARLEY01") $1))) (bytes_concat h (@hmac (@sl $0 0 32) (bytes_concat (@s "PARLEY-RECORD") h))))
-fn rec_ok(Bytes Bytes)->B:(== (@sl $1 0 96) (@rec_head $0 (@sl $1 8 64)))
+; What a record holds besides the image: it changes exactly when there is something to store. Its first 40 bytes name the image.
+fn mark(Os)->Bytes:
+  (@j (list Bytes (@rb $0 296 8) (@rb $0 1552 32) (@rb $0 8 8) (@rb $0 16 8) (@st64 (bytes_len (.8 $0))) (@st64 (bytes_len (.9 $0))) (.8 $0) (.9 $0)))
+fn rec_mac(Bytes Bytes)->Bytes:(@hmac (@sl $0 0 32) (bytes_concat (@s "PARLEY-RECORD") $1))
+; What precedes the image in a record: $1 = mark, $2 = the record that has the image, empty: this one.
+fn rec_head(Bytes Bytes S)->Bytes:
+  (let ((h (@j (list Bytes (@s "PARLEY02") (@sl $1 0 72) (@fit (@s $2) 48)))) (b (@from $1 72))) (@j (list Bytes h (@rec_mac $0 (bytes_concat h b)) b)))
+fn rec_old(Bytes)->B:(@has $0 0 (@s "PARLEY01"))
+; Length of what precedes the image, in a record that rec_ok accepts.
+fn rec_len(Bytes)->I:(if (@rec_old $0) 96 (w+ 160 (w+ (@ld64 $0 64) (@ld64 $0 72))))
+fn rec_ok(Bytes Bytes)->B:
+  (if (@rec_old $1) (== (@sl $1 64 96) (@rec_mac $0 (@sl $1 0 64)))
+    (if (& (@has $1 0 (@s "PARLEY02")) (& (@lin_size (@ld64 $1 64)) (@jrn_size (@ld64 $1 72))))
+      (== (@sl $1 128 160) (@rec_mac $0 (bytes_concat (@sl $1 0 128) (@sl $1 160 (@rec_len $1))))) false))
+; The record that has the image, empty: this one.
+fn rec_img(Bytes)->S:(if (@rec_old $0) "" (let ((n (@sl $0 80 128))) (@txt (@sl n 0 (@find n b"00" 0)))))
+; State $0 with what precedes the image in record $1.
+fn with_head(Os Bytes)->Os:
+  (let ((o (@w (@w $0 8 (@ld64 $1 48)) 16 (@ld64 $1 56))) (e (w+ 160 (@ld64 $1 64))))
+    (if (@rec_old $1) (@wlin o b"") (@wjrn (@wlin o (@sl $1 160 e)) (@sl $1 e (@rec_len $1)))))
 ; Time of the machine: microseconds since its birth, the same for every process, so seals expire in all of them.
 fn ticks(Bytes I)->I:(let ((d (- $1 (@ld64 $0 32)))) (if (< d 0) 0 (* (if (> d 4000000000000) 4000000000000 d) 1000)))
-; Start the machine of key file $0 from record $1 (empty: new). $2 = fresh random bytes, $3 = now.
+; Start the machine of key file $0 from record $1 (empty: new) and disk image $2. $3 = fresh random bytes, $4 = now.
 ; Attestation and seal keys come from the root key, so they are the same in every process; nonces do not.
-fn start(Bytes Bytes Bytes I)->Os:
+fn start(Bytes Bytes Bytes Bytes I)->Os:
   (let ((root (@sl $0 0 32)) (rec (> (bytes_len $1) 0)) (fl (if rec (@sl $1 8 48) (@zeros 40)))
-        (o (@boot (@from $1 96) (@hmac root (@s "PARLEY-KEYS")) (@from $0 40) (@ticks $0 $3) (bytes_concat root fl) b""))
-        (p (if rec (@w (@w o 8 (@ld64 $1 48)) 16 (@ld64 $1 56)) o)))
-    (tup (@put (.0 p) 1232 (@hmac root (bytes_concat (@s "PARLEY-NONCES") $2))) (.1 p) (.2 p) (.3 p) (.4 p) b"" (.6 p) (.7 p)))
+        (o (@boot $2 (@hmac root (@s "PARLEY-KEYS")) (@from $0 40) (@ticks $0 $4) (bytes_concat root fl) b"")) (p (if rec (@with_head o $1) o)))
+    (tup (@put (.0 p) 1232 (@hmac root (bytes_concat (@s "PARLEY-NONCES") $3))) (.1 p) (.2 p) (.3 p) (.4 p) b"" (.6 p) (.7 p) (.8 p) (.9 p)))
 
-fn set_os(Pl Os)->Pl:(tup (.0 $0) (.1 $0) (.2 $0) $1 (.4 $0) (.5 $0))
-fn stop(Pl S Bytes)->Pl:(tup (.0 $0) (.1 $0) $1 (@blank) (.4 $0) $2)
+fn set_os(Pl Os)->Pl:(tup (.0 $0) (.1 $0) (.2 $0) $1 (.4 $0) (.5 $0) (.6 $0))
+fn stop(Pl S Bytes)->Pl:(tup (.0 $0) (.1 $0) $1 (@blank) (.4 $0) $2 "")
 ; Are there records, services or settings that nobody has committed? They changed the volume of this process, so it cannot take
 ; over a newer one. Drafts can: each one remembers what it was made from.
 fn is_dirty(Pl)->B:(!= (@r (.3 $0) 1000) 0)
-; Remove records that can no longer be in force: those numbered up to $2 except $1. A process that is still writing one of these
-; has lost already, because now.<record> has moved on.
-fn sweep(S S I Bytes I)->I eff(fs.write) ~ (clamp (- (bytes_len $3) $4) 0 1073741824):
-  (let ((i (@find $3 (@s "\ndisk.") $4)))
+; Remove records that can no longer be in force: those numbered up to $3 except $1 and $2, which has its image. A process that is still
+; writing one of these has lost already, because now.<record> has moved on.
+fn sweep(S S S I Bytes I)->I eff(fs.write) ~ (clamp (- (bytes_len $4) $5) 0 1073741824):
+  (let ((i (@find $4 (@s "\ndisk.") $5)))
     (if (< i 0) 0
-      (let ((e (@find $3 b"0a" (+ i 1))) (x (@sl $3 (+ i 6) e)))
-        (if (<= e $4) 0
-          (let ((_r (if (& (!= x (@s $1)) (<= (@u64 x) $2)) (@sure (fs_remove (@m_path $0 (@cat "disk." (@txt x))))) false))) (@sweep $0 $1 $2 $3 e))))))
+      (let ((e (@find $4 b"0a" (+ i 1))) (x (@sl $4 (+ i 6) e)))
+        (if (<= e $5) 0
+          (let ((_r (if (& (& (!= x (@s $1)) (!= x (@s $2))) (<= (@u64 x) $3)) (@sure (fs_remove (@m_path $0 (@cat "disk." (@txt x))))) false))) (@sweep $0 $1 $2 $3 $4 e))))))
 ; Store machine $1 as the successor of the record that runs: (outcome, state). 0 = stored, 1 = another process was first,
-; 2 = not stored, 3 = stored, but the drive did not confirm it.
+; 2 = not stored, 3 = stored, but the drive did not confirm it. The image is written only when a volume has changed.
 fn keep(Pl Os)->(* I Pl) eff(fs.read fs.write):
-  (if (== (@mark (.3 $0)) (@mark $1)) (tup 0 (@set_os $0 $1))
-    (let ((n (+ (@u64 (@s (.2 $0))) 1)) (f (@rand32)) (id (@cat (i64_to_str n) (@cat "-" (@txt (@hexb (@sl f 0 8)))))) (d (@m_path (.0 $0) (@cat "disk." id)))
-          (nx (tup (.0 $0) (.1 $0) id $1 (.4 $0) b"")))
-      (if (| (== (@r $1 32) 2) (!= (bytes_len f) 32)) (tup 2 $0)
-        (match (fs_write d (bytes_concat (@rec_head (.1 $0) (@mark $1)) (@disk_image $1)) false)
-          ((_) (let ((_x (fs_remove d))) (tup 2 $0)))
-          ((_) (match (fs_rename (@m_path (.0 $0) (@cat "now." (.2 $0))) (@m_path (.0 $0) (@cat "now." id)))
-                 ((_) (if (== (@token (.0 $0) 50) id) (tup 3 nx) (let ((_x (fs_remove d))) (tup 2 $0))))
-                 ((b) (if b
-                        (let ((_x (@sweep (.0 $0) id n (match (fs_read (@cat "@dir:" (@m_path (.0 $0) ""))) ((_) b"") ((l) (bytes_concat b"0a" l))) 0))) (tup 0 nx))
-                        (let ((_x (fs_remove d))) (tup 1 $0))))))))))
+  (let ((was (@mark (.3 $0))) (is (@mark $1)))
+    (if (== was is) (tup 0 (@set_os $0 $1))
+      (let ((n (+ (@u64 (@s (.2 $0))) 1)) (f (@rand32)) (id (@cat (i64_to_str n) (@cat "-" (@txt (@hexb (@sl f 0 8)))))) (d (@m_path (.0 $0) (@cat "disk." id)))
+            (im (if (== (@sl was 0 40) (@sl is 0 40)) (.6 $0) "")) (nx (tup (.0 $0) (.1 $0) id $1 (.4 $0) b"" (if (== im "") id im))) (h (@rec_head (.1 $0) is im)))
+        (if (| (== (@r $1 32) 2) (!= (bytes_len f) 32)) (tup 2 $0)
+          (match (fs_write d (if (== im "") (bytes_concat h (@disk_image $1)) h) false)
+            ((_) (let ((_x (fs_remove d))) (tup 2 $0)))
+            ((_) (match (fs_rename (@m_path (.0 $0) (@cat "now." (.2 $0))) (@m_path (.0 $0) (@cat "now." id)))
+                   ((_) (if (== (@token (.0 $0) 50) id) (tup 3 nx) (let ((_x (fs_remove d))) (tup 2 $0))))
+                   ((b) (if b
+                          (let ((_x (@sweep (.0 $0) id (.6 nx) n (match (fs_read (@cat "@dir:" (@m_path (.0 $0) ""))) ((_) b"") ((l) (bytes_concat b"0a" l))) 0))) (tup 0 nx))
+                          (let ((_x (fs_remove d))) (tup 1 $0)))))))))))
 
 ; First commit of the new machine $0, unless another process makes it.
 fn first(Pl I)->Pl eff(fs.read fs.write clock) ~ (clamp $1 0 100):
   (let ((c (@commit (.3 $0) (@settled (.3 $0)) 11 (@own_grant))) (k (if (== (.1 c) 1) (@keep $0 (.0 c)) (tup 2 $0))))
     (case (.0 k) (0 (.1 k)) (1 (if (<= $1 0) (@stop $0 "" (@no "busy" "Other processes kept starting this machine; try again.")) (@load $0 (- $1 1))))
       (_ (@stop $0 "" (@no "storage_unavailable" "The state directory cannot be written.")))))
-; Load the record in force. $1 = attempts left: a record can be replaced between finding its name and reading it.
-fn load(Pl I)->Pl eff(fs.read fs.write clock) ~ (clamp $1 0 100):
-  (let ((t (@token (.0 $0) 50)) (k (match (fs_read (@m_path (.0 $0) "key")) ((_) b"") ((b) b))) (f (@rand32))
-        (r (if (| (== t "") (== t "0")) b"" (match (fs_read (@m_path (.0 $0) (@cat "disk." t))) ((_) b"") ((b) b)))))
+; The record in force: (name, content), or ("", empty) when it cannot be read; "0" has none. A record can be replaced between finding its
+; name and reading it.
+fn newest(S I)->(* S Bytes) eff(fs.read) ~ (clamp $1 0 100):
+  (let ((t (@token $0 50)))
+    (if (| (== t "") (== t "0")) (tup t b"")
+      (match (fs_read (@m_path $0 (@cat "disk." t))) ((_) (if (<= $1 0) (tup "" b"") (@newest $0 (- $1 1)))) ((b) (tup t b)))))
+; Load the record in force. $1 = attempts left
+fn load(Pl I)->Pl eff(fs.read fs.write clock) ~ (clamp $1 0 100):(@load_x $0 (@newest (.0 $0) 50) (- $1 1))
+fn load_x(Pl (* S Bytes) I)->Pl eff(fs.read fs.write clock) ~ (clamp $2 0 100):
+  (let ((t (.0 $1)) (r (.1 $1)) (new (== t "0")) (k (match (fs_read (@m_path (.0 $0) "key")) ((_) b"") ((b) b))) (f (@rand32)))
     (if (| (< (bytes_len k) 41) (!= (bytes_len f) 32)) (@stop $0 "" (@no "storage_unavailable" "The key file of the state directory cannot be read."))
-      (if (== t "") (@stop $0 "" (@no "storage_unavailable" "The state directory has no current record."))
-        (if (& (!= t "0") (== (bytes_len r) 0))
-          (if (<= $1 0) (@stop $0 "" (@no "storage_unavailable" "The current record cannot be read.")) (@load $0 (- $1 1)))
-          (if (& (!= t "0") (! (@rec_ok k r))) (@stop $0 "" (@no "storage_damaged" "The current record is damaged or belongs to another key. Nothing was changed."))
-            (let ((p (tup (.0 $0) k t (@start k r f (clock_now)) (.4 $0) b""))) (if (!= t "0") p (if (<= $1 0) (@stop $0 "" (@no "busy" "Other processes kept starting this machine; try again.")) (@first p (- $1 1))))))))))
-; The machine as of now: started if it does not run, and loaded again when another process has committed. Drafts are kept. When
-; this process has uncommitted records or services it stays where it is; then its next commit fails and says why. What such a process still takes over is the seal epoch, so that a
-; revocation counts there too; if the record in force cannot be read, no seal is valid for this call.
-fn epoch(S I)->I eff(fs.read) ~ (clamp $1 0 100):
-  (match (fs_read (@m_path $0 (@cat "disk." (@token $0 50))))
-    ((_) (if (<= $1 0) 0 (@epoch $0 (- $1 1))))
-    ((b) (if (@has b 0 (@s "PARLEY01")) (@ld64 b 48) 0)))
+      (if (== t "") (@stop $0 "" (@no "storage_unavailable" "The state directory has no current record that can be read."))
+        (if (& (! new) (! (@rec_ok k r))) (@damaged $0)
+          (let ((im (if new "" (@rec_img r))) (h (if (== im "") r (match (fs_read (@m_path (.0 $0) (@cat "disk." im))) ((_) b"") ((b) b)))))
+            (if (& (! new) (== (bytes_len h) 0))
+              (if (<= $2 1) (@stop $0 "" (@no "storage_unavailable" "The disk image of the current record cannot be read.")) (@load $0 (- $2 1)))
+              (if (& (!= im "") (! (@rec_ok k h))) (@damaged $0)
+                (let ((p (tup (.0 $0) k t (@start k r (if new b"" (@from h (@rec_len h))) f (clock_now)) (.4 $0) b"" (if (== im "") t im))))
+                  (if (! new) p (if (<= $2 1) (@stop $0 "" (@no "busy" "Other processes kept starting this machine; try again.")) (@first p (- $2 1))))))))))))
+fn damaged(Pl)->Pl:(@stop $0 "" (@no "storage_damaged" "The current record is damaged or belongs to another key. Nothing was changed."))
+; The machine as of now: started if it does not run, and brought up to the record in force. If that one has the image that runs, only seals,
+; tasks or the journal have changed, and they are taken over; what this process has not committed can still be committed. Otherwise
+; another process has committed: the machine is loaded again, with the drafts kept. When this process has uncommitted records or services
+; it stays where it is; then its next commit fails and says why. Such a process still takes over seals and tasks, so that a revocation counts
+; there too; if the record in force cannot be read, no seal is valid for this call.
 fn fresh(Pl)->Pl eff(fs.read fs.write net clock):
   (if (== (.2 $0) "off") $0
-    (if (!= (bytes_len (.5 $0)) 0) (@fresh_1 $0)
-      (if (== (.2 $0) "") (@fresh_1 $0)
-        (if (== (@token (.0 $0) 50) (.2 $0)) $0
-          (if (@is_dirty $0) (@set_os $0 (@w (.3 $0) 8 (@epoch (.0 $0) 20)))
-            (let ((p (@load $0 50))) (if (!= (bytes_len (.5 p)) 0) p (@set_os p (@dirt (@wdrafts (.3 p) (.2 (.3 $0))))))))))))
+    (if (| (!= (bytes_len (.5 $0)) 0) (== (.2 $0) "")) (@fresh_1 $0)
+      (if (== (@token (.0 $0) 50) (.2 $0)) $0
+        (let ((x (@newest (.0 $0) 50)) (ok (@rec_ok (.1 $0) (.1 x))))
+          (if (if ok (== (@rec_img (.1 x)) (.6 $0)) false) (tup (.0 $0) (.1 $0) (.0 x) (@with_head (.3 $0) (.1 x)) (.4 $0) b"" (.6 $0))
+            (if (@is_dirty $0) (@set_os $0 (if ok (@with_head (.3 $0) (.1 x)) (@wlin (@w (.3 $0) 8 0) b"")))
+              (let ((p (@load_x $0 x 50))) (if (!= (bytes_len (.5 p)) 0) p (@set_os p (@dirt (@wdrafts (.3 p) (.2 (.3 $0)))))))))))))
 fn fresh_1(Pl)->Pl eff(fs.read fs.write net clock):
   (match (fs_read (@m_path (.0 $0) "key"))
     ((_) (let ((_b (@birth (.0 $0)))) (@load $0 50)))
@@ -216,7 +245,7 @@ fn use(Pl I Bytes I)->(* Pl I Bytes) eff(fs.read fs.write net clock) ~ (clamp $3
         (if (& (& all (!= (.3 t) 200)) (& (!= (@r o 952) 0) (@is_dirty p))) (tup (@stop p "" b"") 200 (bytes_concat (@t_rollback_ok) (@s "0}")))
         (case (.0 k)
           (0 (if (& all (== (.1 t) 200)) (tup (@stop n "" b"") 200 x) (@power n (.1 t) x)))
-          (1 (if (@is_dirty p) (tup n 409 (@no "other_session_committed" "Another process has committed since you wrote a record or service. Nothing of this call was kept; your uncommitted changes are still there. Call adamant_rollback without path, read again, write again."))
+          (1 (if (if (@is_dirty p) (== (.2 (@fresh p)) (.2 p)) false) (tup n 409 (@no "other_session_committed" "Another process has committed since you wrote a record or service. Nothing of this call was kept; your uncommitted changes are still there. Call adamant_rollback without path, read again, write again."))
                (if (<= $3 0) (tup n 409 (@no "busy" "Other processes kept committing first. Nothing was changed; try again."))
                  (@use n $1 $2 (- $3 1)))))
           (3 (tup n 507 (@no "commit_unconfirmed" "The change is in place, but the drive did not confirm it: a power failure may undo it.")))
@@ -331,7 +360,7 @@ fn line(Pl Bytes)->(* Pl Bytes) eff(fs.read fs.write net clock):
 fn env(S)->(* B Bytes) eff(fs.read):(match (fs_read (@cat "@env:" $0)) ((_) (tup false b"")) ((v) (tup true v)))
 ; $0 = state directory, $1 = the seal as given: one that is there but empty is a wrong seal, not the owner.
 fn open(Bytes (* B Bytes))->Pl:
-  (let ((r (tup (@txt $0) b"" "" (@blank) (if (& (.0 $1) (== (bytes_len (.1 $1)) 0)) b"00" (.1 $1)) b"")))
+  (let ((r (tup (@txt $0) b"" "" (@blank) (if (& (.0 $1) (== (bytes_len (.1 $1)) 0)) b"00" (.1 $1)) b"" "")))
     (if (@dir_ok $0 0) r (@stop r "off" (@no "no_state_directory" "Set PARLEY_DIR, or HOME, to an absolute path of at most 800 bytes without control characters."))))
 fn serve_init()->Pl eff(fs.read):
   (let ((d (@env "PARLEY_DIR")) (h (@env "HOME")))

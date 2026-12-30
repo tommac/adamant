@@ -1,0 +1,47 @@
+; Tests of kernel/tasks.bfc. `make tasks` proves the promises of the module and runs these.
+; Every single right (bit 0..8) and namespace (24..31) that the maker lacks is refused, and every one it has is admitted.
+fn one_bit(I I)->I:(sadd $0 (@bit_case $1 (<< 1 $1)))
+fn bit_case(I I)->I:(b2i (& (== (@ask (@seal_of (bxor 4278190591 $1)) (@seal_of $1)) 403) (== (@ask (@seal_of $1) (@seal_of $1)) 200)))
+; An agent's word with the bits $0
+fn seal_of(I)->I:(bor $0 (@cap_pack 0 9 0 1))
+fn ask(I I)->I:(@task_admit $0 $1 0 0 16 17 1 1)
+fn W()->I:(@cap_pack 75 9 11 1)
+fn C()->I:(@cap_child (@W) 511 255 1)
+test bits:(do
+  (assert (== (fold (range 0 9) 0 @one_bit) 9))
+  (assert (== (fold (range 24 8) 0 @one_bit) 8)))
+test less:(do
+  (assert (== (@ask (@W) (@C)) 200))
+  (assert (== (@ask (@W) (@cap_child -1 511 255 1)) 403))
+  (assert (== (@ask (@cap_limit (@W)) (@C)) 403))
+  (assert (== (@ask (@W) (putbits (@C) 16 8 1)) 403))
+  (assert (== (@ask (@W) (putbits (@C) 32 8 1)) 403))
+  (assert (== (@ask (@W) (putbits (@C) 56 1 0)) 403))
+  (assert (== (@task_admit -1 (@cap_child -1 511 255 1) 0 0 1 16 0 0) 200)))
+test ends:(do
+  (assert (== (@task_admit (@W) (@C) 100 0 16 17 1 1) 403))
+  (assert (== (@task_admit (@W) (@C) 100 101 16 17 1 1) 403))
+  (assert (== (@task_admit (@W) (@C) 100 100 16 17 1 1) 200))
+  (assert (== (@task_admit (@W) (@C) 0 5 16 17 1 1) 200)))
+test numbers:(do
+  (assert (== (@task_admit (@W) (@C) 0 0 17 17 1 1) 409))
+  (assert (== (@task_admit (@W) (@C) 0 0 0 17 1 1) 409))
+  (assert (== (@task_admit (@W) (@C) 0 0 -5 17 1 1) 409))
+  (assert (== (@task_admit (@W) (@C) 0 0 16 4294967295 1 1) 200))
+  (assert (== (@task_admit (@W) (@C) 0 0 16 4294967296 1 1) 409))
+  (assert (== (@task_admit -1 (@C) 0 0 1 15 0 0) 409)))
+test places:(do
+  (assert (== (@task_admit (@W) (@C) 0 0 16 17 15 63) 200))
+  (assert (== (@task_admit (@W) (@C) 0 0 16 17 16 1) 422))
+  (assert (== (@task_admit (@W) (@C) 0 0 16 17 -1 1) 422))
+  (assert (== (@task_admit (@W) (@C) 0 0 16 17 1 64) 507))
+  (assert (== (@task_admit (@W) (@C) 0 0 16 17 1 -1) 507)))
+test way:(do
+  (assert (== (@task_root 1 0 16) 16))
+  (assert (== (@task_root 17 16 18) 16))
+  (assert (== (@task_step 16 1 0) 1))
+  (assert (== (@task_step 18 17 1) 2))
+  (assert (== (@task_step 18 17 0) 0))
+  (assert (== (@task_step 18 18 1) 0))
+  (assert (== (@task_step 18 19 1) 0))
+  (assert (== (@task_step 18 0 1) 0)))

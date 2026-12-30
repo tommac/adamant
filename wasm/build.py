@@ -29,10 +29,10 @@ BAIFAI = Path(os.environ.get("BAIFAI_ROOT", ROOT.parent / "baifai"))
 OUT = ROOT / "target/wasm"
 # Left out: modules for hardware a browser tab does not have (boot-time self-reassembler, scheduler,
 # network, DNS). Of net/firewall only the check of a rule before it is stored is used.
-KERNEL = """kernel/core kernel/capabilities kernel/supervisor kernel/plan9_ns fs/merkle_cow fs/snapshots
+KERNEL = """kernel/core kernel/capabilities kernel/tasks kernel/supervisor kernel/plan9_ns fs/merkle_cow fs/snapshots
 db/kv_store crypto/sha2 crypto/x25519_ed25519 crypto/chacha20_poly1305 crypto/tls13 net/firewall
 services/beacon/server services/runtime/app_vm services/mcp/control_plane""".split()
-HAL = "lib crypto x509 text tab site authority hal ledger json tools http ui".split()
+HAL = "lib crypto x509 text tab site authority hal ledger journal json tools lineage http ui".split()
 
 
 def run(cmd: list, **kw) -> str:

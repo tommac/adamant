@@ -284,6 +284,42 @@
       "observation": "Building 1.2.1 with BAIFAI 2.2.0 as host, `build-total` of the 216-function kernel stopped at 2.2.0's default limit of 8 GiB. With the limit raised it took 213 s and 10.7 GiB at the peak, against 33 s and 12.6 GiB with the pinned 2.0.0, and gave the same module. Its reply left out the 216 certificate rows that the build checks unless asked with `--full`, which 2.0.0 refuses, so the build asks twice when the host is old. GitHub's Linux machine has 16 GB, so two such proofs cannot run at once there.",
       "proposal": "Prove a module one function at a time, keeping only the certificates of the functions already proven, so that memory follows the largest function and not the whole module. Let a request name the rows it needs, such as `--rows certificates`, and let a host that keeps rows out say so in a field that old hosts never write, so that a caller can tell a short reply from a whole one without asking twice.",
       "acceptance_test": "`build-total` of the 1.2.1 kernel stays under 2 GiB at the peak and under 60 s on an Apple M-series core, and gives the module that 2.0.0 gives. A reply asked for `--rows certificates` lists 216 certificates; a reply that leaves rows out names how many, and the build refuses it."
+    },
+    {
+      "iteration": 25,
+      "id": "BFC-GATE-CASES-036",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "The strict gate gives up on promises that are true and small. It does not prove `fn task_root(I I I)->I ! (if (== $0 1) (== $ret $2) (== $ret $1)):(if (== $0 1) $2 $1)`, where the promise repeats the body. Seven of nine rules of kernel/tasks.bfc written with nested `sel` stayed unproven, the same rules with `if` and named predicates were proven. A caller that met its callee's precondition word for word was refused, because the ten conditions before the call were too many cases; moving them into a function of their own was enough. Each refusal only said that a deductive proof is required, not which promise, which path or which limit.",
+      "proposal": "Prove a promise by the path that the body takes: under each condition of the body, simplify the promise with that condition and compare. Treat `sel` like `if`. A precondition that is literally among the facts of a path is met without looking at the other facts. When the gate gives up, name the clause, the path and the limit that was reached.",
+      "acceptance_test": "task_root with the promise above, and the first version of kernel/tasks.bfc with nested `sel`, pass `build-total`. A function with ten independent conditions before a guarded call passes when its own precondition is the callee's. A wrong promise is still refused, with the clause and the path in the message."
+    },
+    {
+      "iteration": 25,
+      "id": "BFC-GATE-BITS-037",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "Rights are sets of bits, and what matters is that one set is inside another. The gate does not follow from `(== (band (bxor $0 -1) (band $1 M)) 0)` that a right absent in $0 is absent in $1, nor that `inside` is transitive. So the kernel proves that a task has no more rights than its maker, but not that it has no more than the owner of the whole chain. That last step is only tested.",
+      "proposal": "A decision procedure for `band`, `bor`, `bxor` and constant shifts bit by bit: such a claim holds for 64-bit words when it holds for every single bit, which is a finite check.",
+      "acceptance_test": "`fn inside_chain(I I I)->B ? (& (@task_within $0 $1) (@task_within $1 $2)) ! $ret:(@task_within $0 $2)` passes `build-total`. The same with $0 and $2 exchanged in the body is refused with a counterexample."
+    },
+    {
+      "iteration": 25,
+      "id": "BFC-BRACKETS-038",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "22 declarations written for this change had one closing bracket too many at their end, and every program with one failed to build. The compiler reports the first one and stops, so without a checker of its own each of them costs a build.",
+      "proposal": "Let the parser close a declaration at the next line that starts one, and report every declaration with surplus or missing brackets in one answer, with the place and the text that repairs it. A flag applies the repairs that only remove brackets after a declaration that is already complete.",
+      "acceptance_test": "A file with one surplus bracket in each of ten functions gives ten diagnostics in one build. With the flag it builds, and the result is the same module as from the file without them."
+    },
+    {
+      "iteration": 26,
+      "id": "BFC-PROOF-REACH-039",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "The machine's state got two more fields. A function that uses neither of them, and that had not changed, was no longer proven: E_TOTAL_UNPROVEN, with a sampling pass as its only reason. The same function with the state modelled in 7 and 8 fields was proven, in 9 and 10 it was not, although functions with more arguments were. An agent reads that as a missing check and looks for it. The way out was to move the parts that need no proof into another function.",
+      "proposal": "Prove each obligation over the values it depends on only. A field of a tuple that the function hands on or never reads does not count towards the size of the proof. When the search still ends early, answer with a code of its own, E_PROOF_LIMIT, that names the limit, how far it was passed and the obligation, so that it can't be mistaken for a claim that may be false.",
+      "acceptance_test": "wasm/gate.py's module for mcp_do as it was before iteration 26 is proven with the state in 8, 10 and 20 fields, in about the same time. A function that is too large gives E_PROOF_LIMIT with the limit; one whose precondition is really missing gives a counterexample or E_TOTAL_UNPROVEN, not E_PROOF_LIMIT."
     }
   ],
   "baifai_evolution_receipt_id": "8c5474942e0c8eaf73aba38ead1445227b0b9bd18dc1212affa79a3071519fab",

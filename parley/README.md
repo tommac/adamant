@@ -51,16 +51,27 @@ counters and the like, use `cas_mode` 1 with `expected_version`.
 
 To give another agent less than you have, mint a seal with `adamant_factotum` (`op: mint_cap`) and start its Parley with the seal in
 `PARLEY_SEAL`. With `path` instead of `ns_mask` the seal is limited to one part of `/web` or `/kv`, for example `/kv/orders/`.
-`revoke_all` ends all seals at once, also in processes that are already running.
+The machine remembers who made which seal, also after a restart: `list_caps` shows the seals made from yours, and `revoke_cap` with
+`principal`, the `id` that `mint_cap` answered, ends one of them and every seal made from it. Others go on. `revoke_all` ends all seals at
+once. All of this counts at once, also in processes that are already running, and no rollback or restored snapshot brings an ended seal
+back. At most 64 seals are live, each at most 16 steps from the owner.
+
+`op: journal` shows the newest durable steps of the caller and of the seals made from its own: commits, snapshots, and seals made or
+ended, each with its time, principal, result and cost. An entry lasts together with its step, and no rollback or restored snapshot
+removes it. The owner can say with `for`, when it mints a seal, who asked for it. This is the first part of [a larger goal](../docs/AGENT_OS_GOAL.md).
+
+**Seals from version 1.2.0 and earlier end with this version.** Their machine did not write down who made them, so they can't be checked.
+Mint new ones. Files, records and everything else are kept. Once this version has written to a state directory, 1.2.0 reports it as damaged
+and changes nothing.
 
 ## State directory
 
-`<PARLEY_DIR>/machine/`, mode 0700, holds three files:
+`<PARLEY_DIR>/machine/`, mode 0700, holds three or four files:
 
 | File | Contents |
 |---|---|
 | `key` | 32 random bytes from which every other key is derived, the time of birth and the instance id |
-| `disk.<record>` | the volume in Adamant's format 2, with its rollback floor, seal epoch and an HMAC |
+| `disk.<record>` | a head with the rollback floor, seal epoch, the table of who made which seal, the journal and an HMAC, then the volume in Adamant's format 2. When only the head has changed, the file has the name of the record with the volume instead, and that one stays |
 | `now.<record>` | empty; its name says which record is in force |
 
 A commit writes a new `disk.` file, flushes it and renames `now.<old>` to `now.<new>`. The rename succeeds for one process only and is the
@@ -71,7 +82,7 @@ moment of the commit.
 | Part | Written in |
 |---|---|
 | Kernel policy, from `kernel/`, `fs/`, `db/`, `crypto/`, `net/` and `services/`, unchanged | BAIFAI |
-| Storage, cryptography, tools, JSON: `../wasm/{lib,crypto,x509,text,authority,hal,ledger,json,tools}.bfc`, shared with the browser build | BAIFAI |
+| Storage, cryptography, tools, JSON: `../wasm/{lib,crypto,x509,text,authority,hal,ledger,json,tools,lineage}.bfc`, shared with the browser build | BAIFAI |
 | MCP over standard input and output, state directory: `parley.bfc`, `main.bfc` | BAIFAI |
 | Tests: `check.bfc` | BAIFAI |
 | Compiler, and the backend that writes the finished and signed program: `toolchain/native.bfc` in the BAIFAI repository | BAIFAI |
@@ -98,7 +109,8 @@ Once per new machine Parley runs `/bin/mkdir -m 700`, because BAIFAI cannot yet 
   programs for macOS.
 - **Only on the same computer.** An agent elsewhere needs a connection that carries standard input and output, such as SSH.
 - Seals expire by the computer's clock. Setting it back makes them last longer.
-- Private-key arithmetic is not constant time. Drafts and audit entries since the last commit are lost when the process ends.
+- Private-key arithmetic is not constant time. Drafts and audit entries since the last commit are lost when the process ends. What made
+  something last is in the journal, which loses nothing.
 - Control characters in key-value records, other than tab and line ends, read back as spaces.
 
 ## Tests
@@ -111,6 +123,10 @@ The tests are written in BAIFAI. They cover:
 
 - the protocol, seals, seals for one path, drafts, search, resources, several sessions at once, and damaged messages
 - processes that race to create a machine, and to raise one counter
-- damaged key and volume files
+- who made which seal: four runs of 100 random mints, endings and restored snapshots, each step on a machine just loaded from the disk,
+  against a model of what has to be live, with exactly one journal entry for each durable step; a full table; records of the format before; and tables with a broken way to the owner
+- the journal: who may read which entries, more than it keeps, and a process with uncommitted records while another one makes seals
+- damaged key, head and volume files, and a missing one of each
 - a disk that kills the process or fails at any one step of four commits: what is found afterwards is always a whole state, and never
-  one older than the last commit that was reported as durable. Each step there is flushed to the disk as in normal use
+  one older than the last commit that was reported as durable. The same while seals are made and ended: whatever was answered is in the
+  table and in the journal. Each step there is flushed to the disk as in normal use

@@ -126,6 +126,8 @@ The volume keeps the 64 newest changes, as format 2 defines. The 16 newest refus
 - Every entry names the status, the caller and the request. A gap in `seq` means that older entries were replaced.
 - Restoring a snapshot keeps both lists.
 - Entries are stored with the next volume. Reloading the page drops the entries since then.
+- The table of seals and the journal of durable steps (`op: journal` of `adamant_factotum`) are not stored. Reloading the page ends all seals
+  and starts an empty journal. Parley stores both.
 - Not logged: reads that succeed, calls with bad arguments, and visitors' calls to services under `/api/`.
 
 ARM64 has one list for both. It stops recording refusals when 16 of its 64 entries are refusals, and counts the rest. `tests/ledger_arm64.bfc` reproduces that, so that the comparison below can require equal bytes.

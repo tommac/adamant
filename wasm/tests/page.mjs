@@ -28,8 +28,8 @@ await chrome(pathToFileURL(page).href, 240, async ({ visitor, problems }) => {
   const a = await tab();
   check('a new page boots a machine', await a.load(), await a.see());
   const first = await a.stored();
-  check('it is claimed, and disk, root key, floor and owner token are stored', /^[0-9a-f]{48}$/.test(first.token) && first.nvram.length === 144 && first.disk.startsWith(Buffer.from('ADMNTDS2').toString('hex')) && await a.reg(24) === 3, first.token?.length);
-  check('the stored floor names the volume on the stored disk', Number(Buffer.from(first.nvram, 'hex').readBigUInt64LE(32)) === await a.reg(288) && first.disk.includes(first.nvram.slice(80)));
+  check('it is claimed, and disk, root key, floor and owner token are stored', /^[0-9a-f]{48}$/.test(first.token) && first.nvram.length === 144 && first.disk.startsWith(Buffer.from('ADMNTDS2').toString('hex')) && await a.reg(24) === 3, [first.token?.length, await a.see()]);
+  check('the stored floor names the volume on the stored disk', first.nvram && Number(Buffer.from(first.nvram, 'hex').readBigUInt64LE(32)) === await a.reg(288) && first.disk.includes(first.nvram.slice(80)));
   await a.put('/kept.html', 'kept text');
   check('a staged file is not stored', same(await a.stored(), first));
   await a.commit();
@@ -65,7 +65,7 @@ await chrome(pathToFileURL(page).href, 240, async ({ visitor, problems }) => {
   // The reserved record versions are used up: the disk gets a new volume, but nobody has committed anything.
   await a.put('/draft.html', 'draft');
   const old = await a.stored(), counted = await a.reg(200);
-  await a.run(`const [p] = span(state); new DataView(ex.memory.buffer).setBigUint64(p + 80 + 312, ex.os_reg(state, 944n), true)`);
+  await a.run(`const [p] = span(state); new DataView(ex.memory.buffer).setBigUint64(p + 88 + 312, ex.os_reg(state, 944n), true)`);
   await a.send({ do: 'kv', key: 'k', value: 'v', ver: '' });
   check('reserving versions stores a disk without a commit', /Done: HTTP 200/.test((await a.see()).notice) && (await a.stored()).disk !== old.disk && await a.reg(200) === counted && /not live yet/.test(await a.run(`return document.querySelector('.state.dirty')?.textContent`)), await a.see());
   check('and the drafts are not in it', await a.reload() && !(await a.see()).files.includes('/draft.html') && await a.reg(112) === 0 && await a.reg(24) === 3 && await a.reg(32) === 1, await a.see());
