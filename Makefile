@@ -134,6 +134,14 @@ $(BARE)/adamant.img $(BARE)/units.img: $(BARE)/%.img: $(BARE_SRC) $(BARE)/native
 	$(call BARE_GUEST,$(BARE)/$*.bfc,$(BARE)/$*.bf)
 	$(BARE)/native --checked $(BARE)/checked.txt --allow fs.read,fs.write $(BARE)/$*.bf $(BARE)/rt.bf $@
 
+# The program that makes the image and the disk (tools/forge.py), laid on the native compiler
+FORGE_SRC := $(addprefix forge/,main.bfc asm.bfc arm64.bfc kernel.bfc disk.bfc)
+$(BARE)/forge.img: $(FORGE_SRC) $(BARE)/native $(BARE)/rt.bf
+	for f in $(FORGE_SRC); do cat "$$f"; echo; done > $(BARE)/forge_over.bfc
+	$(BARE)/merge $(BARE)/native.bfc $(BARE)/forge_over.bfc $(BARE)/forge.bfc
+	$(call BARE_GUEST,$(BARE)/forge.bfc,$(BARE)/forge.bf)
+	$(BARE)/native --allow fs.read $(BARE)/forge.bf $(BARE)/rt.bf $@
+
 # Parley's transcripts on that image, memory that runs out, runs that are ended from outside, power cuts, and 10,000 calls. BARE_CPU=hvf: on this Mac's processor.
 # Then the kernel's security suites and the tests of the disk on the program of the image.
 $(BARE)/tuned.img: fs/merkle_cow.bfc wasm/lib.bfc tests/bare/tuned.bfc $(BARE)/native $(BARE)/rt.bf
@@ -141,8 +149,9 @@ $(BARE)/tuned.img: fs/merkle_cow.bfc wasm/lib.bfc tests/bare/tuned.bfc $(BARE)/n
 	$(call BARE_GUEST,$(BARE)/tuned.bfc,$(BARE)/tuned.bf)
 	$(BARE)/native --plain $(BARE)/tuned.bf $(BARE)/rt.bf $(BARE)/tuned_plain.img
 	$(BARE)/native $(BARE)/tuned.bf $(BARE)/rt.bf $@
-bare-check: $(BARE)/parley.img $(BARE)/adamant.img $(BARE)/units.img $(BARE)/tuned.img
+bare-check: $(BARE)/parley.img $(BARE)/adamant.img $(BARE)/units.img $(BARE)/tuned.img $(BARE)/forge.img
 	"$$PYTHON" -B tests/bare/tuned.py $(BARE)/tuned.img $(BARE)/tuned_plain.img $(BARE)/native $(BARE)/rt.bf $(BARE)/rt.bfc $(BARE)/tuned.bf
+	"$$PYTHON" -B tests/bare/forge.py $(BARE)/forge.img
 	"$$PYTHON" -B tests/bare/signs.py $(BARE)/native $(BARE)/checked.txt $(BARE)/adamant.bf $(BARE)/rt.bf
 	"$$PYTHON" -B tests/bare/transcripts.py $<
 	for t in exhaust late cuts calls; do "$$PYTHON" -B tests/bare/arena.py $< $$t || exit 1; done

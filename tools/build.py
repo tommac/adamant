@@ -13,8 +13,10 @@
   3. Every BAIFAI test runs twice: compiled on the host, and in the evaluator of proof/bfc.py. tests/required_tests.json
      lists tests that may not disappear.
   4. tools/el0_program.py builds the program at EL0 with BAIFAI's native compiler. It calls the kernel's checked code where that decides.
-  5. proof/validate.py decodes the linked machine code; Lean checks the theorems about it and the axioms they use.
-  6. proof/coverage.py records which bytes are proven and which are only tested.
+  5. The program of forge/, written in BAIFAI, makes the image from the kernel's module, hal/arm64 and that program. clang, lld and the Python packagers
+     make it a second time, and every byte must be the same.
+  6. proof/validate.py decodes the linked machine code; Lean checks the theorems about it and the axioms they use.
+  7. proof/coverage.py records which bytes are proven and which are only tested.
 
 A development build writes BOOTAA64.DEV.EFI, marked in its header. No release step accepts it.
 """
@@ -45,6 +47,7 @@ import coverage  # noqa: E402
 import default_fs  # noqa: E402
 import el0_program  # noqa: E402
 import evidence  # noqa: E402
+import forge  # noqa: E402
 import pe_efi  # noqa: E402
 import prove  # noqa: E402
 import safe_run  # noqa: E402
@@ -77,13 +80,13 @@ MODULES = [
 REQUIRED_TESTS = "tests/required_tests.json"
 # Everything besides the site content that decides what the image is.
 GENERATORS = (
-    "tools/build.py", "tools/backend.py", "tools/default_fs.py", "tools/pe_efi.py", "tools/site_files.py", "wasm/sync_text.py",
+    "tools/build.py", "tools/forge.py", *forge.SOURCES, "tools/backend.py", "tools/default_fs.py", "tools/pe_efi.py", "tools/site_files.py", "wasm/sync_text.py",
     "tools/artifacts.py", "tools/toolchain.py", "tools/safe_run.py", "toolchain/lock.json", "toolchain/rebuilt.bf",
 )
 # What a build and the checks after it write. Removed first, so that no old result stands beside a new image.
 RESULTS = (
     *artifacts.EFI_NAME.values(), "adamant.efi", "build_manifest.json", "disk_manifest.json", "esp_fat32.img", "proof.json",
-    *(f"{suite}_report.{cpu}.json" for suite in ("emulation", "site_emulation", "security") for cpu in ("hvf", "unicorn")), "adamant.total.bf", "adamant.elf", "adamant.bin", "program.img",
+    *(f"{suite}_report.{cpu}.json" for suite in ("emulation", "site_emulation", "security") for cpu in ("hvf", "unicorn")), "adamant.total.bf", "adamant.elf", "adamant.bin", "program.img", "site.img", forge.NAME,
     *(f"{artifacts.TESTS}/{name}" for name in (artifacts.EFI_NAME[artifacts.DEVELOPMENT], "adamant.elf", "adamant.bin", "program.img", "build_record.json", "adamant.bf2.json", "units")),
 )
 TOOL_TIMEOUT = 300.0
@@ -220,7 +223,21 @@ def assemble(tools: dict[str, toolchain.Tool], kernel_asm: str, out: Path, progr
     return elf.read_bytes(), image.read_bytes(), objects, fs_meta
 
 
-def image_for_tests(tools: dict[str, toolchain.Tool], kernel_asm: str, out: Path, program_image: bytes, site_dir: Path | None, code: bytes) -> dict:
+def forged(tool: bytes, kernel_asm: str, out: Path, payload: bytes, kind: str) -> tuple[bytes, dict[str, int]]:
+    """(the EFI file, the address of each name), made by the program of forge/ from the same sources. What clang, lld, llvm-objcopy and tools/pe_efi.py gave
+    for them is only compared with it, byte for byte."""
+    files = {**forge.hal(), "kernel.S": kernel_asm.encode(), **{n: (out / n).read_bytes() for n in ("default_site.S", "site.img", "program.img")}}
+    mine, names = forge.link(tool, files)
+    if mine != payload:
+        at = next((i for i, (a, b) in enumerate(zip(mine, payload)) if a != b), min(len(mine), len(payload)))
+        raise RuntimeError(f"the BAIFAI linker gives another image than clang and lld, from {0x1000 + at:#x} on")
+    efi = forge.efi(tool, mine, kind)
+    if efi != pe_efi.build_pe_efi(payload, kind):
+        raise RuntimeError("the BAIFAI packager gives another EFI file than tools/pe_efi.py")
+    return efi, names
+
+
+def image_for_tests(tools: dict[str, toolchain.Tool], tool: bytes, kernel_asm: str, out: Path, program_image: bytes, site_dir: Path | None, code: bytes) -> dict:
     """The same kernel around the program with messages for the tests, in its own directory. Tests that look into the program run on this one.
     It bears the mark of a development build, so nothing ships it."""
     own = out / artifacts.TESTS
@@ -228,7 +245,7 @@ def image_for_tests(tools: dict[str, toolchain.Tool], kernel_asm: str, out: Path
     elf, image, _, _ = assemble(tools, kernel_asm, own, program_image, site_dir)
     if validate.linked_text(elf, image)[0] != code:
         raise RuntimeError("the image for the tests has other checked code than the image")
-    efi = pe_efi.build_pe_efi(image, artifacts.DEVELOPMENT)
+    efi, _ = forged(tool, kernel_asm, own, image, artifacts.DEVELOPMENT)
     (own / "build_record.json").write_text(json.dumps({"payload_bytes": len(image), "payload_sha256": sha256(image)}) + "\n")
     shutil.copyfile(out / "adamant.bf2.json", own / "adamant.bf2.json")
     (own / "units").write_text("The program in this image has messages for tests.\n")
@@ -258,11 +275,14 @@ def build_all(skip_lean: bool = False, update_proof: bool = False, unpinned_tool
         reasons.append("--unpinned-tools was given")
     kind = artifacts.DEVELOPMENT if reasons else artifacts.RELEASE
 
-    # The program: compiled by the guest compiler, proven total, and compared with our own reading of the source.
+    compile_ = guest_compiler(tools["baifai"].path, out)
+
+    # The kernel: compiled by the guest compiler, proven total, and compared with our own reading of the source.
     source = combined_source()
     (out / "adamant.bfc").write_text(source)
     fresh = kind == artifacts.RELEASE
     if skip_total:                                      # our own reading of the source alone, which a release compares with the compiler's
+        module_bytes = compile_("kernel", source.encode())
         module, evidence_record = {"ir_version": 2, "declarations": list(bfc.lower(source)[0].values()), "aliases": {}}, {"skipped": True}
     else:
         module_bytes, report = compile_total(tools["baifai"].path, out / "adamant.bfc", out, fresh=fresh)
@@ -273,14 +293,17 @@ def build_all(skip_lean: bool = False, update_proof: bool = False, unpinned_tool
 
     # The machine code.
     kernel_asm, offsets = backend.lower(module)
+    tool = forge.make(compile_)
+    if forge.kernel(tool, module_bytes, source.encode()) != (kernel_asm.encode(), offsets):
+        raise RuntimeError("the BAIFAI compiler of the kernel gives other instructions than tools/backend.py")
     (out / "offsets.json").write_text(json.dumps(offsets, indent=2) + "\n")
-    program_image, tests_image, program_record = el0_program.build(guest_compiler(tools["baifai"].path, out), checked_code.listing(offsets), lock)
+    program_image, tests_image, program_record = el0_program.build(compile_, checked_code.listing(offsets), lock)
     site_dir = Path(os.environ["ADAMANT_SITE_DIR"]).absolute() if os.environ.get("ADAMANT_SITE_DIR") else None
     elf, image, objects, fs_meta = assemble(tools, kernel_asm, out, program_image, site_dir)
     code, linked, vma = validate.linked_text(elf, image)
     validation = validate.validate(module, code, linked)
 
-    test_image = image_for_tests(tools, kernel_asm, out, tests_image, site_dir, code)
+    test_image = image_for_tests(tools, tool, kernel_asm, out, tests_image, site_dir, code)
 
     # The theorems. The committed AdamantProof/ copies are what readers check, so they must be this build's.
     lean_text = prove.generated_text(module, code, linked)
@@ -295,7 +318,7 @@ def build_all(skip_lean: bool = False, update_proof: bool = False, unpinned_tool
 
     cover = coverage.compute(elf, image, module, lean_checked=not skip_lean)
     purity = pe_efi.check_elf_purity(elf, image, min_baifai_symbols=len(module["declarations"]), objects=objects)
-    efi = pe_efi.build_pe_efi(image, kind)
+    efi, _ = forged(tool, kernel_asm, out, image, kind)
     efi_meta = pe_efi.verify_pe_efi(efi, image, kind)
 
     record = {"compared": False}
@@ -338,10 +361,12 @@ def build_all(skip_lean: bool = False, update_proof: bool = False, unpinned_tool
         "pe_efi": efi_meta,
         "factory_merkle_cow": fs_meta,
         "program": program_record,
+        "forge": {"image_sha256": sha256(tool), "makes": ["kernel instructions", "payload", "EFI file"], "same_bytes_as": ["tools/backend.py", "clang", "rust-lld", "rust-objcopy", "tools/pe_efi.py"]},
         "test_image": test_image,
     }
     # The image last but one, the manifest last: a build that was interrupted leaves no manifest.
     (out / "draft.json").write_text(json.dumps(DRAFT, indent=2) + "\n")
+    (out / forge.NAME).write_bytes(tool)
     artifacts.write_atomic(out / artifacts.EFI_NAME[kind], efi)
     if kind == artifacts.RELEASE:
         artifacts.write_atomic(out / "adamant.efi", efi)

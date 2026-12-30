@@ -19,10 +19,16 @@ fn m_files(Bytes I {S Bytes})->{S Bytes} ~ (clamp (- (bytes_len $0) $1) 0 100000
 fn m_words(Bytes)->[S]:(fold (@a_toks $0 0 (bytes_len $0) (list_new Tk)) (list_new S) @m_word)
 fn m_word([S] Tk)->[S]:(if (== (.0 $1) 4) (list_push $0 (@a_txt (.3 $1))) (if (== (.0 $1) 1) (list_push $0 (.2 $1)) $0))
 fn m_rest([S] I [S])->[S]:(list_push $0 (get_or $2 $1 ""))
+; For tests: the word of each instruction alone, or -1
+fn m_one(Bytes Sm)->Bytes:
+  (let ((o (@e_ops (map_new S (* I I)) (.1 $1) 1 (list_new Op)))) (bytes_concat $0 (str_to_bytes (str_concat (i64_to_str (if (!= (.1 o) "") -1 (@e_ins (@a_name (@a_tk (.1 $1) 0)) (.0 o) 4096))) "\n"))))
 fn m_do({S Bytes})->(+ S Bytes):
   (let ((w (@m_words (get_or $0 "!" b""))) (c (get_or w 0 "")) (u (fold (range 1 (if (> (list_len w) 1) (- (list_len w) 1) 0)) (list_new S) @m_rest w)))
     (case c
       ("link" (match (@assemble $0 u) ((e) (err e)) ((r) (ok (@m_file (@m_file b"" "image" (.0 r)) "symbols" (fold (map_keys (.1 r)) b"" @f_line (.1 r)))))))
       ("kernel" (match (@lower_kernel (get_or $0 "kernel.bf" b"") (get_or $0 "kernel.bfc" b"")) ((e) (err e)) ((r) (ok (@m_file (@m_file b"" "kernel.S" (.0 r)) "offsets" (.1 r))))))
       ("efi" (ok (@m_file b"" "efi" (@efi (get_or $0 "image" b"") (if (== (get_or u 0 "") "development") 1 0)))))
+      ("volume" (match (@volume $0) ((e) (err e)) ((v) (ok (@m_file b"" "volume" v)))))
+      ("disk" (ok (@disk (get_or $0 "efi" b"") (get_or $0 "LICENSE" b"") (get_or $0 "volume" b"") (if (== (get_or u 0 "") "gigabyte") 2097152 524288))))
+      ("words" (ok (@m_file b"" "words" (fold (@a_lines (get_or $0 "a.S" b"") "" 0 1 (list_new Sm)) b"" @m_one))))
       (_ (err (str_concat "unknown task " c)))))

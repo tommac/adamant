@@ -228,18 +228,14 @@ def emit_rodata_site_asm(out_asm: Path, site_dir: Path | None = None) -> dict[st
     # A site is in the image as the volume that a new machine starts with. The default pages are in the program itself (bare/site.bfc).
     volume = build_factory_cow_bytes(site_dir)
     merkle_hex, blob = volume[0x80:0xA0].hex(), volume if site_dir else b""
-    lines = [
-        '.section .rodata.site,"a"',
-        ".balign 16",
-        ".global default_cow_begin, default_cow_end",
-        "default_cow_begin:",
-    ]
-    for i in range(0, len(blob), 16):
-        chunk = blob[i : i + 16]
-        hexes = ", ".join(f"0x{b:02x}" for b in chunk)
-        lines.append(f"    .byte {hexes}")
-    lines.append("default_cow_end:")
-    out_asm.write_text("\n".join(lines) + "\n")
+    out_asm.with_name("site.img").write_bytes(blob)
+    out_asm.write_text('''.section .rodata.site,"a"
+.balign 16
+.global default_cow_begin, default_cow_end
+default_cow_begin:
+    .incbin "site.img"
+default_cow_end:
+''')
     return {
         "factory_cow_bytes": len(volume),
         "default_files": len(site_files),

@@ -118,14 +118,18 @@ def native(seed: bytes, options: list[str], module: bytes, runtime: bytes, check
     return ask(seed, struct.pack("<Q", len(options)) + b"".join(_part(o.encode()) for o in options) + _part(module) + _part(runtime) + _part(checked.encode()))
 
 
+def runtime(compile_, root: Path = ROOT) -> bytes:
+    read = lambda p: (root / p).read_bytes()  # noqa: E731
+    return compile_("native_rt", merge(read("toolchain/merge.img"), read("toolchain/native_rt.bfc"), read("bare/rt.bfc")))
+
+
 def tools(compile_, root: Path = ROOT) -> dict[str, bytes]:
     """{runtime, merge, native}: the runtime's module, and both seeds as their own sources give them. `compile_(name, source)` is BAIFAI's compiler."""
     read = lambda p: (root / p).read_bytes()  # noqa: E731
     old = {n: read(f"toolchain/{n}.img") for n in ("merge", "native")}
-    runtime = compile_("native_rt", merge(old["merge"], read("toolchain/native_rt.bfc"), read("bare/rt.bfc")))
+    rt = runtime(compile_, root)
     backend = compile_("native", merge(old["merge"], read("toolchain/native.bfc"), read("bare/target.bfc")))
-    return {"runtime": runtime, "merge": native(old["native"], TOOL_MAY, compile_("merge", read("bare/merge.bfc")), runtime),
-            "native": native(old["native"], TOOL_MAY, backend, runtime)}
+    return {"runtime": rt, "merge": native(old["native"], TOOL_MAY, compile_("merge", read("bare/merge.bfc")), rt), "native": native(old["native"], TOOL_MAY, backend, rt)}
 
 
 def pinned(lock: dict, root: Path = ROOT) -> dict[str, str]:

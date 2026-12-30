@@ -32,6 +32,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import cow_format  # noqa: E402
 import artifacts  # noqa: E402
 import default_fs  # noqa: E402
+import forge  # noqa: E402
 import safe_run  # noqa: E402
 
 SECTOR = 512
@@ -315,7 +316,11 @@ def build_disk() -> dict:
         fsck_ok = True
 
     factory_cow = default_fs.build_factory_cow_bytes()
-    disk = disk_bytes(esp_img, factory_cow)
+    # The disk is made by the program of forge/, written in BAIFAI. This file makes it a second time, and both must be the same.
+    tool = (ROOT / "target/adamant" / forge.NAME).read_bytes()
+    disk = forge.disk(tool, efi_bytes, (ROOT / "LICENSE").read_bytes(), forge.volume(tool, default_fs.load_site_files()))
+    if disk != disk_bytes(esp_img, factory_cow):
+        raise RuntimeError("the BAIFAI program gives another disk than tools/disk.py")
 
     for other in artifacts.DISK_NAME.values():
         (ROOT / "target" / other).unlink(missing_ok=True)
