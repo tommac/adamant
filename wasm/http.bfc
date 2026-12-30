@@ -411,7 +411,7 @@ fn acp(Os Rq Bytes)->Rp:
       (@j (list Bytes (@s "ADMNTACP") (@st32 st) (@st32 (bytes_len pl)) (@st64 (@x21 o)) (@st64 (.2 a)) (@sl (.1 o) 128 160) pl)) 0))
 
 ; What the arguments of a tool are checked against.
-fn catalog()->Bytes:(@t_mcp_tools_res)
+fn entry_of(I)->Bytes:(@tool_entry (@t_mcp_tools_res) $0 10)
 
 ; --- MCP (POST /mcp) ----------------------------------------------------------------------------------
 ; Methods below 5 are open to everybody, like ping, whose row stands for them.

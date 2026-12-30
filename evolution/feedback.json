@@ -320,6 +320,24 @@
       "observation": "The machine's state got two more fields. A function that uses neither of them, and that had not changed, was no longer proven: E_TOTAL_UNPROVEN, with a sampling pass as its only reason. The same function with the state modelled in 7 and 8 fields was proven, in 9 and 10 it was not, although functions with more arguments were. An agent reads that as a missing check and looks for it. The way out was to move the parts that need no proof into another function.",
       "proposal": "Prove each obligation over the values it depends on only. A field of a tuple that the function hands on or never reads does not count towards the size of the proof. When the search still ends early, answer with a code of its own, E_PROOF_LIMIT, that names the limit, how far it was passed and the obligation, so that it can't be mistaken for a claim that may be false.",
       "acceptance_test": "wasm/gate.py's module for mcp_do as it was before iteration 26 is proven with the state in 8, 10 and 20 fields, in about the same time. A function that is too large gives E_PROOF_LIMIT with the limit; one whose precondition is really missing gives a counterexample or E_TOTAL_UNPROVEN, not E_PROOF_LIMIT."
+    },
+    {
+      "iteration": 27,
+      "id": "BFC-CONST-CALLS-040",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "Parley built its whole catalog of tools, 22 KB, at every call to check the names of the arguments: a pure function applied to literals only, `(@q \"...\")`, which turns ' into \". It took 85% of the time of a read (0.35 ms of 0.41). Nothing in the source or in a report says that a value is the same at every call. The way out was one function for each tool, after which a read takes 0.05 ms.",
+      "proposal": "Evaluate a call of a pure, total function whose arguments are all literals when the module is built, within a limit for steps and size, and keep the result as one constant. The report lists what was evaluated and what was not, with the limit that stopped it.",
+      "acceptance_test": "A function that returns `(@q \"...\")` over 20 KB of text costs no more at run time than one that returns the converted literal, the interpreter and the native program give the same bytes, and a call that goes over the limit is reported by name and left as it is."
+    },
+    {
+      "iteration": 27,
+      "id": "BFC-PROOF-SPLIT-041",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "The strict gate refused two functions whose promise it proved as soon as parts of the condition, `if` inside `&`, had names of their own (task_terms, order_terms of kernel/tasks.bfc). The compiler of 25 December refused the function `reserve`, which that of 28 December proves; it took a split into two functions to have it proven by both. The diagnostic is E_TOTAL_UNPROVEN in all cases and does not say which case was left open.",
+      "proposal": "Split a promise at every condition inside it, before the search, up to a limit. When one case stays open, the diagnostic gives that case: the conditions that lead to it and the part of the promise that is not shown.",
+      "acceptance_test": "task_terms and order_terms with their conditions written inline are proven. A promise that is false in one of eight cases gives a diagnostic that names this case and a value that breaks it."
     }
   ],
   "baifai_evolution_receipt_id": "8c5474942e0c8eaf73aba38ead1445227b0b9bd18dc1212affa79a3071519fab",

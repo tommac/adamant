@@ -392,7 +392,7 @@ fn init_you(Os)->Bytes:
   (case (@r $0 952) (1 (@t_init_owner))
     (2 (@j (list Bytes (@t_init_seal) (@dec (@r $0 976)) (@opt (> (@r $0 1584) 0) (bytes_concat (@t_init_path) (@limit $0))) (@t_init_seal2))))
     (_ b""))
-; The arguments of a tool are the members of "properties" in its entry of (@catalog) and no others: that is the only place where
+; The arguments of a tool are the members of "properties" in its entry of the catalog (entry_of) and no others: that is the only place where
 ; they are written down. Entry of tool $1 in the catalog $0, $2 = where one starts; empty = none.
 fn tool_entry(Bytes I I)->Bytes ~ (clamp (- (bytes_len $0) $2) 0 4611686018427387904):
   (let ((e (@js $0 $2 0 0 0 (list_new Bytes))) (t (@sl $0 $2 e)))
@@ -414,7 +414,7 @@ fn members(Bytes I Bytes)->Bytes ~ (clamp (- (bytes_len $0) $1) 0 46116860184273
 ; on to the tools that would act on one (deploy, power, rcpu): they refuse them with a record. (args_refused)
 fn args_refused(I Bytes)->Bytes:
   (if (== (@at $1 (@jws $1 1)) 125) b""
-    (let ((ps (.1 (@jobj (.1 (@jobj (@tool_entry (@catalog) $0 10) (@s "\"inputSchema\""))) (@s "\"properties\"")))) (n (@stranger $1 ps 1)))
+    (let ((ps (.1 (@jobj (.1 (@jobj (@entry_of $0) (@s "\"inputSchema\""))) (@s "\"properties\"")))) (n (@stranger $1 ps 1)))
       (if (| (== (bytes_len n) 0) (& (| (== $0 17) (| (== $0 20) (== $0 23))) (@asserts $1))) b""
         (@j (list Bytes (@t_err_arg1) (if (> (bytes_len n) 64) b"2222" n) (@t_err_arg2) (@members ps 1 b"") (@t_err_arg3))))))
 

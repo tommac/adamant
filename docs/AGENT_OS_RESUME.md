@@ -12,7 +12,7 @@ isolation, tools in BAIFAI (sections 10, 12) · 5 three nodes, placement (sectio
 Needs Tom's own yes when it is reached: money (AWS), a release, publishing, live machines. Needs time or outsiders: 30 days unattended, an
 outside review of the cryptography.
 
-## Decisions for step 2 (rows of the table of tasks, 576 bytes, 64 places = 36,864)
+## Rows of the table of tasks (640 bytes, 64 places = 40,960), as built
 
 | Offset | Field |
 |---:|---|
@@ -24,7 +24,8 @@ outside review of the cryptography.
 | 408 | `order`: path of the recipients (8 + 48), 464 largest amount, 472 unit (8) |
 | 480 | `for` (8 + 48) |
 | 536 | generation of the assignment, from 1 |
-| 544 | MAC of the row (32) |
+| 544 | reserved, zero (64) |
+| 608 | MAC of the row (32); zero = to be worked out |
 
 - **Balance:** for a root and a dimension, the sum of left, spent and held over its live tasks is what it was given (`given` of the root).
   Ending a task moves its left, spent and held to the nearest live maker, so the sum stays. What an ended task held belongs to that maker.
@@ -37,13 +38,10 @@ outside review of the cryptography.
 `B=~/code/adamant-1.2.0-authorization/target/baifai-main` (pinned BAIFAI `7f9f62c`): `make tasks|parley|parley-check BAIFAI_ROOT=$B`. For
 `wasm/gate.py`, `wasm/build.py`, `wasm/tests/authorization.py`: `BAIFAI_ROOT=$B BAIFAI_BIN=$B/target/release/baifai`.
 
+The security suites need Python 3.10 or newer with `unicorn`: `PYTHON=~/code/adamant/target/venv/bin/python`.
+
 ## State, 30 December 2026
 
-- Merge `48ee63b`: strict gate of `kernel/tasks.bfc` passes, `make parley-check` 36 of 36 groups, `wasm/gate.py` 84 functions and 29 actions.
-- **Speed against 1.2.0 missed two limits** (`target/speed/speed4.py`, 40 fresh processes a build and state, load 11 to 17): reads 1.07 to 1.08
-  (limit 1.05), commits on an empty machine 1.13 (limit 1.10), on a full one 1.05; a seal on a full machine 1.04 times an empty one (limit 1.5).
-  An older harness with one process a build said 1.9 for reads: macOS had put that process on a slow core. Do not use it.
-- Profile: 46% of a read is `mark` copying table and journal; 15% of a commit is SHA-256 over all of both.
-- **Repair, in the same change as the new rows:** `keep` compares without copying. A row ends in its own MAC, so a step hashes
-  only rows it changed. The MAC of a record covers head, the MACs of the rows and the 72 bytes before the journal's entries; loading checks every row
-  and the whole chain (`jrn_whole`; its key is HMAC(root, "ADAMANT-KEY-AUD" 00)).
+- **Step 1 (identity) and budgets, write paths: done for Parley and the browser build**, iteration 27 in `evolution/ADAMANT_ITERATIONS.md` has the numbers.
+- **Next:** orders with receipts, trials and adoption, handoff; then the same on ARM64.
+- `target/speed/` (not in git) has the harnesses: `speed4.py` compares builds, `breaks.py` breaks the code on purpose, `mcp.py` drives Parley.

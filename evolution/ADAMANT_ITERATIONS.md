@@ -42,6 +42,35 @@ SHA-256 `4542965b0d9f24e64b836ee3ffa89f052a994f8381b8c882ae52fd8ca6906fe0`).
 | 25 | `BFC-BRACKETS-038` | Every surplus or missing bracket in one answer, with the repair | Unsigned proposal. Observed: 22 declarations with one bracket too many in iteration 25, 31 in iteration 26 |
 | 26 | `BFC-PROOF-REACH-039` | A proof counts only the values it depends on, and a proof that gives up says so with the limit | Unsigned proposal. Observed: two new fields in the machine's state made the proof of an unchanged function fail that uses neither |
 
+## Iteration 27: budgets that add up
+
+The first part of milestone M2, by [the design](../docs/AGENT_OS_DESIGN.md), and what iteration 26 had left open. Every task has six numbers: seals,
+writes, bytes, orders, amount, steps. A maker gives from its own, each step that lasts is charged to the task that did it, and what is
+left comes back when a task ends. A seal can also carry a path below which alone it writes.
+
+- **The numbers add up.** For every root, what is left, spent and held in its rows is what the owner gave. 14 runs of 100 random steps check that
+  after every step, with makers, gifts, commits, endings and restored snapshots, each step from a new start of the machine, and compare
+  what every live task has left with a model that knows nothing of the table. The rules themselves are proven for every input (`make tasks`).
+- **The gate proves 102 functions and 34 actions**, new: nobody writes an entry of the journal that the task can't pay for, no task gets what its
+  maker has not, and nobody writes outside the path of the seal. Its test refuses 226 variants that skip or change a question.
+- **15 breaks made on purpose, 14 noticed.** The other one can't show: the comparison of the table before a store is a second one, because the
+  table never changes without an entry in the journal, which is compared too.
+- **Speed against 1.2.0**, 30 processes a build and state in random order, load 12 to 30: reads 0.14 times the time (limit 1.05), commits 0.96 on an
+  empty and 1.05 on a full machine (limit 1.10), a seal on a full machine 1.10 times one on an empty machine (limit 1.5).
+- **`make parley-check`:** 37 of 37 groups. **Browser build:** page 51 of 51, audit rules 117, former gaps 4, the kernel's security suites
+  159 passed and none failed, 64 do not apply.
+- **What the ARM64 image does is unchanged:** it has no table of tasks yet.
+
+Attempts that failed, kept here:
+
+- **Reads of the merged tree were 8% slower than 1.2.0, and commits 13%.** Parley copied and hashed table and journal at every call. A row now ends in
+  its own MAC, so that a step works out only the rows that it changed.
+- **After that, reads were still 12% slower.** The catalog of tools had grown, and every call built all of it. See `BFC-CONST-CALLS-040`.
+- **The model of the tests was wrong, not the machine:** what the owner adds to a task further down counts for all tasks above it.
+- **32 security tests of the browser build failed**, some because the tests write rows with an empty budget by themselves, the others because the
+  system's Python 3.9 can't read them. They need the environment in `target/venv`.
+- **40 declarations had one surplus closing bracket** (`BFC-BRACKETS-038`), and two proofs were lost to the form of a condition (`BFC-PROOF-SPLIT-041`).
+
 ## Iteration 26: a journal that lasts
 
 The rest of milestone M1 without the ARM64 image, by [the design](../docs/AGENT_OS_DESIGN.md). Each step that lasts has an entry in a journal
@@ -57,13 +86,8 @@ owner. Parley's record is a small head with table and journal, and has the disk 
 - **The browser build:** page 51 of 51, audit rules 117, former gaps 4, the kernel's security suites 159 passed and none failed, 64 do not
   apply. Compared with the recorded ARM64 image, 12 scenarios about seals and keys, 2,658 exchanges: no difference. The image ran in an emulator.
 
-**Not finished**, because the work was paused on 26 December 2026 (see [the resume note](../docs/AGENT_OS_RESUME.md)):
-
-- **Speed is not measured**, neither against 1.2.0 nor a seal on a full machine against one on an empty machine. The Mac had a load of 300 to 400.
-- **`make parley-check` has not run as a whole on the last sources.** All its groups passed before the last change, which put the length of a
-  header in the shared code into one constant.
-- **One unit test fails:** `test_coverage.py` counts 215 functions in the image and 223 in the sources. The image in `target/` was copied from
-  a build without `kernel/tasks.bfc`, which has 8. It probably needs a new image; that is not checked.
+**Left open here and done in iteration 27:** speed, and the whole of `make parley-check`. One test still waits for a new image: `test_coverage.py`
+counts 215 functions in it and 223 in the sources, because it was built without `kernel/tasks.bfc`.
 
 Attempts that failed, kept here:
 
