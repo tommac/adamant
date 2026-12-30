@@ -663,7 +663,7 @@ class AdamantGravitonSimulator:
         cpu, sy = self.cpu, self.syms
         at = cpu.reg_read(UC_ARM64_REG_X19) + sy["ST_JOB"]
         root, base, arena = (struct.unpack("<Q", cpu.mem_read(at + sy[n], 8))[0] for n in ("PRG_TTBR", "JOB_BASE", "JOB_ARENA_BYTES"))
-        require((base != 0) == bool(self.jobs and self.gic != "none") and (root != 0) == (base != 0), "there is memory for jobs without tables for it, or none although the firmware has some")
+        require((base != 0) == (self.jobs >= 128 and self.gic != "none") and (root != 0) == (base != 0), "there is memory for jobs without tables for it, or none although the firmware has some")
         rx, rw, no = UC_PROT_READ | UC_PROT_EXEC, UC_PROT_READ | UC_PROT_WRITE, 0
         span = lambda a, n, el1, el0: {p: (el1, el0) for p in range(a, a + n, 4096)}  # noqa: E731
         image, ws = EFI_LOAD_BASE, WS_ALLOC_BASE
