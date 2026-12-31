@@ -436,13 +436,47 @@ fn members(Bytes I Bytes)->Bytes ~ (clamp (- (bytes_len $0) $1) 0 46116860184273
     (if (!= (@at $0 p) 34) $2
       (let ((e (@name_end $0 (w+ p 1))) (x (@jws $0 (@js $0 (@jws $0 (w+ (@jws $0 e) 1)) 0 0 0 (list_new Bytes)))) (l (@j (list Bytes $2 (@opt (> (bytes_len $2) 0) b"2c") (@sl $0 p e)))))
         (if (== (@at $0 x) 44) (@members $0 (+ x 1) l) l))))
+; What the schema calls a value that begins with $0, or empty: null is the same as not given
+fn kind_word(I)->Bytes:(case $0 (34 (@s "\"string\"")) (123 (@s "\"object\"")) (91 (@s "\"array\"")) ((116 102) (@s "\"boolean\"")) (110 b"") (_ (@s "\"integer\"")))
+; First name of list $1 (from $2 on), with its quotes, that object $0 has not or has as null, or empty
+fn wanting(Bytes Bytes I)->Bytes ~ (clamp (- (bytes_len $1) $2) 0 4611686018427387904):
+  (if (@arr_done $1 $2) b""
+    (let ((e (@val_end $1 $2)) (n (@sl $1 $2 e)) (x (@arr_next $1 e)) (p (@jpos $0 n))) (if (if (< p 0) true (== (@at $0 p) 110)) n (if (<= x $2) b"" (@wanting $0 $1 x)))))
+; What the schema $2 does not allow of the value at $1 of $0: its name, what is expected, the names that are known where it is unknown; three times nothing
+; when all is allowed. $3 = name so far, $4 = 0 a value, 1 the members of an object from here on ($2 = the schema of the object), 2 the elements of an array
+; ($2 = the schema of each). The calls of a message are judged one by one, each by its number (calls.bfc). A tool that looks for a list and finds something else must not go on as if nothing had been asked for.
+fn unfit(Bytes I Bytes Bytes I)->(* Bytes Bytes Bytes) ~ (clamp (w+ (w* 2 (w- (bytes_len $0) $1)) (sel (== $4 2) 1 0)) 0 4611686018427387904):
+  (case $4
+    (0 (let ((c (@at $0 $1)) (w (@kind_word c)) (k (@mem $2 "type")) (ps (@jobj $2 (@s "\"properties\""))) (it (@jobj $2 (@s "\"items\""))) (rq (@mem $2 "required")))
+         (if (& (> (bytes_len w) 0) (& (> (bytes_len k) 0) (< (@find k w 0) 0))) (tup $3 k b"")
+           (if (& (== c 123) (== (.0 ps) 1))
+             (let ((m (if (| (== (bytes_len $3) 0) (== (bytes_len rq) 0)) b"" (@wanting (@sl $0 $1 (@val_end $0 $1)) rq (@jws rq 1)))))
+               (if (> (bytes_len m) 0) (tup (@sub_name $3 m) (@mem (.1 (@jobj (.1 ps) m)) "type") b"") (@unfit $0 (w+ $1 1) $2 $3 1)))
+             (if (& (== c 91) (== (.0 it) 1)) (@unfit $0 (@jws $0 (w+ $1 1)) (.1 it) $3 2) (tup b"" b"" b""))))))
+    (1 (let ((p (@jws $0 $1)))
+         (if (!= (@at $0 p) 34) (tup b"" b"" b"")
+           (let ((e (@name_end $0 (w+ p 1))) (n (@sl $0 p e)) (v (@jws $0 (w+ (@jws $0 e) 1))) (ps (.1 (@jobj $2 (@s "\"properties\"")))) (q (@jobj ps n))
+                 (r (if (== (.0 q) 1) (@unfit $0 v (if (== n (@s "\"calls\"")) (@s "{\"type\":\"array\"}") (.1 q)) (@sub_name $3 n) 0) (if (== (@jb $2 (@s "\"additionalProperties\"")) 0) (tup (@sub_name $3 n) b"" (@members ps 1 b"")) (tup b"" b"" b""))))
+                 (x (@jws $0 (@val_end $0 v))))
+             (if (> (bytes_len (.0 r)) 0) r (if (& (== (@at $0 x) 44) (>= x $1)) (@unfit $0 (w+ x 1) $2 $3 1) (tup b"" b"" b"")))))))
+    (_ (if (@arr_done $0 $1) (tup b"" b"" b"")
+         (let ((r (@unfit $0 $1 $2 $3 0)) (x (@arr_next $0 (@val_end $0 $1)))) (if (> (bytes_len (.0 r)) 0) r (if (<= x $1) (tup b"" b"" b"") (@unfit $0 x $2 $3 2)))))))
+; Name $0 and below it $1, which has its quotes
+fn sub_name(Bytes Bytes)->Bytes:(bytes_concat (@opt (> (bytes_len $0) 0) (bytes_concat $0 b"2e")) (@sl $1 1 (w- (bytes_len $1) 1)))
+; Such an answer as an error
+fn unfit_text((* Bytes Bytes Bytes))->Bytes:
+  (let ((n (if (> (bytes_len (.0 $0)) 100) b"" (.0 $0))))
+    (if (== (bytes_len (.0 $0)) 0) b""
+      (if (> (bytes_len (.2 $0)) 0) (@j (list Bytes (@t_err_arg1) (@quoted n) (@t_err_arg2) (.2 $0) (@t_err_arg3)))
+        (@j (list Bytes (@s "{\"ok\":false,\"error\":\"invalid_arguments\",\"argument\":") (@quoted n) (@s ",\"expected\":") (if (== (bytes_len (.1 $0)) 0) b"2222" (.1 $0)) (@t_err_arg3k))))))
 ; May tool $0 be called with the arguments $1? Empty, or the text of the refusal. Arguments that give a verdict on themselves go
-; on to the tools that would act on one (deploy, power, rcpu): they refuse them with a record. (args_refused)
+; on to the tools that would act on one (deploy, power, rcpu): they refuse them with a record, and power (20) does so with every value of another type. (args_refused)
 fn args_refused(I Bytes)->Bytes:
   (if (== (@at $1 (@jws $1 1)) 125) b""
-    (let ((ps (.1 (@jobj (.1 (@jobj (@entry_of $0) (@s "\"inputSchema\""))) (@s "\"properties\"")))) (n (@stranger $1 ps 1)))
-      (if (| (== (bytes_len n) 0) (& (| (== $0 17) (| (== $0 20) (== $0 23))) (@asserts $1))) b""
-        (@j (list Bytes (@t_err_arg1) (if (> (bytes_len n) 64) b"2222" n) (@t_err_arg2) (@members ps 1 b"") (@t_err_arg3))))))
+    (let ((sc (.1 (@jobj (@entry_of $0) (@s "\"inputSchema\"")))) (ps (.1 (@jobj sc (@s "\"properties\"")))) (n (@stranger $1 ps 1)))
+      (if (& (| (== $0 17) (| (== $0 20) (== $0 23))) (@asserts $1)) b""
+        (if (> (bytes_len n) 0) (@j (list Bytes (@t_err_arg1) (if (> (bytes_len n) 64) b"2222" n) (@t_err_arg2) (@members ps 1 b"") (@t_err_arg3)))
+          (if (== $0 20) b"" (@unfit_text (@unfit $1 0 sc b"" 0)))))))
 
 ; A tool returns 200 and its text, or any other status and the text of an error.
 fn ok(Os Bytes)->Tr:(tup $0 200 $1)

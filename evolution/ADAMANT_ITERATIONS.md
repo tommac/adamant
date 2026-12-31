@@ -90,6 +90,11 @@ from the pinned BAIFAI compiler (`toolchain/rebuilt.bf`, whose SHA-256 is in
 
 What was found on the way, all repaired:
 
+- **Something of the wrong kind was left out in silence.** With `order` as one object and not a list, an act published what stood beside it, said Done and placed no order. `keep: "yes"` published what was only to be shown.
+  Worst was `give: [{"for": ..., "write": "/a/"}]`: a text in place of a list, and the helper got no write access and no word of it. The same went for names that nobody knows inside `give` and `order`,
+  for a third text in a pair of `edit`, and for `from` about something that the act does not write. The image of round two of the study still has this fault. Now every argument of every tool is held
+  against the schema that `tools/list` shows, down to the innermost field: kind, unknown names, missing ones (`unfit` in `tools.bfc`, test a13 with 60 wrong acts). `null` is the same as not given.
+- **In the browser no act could be repeated with `use`,** although the answer said so: what a session has been shown was not in the state that the page keeps between two calls. Suite `test_act` runs there now, as far as a tab can.
 - **Records with control characters came back with blanks.** That is so in released versions too. A right module was refused because of it.
 - **`adamant_edit_file` with a text of 256 bytes or more to look for ended the Parley process.** Also in 1.2.1.
 - **An edit after a write of the same act saw nothing,** because the view for the workbench leaves drafts out.

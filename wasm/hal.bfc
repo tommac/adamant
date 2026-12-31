@@ -826,23 +826,25 @@ fn boot(Bytes Bytes Bytes I Bytes Bytes Bytes)->Os:
 
 ; --- one flat value for the host ----------------------------------------------------------
 ; "ADMNTRM3", twenty u32 lengths, then registers, live, drafts, certificate, UART, session, refusal log, the eleven disk banks, the
-; table of tasks and the journal. A build that forgets its state places no orders and makes no branches, so there are neither orders nor papers to pack. ("ADMNTRM2" had no journal, "ADMNTRAM" a staged volume in place of the drafts.)
+; table of tasks and the journal. What is behind them is what sessions have been shown (act.bfc). A build that forgets its state places no orders and makes no branches, so there are neither orders nor papers to pack. ("ADMNTRM2" had no journal, "ADMNTRAM" a staged volume in place of the drafts.)
 ; Where the registers start, which come first.
 fn pack_regs()->I:88
 fn pack_l([Bytes] I Bytes Bytes)->Bytes ~ (clamp (- 20 $1) 0 20):
-  (if (>= $1 20) (bytes_concat $2 $3)
+  (if (>= $1 20) (@j (list Bytes $2 $3 (match (list_get $0 20) ((_) b"") ((v) v))))
     (let ((x (match (list_get $0 $1) ((_) b"") ((v) v))))
       (@pack_l $0 (+ $1 1) (bytes_concat $2 (@st32 (bytes_len x))) (bytes_concat $3 x))))
 fn pack(Os)->Bytes:
   (@pack_l (list Bytes (.0 $0) (.1 $0) (.2 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0)
       (@disk $0 0) (@disk $0 1) (@disk $0 2) (@disk $0 3) (@disk $0 4) (@disk $0 5)
-      (@disk $0 6) (@disk $0 7) (@disk $0 8) (@disk $0 9) (@disk $0 10) (.8 $0) (.9 $0))
+      (@disk $0 6) (@disk $0 7) (@disk $0 8) (@disk $0 9) (@disk $0 10) (.8 $0) (.9 $0) (.13 $0))
     0 (@s "ADMNTRM3") b"")
 fn cut_l(Bytes I I I [Bytes])->[Bytes] ~ (clamp (- $2 $1) 0 4611686018427387904):
   (if (>= $1 $2) $4
     (let ((n (@ld32 $0 (w+ 8 (w* $1 4)))))
       (@cut_l $0 (+ $1 1) $2 (w+ $3 n) (list_push $4 (@sl $0 $3 (w+ $3 n))))))
 fn li_b([Bytes] I)->Bytes:(match (list_get $0 $1) ((_) b"") ((x) x))
+; Where the twenty parts end. $1 = next part, $2 = where it starts
+fn pack_end(Bytes I I)->I ~ (clamp (- 20 $1) 0 20):(if (>= $1 20) $2 (@pack_end $0 (+ $1 1) (w+ $2 (@ld32 $0 (w+ 8 (w* $1 4))))))
 ; A state of another format is not read: what comes out is an empty machine that is switched off.
 fn unpack(Bytes)->Os:
   (if (! (@has $0 0 (@s "ADMNTRM3"))) (@w (@blank) 256 2)
@@ -850,7 +852,7 @@ fn unpack(Bytes)->Os:
     (tup (@li_b p 0) (@li_b p 1) (@li_b p 2)
       (list Bytes (@li_b p 7) (@li_b p 8) (@li_b p 9) (@li_b p 10) (@li_b p 11) (@li_b p 12)
                   (@li_b p 13) (@li_b p 14) (@li_b p 15) (@li_b p 16) (@li_b p 17))
-      (@li_b p 3) (@li_b p 4) (@li_b p 5) (@li_b p 6) (@li_b p 18) (@li_b p 19) b"" b"" b"" b"")))
+      (@li_b p 3) (@li_b p 4) (@li_b p 5) (@li_b p 6) (@li_b p 18) (@li_b p 19) b"" b"" b"" (@from $0 (@pack_end $0 0 (@pack_regs))))))
 ; Disk image: "ADMNTDS2", eleven u32 lengths, then the banks. ("ADMNTDSK" held ten banks of format 1.)
 fn dsk_l(Os I Bytes Bytes)->Bytes ~ (clamp (- 11 $1) 0 11):
   (if (>= $1 11) (bytes_concat $2 $3)

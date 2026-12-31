@@ -69,7 +69,8 @@ A tool that the seal cannot use is refused when it is called.
 `initialize` tells a seal in its `instructions` where it stands: who it is, what it may do, its note, what has happened, and the names of what is published. `adamant_status` says under `you` who is calling,
 and `adamant_about` has the topics `changes` (drafts, commits, several agents) and `rights` (seals, trees, paths).
 
-An argument that a tool does not have is refused as `unknown_argument`, with the names it accepts. Nothing is ignored. Errors
+An argument that a tool does not have is refused as `unknown_argument`, with the names it accepts. One that is missing or of another type is refused as `invalid_arguments`, with its name (`order.amount`) and the type
+expected. Both hold for the innermost fields too. Nothing is ignored; `null` is the same as not given. Errors
 that a caller can correct carry a `hint`.
 
 | Tool | Required `rfork` Namespace | Required Right | Purpose |
@@ -124,7 +125,8 @@ These three are what an agent with a seal is shown. They replaced one list of al
   What a session has read starts empty with `initialize` and with a handoff.
 - **Orders.** The same recipient, amount and purpose is the same order and is not placed twice, also not by the next holder of the seal.
 - **`from`** says what the written texts were made from, for all of them or for each name. When a source changes later, everybody who looks at the text sees `STALE` behind its name, with the sources. Left out, everything counts that the session has read.
-- **`give`** makes a key for a helper, out of the caller's own rights and budget: `for`, `write`, `order`, `compute`, `give`, `hours`. **`end`** takes one back with what was not spent.
+- **`give`** makes a key for a helper, out of the caller's own rights and budget: `for`, `write`, `order`, `compute` (it may let other machines compute), `give` (it may have helpers of its own), `hours`. Every helper gets bounded shares: at most 60 writes, 2 MB and 600 seconds of the workbench,
+  and never more than a fifth of what the caller has left. **`end`** takes one back with what was not spent.
 - **Code.** `write` and `edit` of `/code/<module>.bfc` go the way of [`publish`](#a-module-in-force): the module and all that link it are compiled, proved and tested before anything of the act is done.
   A new module is held to what its own source promises from then on. A module with a requirement on record has to keep it. Whoever has `WRITE` and `UPGRADE` on `/web` may replace the requirement: the first
   try is refused and says which promise would go, `use` does it. A new module that does not pass can be published as a text with `use`; it is not accepted then, and `adamant_run` does not run it.

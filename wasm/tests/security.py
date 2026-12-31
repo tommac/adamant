@@ -22,17 +22,26 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-SUITES = ("test_authz_matrix", "test_control_plane", "test_credentials", "test_drafts", "test_services", "test_http", "test_integration", "test_regressions", "test_storage", "test_crypto")
+SUITES = ("test_authz_matrix", "test_control_plane", "test_credentials", "test_drafts", "test_services", "test_http", "test_integration", "test_regressions", "test_storage", "test_crypto", "test_act")
 OTHER_SUITES = {
     "test_arch": "exception levels, page tables and image layout of the ARM64 build",
     "test_client": "tools/adamant_client.py talks TLS to a simulated network card",
     "test_network": "Ethernet, ARP, TCP",
     "test_tls": "TLS records and handshake; in a tab the browser or the relay ends TLS",
+    "test_code": "the workbench: a tab has none, so it refuses modules and adamant_run (ui.bfc, has_bench)", "test_jobs": "the workbench",
+    "test_stories": "both demonstrations: tasks, orders and the workbench",
+    "test_parts": "tasks that give parts of what they have to others: a tab makes seals without budgets, limits on names or branches (text.bfc)",
+    "test_calls": "budgets and branches of tasks in one message; the message itself goes through the same calls.bfc",
+    "test_mail": "messages between tasks, kept in papers, which a tab does not pack (hal.bfc)", "test_nodes": "other machines and their papers",
 }
+TASKS = "needs a task with a goal, a budget, limits on names or a branch; a tab makes plain seals"
 DEVICE = "the NVMe controller, its queues, cache and power cuts; the page stores disk and floor in one IndexedDB transaction, see tests/page.mjs"
 FIRMWARE = "UEFI variables; the page keeps root key and floor in one record"
 PRIMITIVE = "calls a primitive or a calling convention the port does not have, see port_m12_*"
 SKIP = {
+    **{f"test_a{n}": TASKS for n in ("01_look_shows_what_there_is_and_what_it_is_called", "02_everything_together_or_nothing", "04_a_new_session_has_read_nothing", "05_orders", "06_helpers",
+                                     "07_what_was_made_from_what", "11_in_a_branch")},
+    "test_a08_code_and_what_it_promises": "the workbench",
     "test_h08_fuel_and_isolation_failures_are_reported": "there is no EL0 to be missing",
     "test_h03_failed_attempts_are_limited_per_peer": "a tab has one peer, so one budget: port_h03_failed_attempts_are_limited",
     "test_m04_a_request_may_arrive_in_pieces": "TCP segments",
@@ -251,6 +260,23 @@ def port_m11_p256_matches_the_reference():
         C.check(C.der_rs(sig) == C.rfc6979(d, msg) and C.p256_verify(C.p256_pub(d), msg, sig), f"signature {i}")
 
 
+def act_machine(port, tests):
+    """The machine of test_act.py without a workbench: a tab, and plain seals"""
+    from test_code import Machine as Bench
+
+    class Machine(port.Port):
+        ask = Bench.ask
+        text, look, do, value, generation = (getattr(tests.Machine, n) for n in ("text", "look", "do", "value", "generation"))
+
+        def __init__(self, **more):
+            super().__init__(**more)
+            self.claim(tests.OWNER)
+
+        def seal(self, *args, **more):
+            return super().seal(*(args or (more.pop("ns_mask", 3), more.pop("rights", 11))), **more)
+    return Machine
+
+
 OWN = [n for n in list(globals()) if re.match(r"port_[a-z]\d\d_", n)]
 
 
@@ -270,7 +296,11 @@ def main() -> int:
         import port
         port.install(a.module.resolve())
         suite, name = a.child
-        (globals()[name] if suite == "security" else getattr(importlib.import_module(suite), name))()
+        sys.path.append(str(ROOT / "tests/bare"))
+        tests = None if suite == "security" else importlib.import_module(suite)
+        if suite == "test_act":
+            tests.Machine = act_machine(port, tests)
+        (globals()[name] if tests is None else getattr(tests, name))()
         return 0
     found = {p.stem for p in (ROOT / "tests/security").glob("test_*.py")}
     if found != set(SUITES) | set(OTHER_SUITES):

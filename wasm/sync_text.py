@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Generate tab.bfc, site.bfc and ../bare/site.bfc (`--check` only compares).
+"""Generate tab.bfc, site.bfc, ../bare/site.bfc and two entries of text.bfc (`--check` only compares).
 
 What an instance says about itself is in ../bare/text.bfc. Some of that is false in a browser: OVERRIDES has the
 differences, and tab.bfc is the result. The factory website is in tools/default_fs.py; ../bare/site.bfc has it as it is
-and site.bfc with SITE_OVERRIDES. text.bfc, which all builds share, is a source; this script only checks that the
-digest in it is that of the service handlers.
+and site.bfc with SITE_OVERRIDES. text.bfc, which all builds share, is a source; this script checks that the digest
+in it is that of the service handlers, and takes adamant_do and adamant_look for its list of tools from catalog.bfc.
 """
 from __future__ import annotations
 
@@ -112,19 +112,30 @@ def site_module(override: bool = True) -> str:
     return "\n".join(lines) + "\n"
 
 
+def shared_entries() -> str:
+    """text.bfc with adamant_do and adamant_look in its list of tools as catalog.bfc has them. The other entries there are those of version 1.2, on purpose."""
+    text, catalog = ((HERE / f).read_text(encoding="utf-8") for f in ("text.bfc", "catalog.bfc"))
+    for number, name in ((65, "adamant_do"), (66, "adamant_look")):
+        entry = re.search(rf"^    \({number} \"(.*)\"\)?", catalog, re.M)[1].replace("'", '\\"')
+        start = text.index('{\\"name\\":\\"' + name + '\\"')
+        end = text.index('{\\"name\\":\\"', start + 1) - 1         # there is a tool behind each of them
+        text = text[:start] + entry + text[end:]
+    return text
+
+
 def main() -> None:
     check = "--check" in sys.argv[1:]
     have = re.search(r'^fn handler_src\(\)->Bytes:b"([0-9a-f]{64})"$', (HERE / "text.bfc").read_text(encoding="utf-8"), re.M)
     if not have or have[1] != hashlib.sha256(handler_text()).hexdigest():
         raise SystemExit(f"handler_src in text.bfc has to be {hashlib.sha256(handler_text()).hexdigest()}")
-    for name, body in (("tab.bfc", tab_module()), ("site.bfc", site_module()), ("../bare/site.bfc", site_module(override=False))):
+    for name, body in (("text.bfc", shared_entries()), ("tab.bfc", tab_module()), ("site.bfc", site_module()), ("../bare/site.bfc", site_module(override=False))):
         p = HERE / name
         if check:
             if not p.exists() or p.read_text(encoding="utf-8") != body:
                 raise SystemExit(f"{name} is out of date: run python3 wasm/sync_text.py")
         else:
             p.write_text(body, encoding="utf-8")
-    print("tab.bfc, site.bfc and ../bare/site.bfc " + ("match their sources" if check else "written"))
+    print("text.bfc, tab.bfc, site.bfc and ../bare/site.bfc " + ("match their sources" if check else "written"))
 
 
 if __name__ == "__main__":

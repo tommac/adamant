@@ -707,6 +707,24 @@
       "observation": "An act that changes several things works on a copy of the state, which is a value, and throws it away when one step is refused. That gave all or nothing without any code to undo a step. But the few things that have to outlive a refusal, a log and a count, are carried over by hand from the copy, field by field, and the first version lost one of them.",
       "proposal": "A state type names the fields that `(abandon new old)` keeps, and the compiler refuses a new field that says neither.",
       "acceptance_test": "A field added to the state without the mark is an error that names it. An act that is refused keeps its line in the log and nothing else."
+    },
+    {
+      "iteration": 34,
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "id": "BFC-ABSENT-OR-WRONG-083",
+      "observation": "Members of a JSON object are read by functions that answer with a number: a place, -1 for absent, -2 for something else. Whoever compares only with 0 reads a list of the wrong kind as no list. In three tools that turned an order, a helper's access and a request only to show into nothing, and the answer said Done. No test and no proof noticed, for each function did what its text says.",
+      "proposal": "A type declares the members of a message and their kinds, and the reader of it is derived: `(read Act bytes)` gives a value of the type or the first member that does not fit, with its path. Absent is an option that has to be matched, and there is no third answer that can be overlooked.",
+      "acceptance_test": "For a type with nested lists and records, each member replaced by a value of every other kind, left out, or joined by an unknown one gives an error with its path. The same type gives the JSON schema that tools/list shows, so the two can't differ."
+    },
+    {
+      "iteration": 34,
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "id": "BFC-DERIVED-PACKING-084",
+      "observation": "The state of the machine is a tuple of 14 parts. The functions that pack it for a host and read it back name the parts by hand. A part added in iteration 34 was in neither, nothing said so, and in the browser every session forgot between two calls what it had been shown.",
+      "proposal": "`(derive pack Os)` makes both functions from the type. A part that is meant to be lost is marked in the type, with the reason.",
+      "acceptance_test": "Reading what was packed gives the same value for every part without a mark. A new part without a mark changes the packed form and its version, and no text has to be edited for it."
     }
   ],
   "baifai_evolution_receipt_id": "8c5474942e0c8eaf73aba38ead1445227b0b9bd18dc1212affa79a3071519fab",

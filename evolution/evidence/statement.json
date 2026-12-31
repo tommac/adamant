@@ -28,6 +28,13 @@
   "graviton": "needs money and the operator's yes",
   "release_1_3": "the operator's decision",
   "sixty_four_mebibytes_at_rest": "127 MiB are reserved; a full volume of 6 MiB is held in several copies while it is replaced",
-  "more_than_64_records": "an open need: two of twelve held-out tasks had larger worlds, in both rounds of the study"
+  "more_than_64_records": "an open need: two of twelve held-out tasks had larger worlds, in both rounds of the study. They are all that separates this machine from the best other system in round two",
+  "a_commit_that_names_modules_out_of_force": "an open need: adamant_commit publishes the source of a module and does not say that the module that runs is still the old one. Acts do not have this gap. Found in round two, where two agents published such a mixture",
+  "forty_tasks_and_three_providers": "24 held-out tasks in two rounds, two models of one provider; no general claim"
+ },
+ "decisions": {
+  "can_budgets_begin": "yes; they are built. The conditions were A2 identity and effects: every durable step names its task, is counted before it happens and survives a power cut at each stage (test_calls, test_parts, test_stories). Six numbers are conserved over a tree of tasks, proven in kernel/tasks.bfc.",
+  "agent_interface": "acts (adamant_look, adamant_do, adamant_run) replace the list of typed calls. On fresh held-out tasks an accepted one costs 0.47 of before (95% interval 0.28 to 0.68).",
+  "target_of_25_percent": "missed: against the best other system the ratio is 0.99 (0.85 to 1.12) with one model and 0.94 (0.84 to 1.03) with the other"
  }
 }

@@ -192,6 +192,9 @@ def test_a06_helpers():
     done(m.do(s, end=[number]))
     check(m.mcp("look", {}, b).http == 401, "it goes on to act")
     refused(m.do(s, give=[{"for": "all", "write": ["shop/"]}]))
+    for more in ({}, {"compute": True}, {"write": ["note/"]}):
+        k = re.search(r"nobody else: (\S+)", done(m.do(OWNER, give=[{"for": "x", **more}])))[1]
+        check(re.search(r"compute \(600000 ms left\)", m.look(k)), f"a helper of the owner with {more} has no bound: {m.look(k)[:300]}")
 
 
 def test_a07_what_was_made_from_what():
@@ -314,3 +317,34 @@ def test_a12_as_many_names_as_the_machine_has_places():
     before = m.generation()
     r = m.do(OWNER, write={f"part/{i}": "x" for i in range(300)})
     check("Invalid JSON-RPC" in r and m.generation() == before, f"more names than a request can have: {r[:200]}")
+
+
+def test_a13_nothing_is_left_out_in_silence():
+    """An argument of the wrong kind, one that nobody knows, one that is missing: the act is refused as a whole, and what stands beside it is not published either."""
+    m = Machine()
+    done(m.do(OWNER, write={"t": "abc", "supplier/a": "ed25519:" + "0" * 64}))
+    order, give = {"to": "supplier/a", "amount": 5, "for": "ink"}, {"for": "a helper"}
+    wrong = {
+        "order": [order, "ink", 5, True, [{**order, "amount": "5"}], [{**order, "for": 7}], [{**order, "to": ["supplier/a"]}], [{**order, "ttl": 3}], [order, {"to": "supplier/a", "amount": 5}], [None], ["ink"]],
+        "give": [give, "x", [{**give, "write": "/a/"}], [{**give, "write": [7]}], [{**give, "reads": ["/a"]}], [{**give, "compute": "yes"}], [{**give, "hours": "2"}], [{"write": ["/a/"]}],
+                 [{**give, "order": ["supplier/"]}], [{**give, "order": {"to": ["supplier/"], "max": 3}}], [{**give, "order": {"to": "supplier/", "total": 3}}], [None]],
+        "edit": [["t"], "t", {"t": "abc"}, {"t": ["a", "b"]}, {"t": [["a"]]}, {"t": [["a", "b", "c"]]}, {"t": [["a", 7]]}, {"t": []}, {"t": None}],
+        "from": [7, True, [7], [None], {"new": 7}, {"new": None}, {"other": ["t"]}],
+        "end": [16, "16", ["16"], [None], [1.5]],
+        "note": [7, ["x"], {"text": "x"}, True],
+        "keep": ["yes", 1, ["true"]],
+        "use": [1, {"k1": True}, "k9", ["k9"]],
+        "go_on": ["yes"],
+        "wrote": [{"a": "b"}]}
+    seals, generation = len(m.ask("factotum", op="list_caps")["caps"]), m.generation()
+    for name, values in wrong.items():
+        for v in values:
+            r = m.do(OWNER, write={"new": "1"}, **{name: v})
+            check(not r.startswith("Done") and m.value("new") is None and m.value("t") == "abc", f"{name}: {v}: {r}")
+    for v in (["a"], "a", {"a": 7}, {"a": ["b"]}):
+        check("othing was done" in (r := m.do(OWNER, write=v)) and m.value("a") is None, f"write: {v}: {r}")
+    check(m.generation() == generation and len(m.ask("factotum", op="list_caps")["caps"]) == seals, "something was done all the same")
+    for v in ({"names": "t"}, {"names": [7]}, {"find": ["a"]}, {"history": "yes"}, {"skip": "5"}, {"skip": -1}, {"about": 1}, {"name": "t"}):
+        check('"status": 400' in (r := m.look(OWNER, **v)), f"look {v}: {r[:300]}")
+    done(m.do(OWNER, write={"new": "1"}, order=None, give=None, edit=None, note=None, keep=None, end=None, **{"from": None}))      # null is the same as not given
+    check(m.value("new") == "1", "null stands for nothing")
