@@ -254,7 +254,8 @@ publication. Others work out pure functions of the modules that it has accepted.
 - **What a value rests on is kept with it:** every file and record that was read, with its digest. `work` says which of them have changed since. The same question below the same root is answered from there, if the
   caller may still read every input. Tasks with different roots share nothing: an answer that comes too fast would tell one what another asked.
 - **Where** a piece goes: machines that lack the right to the data, the time or a free place are left out, and with none left it is refused. Among the others the expected time decides: what the function took before,
-  what waits there, and how long the way took. The differences between expected and measured time are shown.
+  what waits there, and how long the way took. A question that waits at the workbench here counts with what the last one of its root task and time limit took, or with all of its limit when there was none.
+  The differences between expected and measured time are shown.
 - **Cut off from the authority** a worker finishes what it has until its time is over, and starts nothing new. After that the answer is refused at both ends.
 - **Messages between two machines** need the role `talks` at both, and a recipient that has said whom it listens to. The other machine answers with a signed receipt. When a message was given up on
   the way, the next one says how many are missing.

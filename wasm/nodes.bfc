@@ -152,9 +152,13 @@ fn wk_took(Bytes Bytes Bytes I I)->I ~ (clamp (- (bytes_len $0) $4) 0 4611686018
     (@wk_took $0 $1 $2 (if (if (& (== (@ld64 $0 (w+ $4 16)) 8) (== (@wk_state $0 $4) 3)) (& (== (@wk_sha $0 $4 1) $1) (== (@wk_file $0 $4 "function") $2)) false) (@wk_num $0 $4 2) $3) (@pap_end $0 $4)))
 ; Milliseconds that a text and its answer are on the way to the machine at $1: as it was until now, else a second
 fn nd_way(Bytes I)->I:(let ((n (@nd_stat $0 $1 0))) (if (< n 1) 1000 (/ (@nd_stat $0 $1 1) n)))
-; Milliseconds of the questions that wait for the workbench here or are at work. $1 = next
+; Milliseconds that the last question of root $1 with the limit $2 took, for questions of one kind have one limit; else $4. $3 = next
+fn job_like(Bytes I I I I)->I ~ (clamp (- (bytes_len $0) $3) 0 4611686018427387904):
+  (if (>= $3 (bytes_len $0)) $4 (@job_like $0 $1 $2 (@pap_end $0 $3) (if (if (@job_is $0 $3 3 $1) (== (@ld64 $0 (w+ $3 32)) $2) false) (@ld64 $0 (w+ $3 40)) $4)))
+; Milliseconds that the questions will take that wait for the workbench here or are at work. $1 = next
 fn job_wait_ms(Bytes I I)->I ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
-  (if (>= $1 (bytes_len $0)) $2 (@job_wait_ms $0 (@pap_end $0 $1) (w+ $2 (if (< (@ld64 $0 (w+ $1 8)) 3) (@ms_kept (@ld64 $0 (w+ $1 32))) 0))))
+  (if (>= $1 (bytes_len $0)) $2
+    (let ((most (@ld64 $0 (w+ $1 32)))) (@job_wait_ms $0 (@pap_end $0 $1) (w+ $2 (if (< (@ld64 $0 (w+ $1 8)) 3) (@ms_kept (@job_like $0 (@ld64 $0 (w+ $1 16)) most 0 most)) 0)))))
 ; Milliseconds until the workbench here has time for one more: none while one of its processors has nothing to do
 fn bench_wait(Os)->I:
   (let ((t (.12 $0)) (n (if (< (@r $0 2368) 1) 1 (@r $0 2368)))) (if (< (w+ (@job_count t 1 0 0 0) (@job_count t 2 0 0 0)) n) 0 (/ (@job_wait_ms t 0 0) n)))

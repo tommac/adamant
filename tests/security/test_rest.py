@@ -12,7 +12,7 @@ from harness import EQU as Q, Seg, Tcp, check
 from test_arch import burn
 from test_code import OWNER, Machine as CodeMachine
 from test_jobs import Machine as JobMachine
-from test_nodes import SLOW
+from test_nodes import Key, SLOW
 from test_tls import Client
 
 SHORT = 100             # argument of slow: a job of about a quarter of a second
@@ -320,3 +320,26 @@ def test_r08_without_other_processors_it_is_the_same():
     m.until(lambda: other.done, 5)
     m.until(lambda: all(c.done for c in cs))
     check(all("result" in c.said() for c in cs), f"{[c.said() for c in cs]}")
+
+
+def test_r09_the_machine_chooses_by_what_questions_took():
+    m = Machine(cores=1, blocks=1)
+    this = m.ask("node", op="nodes")["this"]
+    r = m.ask("node", op="admit", name="far", public_key=Key("far").public, image_sha256=this["image_sha256"], roles=["works"], data=["/web/code/*", "arguments"], ms=60000, at_once=8)
+    check(r.get("ok"), f"not admitted: {r}")
+
+    def together(ms: int, *numbers: int) -> list[str]:
+        """Where pieces are worked out that are asked for at the same time, each with the limit of `ms`"""
+        cs = [m.client() for _ in numbers]
+        for c, n in zip(cs, numbers):
+            c.ask("node", op="place", module="slow", function="slow", arguments=[n], where="any", ms=ms, steps=3_000_000)
+        m.until(lambda: all(c.done for c in cs))
+        check(all("result" in c.said() or c.said().get("state") == "given" for c in cs), f"{[c.said() for c in cs]}")
+        return [c.said().get("where", "here") for c in cs]
+    # nothing is known about questions with this limit, so one that waits may take all of it, and the way to the other machine counts as a second
+    check(together(30000, SHORT, SHORT + 1) == ["here", "far"], "the second one waits here for up to 30 seconds")
+    # now it is known: a fraction of a second
+    check(together(30000, SHORT + 2, SHORT + 3) == ["here", "here"], "the second one goes away, though it would have its turn here sooner")
+    # that says nothing about questions of another kind. The other machine has a piece that may take 30 seconds: less than 40, more than 20
+    check(together(40000, SHORT + 4, SHORT + 5) == ["here", "far"], "what other questions took is taken for these")
+    check(together(20000, SHORT + 6, SHORT + 7) == ["here", "here"], "what waits at the other machine does not count")
