@@ -332,6 +332,8 @@ class AdamantGravitonSimulator:
         self.ena_admin_log: list[int] = []
         self.tx_log: list[bytes] | None = None      # every frame sent, once a test sets it
         self.idle_until = 0.0
+        self.wake = None                            # says whether whoever lets the machine run has something else to do now
+        self.bye = False                            # the clients below end their side with the request: they want the answer that there is now, not one that waits for a job
         self.waits_for_rest = True                  # a request that waits for a job is waited for: with False the machine counts as idle meanwhile
         self.dma_log: set[int] | None = None        # pages the devices read or wrote, once a test sets it
 
@@ -630,8 +632,20 @@ class AdamantGravitonSimulator:
         at = self.syms.get("ST_REST")
         return [] if at is None else [i for i, since in enumerate(struct.unpack("<16Q", self.cpu.mem_read(self.state_at + at, 128))) if since]
 
+    def _while_it_rests(self) -> None:
+        """A client waits as long as its request waits for a job; the machine itself puts an end to that."""
+        end = time.monotonic() + 60
+        while not self.client_rx_frames and self.waits_for_rest and self.resting() and not getattr(self.cpu, "halted", False):
+            require(time.monotonic() < end, "a request waits for a job without end")
+            self.step_os(400_000_000)
+
     def _on_idle_delay(self, cpu: Uc, address: int, size: int, data) -> None:
-        if not self.ready_reached or not self.saw_poll_since_step or time.monotonic() < self.idle_until:
+        if not self.ready_reached or not self.saw_poll_since_step:
+            return
+        if self.wake and self.wake():
+            cpu.emu_stop()
+            return
+        if time.monotonic() < self.idle_until:
             return
         if self.pending_rx_frames and not self.ena_ctrl & 1:
             return
@@ -1517,9 +1531,11 @@ class AdamantGravitonSimulator:
 
         for off in range(0, len(raw_http_request), segment_size):
             chunk = raw_http_request[off : off + segment_size]
-            self.inject_rx_frame(build_tcp_pkt(GW_MAC, OUR_MAC, CLIENT_IP, OUR_IP, sport, 80, c_seq, s_next, 0x18, chunk))
-            c_seq = (c_seq + len(chunk)) & 0xFFFFFFFF
+            bye = self.bye and off + segment_size >= len(raw_http_request)
+            self.inject_rx_frame(build_tcp_pkt(GW_MAC, OUR_MAC, CLIENT_IP, OUR_IP, sport, 80, c_seq, s_next, 0x18 | bye, chunk))
+            c_seq = (c_seq + len(chunk) + bye) & 0xFFFFFFFF
             self.step_os(300_000_000)
+        self._while_it_rests()
 
         resp_buf = bytearray()
         saw_fin = False
@@ -1594,13 +1610,14 @@ class AdamantGravitonSimulator:
                 saw_fin = saw_fin or fin
             return saw_fin
 
-        def flush_bio_over_tcp(step_budget: int = 300_000_000) -> None:
+        def flush_bio_over_tcp(step_budget: int = 300_000_000, bye: bool = False) -> None:
             nonlocal c_seq
             wire = out_bio.read()
             for off in range(0, len(wire), segment_size):
                 chunk = wire[off : off + segment_size]
-                self.inject_rx_frame(build_tcp_pkt(GW_MAC, OUR_MAC, CLIENT_IP, OUR_IP, sport, 443, c_seq, s_next, 0x18, chunk))
-                c_seq = (c_seq + len(chunk)) & 0xFFFFFFFF
+                fin = bye and off + segment_size >= len(wire)
+                self.inject_rx_frame(build_tcp_pkt(GW_MAC, OUR_MAC, CLIENT_IP, OUR_IP, sport, 443, c_seq, s_next, 0x18 | fin, chunk))
+                c_seq = (c_seq + len(chunk) + fin) & 0xFFFFFFFF
                 self.step_os(step_budget)
 
         # 2. TLS 1.3 Handshake (multi-segment ClientHello -> ServerHello..Finished -> ClientFinished)
@@ -1623,7 +1640,7 @@ class AdamantGravitonSimulator:
 
         # 3. Encrypt & send HTTP/MCP/ACP request over TLS 1.3
         ssl_obj.write(raw_http_request)
-        flush_bio_over_tcp(450_000_000)
+        flush_bio_over_tcp(450_000_000, self.bye)
         saw_fin = drain_tcp_into_bio()
 
         # 4. Decrypt response across ACK-paced TCP window bursts until clean close_notify / EOF
@@ -1640,6 +1657,7 @@ class AdamantGravitonSimulator:
                     self.step_os(40_000_000)
                 if not self.client_rx_frames:
                     self.step_os(8_000_000)
+                self._while_it_rests()
                 if not self.client_rx_frames:
                     break
                 if drain_tcp_into_bio():

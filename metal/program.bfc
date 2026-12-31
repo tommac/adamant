@@ -110,10 +110,10 @@ fn pr.call(I I I I)->I:
     (16 (@pr.floor $1 $2))
     (17 (@pr.disk 3 $1 $2 $3))
     (18 (@pr.sign $1 $2 $3 (@pg8 24)))
-    (19 (@jb.start $1 $2 $3 (@pg8 24)))
+    (19 (let ((r (@jb.start $1 $2 $3 (@pg8 24))) (_a (if (< r 0) (@rest.all) 0))) r))
     (20 (@jb.look $1 $2 $3))
     (21 (@jb.take $1 $2 $3 (@pg8 24)))
-    (22 (@jb.end $1))
+    (22 (let ((_a (@rest.all))) (@jb.end $1)))
     (_ -38))
 ; The time for this message is over, or the interrupt came too late to be one. Its collector keeps in its arena what it is at (216 and 224): the one moment when its state is in two places.
 ; That one it may end. False: it has to be started again.
@@ -217,7 +217,7 @@ fn pr.request(I I)->I:
           (let ((_p (@ps8 (@PRG_ANSWER_LEN) 0)))
             (if (if (== r 1) (== l 64) false)      ; no more than the facts: it wants the rest of the request, or a job to end
               (let ((_q (@pr.facts)) (_z (if (== (@fact 7) 2) (@rest.on s) (@rest.off s))) (w (if (== (@fact 7) 2) 1 (@fact 6))) (m (if (| (< w 0) (> w 0x20000)) 0x20000 w)) (_r (@w4 0 nd (if (== (@fact 7) 2) 0 (@least 0x20000 (if (< m (+ $1 1)) (+ $1 1) m)))))) 0)
-              (if (!= (@pg4 (@PRG_READY)) 0) 1 (let ((_q (@say b"5b50524f4752414d5d2073746172747320616761696e2066726f6d20697473206469736b0d0a00")) (_r (@out.prog_boot)) (_s (@ps8 (@PRG_ANSWER_LEN) 0))) 1))))))))      ; it says [PROGRAM] starts again from its disk
+              (if (!= (+ (@rest.off s) (@pg4 (@PRG_READY))) 0) 1 (let ((_q (@say b"5b50524f4752414d5d2073746172747320616761696e2066726f6d20697473206469736b0d0a00")) (_r (@out.prog_boot)) (_s (@ps8 (@PRG_ANSWER_LEN) 0))) 1))))))))      ; it says [PROGRAM] starts again from its disk
 fn out.http_check_complete(I I)->I:(@pr.request (@b.of $0) (band $1 0xFFFFFFFF))
 ; The answer when no buffer for a long one is free, to $0: its bytes
 fn say.busy()->Bytes:b"485454502f312e3120353033205365727669636520556e617661696c61626c650d0a436f6e74656e742d547970653a206170706c69636174696f6e2f6a736f6e0d0a436f6e74656e742d4c656e6774683a203135370d0a43616368652d436f6e74726f6c3a206e6f2d73746f72650d0a52657472792d41667465723a20310d0a436f6e6e656374696f6e3a20636c6f73650d0a0d0a7b226f6b223a66616c73652c226572726f72223a22746f6f5f6d616e795f6c6f6e675f616e7377657273222c2268696e74223a225468652063616c6c2077617320646f6e652c2062757420736978206f746865727320617265207374696c6c206665746368696e67206c6f6e6720616e73776572732e205265616420616761696e20696e2061206d6f6d656e742e222c22737461747573223a3530337d"      ; HTTP/1.1 503 Service UnavailableContent-Type: application/jsonContent-Length: 157Cache-Control: no-storeRetry-After: 1Connection: close{"ok":false,"error":"too_many_long_answers","hint":"The call was done, but six others are still fetching long answers. Read again in a moment.","status":503}

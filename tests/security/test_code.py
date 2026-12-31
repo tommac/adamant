@@ -31,10 +31,14 @@ class Machine(ProgramMachine):
         self.claim(OWNER)
 
     def ask(self, tool: str, token: str = OWNER, wait: bool = True, **args):
-        """The answer; while the workbench is at it, the same call again, as an agent would."""
+        """The answer; while the workbench is at it, the same call again, as an agent would. Without `wait` what the machine says at once."""
         end = time.monotonic() + 90
         while True:
-            r = self.mcp(tool, args, token)
+            self.sim.bye = not wait
+            try:
+                r = self.mcp(tool, args, token)
+            finally:
+                self.sim.bye = False
             if not wait or not isinstance(r.data, dict) or r.data.get("state") != "working":
                 return r.data
             check(time.monotonic() < end, f"no answer to {tool} {args.get('op')}")
