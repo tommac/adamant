@@ -114,11 +114,11 @@ class Machine(H.Machine):
         self.limit(300)
 
     def limit(self, seconds: float) -> None:
-        at = self.sim.cpu.reg_read(H.UC_ARM64_REG_X19) + PRG + Q["PRG_LIMIT"]
+        at = self.sim.state_at + PRG + Q["PRG_LIMIT"]
         self.kernel_write(at, struct.pack("<Q", int(seconds * self.state("ST_TIMER_HZ", 8))))
 
     def prg(self, name: str, size: int = 4) -> int:
-        return int.from_bytes(self.kernel_read(self.sim.cpu.reg_read(H.UC_ARM64_REG_X19) + PRG + Q[name], size), "little")
+        return int.from_bytes(self.kernel_read(self.sim.state_at + PRG + Q[name], size), "little")
 
     def enter(self, sim) -> None:
         self.made: dict[int, bytes] = {}
@@ -152,16 +152,16 @@ class Machine(H.Machine):
     def _tell(self, message: bytes) -> bytes:
         if not (H.BUILD / "units").exists():
             raise H.Skip(suite_records.NEEDS_MESSAGES)
-        x19 = self.sim.cpu.reg_read(H.UC_ARM64_REG_X19)
+        state = self.sim.state_at
         at = H.WS_ALLOC_BASE + Q["WS_TX_LONG_OFF"]
         H.check(len(message) <= 0x1800000, "message for the program")
         self.kernel_write(at, message)
-        self.kernel_write(x19 + PRG + Q["PRG_HEAD_LEN"], bytes(8))
+        self.kernel_write(state + PRG + Q["PRG_HEAD_LEN"], bytes(8))
         got = self.kernel_call("prog_ask", at, len(message), count=8_000_000_000)
         H.check(got == 1, f"the program did not answer {message[:12]!r}: {got}")
-        a, n = struct.unpack("<QQ", self.kernel_read(x19 + PRG + Q["PRG_ANSWER"], 16))
+        a, n = struct.unpack("<QQ", self.kernel_read(state + PRG + Q["PRG_ANSWER"], 16))
         out = bytes(self.kernel_read(a, n))
-        self.kernel_write(x19 + PRG + Q["PRG_ANSWER_LEN"], bytes(8))
+        self.kernel_write(state + PRG + Q["PRG_ANSWER_LEN"], bytes(8))
         return out
 
     @property

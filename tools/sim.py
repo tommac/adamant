@@ -35,6 +35,7 @@ from unicorn import (
 )
 from unicorn.arm64_const import (
     UC_ARM64_REG_LR,
+    UC_ARM64_REG_NZCV,
     UC_ARM64_REG_PC,
     UC_ARM64_REG_SP,
     UC_ARM64_REG_X0,
@@ -42,7 +43,6 @@ from unicorn.arm64_const import (
     UC_ARM64_REG_X2,
     UC_ARM64_REG_X3,
     UC_ARM64_REG_X4,
-    UC_ARM64_REG_X19,
     UC_ARM64_REG_X29,
 )
 
@@ -548,13 +548,13 @@ class AdamantGravitonSimulator:
             cpu.hook_add(UC_HOOK_CODE, lambda u, a, s, d: self.gen_observed.add("gen1"), begin=gen1_emit, end=gen1_emit)
             cpu.hook_add(UC_HOOK_CODE, lambda u, a, s, d: self.gen_observed.add("gen2"), begin=gen2_init, end=gen2_init)
 
-        # Stop immediately when os_main_loop hits idle delay_us AFTER polling ENA RX at least once!
-        poll_addr = EFI_LOAD_BASE + self.syms["ena_poll_rx"]
-        delay_addr = EFI_LOAD_BASE + self.syms["delay_us"]
+        # Stop when the main loop has asked the network card for a packet at least once and now rests
+        poll_addr = EFI_LOAD_BASE + self.supervisor_entry("ena_poll_rx")
+        rest_addr = EFI_LOAD_BASE + self.supervisor_entry("idle_sleep")
         cpu.hook_add(UC_HOOK_CODE, lambda u, a, s, d: setattr(self, "saw_poll_since_step", True), begin=poll_addr, end=poll_addr)
-        cpu.hook_add(UC_HOOK_CODE, self._on_idle_delay, begin=delay_addr, end=delay_addr)
+        cpu.hook_add(UC_HOOK_CODE, self._on_idle_delay, begin=rest_addr, end=rest_addr)
         if self.backend == "hvf":
-            for addr in (*self.trampolines, poll_addr, delay_addr, EFI_LOAD_BASE + 0x1000, UEFI_MEM_BASE + 0xFF000):
+            for addr in (*self.trampolines, poll_addr, rest_addr, EFI_LOAD_BASE + 0x1000, UEFI_MEM_BASE + 0xFF000):
                 cpu.patch_hook(addr)
 
         cpu.reg_write(UC_ARM64_REG_X0, 0xBEEF0001)
@@ -587,13 +587,30 @@ class AdamantGravitonSimulator:
             cpu.set_sysreg(k, v)
         cpu.dma_windows = [(WS_ALLOC_BASE + 0x0D0000, 0x30000)]
 
+    @property
+    def state_at(self) -> int:
+        """Where STATE is, whatever the processor is doing"""
+        return WS_ALLOC_BASE + self.syms["WS_STATE_OFF"]
+
+    def supervisor_entry(self, name: str) -> int:
+        """Where the function `name` of metal/ begins. At its label is `mov w17, #number`, for whoever calls it from outside; the functions of metal/ call it directly.
+        The code at `metal_blob` has a table of branches to all of them, whose place is in its second `adr`."""
+        word = lambda at: struct.unpack_from("<I", self.efi_bytes, at)[0]
+        door, blob = word(self.syms[name]), self.syms["metal_blob"]
+        assert door & 0xFFE0001F == 0x52800011, f"{name} is no function of metal/"
+        table = [at + ((w >> 5 & 0x7FFFF) << 2 | w >> 29 & 3) for at in range(blob, blob + 160, 4) if (w := word(at)) & 0x9F00001F == 0x10000010]
+        assert len(table) == 1
+        at = table[0] + 4 * (door >> 5 & 0xFFFF)
+        jump = word(at)
+        assert jump >> 26 == 5
+        return at + 4 * ((jump & 0x3FFFFFF ^ 0x2000000) - 0x2000000)
+
     def _on_idle_delay(self, cpu: Uc, address: int, size: int, data) -> None:
         if not self.ready_reached or not self.saw_poll_since_step or time.monotonic() < self.idle_until:
             return
         if self.pending_rx_frames and not self.ena_ctrl & 1:
             return
-        x19 = cpu.reg_read(UC_ARM64_REG_X19)
-        (pending_pwr,) = struct.unpack("<I", cpu.mem_read(x19 + 0x0298, 4))
+        (pending_pwr,) = struct.unpack("<I", cpu.mem_read(self.state_at + 0x0298, 4))
         if pending_pwr == 0:
             cpu.emu_stop()
 
@@ -661,7 +678,7 @@ class AdamantGravitonSimulator:
         """A job translates with other tables. They have the kernel's code, its stack, its state and the box, none of which EL0 can reach, the code of the tools and the
         job's memory, and nothing else. The kernel's own tables have the box, and of the rest of that memory nothing."""
         cpu, sy = self.cpu, self.syms
-        at = cpu.reg_read(UC_ARM64_REG_X19) + sy["ST_JOB"]
+        at = self.state_at + sy["ST_JOB"]
         root, base, arena = (struct.unpack("<Q", cpu.mem_read(at + sy[n], 8))[0] for n in ("PRG_TTBR", "JOB_BASE", "JOB_ARENA_BYTES"))
         require((base != 0) == (self.jobs >= 128 and self.gic != "none") and (root != 0) == (base != 0), "there is memory for jobs without tables for it, or none although the firmware has some")
         rx, rw, no = UC_PROT_READ | UC_PROT_EXEC, UC_PROT_READ | UC_PROT_WRITE, 0
@@ -1380,10 +1397,12 @@ class AdamantGravitonSimulator:
     def _call(self, name: str, *args: int, count: int = 1_000_000_000) -> int:
         """Call one assembly function of the idle kernel, on its stack, and return x0."""
         cpu, back = self.cpu, EFI_LOAD_BASE + 0x1000        # _start: nothing jumps there
-        regs = [UC_ARM64_REG_X0 + i for i in range(29)] + [UC_ARM64_REG_X29, UC_ARM64_REG_LR, UC_ARM64_REG_SP, UC_ARM64_REG_PC]
+        regs = [UC_ARM64_REG_X0 + i for i in range(29)] + [UC_ARM64_REG_X29, UC_ARM64_REG_LR, UC_ARM64_REG_SP, UC_ARM64_REG_PC, UC_ARM64_REG_NZCV]     # it may stand between a comparison and its jump
         saved = [cpu.reg_read(r) for r in regs]
         for i, a in enumerate(args):
             cpu.reg_write(UC_ARM64_REG_X0 + i, a)
+        cpu.reg_write(UC_ARM64_REG_X0 + 19, self.state_at)      # what assembly expects; compiled code uses these two for its own values
+        cpu.reg_write(UC_ARM64_REG_X0 + 20, struct.unpack("<Q", cpu.mem_read(self.state_at + 0x3E00, 8))[0])      # CPU_X20
         cpu.reg_write(UC_ARM64_REG_LR, back)
         self.saw_poll_since_step = False            # a delay inside the function is not the idle loop
         self.stop_on_ready = False
@@ -1393,9 +1412,8 @@ class AdamantGravitonSimulator:
         require(cpu.reg_read(UC_ARM64_REG_PC) == back and cpu.reg_read(UC_ARM64_REG_SP) == saved[31], f"{name} did not return")
         out = cpu.reg_read(UC_ARM64_REG_X0)
         self.call_x1 = cpu.reg_read(UC_ARM64_REG_X0 + 1)    # the second result of functions that have one
-        for i, (r, v) in enumerate(zip(regs, saved)):
-            if i != 21:                             # x21 is state of the kernel (generation, uncommitted changes), not a scratch register
-                cpu.reg_write(r, v)
+        for r, v in zip(regs, saved):
+            cpu.reg_write(r, v)
         return out
 
     def _client_segments(self, port: int, sport: int):

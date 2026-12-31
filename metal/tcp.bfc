@@ -1,0 +1,239 @@
+; ---- TCP: 16 connections, each with a slot of 64 bytes in STATE, which $0 = t is the place of, 32 more bytes at half that place, and buffers in region 5 ----
+fn t.at(I)->I:(w+ (@ST_TCP_TABLE) (shl $0 6))
+fn t.nr(I)->I:(ushr (w- $0 (@ST_TCP_TABLE)) 6)
+fn f4(I I)->I:(@l4 0 (w+ $0 $1))
+fn f2(I I)->I:(@l2 0 (w+ $0 $1))
+fn f1(I I)->I:(@l1 0 (w+ $0 $1))
+fn g4(I I I)->I:(@w4 0 (w+ $0 $1) $2)
+fn g2(I I I)->I:(@w2 0 (w+ $0 $1) $2)
+fn g1(I I I)->I:(@w1 0 (w+ $0 $1) $2)
+fn x8(I I)->I:(@l8 0 (w+ (ushr $0 1) $1))
+fn y8(I I I)->I:(@w8 0 (w+ (ushr $0 1) $1) $2)
+fn hz()->I:(@s8 (@ST_TIMER_HZ))
+; $0 - $1 as sequence numbers: how far $0 is ahead, or negative
+fn ahead(I I)->I:(shr (shl (w- $0 $1) 32) 32)
+fn low(I)->I:(band $0 0xFFFFFFFF)
+; the places of the buffers in region 5: what a connection sent, its TLS session, the answer as it is built, what it is sent
+fn b.rx(I)->I:(shl $0 17)
+fn b.tls(I)->I:(w+ (- (@WS_TLS_SESS_OFF) (@WS_TCP_RX_OFF)) (shl $0 15))
+fn b.plain()->I:(- (@WS_HTTP_PLAIN_OFF) (@WS_TCP_RX_OFF))
+fn b.tx(I)->I:(w+ (- (@WS_TCP_TX_OFF) (@WS_TCP_RX_OFF)) (shl $0 17))
+fn b.long(I)->I:(w+ (- (@WS_TX_LONG_OFF) (@WS_TCP_RX_OFF)) (shl $0 22))
+fn b.addr(I)->I:(w+ (@va 5 0 0) $0)
+fn b.of(I)->I:(w- $0 (@va 5 0 0))
+
+; ---- segments that leave ----
+; a frame for one, or -1. Without the router's address there is none (it is never sent to everybody): the sender's timer tries again.
+fn tcp.new()->I:(if (== (@s4 (@ST_GW_MAC_VALID)) 0) -1 (@tx.new))
+; frame, address, its port | ours << 16, sequence number, acknowledged, flags, bytes that are at 54 of the frame already
+fn tcp.out(I I I I I I I)->I:
+  (let ((syn (!= (band $5 2) 0)) (h (if syn 24 20)) (l (+ h $6)) (s (w+ $0 34)) (_a (@eth $0 (@router) 0x800)) (_b (@u4 2 s $2)) (_d (@u4 2 (w+ s 4) $3))
+        (_e (@u4 2 (w+ s 8) $4)) (_f (@u4 2 (w+ s 12) (bor (bor (shl h 26) (shl $5 16)) 0xFFFF))) (_g (@w4 2 (w+ s 16) 0)) (_h (if syn (@u4 2 (w+ s 20) 0x20405B4) 0)) (us (@s4 (@ST_OUR_IP)))
+        (_i (@u2 2 (w+ s 16) (@ck (@bf.csum_add (@bf.csum_add (@bf.csum_add 0 us) $1) (bor 6 (shl l 16))) s l))) (_j (@ip4.head (w+ $0 14) (+ l 20) 0x4000 6 us $1)))
+    (@tx.go $0 (+ l 34)))
+; slot, sequence number, flags: nothing with it
+fn tcp.bare(I I I)->I:(let ((f (@tcp.new))) (if (< f 0) 0 (@tcp.out f (@f4 $0 (@TCS_PEER_IP)) (@f4 $0 (@TCS_PEER_PORT)) $1 (@f4 $0 (@TCS_RCV_NXT)) $2 0)))
+; slot, sequence number, flags, how many bytes of its response, from where on
+fn tcp.part(I I I I I)->I:
+  (let ((f (@tcp.new)))
+    (if (< f 0) 0
+      (let ((_a (if (== $3 0) 0 (@move 2 (w+ f 54) 5 (w+ (@b.of (@l8 0 (w+ $0 (@TCS_TX_BUF_PTR)))) $4) $3)))) (@tcp.out f (@f4 $0 (@TCS_PEER_IP)) (@f4 $0 (@TCS_PEER_PORT)) $1 (@f4 $0 (@TCS_RCV_NXT)) $2 $3))))
+; The first sequence number of a connection (RFC 6528): a clock of 4 us and a SHA-256 of a secret of this start, both addresses and both ports, so one connection tells
+; nothing about another.
+fn tcp.first(I)->I:
+  (let ((_a (@move 4 0 0 (@ST_NET_ISN_KEY) 32)) (_b (@w4 4 32 (@s4 (@ST_OUR_IP)))) (_c (@w4 4 36 (@f4 $0 (@TCS_PEER_IP)))) (_d (@w4 4 40 (@f4 $0 (@TCS_PEER_PORT)))) (_e (@asm.crypto_sha256 (@va 4 0 44) 44 (@va 4 64 32))) (h (@l4 4 64)) (_f (@wipe 4 0 96))
+        (d (/ (@hz) 250000)))
+    (@low (w+ h (if (== d 0) 0 (/ (@now) d)))))
+
+; ---- what a connection sends ----
+; What bf.tcp_tx_window_step allows: within the window of the other side, 12 segments under way, and the buffers of the card
+fn tcp.pump(I)->I ~ 0:
+  (let ((_a (@tx.reaped)) (fin (@f1 $0 (@TCS_SEND_FIN))) (len (@f4 $0 (@TCS_TX_LEN))) (sent (@f4 $0 (@TCS_TX_SENT))))
+    (if (| (>= (@ones (@s4 (@ST_ENA_TX_OWNED))) (@ENA_TX_STREAM)) (| (!= (band fin 2) 0) (& (>= sent len) (== fin 0)))) 0
+      (let ((more (< sent len)) (r (@bf.tcp_tx_window_step (if more len 1) (if more sent 0) (@low (w- (@f4 $0 (@TCS_SND_NXT)) (@f4 $0 (@TCS_SND_UNA)))) (@f2 $0 (@TCS_PEER_WND)))) (may (band r 0xFFFF)) (cut (> may (@TCP_SEG_BYTES))))
+        (if (== may 0) 0
+          (let ((n (if more (if cut (@TCP_SEG_BYTES) may) 0)) (flags (if more (bor 24 (if cut 0 (band (band (ushr r 16) 1) fin))) 17)) (at (w+ (@f4 $0 (@TCS_TX_BASE_SEQ)) sent)) (_b (@g4 $0 (@TCS_TX_SENT) (w+ sent n)))
+                (last (!= (band flags 1) 0)) (next (w+ (w+ at n) (if last 1 0))) (_c (if last (let ((_c1 (@g1 $0 (@TCS_SEND_FIN) (bor fin 2)))) (@g4 $0 (@TCS_STATE) 3)) 0)) (_d (@g4 $0 (@TCS_SND_NXT) next))
+                (_e (if (> (@ahead next (@l4 0 (w+ (ushr $0 1) (@TCX_SND_MAX)))) 0) (@w4 0 (w+ (ushr $0 1) (@TCX_SND_MAX)) next) 0)) (_f (@w8 0 (w+ $0 (@TCS_LAST_TICK)) (@now))) (_g (@tcp.part $0 at flags n sent)))
+            (@tcp.pump $0))))))
+; Something new to send: slot, address, bytes, 1 = then close. The slot is busy while TX_LEN or SEND_FIN is set, until all of it, the FIN too, is acknowledged.
+fn tcp.queue(I I I I)->I:
+  (let ((_a (@g4 $0 (@TCS_TX_BASE_SEQ) (@f4 $0 (@TCS_SND_NXT)))) (_b (@w8 0 (w+ $0 (@TCS_TX_BUF_PTR)) $1)) (_c (@g4 $0 (@TCS_TX_LEN) $2)) (_d (@g4 $0 (@TCS_TX_SENT) 0)) (_e (@g1 $0 (@TCS_SEND_FIN) (band $3 1))) (_f (@g1 $0 (@TCS_DUP_ACKS) 0))
+        (_g (@g1 $0 (@TCS_RTX_COUNT) 0)) (n (@now)) (_h (@w8 0 (w+ $0 (@TCS_LAST_TICK)) n)) (_i (@y8 $0 (@TCX_SINCE) n)) (_j (@w1 0 (w+ (ushr $0 1) (@TCX_PROBES)) 0)))
+    (@tcp.pump $0))
+; The segment at SND_UNA again, after three ACKs that repeat it (RFC 5681): never more than was sent already, and never more than the window of now
+fn tcp.again(I)->I:
+  (let ((una (@f4 $0 (@TCS_SND_UNA))) (off (@low (w- una (@f4 $0 (@TCS_TX_BASE_SEQ))))) (sent (@f4 $0 (@TCS_TX_SENT))) (fin (ushr (@f1 $0 (@TCS_SEND_FIN)) 1)) (more (< off sent)))
+    (if (| (> off sent) (& (== off sent) (== fin 0))) 0
+      (let ((r (@bf.tcp_tx_window_step (if more sent 1) (if more off 0) 0 (@f2 $0 (@TCS_PEER_WND)))) (may (band r 0xFFFF)) (cut (> may (@TCP_SEG_BYTES))))
+        (if (== may 0) 0
+          (let ((_a (@w8 0 (w+ $0 (@TCS_LAST_TICK)) (@now)))) (@tcp.part $0 una (if more (bor 24 (if cut 0 (band (band (ushr r 16) 1) fin))) 17) (if more (if cut (@TCP_SEG_BYTES) may) 0) off))))))
+
+; ---- time ----
+; closing: our FIN waits like a response, so it is sent again and has its time
+fn tcp.close(I)->I:(@tcp.queue $0 0 0 1)
+; Without a connection the keys of the TLS session go: a reset, a limit or a replacement ends one without a word to it. $0 = number of the slot
+fn tm.keys(I)->I:(let ((s (@l4 5 (w+ (@b.tls $0) (@TLSS_STATE))))) (if (| (== s 0) (== s 3)) 0 (@asm.tls13_session_reset $0)))
+fn tm.end(I)->I:
+  (let ((_a (@g4 $0 (@TCS_STATE) 0)) (_b (@g4 $0 (@TCS_TX_LEN) 0)) (_c (@g1 $0 (@TCS_SEND_FIN) 0)) (_d (@bump (@ST_NET_EXPIRED)))) (@tm.keys (@t.nr $0)))
+fn tm.reset(I)->I:(let ((_a (@tcp.bare $0 (@f4 $0 (@TCS_SND_NXT)) 20))) (@tm.end $0))
+; Has an open connection waited long enough for its next request? Then we say goodbye. slot, now
+fn tm.kept(I I)->B:
+  (let ((k (@l1 0 (w+ (ushr $0 1) (@TCX_KEPT)))) (i (@t.nr $0)))
+    (if (== k 0) false
+      (if (== (@bf.tcp_kept_over (bor (bor (@f4 $0 (@TCS_STATE)) (shl (bor (@f4 $0 (@TCS_TX_LEN)) (@f1 $0 (@TCS_SEND_FIN))) 8)) (shl (@f4 $0 (@TCS_RX_LEN)) 32)) (bor k (shl (@l4 5 (w+ (@b.tls i) (@TLSS_ENC_LEN))) 8)) (w- $1 (@x8 $0 (@TCX_HEARD))) (@hz)) 0) false
+        (let ((_a (@asm.tls13_goodbye i 0 0 (@b.addr (@b.tx i)))) (_b (@tcp.queue $0 (@s8 (@ST_TLS_OUT_AT)) (@s4 (@ST_TLS_OUT_LEN)) 1))) true))))
+; Something is under way and not acknowledged: back to its first byte, FIN included
+fn tm.resend(I I)->I:
+  (let ((c (@f1 $0 (@TCS_RTX_COUNT))) (d (@bf.tcp_timer_decide (bor c (shl (@TCP_MAX_RTX) 8)) (w- $1 (@l8 0 (w+ $0 (@TCS_LAST_TICK)))) (@hz))))
+    (case d (0 0) (2 (@tm.reset $0))
+      (_ (let ((una (@f4 $0 (@TCS_SND_UNA))) (_a (@g1 $0 (@TCS_RTX_COUNT) (w+ c 1))) (_b (@g4 $0 (@TCS_SND_NXT) una)) (_c (@g4 $0 (@TCS_TX_SENT) (w- una (@f4 $0 (@TCS_TX_BASE_SEQ))))) (_d (@g1 $0 (@TCS_SEND_FIN) (band (@f1 $0 (@TCS_SEND_FIN)) 1)))
+              (_e (@g1 $0 (@TCS_DUP_ACKS) 0)) (_f (@w8 0 (w+ $0 (@TCS_LAST_TICK)) $1))) (@tcp.pump $0)))))
+; Nothing under way and something to send: the window is closed. It is asked for with an ACK that must be answered (sequence number SND_UNA - 1, no data), so nothing is ever
+; sent outside the window (RFC 9293 3.8.6.1). When it is open, the response only waits for a buffer of the card.
+fn tm.probe(I I)->I:
+  (if (!= (@f2 $0 (@TCS_PEER_WND)) 0) 0
+    (let ((x (w+ (ushr $0 1) (@TCX_PROBES))) (c (@l1 0 x)) (d (@bf.tcp_timer_decide (bor c (shl (@TCP_MAX_PROBES) 8)) (w- $1 (@l8 0 (w+ $0 (@TCS_LAST_TICK)))) (@hz))))
+      (case d (0 0) (2 (@tm.reset $0)) (_ (let ((_a (@w1 0 x (w+ c 1))) (_b (@w8 0 (w+ $0 (@TCS_LAST_TICK)) $1))) (@tcp.bare $0 (w- (@f4 $0 (@TCS_SND_UNA)) 1) 16))))))
+; Has the slot lived longer than its state is worth?
+fn tm.slot(I I)->I:
+  (let ((s (@f4 $0 (@TCS_STATE))) (l (@f4 $0 (@TCS_TX_LEN))))
+    (if (== s 0) (@tm.keys (@t.nr $0))
+      (case (@bf.tcp_slot_expired (bor (bor s (shl l 8)) (shl (@f4 $0 (@TCS_RX_LEN)) 32)) (w- $1 (@x8 $0 (@TCX_SINCE))) (w- $1 (@x8 $0 (@TCX_HEARD))) (@hz))
+        (0 (if (@tm.kept $0 $1) 0 (if (== (bor l (@f1 $0 (@TCS_SEND_FIN))) 0) 0 (if (== (@f4 $0 (@TCS_SND_UNA)) (@f4 $0 (@TCS_SND_NXT))) (@tm.probe $0 $1) (@tm.resend $0 $1)))))
+        (1 (@tm.end $0))
+        (_ (@tm.reset $0)))))
+fn tm.slots(I I)->I ~ 0:(if (>= $0 (@TCP_MAX_SLOTS)) 0 (let ((_a (@tm.slot (@t.at $0) $1))) (@tm.slots (w+ $0 1) $1)))
+; Everything that depends on time: the buckets, the request for the router's address, the connections and the metadata client. Also asked for every packet, so a flood can't
+; stop the clock; it does something at most 256 times a second.
+fn net.timers()->I:
+  (let ((n (@now)) (d (w- n (@s8 (@ST_NET_TICK)))))
+    (if (& (>= d 0) (< d (ushr (@hz) 8))) 0
+      (let ((_a (@p8 (@ST_NET_TICK) n)) (_b (@p4 (@ST_FW_SYN_TOKENS) (@bf.fw_bucket_refill (@s4 (@ST_FW_SYN_TOKENS)) 4 (@s4 (@ST_FW_SYN_CAP))))) (_c (@p4 (@ST_NET_RST_TOKENS) (@bf.fw_bucket_refill (@s4 (@ST_NET_RST_TOKENS)) 2 64)))
+            (_d (if (| (!= (@s4 (@ST_GW_MAC_VALID)) 0) (| (== (@s4 (@ST_OUR_IP)) 0) (< (w- n (@s8 (@ST_ARP_TICK))) (@hz)))) 0 (@arp.ask))) (_e (@tm.slots 0 n)))
+        (@imds.step))))
+fn tcp.all(I)->I ~ 0:(if (>= $0 (@TCP_MAX_SLOTS)) 0 (let ((t (@t.at $0)) (_a (if (< (@f4 t (@TCS_STATE)) 2) 0 (@tcp.pump t)))) (@tcp.all (w+ $0 1))))
+; while there is nothing else to do: responses that wait for a buffer, then the time
+fn out.tcp_periodic_tick()->I:(let ((_a (@tcp.all 0))) (@net.timers))
+
+; ---- segments that arrive ----
+fn seg.syn()->I:(band (ushr (@s4 (@ST_SEG_FLAGS)) 1) 1)
+fn seg.fin()->I:(band (@s4 (@ST_SEG_FLAGS)) 1)
+; Resets the sender (RFC 9293 3.10.7.1), never as an answer to a reset, and at most 64 at once
+fn tcp.refuse()->I:
+  (let ((g (@s4 (@ST_SEG_FLAGS))) (k (@s4 (@ST_NET_RST_TOKENS))))
+    (if (| (!= (band g 4) 0) (== k 0)) 0
+      (let ((_a (@p4 (@ST_NET_RST_TOKENS) (- k 1))) (f (@tcp.new)) (to (@s4 (@ST_SEG_SRC))) (ports (@s4 (@ST_SEG_PORTS))))
+        (if (< f 0) 0
+          (if (!= (band g 16) 0) (@tcp.out f to ports (@s4 (@ST_SEG_ACK)) 0 4 0) (@tcp.out f to ports 0 (w+ (@s4 (@ST_SEG_SEQ)) (w+ (@s4 (@ST_SEG_LEN)) (w+ (@seg.syn) (@seg.fin)))) 20 0))))))
+; the slot of the connection from address $0 with ports $1, or 0
+fn tcp.find(I I I)->I ~ 0:
+  (if (>= $2 (@TCP_MAX_SLOTS)) 0 (let ((t (@t.at $2))) (if (if (== (@f4 t (@TCS_STATE)) 0) false (if (== (@f4 t (@TCS_PEER_IP)) $0) (== (@f4 t (@TCS_PEER_PORT)) $1) false)) t (@tcp.find $0 $1 (w+ $2 1)))))
+; the slots of address $0 | free slots << 32
+fn tcp.count(I I I)->I ~ 0:
+  (if (>= $1 (@TCP_MAX_SLOTS)) $2 (let ((t (@t.at $1))) (@tcp.count $0 (w+ $1 1) (w+ $2 (if (== (@f4 t (@TCS_STATE)) 0) 0x100000000 (if (== (@f4 t (@TCS_PEER_IP)) $0) 1 0))))))
+; Which slot may a new connection from $0 have? $1 = bf.tcp_over_share << 9, $2 = now, $3 = number, $4 = the best number so far | its rank << 8, $5 = how long that was idle.
+; The lowest rank of bf.tcp_evict_rank wins, the longest idle one breaks a tie.
+fn tcp.best(I I I I I I)->I ~ 0:
+  (if (>= $3 (@TCP_MAX_SLOTS)) $4
+    (let ((t (@t.at $3)) (a (@l8 0 (w+ t (@TCS_LAST_TICK)))) (b (@x8 t (@TCX_HEARD))) (d (w- $2 (if (> a b) a b))) (idle (if (< d 0) 0 d))
+          (r (@bf.tcp_evict_rank (bor (bor (@f4 t (@TCS_STATE)) $1) (if (== (@f4 t (@TCS_PEER_IP)) $0) 0x100 0)) (@f4 t (@TCS_TX_LEN)) idle (@hz))) (was (ushr $4 8)))
+      (if (if (>= r 4) false (if (< r was) true (& (== r was) (> idle $5)))) (@tcp.best $0 $1 $2 (w+ $3 1) (bor $3 (shl r 8)) idle) (@tcp.best $0 $1 $2 (w+ $3 1) $4 $5))))
+; The SYN-ACK of a slot, also again: SND_UNA is the first sequence number until it is acknowledged
+fn tcp.hello(I)->I:(@tcp.bare $0 (@f4 $0 (@TCS_SND_UNA)) 18)
+; A slot for the SYN at hand, and an answer. When every slot must be kept the SYN is dropped: a connection at work is never replaced, and a source with more than its share gets
+; no other's slot.
+fn tcp.open()->I:
+  (let ((who (@s4 (@ST_SEG_SRC))) (c (@tcp.count who 0 0)) (n (@now)) (b (@tcp.best who (shl (@bf.tcp_over_share (@low c) (ushr c 32)) 9) n 0 0x400 0)))
+    (if (>= b 0x400) (@fw.dropped)
+      (let ((i (band b 15)) (t (@t.at i)) (x (ushr t 1)) (_a (@wipe 0 t 64)) (_b (@w4 0 (w+ (w+ (@ST_PROGRAM) (@PRG_NEED)) (shl i 2)) 0)) (_c (@wipe 0 (w+ x (@TCX_SINCE)) 32)) (_d (@g4 t (@TCS_PEER_IP) who)) (ports (@s4 (@ST_SEG_PORTS))) (_e (@g4 t (@TCS_PEER_PORT) ports))
+            (tls (== (ushr ports 16) 443)) (_f (@g1 t (@TCS_IS_TLS) (if tls 1 0))) (_g (if tls (@asm.tls13_session_reset i) 0)) (s (@tcp.first t)) (_h (@g4 t (@TCS_SND_UNA) s)) (_i (@g4 t (@TCS_SND_NXT) (w+ s 1))) (_j (@w4 0 (w+ x (@TCX_SND_MAX)) (w+ s 1)))
+            (_k (@g4 t (@TCS_RCV_NXT) (w+ (@s4 (@ST_SEG_SEQ)) 1))) (w (@s4 (@ST_SEG_WND))) (_l (@g2 t (@TCS_PEER_WND) w)) (_m (@w2 0 (w+ x (@TCX_MAX_WND)) w)) (n2 (@now)) (_n (@w8 0 (w+ t (@TCS_LAST_TICK)) n2)) (_o (@y8 t (@TCX_SINCE) n2)) (_p (@y8 t (@TCX_HEARD) n2))
+            (_q (@g4 t (@TCS_STATE) 1)))
+        (@tcp.hello t))))
+; all of a slot's response is acknowledged when its ACK is this, FIN included
+fn tcp.behind(I)->I:(@low (w+ (w+ (@f4 $0 (@TCS_TX_LEN)) (@f4 $0 (@TCS_TX_BASE_SEQ))) (band (@f1 $0 (@TCS_SEND_FIN)) 1)))
+; New data is acknowledged up to $1; $2 = a response waits
+fn tcp.acked(I I B)->I:
+  (let ((n (@now)) (_a (@g4 $0 (@TCS_SND_UNA) $1)) (_b (@g1 $0 (@TCS_DUP_ACKS) 0)) (_c (@g1 $0 (@TCS_RTX_COUNT) 0)) (_d (@w8 0 (w+ $0 (@TCS_LAST_TICK)) n)) (len (@f4 $0 (@TCS_TX_LEN)))
+        ; it covers bytes that were sent before we went back to send again: on behind them
+        (_e (if (> (@ahead $1 (@f4 $0 (@TCS_SND_NXT))) 0) (let ((_e1 (@g4 $0 (@TCS_SND_NXT) $1)) (o (@low (w- $1 (@f4 $0 (@TCS_TX_BASE_SEQ)))))) (@g4 $0 (@TCS_TX_SENT) (if (< o len) o len))) 0)))
+    (if (if $2 (!= (@tcp.behind $0) $1) true) 0
+      (let ((_f (@g4 $0 (@TCS_TX_LEN) 0)) (_g (@g4 $0 (@TCS_TX_SENT) 0)) (_h (@g1 $0 (@TCS_SEND_FIN) 0)))
+        (if (== (@l1 0 (w+ (ushr $0 1) (@TCX_KEPT))) 0) 0 (@y8 $0 (@TCX_SINCE) n)))))      ; the time for another request begins now, however long the answer took
+; The same ACK again, while something is under way: the third one has the segment sent again. $1 = the window before; a new window is no such ACK
+fn tcp.same(I I)->I:
+  (if (| (!= (@s4 (@ST_SEG_WND)) $1) (== (@f4 $0 (@TCS_SND_UNA)) (@f4 $0 (@TCS_SND_NXT)))) 0
+    (let ((c (@f1 $0 (@TCS_DUP_ACKS))) (d (if (== c 255) c (+ c 1))) (_a (@g1 $0 (@TCS_DUP_ACKS) d))) (if (== d 3) (@tcp.again $0) 0)))
+; What the ACK field, the window and the time count for, as far as the policy accepted them. slot, the decision's bits, a response waits
+fn tcp.effects(I I B)->I:
+  (let ((was (@f2 $0 (@TCS_PEER_WND))) (x (ushr $0 1)) (_a (if (== (band $1 1) 0) 0 (@y8 $0 (@TCX_HEARD) (@now)))) (w (@s4 (@ST_SEG_WND)))
+        (_b (if (== (band $1 2) 0) 0 (let ((_b1 (@g2 $0 (@TCS_PEER_WND) w)) (_b2 (if (== w 0) 0 (@w1 0 (w+ x (@TCX_PROBES)) 0)))) (if (> w (@l2 0 (w+ x (@TCX_MAX_WND)))) (@w2 0 (w+ x (@TCX_MAX_WND)) w) 0)))))
+    (if (!= (band $1 4) 0) (@tcp.acked $0 (@s4 (@ST_SEG_ACK)) $2) (if (!= (band $1 8) 0) (@tcp.same $0 was) 0)))
+; on with a response
+fn tcp.on(I)->I:(if (< (@f4 $0 (@TCS_STATE)) 2) 0 (@tcp.pump $0))
+fn tcp.ack(I)->I:(let ((_a (@tcp.bare $0 (@f4 $0 (@TCS_SND_NXT)) 16))) (@tcp.on $0))
+; the FIN of the other side takes a number
+fn tcp.ended(I)->I:(@g4 $0 (@TCS_RCV_NXT) (w+ (@f4 $0 (@TCS_RCV_NXT)) 1))
+; a challenge ACK (RFC 5961)
+fn tcp.challenge(I)->I:
+  (let ((c (@x8 $0 (@TCX_CHALLENGED))) (n (@now)))
+    (if (== (@bf.tcp_challenge_ok (if (== c 0) 0 1) (w- n c) (@hz)) 0) 0 (let ((_a (@y8 $0 (@TCX_CHALLENGED) (bor n 1))) (_b (@bump (@ST_NET_CHALLENGES)))) (@tcp.bare $0 (@f4 $0 (@TCS_SND_NXT)) 16))))
+; the long buffers in which a connection has something that is not acknowledged yet, a bit each
+fn tx.longs(I I)->I ~ 0:
+  (if (>= $0 (@TCP_MAX_SLOTS)) $1
+    (let ((t (@t.at $0)) (o (w- (@b.of (@l8 0 (w+ t (@TCS_TX_BUF_PTR)))) (@b.long 0))) (on (if (== (@f4 t (@TCS_STATE)) 0) false (if (== (@f4 t (@TCS_TX_LEN)) 0) false (& (>= o 0) (< o (shl (@TX_LONGS) 22)))))))
+      (@tx.longs (w+ $0 1) (if on (bor $1 (shl 1 (ushr o 22))) $1))))
+; Where connection $0 keeps $1 bytes until they are acknowledged: an address, or 0 when they are too many for the buffer of its own and every long one is in use
+fn tx.room(I I)->I:
+  (if (<= $1 (@TX_SHORT_BYTES)) (@b.addr (@b.tx $0)) (let ((n (@bf.tcp_long_free (@tx.longs 0 0)))) (if (>= n (@TX_LONGS)) 0 (@b.addr (@b.long n)))))
+fn out.tx_room(I I)->I:(@tx.room (band $0 15) (@low $1))
+; The request can't be answered yet, and never when no more comes
+fn tcp.wants(I)->I:(if (!= (@seg.fin) 0) (@tcp.close $0) (@tcp.ack $0))
+; Port 443: the answer is sealed right into the buffer of this connection, or into a long one that it takes. 1 = send and stay, 2 and 3 = then close
+fn tcp.sealed(I I I)->I:
+  (let ((r (@asm.tls13_on_tcp_data $1 (@va 2 (@s4 (@ST_SEG_DATA)) $2) $2 (@b.addr (@b.tx $1)))))
+    (if (== r 0) (@tcp.wants $0)
+      (let ((stay (== r 1)) (_a (if stay 0 (@g4 $0 (@TCS_RX_LEN) 0)))) (@tcp.queue $0 (@s8 (@ST_TLS_OUT_AT)) (@s4 (@ST_TLS_OUT_LEN)) (if stay (@seg.fin) 1)))))
+; Port 80: $2 bytes more of the request in the buffer of connection $1, which has room for 131056
+fn tcp.plain(I I I)->I:
+  (let ((b (@b.rx $1)) (had (@f4 $0 (@TCS_RX_LEN))) (all (+ had $2)) (fits (<= all 131056)) (n (if fits all 131057)) (_a (@g4 $0 (@TCS_RX_LEN) n)) (_b (if fits (let ((_b1 (@move 5 (w+ b had) 2 (@s4 (@ST_SEG_DATA)) $2))) (@w1 5 (w+ b n) 0)) 0)))
+    (if (== (@asm.http_check_complete (@b.addr b) n) 0) (@tcp.wants $0)
+      (let ((_c (@g4 $0 (@TCS_RX_LEN) 0)) (p (@b.plain)) (r (@low (@asm.beacon_handle_http (@b.addr b) n (@b.addr p) 0))) (m (if (> r (@HTTP_RESP_MAX)) 0 r)) (to (@tx.room $1 m)))
+        (if (!= to 0) (let ((_d (@move 5 (@b.of to) 5 p m))) (@tcp.queue $0 to m 1))
+          (let ((k (@low (@asm.http_say_busy (@b.addr p)))) (own (@b.tx $1)) (_e (@move 5 own 5 p k))) (@tcp.queue $0 (@b.addr own) k 1))))))
+fn tcp.data(I)->I:
+  (let ((l (@s4 (@ST_SEG_LEN))) (_a (@g4 $0 (@TCS_RCV_NXT) (w+ (@f4 $0 (@TCS_RCV_NXT)) (w+ l (@seg.fin))))) (i (@t.nr $0))) (if (== (@f1 $0 (@TCS_IS_TLS)) 0) (@tcp.plain $0 i l) (@tcp.sealed $0 i l)))
+; A segment of a connection. The state of its slot decides, and nothing is written before the decision.
+fn tcp.known(I)->I:
+  (let ((x (ushr $0 1)) (ack (@s4 (@ST_SEG_ACK))) (waits (!= (bor (@f4 $0 (@TCS_TX_LEN)) (@f1 $0 (@TCS_SEND_FIN))) 0)) (still (& waits (!= (@tcp.behind $0) ack)))
+        (r (@bf.tcp_server_decide (bor (bor (@f4 $0 (@TCS_STATE)) (shl (@s4 (@ST_SEG_FLAGS)) 8)) (bor (shl (@l2 0 (w+ x (@TCX_MAX_WND))) 16) (shl (@s4 (@ST_SEG_LEN)) 32))) (bor (@s4 (@ST_SEG_SEQ)) (shl ack 32))
+             (bor (@f4 $0 (@TCS_RCV_NXT)) (shl (@l4 0 (w+ x (@TCX_SND_MAX))) 32)) (bor (@f4 $0 (@TCS_SND_UNA)) (if still 0x100000000 0))))
+        (_a (@tcp.effects $0 (band (ushr r 16) 15) waits)) (_b (@g4 $0 (@TCS_STATE) (band r 255))))
+    (case (band (ushr r 8) 255)
+      (1 (@tcp.refuse))
+      (3 (@tcp.ack $0))
+      (4 (@tcp.data $0))
+      (5 (let ((_c (@tcp.ended $0))) (@tcp.close $0)))
+      (6 (@tcp.hello $0))
+      (7 (@tcp.challenge $0))
+      (8 (let ((_d (@tcp.ended $0))) (@tcp.ack $0)))
+      (_ (@tcp.on $0))))
+fn tcp.server()->I:
+  (let ((who (@s4 (@ST_SEG_SRC))) (syn (@seg.syn)) (port (ushr (@s4 (@ST_SEG_PORTS)) 16)))
+    (if (@fw.denied who) 0
+      ; every segment with SYN draws on the bucket, whatever else it carries
+      (let ((r (@bf.fw_ingress_decide (band (ushr (@s8 (@ST_OS_WORD)) 60) 1) port (shl syn 2) (@s4 (@ST_FW_SYN_TOKENS)))))
+        (if (!= r 1) (let ((_a (@fw.dropped))) (if (== r 0) (@tcp.refuse) 0))      ; a closed port is refused, so that nobody hangs. When the bucket is empty nobody hears anything.
+          (if (! (| (== port 80) (== port 443))) (@tcp.refuse)
+            (let ((k (@s4 (@ST_FW_SYN_TOKENS))) (_b (if (== k 0) 0 (@p4 (@ST_FW_SYN_TOKENS) (- k syn)))) (t (@tcp.find who (@s4 (@ST_SEG_PORTS)) 0)))
+              (if (!= t 0) (@tcp.known t)
+                (case (band (ushr (@bf.tcp_server_decide (shl (@s4 (@ST_SEG_FLAGS)) 8) (@s4 (@ST_SEG_SEQ)) 0 0) 8) 255) (2 (@tcp.open)) (1 (@tcp.refuse)) (_ 0)))))))))
+; IPv4 header, total length, source. bf.ip4_classify and the checksum have shown that the 20 bytes of a header are there. The metadata address is only ever the other side of
+; our own client: nothing from it reaches the server.
+fn tcp.rx(I I I)->I:
+  (let ((s (w+ $0 20)) (h (shl (ushr (@l1 2 (w+ s 12)) 4) 2)) (l (- (- $1 20) h)))
+    (if (| (< h 20) (< l 0)) 0
+      (let ((p (@h4 2 s)) (_a (@p4 (@ST_SEG_SRC) $2)) (_b (@p4 (@ST_SEG_PORTS) (bor (ushr p 16) (shl (band p 0xFFFF) 16)))) (_c (@p4 (@ST_SEG_SEQ) (@h4 2 (w+ s 4)))) (_d (@p4 (@ST_SEG_ACK) (@h4 2 (w+ s 8)))) (g (@h4 2 (w+ s 12)))
+            (_e (@p4 (@ST_SEG_FLAGS) (band (ushr g 16) 63))) (_f (@p4 (@ST_SEG_WND) (band g 0xFFFF))) (_g (@p4 (@ST_SEG_LEN) l)) (_h (@p4 (@ST_SEG_DATA) (w+ s h))))
+        (if (== $2 0xA9FEA9FE) (@imds.rx) (@tcp.server)))))

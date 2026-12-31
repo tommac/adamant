@@ -19,7 +19,7 @@
 ; a collection copies the small things, and of the big ones it only finds out which are still needed. When there isn't enough of it for a message that hasn't written the disk, the program takes that message once more, from the state before it,
 ; and collects much more often: what one function makes between two looks counts less then. A program that needs more gets E_HEAP_LIMIT; its state is that before the
 ; message, and the next message is answered.
-; More numbers at raw.base: + 200 size of a half, 208 top of the heap when a trap came, 216 the collector is at 1 the state, 2 the frames, 0 rest,
+; More numbers at raw.base: + 200 size of a half, 208 top of the heap when a trap came, 216 the collector is at 1 the state (from before the halves change until the state is in the other one: nobody may stop it there), 2 the frames, 0 rest,
 ; 224 1 = tidying up after a trap, 232 bytes alive after the last collection, 240 collections, 248 most bytes alive, 256 traps survived,
 ; 272 1 = this message is taken a second time, 280 where the area for big byte strings starts, 288 how many pieces of 64 KiB it has, 296 pieces taken since the last
 ; collection, 304 pieces that are free,
@@ -27,7 +27,7 @@
 fn half(I)->I:(@G (wadd 0x400000 (if (== $0 0) 0 (@g 200))))
 fn gc()->I:
   (let ((a (@g 0)) (top (@raw.hp)) (z (@g 200)) (h (if (== a (@half 0)) 1 0)) (b (@half h)) (n (band (wadd (wsub top a) 63) -64)) (f (@G (wadd 0x400000 (wmul z 2)))) (_z (@wipe f (wadd f n)))
-        (_a (@sg 80 a)) (_b (@sg 88 top)) (_c (@sg 64 f)) (_d (@sg 72 (wadd f n))) (_e (@sg 0 b)) (_f (@raw.sethp b)) (_g (@sg 120 (wadd b z))) (_y (@big.fresh 0)) (_s (@sg 216 1))
+        (_a (@sg 80 a)) (_b (@sg 88 top)) (_c (@sg 64 f)) (_d (@sg 72 (wadd f n))) (_s (@sg 216 1)) (_e (@sg 0 b)) (_f (@raw.sethp b)) (_g (@sg 120 (wadd b z))) (_y (@big.fresh 0))
         (_h (@sg 8 (@gcv (@g 16) (@g 8)))) (_t (@sg 216 2)) (_i (@frames (@raw.fp))) (_u (@sg 216 0)) (l (wsub (@raw.hp) b)) (_o (@sg 304 (@big.sweep 0 0))) (_p (@sg 296 0))
         (t (wadd l (shl (wsub (@g 288) (@g 304)) 16))) (_v (@sg 232 t)) (_w (@sg 240 (wadd (@g 240) 1))) (_x (if (> t (@g 248)) (@sg 248 t) 0)))
     (if (> l (wsub z (ushr z 3))) (@trap 11) (@raw.setlim (wadd b (@soon l)))))

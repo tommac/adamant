@@ -1,0 +1,170 @@
+; ---- the network card (AWS ENA) ----
+; Region 2 has the queues and buffers that the card reads and writes, 17 its registers, 18 its memory. ST_ENA_REGS = 0 means that there is no card: then nothing here
+; trusts or touches it.
+fn bump(I)->I:(@p4 $0 (w+ (@s4 $0) 1))
+fn bump8(I)->I:(@p8 $0 (w+ (@s8 $0) 1))
+; how many bits of the 32 of $0 are set
+fn ones(I)->I:
+  (let ((a (w- $0 (band (ushr $0 1) 0x55555555))) (b (w+ (band a 0x33333333) (band (ushr a 2) 0x33333333))) (c (band (w+ b (ushr b 4)) 0x0f0f0f0f))) (band (ushr (w* c 0x01010101) 24) 255))
+; 1 when the ring of 1 << $1 entries starts again at number $0
+fn wraps(I I)->I:(if (== (band $0 (- (shl 1 $1) 1)) 0) 1 0)
+fn en.on()->B:(!= (@s8 (@ST_ENA_REGS)) 0)
+; Gives the card up: a reset stops its DMA, and it stays held in it. Nothing touches it again before the next start.
+fn en.down()->I:
+  (let ((_a (if (@en.on) (let ((_b (@w4 17 0x54 1))) (@cpu 0)) 0)) (_c (@p8 (@ST_ENA_REGS) 0)) (_d (@p4 (@ST_ENA_RX_OWNED) 0))) (@p4 (@ST_ENA_TX_OWNED) 0))
+; the answer names our sequence number and the register asked for: sequence | register << 16 | value << 32, read once
+fn en.heard(I I)->I ~ 0:
+  (let ((_a (@cpu 0)) (e (@l8 2 (@ENA_MMIO_RESP))))
+    (if (== (band e 0xFFFFFFFF) $0) (ushr e 32) (if (@before $1) (let ((_b (@out.delay_us 5))) (@en.heard $0 $1)) 0xFFFFFFFF)))
+; a control register. A card that does not answer reads as all ones.
+fn en.read(I)->I:
+  (if (! (@en.on)) 0xFFFFFFFF
+    (if (== (@s4 (@ST_ENA_READLESS)) 0) (@l4 17 $0)
+      (let ((s (band (w+ (@s4 (@ST_ENA_MMIO_SEQ)) 1) 0xFFFF)) (n (if (== s 0) 1 s)) (_a (@p4 (@ST_ENA_MMIO_SEQ) n)) (_b (@w2 2 (@ENA_MMIO_RESP) (bxor n 0x5a5a))) (_c (@cpu 0)) (k (bor n (shl $0 16))) (_d (@w4 17 0x5c k)) (_e (@cpu 0)))
+        (@en.heard k (w+ (@now) (@ticks 10 1000))))))
+; may the driver write to a doorbell at $0?
+fn en.bell(I)->B:(let ((n (@s8 (@ST_ENA_BAR_LEN)))) (!= (@bf.ena_mmio_ok $0 4 (if (| (< n 0) (> n (@ENA_REGS_SPAN))) (@ENA_REGS_SPAN) n) (@ENA_REGS_END)) 0))
+
+; ---- commands, one at a time ----
+; A command with operation $0 in its place in the queue, where the card does not look before the doorbell
+fn en.new(I)->I:(let ((a (w+ (@ENA_AQ_OFF) (shl (band (@s4 (@ST_ENA_AQ_PROD)) 15) 6))) (_a (@wipe 2 a 64)) (_b (@w1 2 (w+ a 2) $0))) a)
+fn en.lost()->B:(let ((_a (@bump (@ST_ENA_BAD_CQE))) (_b (@en.down))) false)
+fn en.ended(I I I)->B ~ 0:
+  (let ((_a (@cpu 0))) (if (== (band (@l1 2 (w+ $0 3)) 1) $1) true (if (@before $2) (let ((_b (@out.delay_us 500))) (@en.ended $0 $1 $2)) false)))
+; Sends the command at $0 and has its answer in ST_ENA_ANSWER: true when it was done. The answer must carry the number of this command. Any other, or none in time, means
+; that the card and the driver no longer agree on the queue: the card is given up.
+fn en.do(I)->B:
+  (if (! (@en.on)) false
+    (let ((n (@s4 (@ST_ENA_AQ_PROD))) (p (@s4 (@ST_ENA_AQ_PHASE))) (id (band n 0xFFF)) (_a (@w2 2 $0 id)) (_b (@w1 2 (w+ $0 3) p)) (_c (@cpu 0)) (m (w+ n 1)) (_d (@p4 (@ST_ENA_AQ_PROD) m)) (_e (@p4 (@ST_ENA_AQ_PHASE) (bxor p (@wraps m 4))))
+          (_f (@w4 17 0x2c m)) (_g (@cpu 0)) (c (@s4 (@ST_ENA_ACQ_CONS))) (q (@s4 (@ST_ENA_ACQ_PHASE))) (e (w+ (@ENA_ACQ_OFF) (shl (band c 15) 6))))
+      (if (! (@en.ended e q (w+ (@now) (@ticks 2 1)))) (@en.lost)
+        (let ((_h (@cpu 0)) (_i (@move 0 (@ST_ENA_ANSWER) 2 e 64)) (_j (@p4 (@ST_ENA_ACQ_CONS) (w+ c 1))) (_k (@p4 (@ST_ENA_ACQ_PHASE) (bxor q (@wraps (w+ c 1) 4)))) (r (@bf.ena_acq_decide (@s4 (@ST_ENA_ANSWER)) id)))
+          (if (== r 1) true (if (== r 0) (@en.lost) false))))))
+; get | set feature $0
+fn en.get(I)->I:(let ((a (@en.new 8)) (_a (@w1 2 (w+ a 16) 1)) (_b (@w1 2 (w+ a 17) $0))) a)
+fn en.set(I)->I:(let ((a (@en.new 9)) (_a (@w1 2 (w+ a 17) $0))) a)
+; address of the $2 bytes at $1 of region 2 into a command: 32 bits at $0 and 16 behind them
+fn en.place(I I I)->I:(let ((p (@dma 2 $1 $2)) (_a (@w4 2 $0 p))) (@w2 2 (w+ $0 4) (ushr p 32)))
+; the same into two registers
+fn en.tell(I I I)->I:(let ((p (@dma 2 $1 $2)) (_a (@w4 17 $0 p))) (@w4 17 (w+ $0 4) (ushr p 32)))
+
+; ---- start ----
+fn en.until(I I I)->B ~ 0:(if (== (band (@en.read 0x58) $0) $1) true (if (@before $2) (let ((_a (@out.delay_us 500))) (@en.until $0 $1 $2)) false))
+fn en.reset()->B:
+  (let ((_a (@wipe 2 0 0x20000)) (_b (@en.tell 0x60 (@ENA_MMIO_RESP) 8)) (_c (@cpu 0)) (_d (@p4 (@ST_ENA_READLESS) (if (== (@l4 17 0x58) 0xFFFFFFFF) 1 0))) (_e (@w4 17 0x54 1)) (_f (@en.tell 0x60 (@ENA_MMIO_RESP) 8)) (_g (@cpu 0))
+        (_h (@en.until 8 8 (w+ (@now) (@ticks 500 1000)))) (_i (@w4 17 0x54 0)) (_j (@cpu 0)))
+    (@en.until 9 1 (w+ (@now) (@ticks 1 1))))
+fn en.rings()->I:
+  (let ((_a (@p4 (@ST_ENA_AQ_PROD) 0)) (_b (@p4 (@ST_ENA_AQ_PHASE) 1)) (_c (@p4 (@ST_ENA_ACQ_CONS) 0)) (_d (@p4 (@ST_ENA_ACQ_PHASE) 1)) (_e (@p4 (@ST_ENA_TX_PROD) 0)) (_f (@p4 (@ST_ENA_TX_PHASE) 1)) (_g (@p4 (@ST_ENA_TX_CONS) 0))
+        (_h (@p4 (@ST_ENA_TX_CPHASE) 1)) (_i (@p4 (@ST_ENA_RX_PROD) 0)) (_j (@p4 (@ST_ENA_RX_PHASE) 1)) (_k (@p4 (@ST_ENA_RX_CONS) 0)) (_l (@p4 (@ST_ENA_RX_CPHASE) 1)) (_m (@p4 (@ST_ENA_USE_LLQ) 0)) (_n (@p4 (@ST_ENA_RX_OWNED) 0))
+        (_o (@p4 (@ST_ENA_TX_OWNED) 0)) (_p (@p4 (@ST_ENA_RX_NEXT) 0)) (_q (@p4 (@ST_ENA_TX_NEXT) 0)) (_r (@en.tell 0x20 (@ENA_ACQ_OFF) 1024)) (_s (@w4 17 0x28 0x400010)) (_t (@en.tell 0x10 (@ENA_AQ_OFF) 1024)) (_u (@w4 17 0x18 0x400010))
+        (_v (@en.tell 0x38 (@ENA_AENQ_OFF) 1024)) (_w (@w4 17 0x34 0x400010)))
+    (@cpu 0))
+; What the card may know of its host. It goes on without it.
+fn en.host()->I:
+  (let ((_a (@en.do (@en.set 26))) (h (@ENA_HOST_OFF)) (_b (@w4 2 h 1)) (_c (@puts 2 (w+ h 4) b"4144414d414e5431")) (_d (@w4 2 (w+ h 168) 2)) (_e (@w2 2 (w+ h 180) 0x200)) (_f (@w2 2 (w+ h 182) (@s4 (@ST_ENA_BDF)))) (n (@s4 (@ST_SMP_CORES)))
+        (_g (@w2 2 (w+ h 184) (if (== n 0) 1 n))) (a (@en.set 28)) (_h (@en.place (w+ a 20) h 4096)) (_i (@en.do a)))
+    0)
+; Its features and its address: ours from now on, with the link-local one of IPv6 (RFC 4291, EUI-64)
+fn en.known()->B:
+  (if (! (@en.do (@en.get 1))) false
+    (let ((a (@ST_ENA_ANSWER)) (_a (@p4 (@ST_ENA_MTU) (@l4 0 (w+ a 40)))) (_b (@move 0 (@ST_OUR_MAC_BYTES) 0 (w+ a 32) 6)) (m (bor (shl (@rev4 (@l4 0 (w+ a 32))) 16) (@rev2 (@l2 0 (w+ a 36))))) (_c (@p8 (@ST_OUR_MAC48) m)))
+      (if (== (@bf.mac_is_host m 0) 0) false
+        (let ((_d (@p8 (@ST_OUR_IPV6_LL) 0x80FE)) (_e (@p8 (w+ (@ST_OUR_IPV6_LL) 8) (@rev8 (bor (bor (shl (bxor (ushr m 24) 0x20000) 40) 0xFFFE000000) (band m 0xFFFFFF)))))) true))))
+; The queue in the card's own memory: only if that can hold it and the card offers the one layout that tx.near writes. $0 = its features
+fn en.near(I)->I:
+  (if (| (== (@s8 (@ST_ENA_MEM)) 0) (| (== (band $0 16) 0) (& (>= (@s8 (@ST_ENA_MEM_LEN)) 0) (< (@s8 (@ST_ENA_MEM_LEN)) (@ENA_LLQ_BYTES))))) 0
+    (if (! (@en.do (@en.get 4))) 0
+      (let ((a (@ST_ENA_ANSWER)) (f (@l2 0 (w+ a 36)))
+            (s (@bf.ena_llq_stride (@l8 0 (w+ a 8)) (bor (bor (@l2 0 (w+ a 16)) (shl (@l2 0 (w+ a 20)) 16)) (bor (shl (@l2 0 (w+ a 24)) 32) (shl (@l2 0 (w+ a 28)) 48))) (@ENA_Q_DEPTH) (if (== (band f 2) 0) 0 (@l2 0 (w+ a 38))))))
+        (if (== s 0) 0
+          (let ((c (@en.set 4)) (_a (@w2 2 (w+ c 30) 1)) (_b (@w2 2 (w+ c 34) 1)) (_c (@w2 2 (w+ c 38) 2)) (_d (@w2 2 (w+ c 42) s)) (_e (@w2 2 (w+ c 48) (band f 3))))
+            (@p4 (@ST_ENA_USE_LLQ) (if (@en.do c) 1 0)))))))
+; A completion queue at $1 whose entries have $0 words: its number, or -1. The ring we give it is exactly as long as it says.
+fn en.cq(I I)->I:
+  (let ((c (@en.new 3)) (_a (@w1 2 (w+ c 5) $0)) (_b (@w2 2 (w+ c 6) (@ENA_Q_DEPTH))) (_c (@w4 2 (w+ c 8) 0xFFFFFFFF)) (_d (@en.place (w+ c 12) $1 (shl (@ENA_Q_DEPTH) (if (== $0 2) 3 4)))))
+    (if (! (@en.do c)) -1 (if (!= (@l2 0 (w+ (@ST_ENA_ANSWER) 10)) (@ENA_Q_DEPTH)) -1 (@l2 0 (w+ (@ST_ENA_ANSWER) 8)))))
+; A submission queue: direction, where it is, its completion queue, the ring or 0 -> where its doorbell is, or -1
+fn en.sq(I I I I)->I:
+  (let ((c (@en.new 1)) (_a (@w1 2 (w+ c 4) $0)) (_b (@w2 2 (w+ c 6) $1)) (_c (@w2 2 (w+ c 8) $2)) (_d (@w2 2 (w+ c 10) (@ENA_Q_DEPTH))) (_e (if (== $3 0) 0 (@en.place (w+ c 12) $3 512))))
+    (if (! (@en.do c)) -1 (let ((d (@l4 0 (w+ (@ST_ENA_ANSWER) 12)))) (if (@en.bell d) d -1))))
+fn en.out()->B:
+  (let ((q (@en.cq 2 (@ENA_TX_CQ_OFF))))
+    (if (< q 0) false
+      (let ((l (@s4 (@ST_ENA_USE_LLQ))) (d (if (== l 1) (@en.sq 0x20 0x103 q 0) (@en.sq 0x20 0x101 q (@ENA_TX_SQ_OFF)))))
+        (if (< d 0) false
+          (let ((_a (@p4 (@ST_ENA_TX_DB) d)))
+            (if (== l 0) true
+              (let ((o (@l4 0 (w+ (@ST_ENA_ANSWER) 16))) (_b (@p4 (@ST_ENA_TX_LLQ_OFF) o)) (n (@s8 (@ST_ENA_MEM_LEN))))
+                (!= (@bf.ena_mmio_ok o (@ENA_LLQ_BYTES) (if (| (< n 0) (> n (@ENA_MEM_SPAN))) (@ENA_MEM_SPAN) n) 0) 0))))))))
+; one register can't be two doorbells
+fn en.in()->B:
+  (let ((q (@en.cq 4 (@ENA_RX_CQ_OFF))))
+    (if (< q 0) false (let ((d (@en.sq 0x40 0x101 q (@ENA_RX_SQ_OFF)))) (if (| (< d 0) (== d (@s4 (@ST_ENA_TX_DB)))) false (let ((_a (@p4 (@ST_ENA_RX_DB) d))) true)))))
+fn en.up()->B:
+  (if (! (@en.reset)) false
+    (let ((_a (@en.rings)) (_b (@en.host)))
+      (if (! (@en.known)) false
+        (let ((_c (@en.near (@l4 0 (w+ (@ST_ENA_ANSWER) 16))))) (if (! (@en.out)) false (if (! (@en.in)) false (let ((_d (@rx.refill))) true)))))))
+; 1, or 0 = no card that can be used. BAR length 0 = the firmware did not say: a card whose registers may not be there is refused, untouched.
+fn out.ena_init()->I:
+  (if (! (@en.on)) 0
+    (if (== (@bf.ena_mmio_ok (- (@ENA_REGS_END) 4) 4 (@s8 (@ST_ENA_BAR_LEN)) 0) 0) (let ((_a (@p8 (@ST_ENA_REGS) 0))) 0) (if (@en.up) 1 (let ((_b (@en.down))) 0))))
+
+; ---- frames that arrive ----
+; the first buffer from number $1 on whose bit is not in $0; $2 = the highest number, a power of two less one. There always is one.
+fn en.free(I I I)->I ~ 0:(let ((i (band $1 $2))) (if (== (band (ushr $0 i) 1) 0) i (@en.free $0 (w+ i 1) $2)))
+; Gives free buffers to the card: number of the next entry, buffers it has, phase, where to look, how many it has. The number of a request is that of its buffer.
+fn rx.post(I I I I I)->I ~ 0:
+  (if (>= $4 (@ENA_RX_POSTED)) (let ((_a (@p4 (@ST_ENA_RX_PROD) $0)) (_b (@p4 (@ST_ENA_RX_OWNED) $1)) (_c (@p4 (@ST_ENA_RX_PHASE) $2)) (_d (@p4 (@ST_ENA_RX_NEXT) $3))) $0)
+    (let ((i (@en.free $1 $3 31)) (d (w+ (@ENA_RX_SQ_OFF) (shl (band $0 31) 4))) (_e (@w2 2 d (@ENA_RX_BUF_LEN))) (_f (@w1 2 (w+ d 2) 0)) (_g (@w4 2 (w+ d 4) i)) (_h (@en.place (w+ d 8) (w+ (@ENA_RX_BUFS_OFF) (shl i 11)) 2048)) (_i (@w2 2 (w+ d 14) 0)) (_j (@cpu 0))
+          (_k (@w1 2 (w+ d 3) (bor $2 0x1c))) (m (w+ $0 1)))
+      (@rx.post m (bor $1 (shl 1 i)) (bxor $2 (@wraps m 5)) (w+ i 1) (w+ $4 1))))
+fn rx.refill()->I:
+  (if (! (@en.on)) 0
+    (let ((n (@s4 (@ST_ENA_RX_PROD))) (o (@s4 (@ST_ENA_RX_OWNED))) (h (@ones o)))
+      (if (>= h (@ENA_RX_POSTED)) 0 (let ((m (@rx.post n o (@s4 (@ST_ENA_RX_PHASE)) (@s4 (@ST_ENA_RX_NEXT)) h)) (_a (@cpu 0)) (_b (@w4 17 (@s4 (@ST_ENA_RX_DB)) (band m 0xFFFF)))) (@cpu 0)))))
+; Refused: it is counted, and the card gets free buffers back
+fn rx.drop()->I:(let ((_a (@bump (@ST_ENA_RX_DROPS))) (_b (@rx.refill))) 0)
+; place of the next entry when the card has written it, or 0. $0 = its number
+fn rx.entry(I)->I:(w+ (@ENA_RX_CQ_OFF) (shl (band $0 31) 4))
+fn out.ena_rx_waits()->I:
+  (if (! (@en.on)) 0 (let ((_a (@cpu 0))) (if (== (band (ushr (@l4 2 (@rx.entry (@s4 (@ST_ENA_RX_CONS)))) 24) 1) (@s4 (@ST_ENA_RX_CPHASE))) 1 0)))
+; The next frame: its place in region 2 | its length << 32, or 0 = none, or one that was refused. A completion is read once and counts only for a buffer that the card
+; has, and only as one whole frame inside what it was given.
+fn out.ena_poll_rx()->I:
+  (if (! (@en.on)) 0
+    (let ((c (@s4 (@ST_ENA_RX_CONS))) (p (@s4 (@ST_ENA_RX_CPHASE))) (e (@rx.entry c)) (_a (@cpu 0)) (x (@l8 2 e)))
+      (if (!= (band (ushr x 24) 1) p) 0
+        (let ((_b (@cpu 0)) (at (@l1 2 (w+ e 14))) (_c (@p4 (@ST_ENA_RX_CONS) (w+ c 1))) (_d (@p4 (@ST_ENA_RX_CPHASE) (bxor p (@wraps (w+ c 1) 5)))) (i (ushr x 48)) (o (@s4 (@ST_ENA_RX_OWNED))))
+          (if (== (@bf.ena_id_ok i o (@ENA_Q_DEPTH)) 0) (let ((_e (@bump (@ST_ENA_BAD_CQE)))) (@rx.drop))
+            (let ((_f (@p4 (@ST_ENA_RX_OWNED) (bxor o (shl 1 (band i 31))))) (n (band (ushr x 32) 0xFFFF)))
+              (if (== (@bf.ena_rx_ok (band (ushr x 26) 3) n at (@ENA_RX_BUF_LEN)) 0) (@rx.drop)
+                (let ((_g (@bump8 (@ST_RX_PKTS)))) (bor (w+ (w+ (@ENA_RX_BUFS_OFF) (shl (band i 31) 11)) at) (shl n 32))))))))))
+
+; ---- frames that leave ----
+; What the card has sent: number, phase, how many at most. Each entry must name a buffer that it has, and is read once, whole.
+fn tx.reap(I I I)->I ~ 0:
+  (let ((_a (@cpu 0)) (e (@l8 2 (w+ (@ENA_TX_CQ_OFF) (shl (band $0 31) 3)))))
+    (if (if (== $2 0) true (!= (band (ushr e 24) 1) $1)) (let ((_b (@p4 (@ST_ENA_TX_CONS) $0))) (@p4 (@ST_ENA_TX_CPHASE) $1))
+      (let ((i (band e 0xFFFF)) (o (@s4 (@ST_ENA_TX_OWNED))) (_c (if (== (@bf.ena_id_ok i o 16) 0) (@bump (@ST_ENA_BAD_CQE)) (@p4 (@ST_ENA_TX_OWNED) (bxor o (shl 1 (band i 15)))))) (n (w+ $0 1)))
+        (@tx.reap n (bxor $1 (@wraps n 5)) (- $2 1)))))
+fn tx.reaped()->I:(if (@en.on) (@tx.reap (@s4 (@ST_ENA_TX_CONS)) (@s4 (@ST_ENA_TX_CPHASE)) (@ENA_Q_DEPTH)) 0)
+; A buffer for a frame of up to 1514 bytes, the first 64 of them zero: its place in region 2, or -1 when there is no card or no buffer. It is written there and then sent.
+fn tx.new()->I:
+  (let ((_a (@tx.reaped)) (o (@s4 (@ST_ENA_TX_OWNED))))
+    (if (| (! (@en.on)) (>= (@ones o) (@ENA_TX_POSTED))) -1 (let ((f (w+ (@ENA_TX_BUFS_OFF) (shl (@en.free o (@s4 (@ST_ENA_TX_NEXT)) 15) 11))) (_b (@wipe 2 f 64))) f)))
+; buffer, its number, bytes, entry of the ring, phase: a descriptor in our memory
+fn tx.host(I I I I I)->I:
+  (let ((d (w+ (@ENA_TX_SQ_OFF) (shl $3 4))) (_a (@w8 2 d 0)) (_b (@w4 2 (w+ d 4) (shl $1 22))) (_c (@en.place (w+ d 8) $0 2048)) (_d (@w2 2 (w+ d 14) 0)) (_e (@cpu 0)) (_f (@w4 2 d (bor 0x1c000000 (bor (shl $4 24) $2))))) (@cpu 0))
+; The same into the card's own memory, with the first 96 bytes of the frame, as 128 bytes written in order
+fn tx.near(I I I I I)->I:
+  (let ((h (if (< $2 96) $2 96)) (b (@ENA_LLQ_BOUNCE)) (_a (@wipe 2 b 128)) (_b (@move 2 (w+ b 32) 2 $0 h)) (_c (@w4 2 b (bor 0x04800000 (shl $4 24)))) (_d (@w4 2 (w+ b 20) (shl $1 22))) (_e (@en.place (w+ b 24) (w+ $0 h) 1)) (_f (@w1 2 (w+ b 31) h))
+        (_g (@w4 2 (w+ b 16) (bor 0x18000000 (bor (shl $4 24) (- $2 h))))) (_h (@cpu 0)) (_i (@words (@va 18 (w+ (@s4 (@ST_ENA_TX_LLQ_OFF)) (shl $3 7)) 128) (@va 2 b 128) 128)))
+    (@cpu 0))
+; Sends the $1 bytes at $0, where tx.new gave a buffer. A short frame ends with the zeros of that buffer, never with something of ours.
+fn tx.go(I I)->I:
+  (if (| (> $1 1514) (< $1 0)) 0
+    (let ((n (if (< $1 60) 60 $1)) (i (band (ushr (w- $0 (@ENA_TX_BUFS_OFF)) 11) 15)) (p (@s4 (@ST_ENA_TX_PROD))) (h (@s4 (@ST_ENA_TX_PHASE))) (_a (if (== (@s4 (@ST_ENA_USE_LLQ)) 0) (@tx.host $0 i n (band p 31) h) (@tx.near $0 i n (band p 31) h)))
+          (_b (@p4 (@ST_ENA_TX_OWNED) (bor (@s4 (@ST_ENA_TX_OWNED)) (shl 1 i)))) (_c (@p4 (@ST_ENA_TX_NEXT) (w+ i 1))) (m (w+ p 1)) (_d (@p4 (@ST_ENA_TX_PROD) m)) (_e (@p4 (@ST_ENA_TX_PHASE) (bxor h (@wraps m 5)))) (_f (@w4 17 (@s4 (@ST_ENA_TX_DB)) (band m 0xFFFF))) (_g (@cpu 0)))
+      (@bump8 (@ST_TX_PKTS))))

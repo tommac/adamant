@@ -13,7 +13,8 @@
   3. Every BAIFAI test runs twice: compiled on the host, and in the evaluator of proof/bfc.py. tests/required_tests.json
      lists tests that may not disappear.
   4. tools/el0_program.py builds the program at EL0 with BAIFAI's native compiler. It calls the kernel's checked code where that decides.
-  5. The program of forge/, written in BAIFAI, makes the image from the kernel's module, hal/arm64 and that program. clang, lld and the Python packagers
+     tools/metal.py makes the supervisor's own code from metal/, with the same compiler.
+  5. The program of forge/, written in BAIFAI, makes the image from the kernel's module, metal/, hal/arm64 and that program. clang, lld and the Python packagers
      make it a second time, and every byte must be the same.
      BAIFAI's own tools go into the image as one more program, with the sources of all of this (tools/workbench.py). From these that program makes the image
      a third time, and every byte must be the same again.
@@ -50,6 +51,7 @@ import default_fs  # noqa: E402
 import el0_program  # noqa: E402
 import evidence  # noqa: E402
 import forge  # noqa: E402
+import metal  # noqa: E402
 import pe_efi  # noqa: E402
 import prove  # noqa: E402
 import safe_run  # noqa: E402
@@ -83,14 +85,14 @@ MODULES = [
 REQUIRED_TESTS = "tests/required_tests.json"
 # Everything besides the site content that decides what the image is.
 GENERATORS = (
-    "tools/build.py", "tools/forge.py", *forge.SOURCES, "tools/workbench.py", *workbench.SOURCES, *workbench.BAIFAI, "tools/backend.py", "tools/default_fs.py", "tools/pe_efi.py", "tools/site_files.py", "wasm/sync_text.py",
+    "tools/build.py", "tools/forge.py", *forge.SOURCES, "tools/metal.py", metal.TARGET, *metal.SOURCES, "tools/workbench.py", *workbench.SOURCES, *workbench.BAIFAI, "tools/backend.py", "tools/default_fs.py", "tools/pe_efi.py", "tools/site_files.py", "wasm/sync_text.py",
     "tools/artifacts.py", "tools/toolchain.py", "tools/safe_run.py", "toolchain/lock.json", "toolchain/rebuilt.bf",
 )
 # What a build and the checks after it write. Removed first, so that no old result stands beside a new image.
 RESULTS = (
     *artifacts.EFI_NAME.values(), "adamant.efi", "build_manifest.json", "disk_manifest.json", "esp_fat32.img", "proof.json",
-    *(f"{suite}_report.{cpu}.json" for suite in ("emulation", "site_emulation", "security") for cpu in ("hvf", "unicorn")), "adamant.total.bf", "adamant.elf", "adamant.bin", "program.img", "site.img", forge.NAME, workbench.NAME, workbench.TOOLS, workbench.ARCHIVE,
-    *(f"{artifacts.TESTS}/{name}" for name in (artifacts.EFI_NAME[artifacts.DEVELOPMENT], "adamant.elf", "adamant.bin", "program.img", "build_record.json", "adamant.bf2.json", "units")),
+    *(f"{suite}_report.{cpu}.json" for suite in ("emulation", "site_emulation", "security") for cpu in ("hvf", "unicorn")), "adamant.total.bf", "adamant.elf", "adamant.bin", "program.img", *metal.FILES, "site.img", forge.NAME, workbench.NAME, workbench.TOOLS, workbench.ARCHIVE,
+    *(f"{artifacts.TESTS}/{name}" for name in (artifacts.EFI_NAME[artifacts.DEVELOPMENT], "adamant.elf", "adamant.bin", "program.img", *metal.FILES, "build_record.json", "adamant.bf2.json", "units")),
 )
 TOOL_TIMEOUT = 300.0
 # Proving the whole kernel takes 11 to 13 GiB, and with BAIFAI 2.2.0 three and a half minutes on an Apple M-series core.
@@ -222,11 +224,11 @@ def run_baifai_tests(baifai: str, out: Path, required: list[str]) -> list[str]:
     return names
 
 
-def assemble(tools: dict[str, toolchain.Tool], kernel_asm: str, out: Path, program_image: bytes, jobs: dict[str, bytes], site_dir: Path | None) -> tuple[bytes, bytes, dict[str, bytes], dict]:
-    """(ELF, payload, object files, site facts). hal/arm64/program.S takes the program from `out`, jobs.S the tools and the sources."""
+def assemble(tools: dict[str, toolchain.Tool], kernel_asm: str, out: Path, program_image: bytes, parts: dict[str, bytes], site_dir: Path | None) -> tuple[bytes, bytes, dict[str, bytes], dict]:
+    """(ELF, payload, object files, site facts). hal/arm64 takes the program and the `parts` from `out`: the supervisor's own code, the tools and the sources."""
     (out / "kernel.S").write_text(kernel_asm)
     fs_meta = default_fs.emit_rodata_site_asm(out / "default_site.S", site_dir=site_dir)
-    for name, data in {"program.img": program_image, **jobs}.items():
+    for name, data in {"program.img": program_image, **parts}.items():
         (out / name).write_bytes(data)
     objects: dict[str, bytes] = {}
     for source in (ROOT / "hal/arm64/boot.S", out / "kernel.S", out / "default_site.S"):
@@ -248,7 +250,7 @@ def assemble(tools: dict[str, toolchain.Tool], kernel_asm: str, out: Path, progr
 def forged(tool: bytes, kernel_asm: str, out: Path, payload: bytes, kind: str) -> tuple[bytes, dict[str, int]]:
     """(the EFI file, the address of each name), made by the program of forge/ from the same sources. What clang, lld, llvm-objcopy and tools/pe_efi.py gave
     for them is only compared with it, byte for byte."""
-    files = {**forge.hal(), "kernel.S": kernel_asm.encode(), **{n: (out / n).read_bytes() for n in ("site.img", "program.img", workbench.TOOLS, workbench.ARCHIVE)}}
+    files = {**forge.hal(), "kernel.S": kernel_asm.encode(), **{n: (out / n).read_bytes() for n in ("site.img", "program.img", *metal.FILES, workbench.TOOLS, workbench.ARCHIVE)}}
     mine, names = forge.link(tool, files)
     if mine != payload:
         at = next((i for i, (a, b) in enumerate(zip(mine, payload)) if a != b), min(len(mine), len(payload)))
@@ -259,12 +261,12 @@ def forged(tool: bytes, kernel_asm: str, out: Path, payload: bytes, kind: str) -
     return efi, names
 
 
-def image_for_tests(tools: dict[str, toolchain.Tool], tool: bytes, kernel_asm: str, out: Path, program_image: bytes, jobs: dict[str, bytes], site_dir: Path | None, code: bytes) -> dict:
+def image_for_tests(tools: dict[str, toolchain.Tool], tool: bytes, kernel_asm: str, out: Path, program_image: bytes, parts: dict[str, bytes], site_dir: Path | None, code: bytes) -> dict:
     """The same kernel around the program with messages for the tests, in its own directory. Tests that look into the program run on this one.
     It bears the mark of a development build, so nothing ships it."""
     own = out / artifacts.TESTS
     own.mkdir(exist_ok=True)
-    elf, image, _, _ = assemble(tools, kernel_asm, own, program_image, jobs, site_dir)
+    elf, image, _, _ = assemble(tools, kernel_asm, own, program_image, parts, site_dir)
     if validate.linked_text(elf, image)[0] != code:
         raise RuntimeError("the image for the tests has other checked code than the image")
     efi, _ = forged(tool, kernel_asm, own, image, artifacts.DEVELOPMENT)
@@ -286,6 +288,8 @@ def build_all(skip_lean: bool = False, update_proof: bool = False, unpinned_tool
 
     lock, guest_sha = pinned_inputs()
     run_checked([sys.executable, "-I", "-B", str(ROOT / "wasm/sync_text.py"), "--check"])     # bare/site.bfc is made from tools/default_fs.py
+    if (broken := metal.wrong(MODULES)):
+        raise RuntimeError("; ".join(broken))
     inputs = input_digests()
     required = json.loads((ROOT / REQUIRED_TESTS).read_text())["baifai"]
     wanted = ("baifai", "clang", "rust-lld", "rust-objcopy") + (() if skip_lean else ("lean",))
@@ -322,12 +326,12 @@ def build_all(skip_lean: bool = False, update_proof: bool = False, unpinned_tool
     program_image, tests_image, program_record = el0_program.build(compile_, checked_code.listing(offsets), lock)
     site_dir = Path(os.environ["ADAMANT_SITE_DIR"]).absolute() if os.environ.get("ADAMANT_SITE_DIR") else None
     box = workbench.make(compile_, linking_compiler(tools["baifai"].path, out / "box"), forge.module(compile_))
-    jobs = {workbench.TOOLS: forge.tools(tool, [box]), workbench.ARCHIVE: workbench.archive(MODULES)}
-    elf, image, objects, fs_meta = assemble(tools, kernel_asm, out, program_image, jobs, site_dir)
+    parts = {**metal.make(compile_), workbench.TOOLS: forge.tools(tool, [box]), workbench.ARCHIVE: workbench.archive(MODULES)}
+    elf, image, objects, fs_meta = assemble(tools, kernel_asm, out, program_image, parts, site_dir)
     code, linked, vma = validate.linked_text(elf, image)
     validation = validate.validate(module, code, linked)
 
-    test_image = image_for_tests(tools, tool, kernel_asm, out, tests_image, jobs, site_dir, code)
+    test_image = image_for_tests(tools, tool, kernel_asm, out, tests_image, parts, site_dir, code)
 
     # The theorems. The committed AdamantProof/ copies are what readers check, so they must be this build's.
     lean_text = prove.generated_text(module, code, linked)
@@ -344,8 +348,8 @@ def build_all(skip_lean: bool = False, update_proof: bool = False, unpinned_tool
     purity = pe_efi.check_elf_purity(elf, image, min_baifai_symbols=len(module["declarations"]), objects=objects)
     efi, _ = forged(tool, kernel_asm, out, image, kind)
     efi_meta = pe_efi.verify_pe_efi(efi, image, kind)
-    made = workbench.digests(workbench.again(box, jobs[workbench.ARCHIVE], kind, (out / "site.img").read_bytes()))
-    wanted_again = {"program.img": program_image, "box.img": box, workbench.TOOLS: jobs[workbench.TOOLS], "kernel.S": kernel_asm.encode(), "image": image, "efi": efi}
+    made = workbench.digests(workbench.again(box, parts[workbench.ARCHIVE], kind, (out / "site.img").read_bytes()))
+    wanted_again = {"program.img": program_image, "box.img": box, workbench.TOOLS: parts[workbench.TOOLS], **{n: parts[n] for n in metal.FILES}, "kernel.S": kernel_asm.encode(), "image": image, "efi": efi}
     if (other := [n for n, data in wanted_again.items() if made.get(n) != sha256(data)]):
         raise RuntimeError(f"the tools in the image make something else of its sources: {other}")
 
@@ -389,8 +393,9 @@ def build_all(skip_lean: bool = False, update_proof: bool = False, unpinned_tool
         "pe_efi": efi_meta,
         "factory_merkle_cow": fs_meta,
         "program": program_record,
+        "supervisor": {"image_sha256": sha256(parts["metal.img"]), "image_bytes": len(parts["metal.img"]), "names_sha256": sha256(parts["metal.S"]), "modules": len(metal.SOURCES), "proven": False},
         "forge": {"image_sha256": sha256(tool), "makes": ["kernel instructions", "payload", "EFI file"], "same_bytes_as": ["tools/backend.py", "clang", "rust-lld", "rust-objcopy", "tools/pe_efi.py"]},
-        "workbench": {"image_sha256": sha256(box), "image_bytes": len(box), "sources_sha256": sha256(jobs[workbench.ARCHIVE]), "sources_bytes": len(jobs[workbench.ARCHIVE]), "makes_the_image_again": True},
+        "workbench": {"image_sha256": sha256(box), "image_bytes": len(box), "sources_sha256": sha256(parts[workbench.ARCHIVE]), "sources_bytes": len(parts[workbench.ARCHIVE]), "makes_the_image_again": True},
         "test_image": test_image,
     }
     # The image last but one, the manifest last: a build that was interrupted leaves no manifest.

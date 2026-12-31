@@ -154,13 +154,18 @@ $(BOX)/merge.bf: bare/merge.bfc $(PARLEY_GUEST)
 $(BOX)/forge.bf: $(BARE)/forge.img
 	mkdir -p $(BOX)
 	cp $(BARE)/forge.bf $@
+$(BOX)/metalc.bf: $(BARE)/merge toolchain/native.bfc metal/target.bfc
+	mkdir -p $(BOX)
+	$(BARE)/merge toolchain/native.bfc metal/target.bfc $(BOX)/metalc.new
+	sed '1,/^!bf2 native/s/^!bf2 native/!bf2 metalc/' $(BOX)/metalc.new > $(BOX)/metalc.bfc && rm $(BOX)/metalc.new
+	$(call BARE_GUEST,$(BOX)/metalc.bfc,$@)
 $(BOX)/bf2p.bf: $(BOX)/compact.bf
 $(BOX)/verifier.bf: $(BOX)/vm_host.bf
 $(BOX)/compact.bf $(BOX)/vm_host.bf $(BOX)/bf2p.bf $(BOX)/verifier.bf: $(BOX)/%.bf: toolchain/baifai/%.bfc $(PARLEY_GUEST)
 	mkdir -p $(BOX)
 	cp $< $(BOX)/$*.bfc
 	$(call BARE_GUEST,$(BOX)/$*.bfc,$@)
-$(BOX)/box.bf: box/main.bfc box/make.bfc box/find.bfc $(addprefix $(BOX)/,compiler.bf compact.bf vm_host.bf bf2p.bf verifier.bf merge.bf forge.bf)
+$(BOX)/box.bf: box/main.bfc box/make.bfc box/find.bfc $(addprefix $(BOX)/,compiler.bf compact.bf vm_host.bf bf2p.bf verifier.bf merge.bf forge.bf metalc.bf)
 	{ cat box/main.bfc; echo; cat box/make.bfc; echo; cat box/find.bfc; } > $(BOX)/box.bfc
 	$(call BARE_GUEST,$(BOX)/box.bfc,$@)
 $(BARE)/box.img: $(BOX)/box.bf $(BARE)/native $(BARE)/rt.bf
@@ -179,7 +184,7 @@ bare-check: $(BARE)/parley.img $(BARE)/adamant.img $(BARE)/units.img $(BARE)/tun
 	"$$PYTHON" -B tests/bare/box.py $(BARE)/box.img
 	"$$PYTHON" -B tests/bare/signs.py $(BARE)/native $(BARE)/checked.txt $(BARE)/adamant.bf $(BARE)/rt.bf
 	"$$PYTHON" -B tests/bare/transcripts.py $<
-	for t in exhaust late cuts calls; do "$$PYTHON" -B tests/bare/arena.py $< $$t || exit 1; done
+	for t in exhaust late halves cuts calls; do "$$PYTHON" -B tests/bare/arena.py $< $$t || exit 1; done
 	"$$PYTHON" -B wasm/tests/security.py $(CURDIR)/$(BARE)/units.img
 	"$$PYTHON" -B tests/bare/same.py $(CURDIR)/$(BARE)/units.img
 	"$$PYTHON" -B tests/bare/entries.py $(BARE)/adamant.img

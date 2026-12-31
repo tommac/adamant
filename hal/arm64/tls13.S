@@ -1508,6 +1508,8 @@ tls_say_end:
 90: mov  w0, #3
     mov  w1, #0
 99: mov  x2, x25
+    str  w1, [x19, #ST_TLS_OUT_LEN]     // for metal/tcp.bfc
+    str  x25, [x19, #ST_TLS_OUT_AT]
     ldr  x28, [sp, #64]
     ldp  x26, x27, [sp, #48]
     ldp  x24, x25, [sp, #32]

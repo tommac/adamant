@@ -13,7 +13,7 @@ import el0_program as el0
 
 ROOT = el0.ROOT
 SOURCES = tuple(f"forge/{n}.bfc" for n in ("main", "asm", "arm64", "kernel", "disk"))
-HAL = ("state.inc", "boot.S", "mmu.S", "exceptions_psci.S", "crypto_runtime.S", "p256.S", "tls13.S", "uefi_entropy.S", "uefi_seal.S", "nvme_cow.S", "el0.S", "ena.S", "net_dual.S", "timer.S", "program.S", "jobs.S", "default_site.S")
+HAL = ("state.inc", "boot.S", "mmu.S", "exceptions_psci.S", "crypto_runtime.S", "p256.S", "tls13.S", "uefi_entropy.S", "uefi_seal.S", "el0.S", "program.S", "jobs.S", "default_site.S")
 NAME = "forge.img"      # in a build directory
 UNITS = ("boot.S", "kernel.S", "default_site.S")
 

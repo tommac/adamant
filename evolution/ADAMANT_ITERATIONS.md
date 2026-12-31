@@ -68,6 +68,19 @@ from the pinned BAIFAI compiler (`toolchain/rebuilt.bf`, whose SHA-256 is in
 | 34 | `BFC-PATH-BUDGET-064` | A proof that runs out of paths splits the function by itself or names the branches that multiply | Unsigned proposal. Observed: `E_TOTAL_UNPROVEN` with a path budget for `rec_stage`; which branches to move out was a guess |
 | 34 | `BFC-LIST-BASICS-065` | `str_split`, `join`, `map_has` and `list_pop` in the base | Unsigned proposal. Observed: the sources of Adamant have joins of their own in four places |
 | 34 | `BFC-FAILURE-KIND-066` | A refusal says which kind it is: not proven, refuted by a value, a failing test, or a limit | Unsigned proposal. Observed: a failing test and an unproven promise look alike; the workbench sorts and cuts refusals itself |
+| 35 | `BFC-DEVICE-REGIONS-085` | Memory of a device or of the kernel is a declared region, and an access outside it can't be written | Unsigned proposal. Observed: drivers in BAIFAI need memory that isn't a value; Adamant's backend numbers regions and checks every access |
+| 35 | `BFC-NO-HEAP-086` | A program can be built without a heap, and what allocates is named with its place | Unsigned proposal. Observed: kernel code has no arena, and a fold over a range makes a list |
+| 35 | `BFC-BACKEND-OPERATIONS-087` | A backend can be extended by typed operations without replacing its functions | Unsigned proposal. Observed: about 60 operations came in by replacing functions of the backend; 47 bodies that mean nothing had to differ |
+| 35 | `BFC-RAW-WORD-INVARIANT-088` | A condition between words of raw memory that holds at every write is stated in the source | Unsigned proposal. Observed: the collector could be stopped between two words that belong together |
+| 35 | `BFC-DERIVED-CONVENTION-089` | What a function called from outside may change is part of its interface | Unsigned proposal. Observed: fourteen tests failed on registers that nobody had promised |
+
+## Iteration 35: the supervisor in BAIFAI
+
+- **The drivers for the disk, the network card and the timer, TCP/IP, DHCP, the metadata client and the main loop are BAIFAI now** (`metal/`), 1,437 lines of it in place of 4,421 of assembly and a part of `boot.S`; the lines of BAIFAI are longer. They are compiled by BAIFAI's own
+  backend with an overlay for kernel mode (`metal/target.bfc`): no heap, memory only through numbered regions whose bounds are checked, system registers and barriers as named operations. The machine's own workbench makes the same bytes.
+- **What that shows and what not.** The code is tested, not proven. The policy functions it calls are the ones that Lean checked, as before. A mistake in a computed offset stops the machine with a trap and doesn't write elsewhere.
+- **The collector could be stopped at the wrong moment.** Two words that say which half of the heap is in use were changed one after the other. Found by a job test that failed now and then; repaired, with an exact test. Released versions don't have this runtime.
+- **What was not a fault:** fourteen tests of the network failed at first. All were assumptions about registers, in the simulator, a stub and a table of names.
 
 ## Iteration 34: the first list of calls lost, and acts replaced it
 

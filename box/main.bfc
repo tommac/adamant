@@ -286,3 +286,4 @@ fn x_do({S Bytes})->(+ S Bytes):
 !use "vm_host.bf" (@eval_export @json_parse_string @json_str @sha256_hex)
 !use "forge.bf" (@m_do @tool)
 !use "merge.bf" (@merge)
+!use "metalc.bf" (@kernel_mode)

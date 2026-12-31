@@ -2,9 +2,10 @@
 
 Every byte of the two sections is given to exactly one entry. BAIFAI functions are `proven` when this image's machine code
 was decoded, matched to the source rows and accepted by Lean. The assembly between them is `trusted`: it was tested, and
-nothing here proves it. The program at EL0 is `compiled`: BAIFAI's native compiler made it from BAIFAI, it was tested, and
-nothing here proves its machine code. For both this module checks one thing only, that they enter the proven code at
-function entries. All public numbers are taken from this record (tools/claims.py).
+nothing here proves it. The supervisor's own code (metal/) and the program at EL0 are `compiled`: BAIFAI's native compiler
+made them from BAIFAI, they were tested, and nothing here proves their machine code. For all three this module checks one
+thing only, that they enter the proven code at function entries. All public numbers are taken from this record
+(tools/claims.py).
 """
 from __future__ import annotations
 
@@ -67,6 +68,9 @@ def branch_target(word: int, pc: int) -> int | None:
     if word & 0x7E000000 == 0x36000000:
         return pc + 4 * _signed(word >> 5 & 0x3FFF, 14)
     return None
+
+
+ADD_COPY = 0x8B14018C        # add x12, x12, x20, in every call of a checked function (`invoke` in hal/arm64/state.inc)
 
 
 def addresses_formed(words: list[int], start: int) -> list[tuple[int, int]]:
@@ -162,6 +166,17 @@ def program_code(program: bytes, entries: dict[int, str]) -> tuple[int, set[str]
     return size, called
 
 
+def block_code(block: bytes) -> int:
+    """Bytes of code in the supervisor's block. The constants follow the code, and its start forms their address in x27 (metal/target.bfc)."""
+    words = [w for (w,) in struct.iter_unpack("<I", block[:128])]
+    at = next((i for i, w in enumerate(words) if w & 0x9F00001F == 0x1000001B), None)
+    require(at is not None, "the supervisor's block does not start as metal/target.bfc makes it")
+    size = 4 * at + _signed((words[at] >> 5 & 0x7FFFF) << 2 | words[at] >> 29 & 3, 21)
+    require(size % 4 == 0 and 128 <= size <= len(block), "the code of the supervisor's block does not end in it")
+    require(not any(w & 0xFFFFFC1F == _BR and w != 0xD61F0200 for (w,) in struct.iter_unpack("<I", block[:size])), "the supervisor's block jumps by another register than the compiler does")
+    return size
+
+
 def compute(elf: bytes, image: bytes, module: dict, *, lean_checked: bool) -> dict:
     """The record for this image. `lean_checked` is whether Lean accepted the proof generated from these bytes."""
     code, offsets, first = v.linked_text(elf, image)
@@ -182,10 +197,17 @@ def compute(elf: bytes, image: bytes, module: dict, *, lean_checked: bool) -> di
     records = ops[1][at["ops_begin"] - ops[0] : at["ops_end"] - ops[0]]
     check_records(records, code)
 
-    # The assembly: branches stay inside the text, and reach proven code at function entries only.
+    # The supervisor's own code in BAIFAI: the block, the doors into it and the table of what it calls. All else around the proven code is assembly.
+    metal = at["metal_begin"], at["metal_end"]
+    block = at["metal_blob"], at["metal_table"]
+    require(metal[0] < block[0] < block[1] < metal[1] <= first or last <= metal[0] < block[0] < block[1] < metal[1], "the supervisor's block is not where hal/arm64/boot.S puts it")
+    constants = block[0] + block_code(text[1][block[0] - text[0] : block[1] - text[0]]), block[1]
+
+    # Assembly and supervisor: branches stay inside the text, and reach proven code at function entries only. The constants of the block are no instructions.
     called: set[str] = set()
     whole = [w for (w,) in struct.iter_unpack("<I", text[1])]
-    outside = [(text[0], first), (last, text[0] + len(text[1]))]
+    cuts = sorted({text[0], first, last, text[0] + len(text[1]), *constants})
+    outside = [(a, b) for a, b in zip(cuts, cuts[1:]) if (a, b) not in ((first, last), constants)]
     for a, b in outside:
         words = whole[(a - text[0]) // 4 : (b - text[0]) // 4]
         for i, w in enumerate(words):
@@ -197,9 +219,11 @@ def compute(elf: bytes, image: bytes, module: dict, *, lean_checked: bool) -> di
             if target in entries:
                 called.add(entries[target])
         for pc, addr in addresses_formed(words, a):
-            if first < addr < last:             # the first function's address is also where the code begins, which is what the assembly takes it for
+            if first <= addr < last:
                 require(addr in entries, f"0x{pc:x} forms an address inside a proven function (0x{addr:x})")
-                called.add(entries[addr])
+                # The first function's address is also where the code begins: it is called where the distance to the running copy is added.
+                if addr != first or ADD_COPY in words[(pc - a) // 4 + 1 :][:2]:
+                    called.add(entries[addr])
 
     program = rodata[1][at["program_begin"] - rodata[0] : at["program_end"] - rodata[0]]
     program_bytes, taken = program_code(program, {off: name for name, off in sorted(offsets.items(), reverse=True)})
@@ -216,24 +240,27 @@ def compute(elf: bytes, image: bytes, module: dict, *, lean_checked: bool) -> di
     status = "proven" if lean_checked else "validated"
     functions = []
     for p in _pieces(text, [(a, n) for a, s, n in symbols if s == ".text" and n not in ("kernel_begin", "kernel_end")]):
-        inside = first <= p["address"] < last
+        inside, compiled = first <= p["address"] < last, metal[0] <= p["address"] < metal[1]
         if inside:
             name = names[entries[p["address"]]]
             p = {**p, "name": name, "aliases": sorted(a for a, t in names.items() if t == name and a != name)}
             if not p["aliases"]:
                 del p["aliases"]
             p["reachable"] = name in reach
-        functions.append({**p, "address": f"0x{p['address']:x}", "status": status if inside else "trusted"})
+        functions.append({**p, "address": f"0x{p['address']:x}", "status": status if inside else "compiled" if compiled else "trusted"})
     data = []
     for p in _pieces(ops, [(a, n) for a, s, n in symbols if s == ".rodata" and n != "image_end"]):
         inside = at["ops_begin"] <= p["address"] < at["ops_end"]
         data.append({**p, "address": f"0x{p['address']:x}", "status": "re-encoded" if inside else "trusted"})
 
-    done = sum(f["bytes"] for f in functions if f["status"] != "trusted")
-    assembly = len(text[1]) - done
+    done = sum(f["bytes"] for f in functions if f["status"] == status)
+    supervisor = metal[1] - metal[0]
+    require(supervisor == sum(f["bytes"] for f in functions if f["status"] == "compiled"), "the supervisor's code does not add up")
+    assembly = len(text[1]) - done - supervisor
     total = len(text[1]) + program_bytes
     require(done == len(code) and sum(f["bytes"] for f in functions) == len(text[1]), "the functions do not add up to the section")
     dead = sorted(set(nodes) - reach)
+    # "called_from_assembly" counts every call at EL1, those of the supervisor's BAIFAI too.
     return {
         "schema": SCHEMA,
         "payload_sha256": hashlib.sha256(image).hexdigest(),
@@ -248,6 +275,7 @@ def compute(elf: bytes, image: bytes, module: dict, *, lean_checked: bool) -> di
             "proven_and_reachable_bytes": sum(f["bytes"] for f in functions if f.get("reachable")) if lean_checked else 0,
             "trusted_bytes": len(text[1]) - (done if lean_checked else 0),
             "assembly_bytes": assembly,
+            "supervisor_bytes": supervisor,
             "program_bytes": program_bytes,
             "proven_permille": 1000 * done // total if lean_checked else 0,
         },

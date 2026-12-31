@@ -8,7 +8,7 @@ from __future__ import annotations
 import struct
 import time
 
-from harness import EQU as Q, Skip, UC_ARM64_REG_X19, WS_ALLOC_BASE, check
+from harness import EQU as Q, Skip, WS_ALLOC_BASE, check
 from program import Machine as ProgramMachine
 import sim
 
@@ -48,7 +48,7 @@ class Machine(ProgramMachine):
         return at["why"], struct.unpack("<q", self.answer())[0] if at["bytes"] == 8 else None
 
     def job(self, name: str, size: int = 8) -> int:
-        return int.from_bytes(self.kernel_read(self.sim.cpu.reg_read(UC_ARM64_REG_X19) + Q["ST_JOB"] + Q[name], size), "little")
+        return int.from_bytes(self.kernel_read(self.sim.state_at + Q["ST_JOB"] + Q[name], size), "little")
 
     def alive(self) -> None:
         check(self.http("GET", "/health")[0] in (200, 404), "the machine does not answer")

@@ -11,18 +11,19 @@ from pathlib import Path
 import checked_code
 import el0_program as el0
 import forge
+import metal
 
 ROOT = el0.ROOT
 BAIFAI = tuple(f"toolchain/baifai/{n}" for n in ("compact.bfc", "bf2p.bfc", "verifier.bfc", "vm_host.bfc", "compiler.bf2.json"))
 LINKS = {"compact": (), "vm_host": (), "bf2p": ("compact",), "verifier": ("vm_host",)}     # in this order; each needs what stands behind it
 SOURCES = ("box/main.bfc", "box/make.bfc", "box/find.bfc")
-FROM = ("toolchain/native.bfc", "toolchain/native_rt.bfc", "bare/merge.bfc", "bare/target.bfc", "bare/rt.bfc", *BAIFAI)
+FROM = ("toolchain/native.bfc", "toolchain/native_rt.bfc", "bare/merge.bfc", "bare/target.bfc", "bare/rt.bfc", metal.TARGET, *BAIFAI)
 NAME, TOOLS, ARCHIVE = "box.img", "tools.img", "sources.img"      # in a build directory
 
 
 def recipe(modules: list[str]) -> bytes:
     """What each source is for, one in a line. A file may have more than one use."""
-    uses = [("kernel", modules), ("program", el0.SOURCES), ("policy", checked_code.POLICY), ("hot", checked_code.HOT), ("forge", forge.SOURCES), ("box", SOURCES),
+    uses = [("kernel", modules), ("program", el0.SOURCES), ("policy", checked_code.POLICY), ("hot", checked_code.HOT), ("forge", forge.SOURCES), ("metal", metal.SOURCES), ("box", SOURCES),
             ("hal", [f"hal/arm64/{n}" for n in forge.HAL]), ("from", FROM)]
     return "".join(f"{use} {name}\n" for use, names in uses for name in names).encode()
 
@@ -40,7 +41,7 @@ def make(compile_, linked, maker: bytes, root: Path = ROOT) -> bytes:
     have = {"compiler": read("toolchain/rebuilt.bf")}
     for name, needs in LINKS.items():
         have[name] = linked(name, read(f"toolchain/baifai/{name}.bfc"), {n: have[n] for n in needs})
-    have |= {"merge": compile_("merge", read("bare/merge.bfc")), "forge": maker}
+    have |= {"merge": compile_("merge", read("bare/merge.bfc")), "forge": maker, "metalc": metal.backend(compile_, root)}
     module = linked("box", b"\n".join(map(read, SOURCES)), have)
     return el0.native(read("toolchain/native.img"), el0.TOOL_MAY, module, el0.runtime(compile_, root))
 

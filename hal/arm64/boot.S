@@ -730,12 +730,12 @@ bare_metal_entry:
 
     // 2. Initialize 64-bit BAIFAI Executive State from Gen2!
     invoke os_initial
-    mov  x21, x0
     ldr  w9, [x19, #ST_SMP_CORES]
     cmp  w9, #15
     mov  w10, #15
     csel w9, w9, w10, ls
-    bfi  x21, x9, #28, #4       // smp_online
+    bfi  x0, x9, #28, #4        // smp_online
+    str  x0, [x19, #ST_OS_WORD]
 
     // 3. Page tables, W^X and EL1. The vectors go in first where they can, so a mistake here is reported.
     bl   el0_prepare_code
@@ -749,11 +749,11 @@ bare_metal_entry:
     addr x9, str_fail_mmu
     cbz  x0, boot_fail
     mov  x3, #1
-    mov  x0, x21
+    ldr  x0, [x19, #ST_OS_WORD]
     mov  x1, #1                 // stage 1 = MMU_WX
     mov  x2, #2                 // bit 1 = mmu_wx
     invoke os_boot_advance
-    mov  x21, x0
+    str  x0, [x19, #ST_OS_WORD]
 
     // 4. Exception vectors, then the EL0 boundary they enforce
     bl   exceptions_init
@@ -762,21 +762,21 @@ bare_metal_entry:
     bl   el0_self_test
     bl   prog_init
     mov  x3, #1
-    mov  x0, x21
+    ldr  x0, [x19, #ST_OS_WORD]
     mov  x1, #2                 // stage 2 = IRQ_GIC
     mov  x2, #4                 // bit 2 = irq
     invoke os_boot_advance
-    mov  x21, x0
+    str  x0, [x19, #ST_OS_WORD]
 
     // 5. Cryptographic RFC Power-On Self-Test + Factotum Ed25519/X25519 + Dynamic X.509v3 Cert
     bl   crypto_boot_init
     cbz  x0, rebuild_fail
     mov  x3, x0
-    mov  x0, x21
+    ldr  x0, [x19, #ST_OS_WORD]
     mov  x1, #6                 // stage 6 = CRYPTO/TLS13
     mov  x2, #96                // bit 5 (crypto_post) | bit 6 (tls13)
     invoke os_boot_advance
-    mov  x21, x0
+    str  x0, [x19, #ST_OS_WORD]
 
     addr x0, str_boot_banner
     bl   uart_puts
@@ -802,11 +802,11 @@ bare_metal_entry:
     // 6. Bare-Metal NVMe + 256-Bit SHA-256 Merkle CoW Volume Recovery & Signed A/B Boot Slot Check
     bl   nvme_init
     mov  x3, x0
-    mov  x0, x21
+    ldr  x0, [x19, #ST_OS_WORD]
     mov  x1, #4                 // stage 4 = NVME_COW
     mov  x2, #8                 // bit 3 = nvme
     invoke os_boot_advance
-    mov  x21, x0
+    str  x0, [x19, #ST_OS_WORD]
 
     addr x0, str_boot_ptes + 1
     bl   uart_puts
@@ -821,11 +821,11 @@ bare_metal_entry:
     bl   ena_init
     mov  x22, x0
     mov  x3, x0
-    mov  x0, x21
+    ldr  x0, [x19, #ST_OS_WORD]
     mov  x1, #5                 // stage 5 = ENA
     mov  x2, #16                // bit 4 = ena
     invoke os_boot_advance
-    mov  x21, x0
+    str  x0, [x19, #ST_OS_WORD]
 
     cbz  x22, 5f
     addr x0, str_boot_ena
@@ -873,74 +873,7 @@ bare_metal_entry:
     addr x0, str_boot_ready
     bl   uart_puts
 
-    mov  w24, #0                // idle poll counter
-    mov  w25, #0                // packets
-    mrs  x26, cntvct_el0        // when there last was something to do
-
-// ============================================================================
-// Adamant OS Zero-Shell AI Service Loop (Quota Scheduler + Post-TX PSCI Power)
-// ============================================================================
-os_main_loop:
-    bl   ena_reap_tx
-
-    // Check if an authenticated AI agent scheduled an instant PSCI reboot/shutdown
-    ldr  w22, [x19, #ST_PENDING_POWER_OP]
-    cbz  w22, 01f
-    str  wzr, [x19, #ST_PENDING_POWER_OP]
-    mov  w0, #5000              // 5 ms TX drain so TLS close_notify + TCP FIN clear ENA
-    bl   delay_us
-    bl   ena_reap_tx
-    mov  w0, w22
-    bl   psci_power_call
-
-01: bl   ena_poll_rx
-    cbz  w1, 1f
-    mrs  x26, cntvct_el0
-    add  w25, w25, #1           // a job gets a slice after 64 packets even if there is always one more
-    tst  w25, #0x3f
-    b.ne 02f
-    mov  x22, x0
-    mov  w23, w1
-    bl   job_slice
-    mov  x0, x22
-    mov  w1, w23
-02:
-    mov  x22, x0                // pkt_ptr
-    mov  w23, w1                // pkt_len
-
-    // Starvation-free O(1) scheduler dispatch via verified BAIFAI bf_sched_pick & bf_sched_next_cursor
-    mov  x0, #1
-    ubfx x1, x21, #16, #4
-    invoke sched_pick
-    cbz  x0, 1f
-    ubfx x0, x21, #16, #4
-    invoke sched_next_cursor
-    bfi  x21, x0, #16, #4
-
-    mov  x0, x22
-    mov  w1, w23
-    bl   net_rx_packet
-    bl   ena_refill_rx
-    b    os_main_loop
-
-1:  bl   job_slice
-    cbz  x0, 10f
-    mrs  x26, cntvct_el0
-    bl   tcp_periodic_tick
-    mov  w0, #0
-    bl   delay_us
-    b    os_main_loop
-10: // Pump pending ACK-paced TCP TX windows and run the network timers (net_rx_packet runs them under load)
-    add  w24, w24, #1
-    tst  w24, #0x3f
-    b.ne 11f
-    bl   tcp_periodic_tick
-11: mov  w0, #20
-    bl   delay_us
-    bl   idle_sleep
-    cbz  x0, os_main_loop
-    bl   tcp_periodic_tick      // rounds are rare now
-    b    os_main_loop
+    b    os_main_loop            // metal/main.bfc: it never returns
 
 // ============================================================================
 // Two-Stage BAIFAI Native Instruction Reassembler
@@ -1133,16 +1066,11 @@ uart_put_mac:
 
 #include "uefi_seal.S"
 .section .text.boot,"ax"
-#include "nvme_cow.S"
+#include "metal.S"
 
 #include "el0.S"
 
 .section .text.boot,"ax"
-#include "ena.S"
-.section .text.boot,"ax"
-#include "net_dual.S"
-.section .text.boot,"ax"
-#include "timer.S"
 #include "program.S"
 #include "jobs.S"
 
@@ -1184,8 +1112,6 @@ str_boot_gw:
     .asciz " gw="
 str_boot_iid:
     .asciz " iid="
-str_net_late:
-    .asciz "[NET]"
 str_boot_rx:
     .asciz "[NET] no address: frames="
 str_boot_rx_refused:

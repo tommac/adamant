@@ -17,7 +17,7 @@ import subprocess
 import sys
 
 from unicorn import UC_HOOK_CODE, UC_HOOK_INTR, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_MEM_READ, UC_MEM_WRITE
-from unicorn.arm64_const import UC_ARM64_REG_LR, UC_ARM64_REG_PC, UC_ARM64_REG_SP, UC_ARM64_REG_X0, UC_ARM64_REG_X29
+from unicorn.arm64_const import UC_ARM64_REG_LR, UC_ARM64_REG_NZCV, UC_ARM64_REG_PC, UC_ARM64_REG_SP, UC_ARM64_REG_X0, UC_ARM64_REG_X29
 
 ROOT = Path(__file__).resolve().parents[1]
 GRANULE = 0x4000
@@ -170,6 +170,8 @@ class HvfCpu:
             return self._sp()
         if reg == UC_ARM64_REG_PC:
             return 33
+        if reg == UC_ARM64_REG_NZCV:
+            return 34                       # all of PSTATE; it is only ever put back
         raise KeyError(reg)
 
     def reg_read(self, reg: int) -> int:
@@ -236,6 +238,13 @@ class HvfCpu:
         elif insn & 0xFFE0FFE0 == 0xAA0003E0:         # mov xd, xm
             m = (insn >> 16) & 31
             r[insn & 31] = 0 if m == 31 else r[m]
+        elif insn & 0xFFE00000 == 0x52800000:         # mov wd, #imm: how a function of metal/ starts for whoever calls it from hal/
+            r[insn & 31] = (insn >> 5) & 0xFFFF
+        elif insn & 0xFFE0FFFF == 0xEB2063FF:         # cmp sp, xm: how a function of metal/ starts for the others of it
+            a, b = r[self._sp()], r[(insn >> 16) & 31]
+            d = (a - b) & 0xFFFFFFFFFFFFFFFF
+            flags = (d >> 63) << 3 | (d == 0) << 2 | (a >= b) << 1 | ((a ^ b) & (a ^ d)) >> 63
+            r[34] = r[34] & 0x0FFFFFFF | flags << 28
         else:
             raise NotImplementedError(f"hooked instruction {insn:#010x} at {addr:#x}")
         r[33] = addr + 4

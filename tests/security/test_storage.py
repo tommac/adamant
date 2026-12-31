@@ -5,7 +5,6 @@ import json
 import struct
 import zlib
 
-from unicorn.arm64_const import UC_ARM64_REG_X21
 
 from harness import *
 import cow_format as cf
@@ -892,7 +891,7 @@ def test_m15_an_acknowledged_commit_survives_a_power_cut():
 
 def _firewall(m: Machine) -> tuple:
     """(switched on, SYN burst limit, tokens left, blocked network), as the running kernel has them."""
-    return (m.sim.cpu.reg_read(UC_ARM64_REG_X21) >> 60 & 1, m.state("ST_FW_SYN_CAP"), m.state("ST_FW_SYN_TOKENS") > 0, m.state("ST_FW_DENY_IP"))
+    return (m.state("ST_OS_WORD", 8) >> 60 & 1, m.state("ST_FW_SYN_CAP"), m.state("ST_FW_SYN_TOKENS") > 0, m.state("ST_FW_DENY_IP"))
 
 
 def test_m15_every_firewall_setting_survives_a_restart():

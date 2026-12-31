@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A freestanding image under stress: arena.py IMAGE sizes | exhaust | calls [N] | late | cuts | speed"""
+"""A freestanding image under stress: arena.py IMAGE sizes | exhaust | calls [N] | late | halves | cuts | speed"""
 from __future__ import annotations
 
 import json
@@ -7,8 +7,10 @@ import sys
 import time
 from pathlib import Path
 
+from unicorn import UC_HOOK_MEM_WRITE
+
 sys.path[:0] = [str(Path(__file__).resolve().parents[2] / "tools"), str(Path(__file__).resolve().parent)]
-from machine import TRAPS, Cut, Disk, Late, Stopped  # noqa: E402
+from machine import ARENA, TRAPS, Cut, Disk, Late, Stopped  # noqa: E402
 from signer import Arena  # noqa: E402
 
 MB = 1 << 20
@@ -119,6 +121,26 @@ def late(image: bytes) -> None:
     assert ended > 20 and ended < 199
 
 
+def halves(image: bytes) -> None:
+    """The collector moves the state from one half of the heap to the other. Whoever stops the program (kernel/program.bfc, prog_overtime) may do it whenever word 216 is not 1, so
+    after every single write of these words the state has to be in the half that is in use, or 216 is 1."""
+    m = Arena(image, Disk(), size=48 * MB)
+    m.ask(call("kv_put", key="a", value="1", commit=True))
+    seen = {"writes": 0, "moves": 0}
+
+    def wrote(uc, _access, at, _size, value, _user) -> None:
+        w = {k: m.number(k) for k in (0, 8, 200, 216)} | {at - ARENA: value}
+        seen["writes"] += 1
+        seen["moves"] += at == ARENA
+        assert w[216] == 1 or w[0] <= w[8] < w[0] + w[200], f"word {at - ARENA} is written while the collector may be stopped, and the state is not in the half in use: {w}"
+    for at in (0, 8, 216):
+        m.cpu.uc.hook_add(UC_HOOK_MEM_WRITE, wrote, begin=ARENA + at, end=ARENA + at + 7)
+    for i in range(60):
+        assert data(m.ask(call("put_file", path="/f%d" % (i % 4), content="x" * 60000)))["ok"]
+    assert seen["moves"] > 10, seen
+    print(f"{seen['moves']} collections, {seen['writes']} writes: the state was never outside the half in use while the program could be stopped")
+
+
 def cuts(image: bytes) -> None:
     """The power goes at every step of the disk, with every way in which the drive may have kept what was not flushed."""
     first = Disk(blocks=2048)
@@ -175,4 +197,4 @@ def speed(image: bytes) -> None:
 
 if __name__ == "__main__":
     image = Path(sys.argv[1]).read_bytes()
-    {"sizes": sizes, "exhaust": exhaust, "calls": calls, "late": late, "cuts": cuts, "speed": speed}[sys.argv[2]](image)
+    {"sizes": sizes, "exhaust": exhaust, "calls": calls, "late": late, "halves": halves, "cuts": cuts, "speed": speed}[sys.argv[2]](image)

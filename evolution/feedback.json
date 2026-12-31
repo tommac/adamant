@@ -725,6 +725,51 @@
       "observation": "The state of the machine is a tuple of 14 parts. The functions that pack it for a host and read it back name the parts by hand. A part added in iteration 34 was in neither, nothing said so, and in the browser every session forgot between two calls what it had been shown.",
       "proposal": "`(derive pack Os)` makes both functions from the type. A part that is meant to be lost is marked in the type, with the reason.",
       "acceptance_test": "Reading what was packed gives the same value for every part without a mark. A new part without a mark changes the packed form and its version, and no text has to be edited for it."
+    },
+    {
+      "iteration": 35,
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "id": "BFC-DEVICE-REGIONS-085",
+      "observation": "Adamant's drivers for the disk and the network card, its TCP and its main loop were 4,421 lines of assembly and a part of boot.S. In BAIFAI (metal/) they needed memory that isn't a value: registers of a device, rings that the device reads, tables at fixed places. Adamant's overlay for the native backend (metal/target.bfc) numbers such regions, checks an offset known at build time in the compiler and every other one at run time. The language knows nothing of it: a region is a number, and a read of a register looks like a pure expression.",
+      "proposal": "`(region nvme.sq dma 0x1000 (qid ..) (cid ..))` with a kind (kernel, dma, device), a width for each field and one owner at a time. A transfer takes the buffer and gives it back: `(give buf dev)` makes it unreadable until `(take dev)`. Reads of a device are effects and keep their order.",
+      "acceptance_test": "The driver for the disk compiles with regions only. A read of a buffer that the device still has, a 4-byte access to an 8-byte register and an offset beyond the ring are errors of the checker, each with one failing program."
+    },
+    {
+      "iteration": 35,
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "id": "BFC-NO-HEAP-086",
+      "observation": "Kernel code has no arena. The backend of metal/ refuses a function that allocates, but by the node that it met first, and `(fold (range 0 n) ..)` allocates a list, so every loop became a recursion with a measure that nothing checks.",
+      "proposal": "`effect noalloc` for a function or a module: the compiler turns folds over ranges, maps of known size and tuples of results into registers and stack, and names every other allocation with the expression that causes it.",
+      "acceptance_test": "A fold over a range with a tuple as its value compiles in a module without heap. A `cat` in it is refused with its line, and the reply names the value that would have to be kept."
+    },
+    {
+      "iteration": 35,
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "id": "BFC-BACKEND-OPERATIONS-087",
+      "observation": "The backend for kernel mode is BAIFAI's own native.bfc with about 60 more operations: system registers, barriers, accesses to regions. They came in through a merge of declarations by name, which replaces whole functions, and an operation is a function with a body that is never used. Functions with the same body and type have one identity, so 47 bodies that mean nothing had to be made different from each other.",
+      "proposal": "`(extern op name type clobbers encoder)` declares an operation whose code a BAIFAI function makes; its identity is its name and type. The backend asks a table for operations and doesn't have to be replaced.",
+      "acceptance_test": "metal/target.bfc is written with declarations of operations and replaces no function of native.bfc. Two operations of one type and different names stay two."
+    },
+    {
+      "iteration": 35,
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "id": "BFC-RAW-WORD-INVARIANT-088",
+      "observation": "The collector in bare/rt.bfc changed two words that together say which half of the heap is in use, one after the other. The timer could end a job or a message between the two, and the next start read a heap that was half moved. It showed as a rare failure of a test that looked for something else. The runtime had been tested with every program of the suite. The repair is a flag that is set first; the exact test (tests/bare/arena.py, `halves`) stops the machine after every write and reads the words as the next start does.",
+      "proposal": "`(invariant heap.halves (or moving (== a b)))` over named words of a region, checked by the compiler after every write that touches one of them, for code that can be interrupted.",
+      "acceptance_test": "The runtime before the repair is refused with the write after which the condition is false. The repaired one is accepted."
+    },
+    {
+      "iteration": 35,
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "id": "BFC-DERIVED-CONVENTION-089",
+      "observation": "Assembly calls compiled code and is called by it. Fourteen tests failed at first, because a harness, a stub or a handler expected a register that compiled code uses for its own values, or the flags of a comparison that was interrupted. None of it was a mistake in a function; none was named by a tool.",
+      "proposal": "The compiler writes, for every function that can be called from outside, what it takes, returns and changes, in a form that an assembler macro and a test harness read. A caller that needs more is an error of the build.",
+      "acceptance_test": "A stub that keeps a value in a register that the callee changes doesn't build, and the reply names both."
     }
   ],
   "baifai_evolution_receipt_id": "8c5474942e0c8eaf73aba38ead1445227b0b9bd18dc1212affa79a3071519fab",

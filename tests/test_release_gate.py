@@ -292,7 +292,7 @@ class TamperedBuild(unittest.TestCase):
         # The image comparison is slow; only the disk test needs the real one.
         cls.want_disk = cls.raw.read_bytes()
         cls.want_program = ((cls.out / "program.img").read_bytes(), (cls.out / artifacts.TESTS / "program.img").read_bytes(), manifest["program"])
-        cls.want_tools = {n: (cls.out / n).read_bytes() for n in ("forge.img", "box.img", "tools.img", "sources.img")}
+        cls.want_tools = {n: (cls.out / n).read_bytes() for n in ("forge.img", "box.img", "tools.img", "sources.img", "metal.img", "metal.S")}
         # Reports as the suites write them, so that this file does not depend on when the suites last ran.
         required = suite_records.load_required(cls.root)
         efi = (cls.out / "BOOTAA64.EFI").read_bytes()
@@ -411,9 +411,10 @@ class TamperedBuild(unittest.TestCase):
 
     def test_the_tools_and_sources_in_the_image(self):
         flip = lambda b: b[:-9] + bytes([b[-9] ^ 1]) + b[-8:]  # noqa: E731
-        for name in ("forge.img", "box.img", "tools.img", "sources.img"):
+        for name in ("forge.img", "box.img", "tools.img", "sources.img", "metal.img", "metal.S"):
             self.edited(f"target/adamant/{name}", flip, f"tools in the image: {name} is not what the sources give")
         self.manifest_edit(lambda m: m["workbench"].update(makes_the_image_again=False), "tools in the image: workbench in build_manifest.json")
+        self.manifest_edit(lambda m: m["supervisor"].update(image_sha256="0" * 64), "tools in the image: supervisor in build_manifest.json")
         self.manifest_edit(lambda m: m["forge"].update(image_sha256="0" * 64), "tools in the image: forge in build_manifest.json")
         with mock.patch.object(release_gate, "made_again", lambda *a: {"efi": "0" * 64}):
             with self.assertRaisesRegex(release_gate.UnverifiedBuild, "make another image of the sources"), \

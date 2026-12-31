@@ -51,7 +51,7 @@ def main() -> None:
             missing.append(f"a complete run of the suites on {backend} for this image")
         else:
             suites[backend] = {"verified": r["verified"], **r["counts"], "on_the_image_for_tests": sum(t.get("image") == "tests" for t in r["tests"].values()), "sources_sha256": r["sources_sha256"]}
-    keep = ("executable_bytes", "executable_bytes_proven", "executable_bytes_proven_and_reachable", "executable_bytes_trusted", "executable_bytes_program", "assembly_functions_trusted", "data_bytes_trusted",
+    keep = ("executable_bytes", "executable_bytes_proven", "executable_bytes_proven_and_reachable", "executable_bytes_trusted", "executable_bytes_supervisor", "executable_bytes_assembly", "executable_bytes_program", "assembly_functions_trusted", "data_bytes_trusted",
             "theorems_machine_code", "theorems_os_invariants", "theorems_bridge", "policy_functions", "functions", "functions_reachable")
     statement = ROOT / "evolution/evidence/statement.json"
     if not statement.exists():

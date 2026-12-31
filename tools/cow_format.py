@@ -170,7 +170,7 @@ def audit_verify(vol: bytes, count: int, head: bytes, keys: Keys) -> bool:
     return hmac.compare_digest(h, head)
 
 
-# --- structure: the same rules as cow_check_structure in nvme_cow.S
+# --- structure: the same rules as cow_check_structure in `metal/nvme.bfc`
 def extent_ok(off: int, size: int, longest: int, arena: int) -> bool:
     return 0 <= arena <= ARENA_CAP and arena % 8 == 0 and off % 8 == 0 and 0 <= off <= arena and 0 <= size <= longest and size <= arena - off
 

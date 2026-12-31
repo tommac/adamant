@@ -42,6 +42,7 @@ import disk  # noqa: E402
 import el0_program  # noqa: E402
 import evidence  # noqa: E402
 import forge  # noqa: E402
+import metal  # noqa: E402
 import pe_efi  # noqa: E402
 import prove  # noqa: E402
 import safe_run  # noqa: E402
@@ -135,14 +136,14 @@ def check_program(root: Path, offsets: dict[str, int]) -> tuple[bytes, bytes, di
 
 
 def check_tools(root: Path) -> dict[str, bytes]:
-    """The BAIFAI tools of the build, and what the image carries of them and of its sources, made once more from this checkout: {name in the build directory: bytes}."""
+    """The BAIFAI tools of the build, the supervisor's own code, and what the image carries of the tools and of its sources, made once more from this checkout: {name in the build directory: bytes}."""
     lock = toolchain.load_lock(root / "toolchain/lock.json")
     baifai = toolchain.find("baifai", lock=lock).path
     with tempfile.TemporaryDirectory() as tmp:
         compile_ = build.guest_compiler(baifai, Path(tmp))
         tool = forge.make(compile_, root)
         box = workbench.make(compile_, build.linking_compiler(baifai, Path(tmp) / "box"), forge.module(compile_, root), root)
-        return {forge.NAME: tool, workbench.NAME: box, workbench.TOOLS: forge.tools(tool, [box]), workbench.ARCHIVE: workbench.archive(build.MODULES, root)}
+        return {**metal.make(compile_, root), forge.NAME: tool, workbench.NAME: box, workbench.TOOLS: forge.tools(tool, [box]), workbench.ARCHIVE: workbench.archive(build.MODULES, root)}
 
 
 def made_again(box: bytes, sources: bytes, site: bytes) -> dict[str, str]:
@@ -258,6 +259,9 @@ def _recompute(root: Path, out: Path, manifest: dict, efi: bytes) -> list[str]:
         again = made_again(box, sources, (out / "site.img").read_bytes())
         _need(again.get("efi") == _sha(efi), "the tools in the image make another image of the sources in it")
         record = {"image_sha256": _sha(box), "image_bytes": len(box), "sources_sha256": _sha(sources), "sources_bytes": len(sources), "makes_the_image_again": True}
+        block, texts = made["metal.img"], made["metal.S"]
+        _need(block in image, "the supervisor's code in the image is another one")
+        _same("supervisor", manifest.get("supervisor"), {"image_sha256": _sha(block), "image_bytes": len(block), "names_sha256": _sha(texts), "modules": len(metal.SOURCES), "proven": False})
         _same("workbench", manifest.get("workbench"), record)
         _same("forge", (manifest.get("forge") or {}).get("image_sha256"), _sha(made[forge.NAME]))
         return record

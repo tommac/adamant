@@ -1,0 +1,122 @@
+; The operations of the machine that metal/target.bfc puts one or a few instructions in place of. The bodies given here only keep them apart.
+; Fields of STATE: the offset is a number. s8 s4 s2 s1 read, p8 p4 p2 p1 write.
+fn s8(I)->I:(w+ $0 9001)
+fn s4(I)->I:(w+ $0 9002)
+fn s2(I)->I:(w+ $0 9003)
+fn s1(I)->I:(w+ $0 9004)
+fn p8(I I)->I:(w+ (w* $0 $1) 9005)
+fn p4(I I)->I:(w+ (w* $0 $1) 9006)
+fn p2(I I)->I:(w+ (w* $0 $1) 9007)
+fn p1(I I)->I:(w+ (w* $0 $1) 9008)
+; Memory: region, offset. l8 l4 l2 l1 read, w8 w4 w2 w1 write
+fn l8(I I)->I:(w+ (w* $0 $1) 9011)
+fn l4(I I)->I:(w+ (w* $0 $1) 9012)
+fn l2(I I)->I:(w+ (w* $0 $1) 9013)
+fn l1(I I)->I:(w+ (w* $0 $1) 9014)
+fn w8(I I I)->I:(w+ (w* $0 (w* $1 $2)) 9015)
+fn w4(I I I)->I:(w+ (w* $0 (w* $1 $2)) 9016)
+fn w2(I I I)->I:(w+ (w* $0 (w* $1 $2)) 9017)
+fn w1(I I I)->I:(w+ (w* $0 (w* $1 $2)) 9018)
+; the address of $2 bytes at offset $1 of region $0, which are all inside
+fn va(I I I)->I:(w+ (w* $0 (w* $1 $2)) 9019)
+fn raw.base()->I:9021
+fn raw.setbase(I)->I:(w+ $0 9022)
+fn raw.setsl(I)->I:(w+ $0 9023)
+fn raw.ld8(I)->I:(w+ $0 9024)
+fn raw.ld4(I)->I:(w+ $0 9025)
+fn raw.ld2(I)->I:(w+ $0 9026)
+fn raw.ld1(I)->I:(w+ $0 9027)
+fn raw.st8(I I)->I:(w+ (w* $0 $1) 9028)
+fn raw.st4(I I)->I:(w+ (w* $0 $1) 9029)
+fn raw.st2(I I)->I:(w+ (w* $0 $1) 9030)
+fn raw.st1(I I)->I:(w+ (w* $0 $1) 9031)
+; copy $2 bytes to $0 from $1 | compare them: -1, 0, 1
+fn raw.copy(I I I)->I:(w+ (w* $0 (w* $1 $2)) 9032)
+fn raw.cmp(I I I)->I:(w+ (w* $0 (w* $1 $2)) 9033)
+fn raw.at(Bytes)->I:(w+ (bytes_len $0) 9034)
+; bytes the other way round: of 8, 4 and 2 | zero bits above the highest one, below the lowest
+fn rev8(I)->I:(w+ $0 9035)
+fn rev4(I)->I:(w+ $0 9036)
+fn rev2(I)->I:(w+ $0 9037)
+fn clz(I)->I:(w+ $0 9038)
+fn ctz(I)->I:(w+ $0 9039)
+; an instruction without operands, a register of the processor read and written: their numbers are in metal/target.bfc
+fn cpu(I)->I:(w+ $0 9040)
+fn mrs(I)->I:(w+ $0 9041)
+fn msr(I I)->I:(w+ (w* $0 $1) 9042)
+fn raw.brk(I)->I:(w+ $0 9043)
+fn raw.hvc(I I I I)->I:(w+ (w* $0 (w* $1 (w* $2 $3))) 9044)
+fn raw.smc(I I I I)->I:(w+ (w* $0 (w* $1 (w* $2 $3))) 9045)
+; calls the function at address $0
+fn raw.fw(I I I I I I I I I)->I:(w+ (w* $0 (w* $1 (w* $2 (w* $3 (w* $4 (w* $5 (w* $6 (w* $7 $8)))))))) 9046)
+; the registers, by their place in metal/target.bfc
+fn R.cntvct()->I:0
+fn R.cntfrq()->I:1
+fn R.isr()->I:2
+fn R.iar1()->I:3
+fn R.sre()->I:4
+fn R.pfr0()->I:5
+fn R.mmfr1()->I:6
+fn R.mpidr()->I:7
+fn R.current()->I:8
+fn R.sctlr()->I:9
+fn R.ttbr0()->I:10
+fn R.esr()->I:11
+fn R.far()->I:12
+fn R.elr()->I:13
+fn R.spsr()->I:14
+fn R.sp0()->I:15
+fn R.mmfr0()->I:16
+fn R.isar0()->I:17
+fn W.civac()->I:0
+fn W.vctl()->I:1
+fn W.vcval()->I:2
+fn W.eoir1()->I:3
+fn W.pmr()->I:4
+fn W.bpr1()->I:5
+fn W.icctl()->I:6
+fn W.igrpen1()->I:7
+fn W.sre()->I:8
+fn W.cpacr()->I:9
+fn trap(I)->I:(let ((_a (@p8 0x3E70 $0))) (@raw.brk 256))
+
+; ---- memory ----
+; $4 bytes to region $0 at $1 from region $2 at $3 | $2 zero bytes, 8 at a time | the bytes $2 | are they there?
+fn move(I I I I I)->I:(@raw.copy (@va $0 $1 $4) (@va $2 $3 $4) $4)
+fn zeros8(I I)->I ~ 0:(if (<= $1 0) 0 (let ((_a (@raw.st8 $0 0))) (@zeros8 (w+ $0 8) (w- $1 8))))
+; $2 bytes to address $0 from address $1, 8 at a time and in order, as memory of a device needs it
+fn words(I I I)->I ~ 0:(if (<= $2 0) 0 (let ((_a (@raw.st8 $0 (@raw.ld8 $1)))) (@words (w+ $0 8) (w+ $1 8) (w- $2 8))))
+fn wipe(I I I)->I:(@zeros8 (@va $0 $1 $2) $2)
+fn puts(I I Bytes)->I:(@raw.copy (@va $0 $1 (bytes_len $2)) (@raw.at $2) (bytes_len $2))
+fn same(I I Bytes)->B:(== (@raw.cmp (@va $0 $1 (bytes_len $2)) (@raw.at $2) (bytes_len $2)) 0)
+; The ones' complement sum (RFC 1071) of the $2 bytes at $1 of region $0, 0 .. 0xFFFF. 2^32 and 2^16 are 1 there, so the words can be added as they lie in memory, and the
+; two halves changed over at the end.
+fn sum8(I I I)->I ~ 0:(if (>= $0 $1) $2 (let ((x (@raw.ld8 $0))) (@sum8 (w+ $0 8) $1 (w+ (w+ $2 (band x 0xFFFFFFFF)) (ushr x 32)))))
+fn sum1(I I I I)->I ~ 0:(if (>= $0 $1) $2 (@sum1 (w+ $0 1) $1 (w+ $2 (shl (@raw.ld1 $0) $3)) (bxor $3 8)))
+fn half(I)->I:(w+ (band $0 0xFFFF) (ushr $0 16))
+fn summed(I I)->I:
+  (let ((m (w+ $0 (band $1 -8))) (a (@sum1 m (w+ $0 $1) (@sum8 $0 m 0) 0))) (@rev2 (@half (@half (@half (w+ (band a 0xFFFFFFFF) (ushr a 32)))))))
+fn sum(I I I)->I:(@summed (@va $0 $1 $2) $2)
+; numbers that lie in memory with their highest byte first: read, written
+fn h2(I I)->I:(@rev2 (@l2 $0 $1))
+fn h4(I I)->I:(@rev4 (@l4 $0 $1))
+fn u2(I I I)->I:(@w2 $0 $1 (@rev2 $2))
+fn u4(I I I)->I:(@w4 $0 $1 (@rev4 $2))
+; a text that ends with a zero, to the console
+fn say(Bytes)->I:(@asm.uart_puts (@raw.at $0))
+; 4096 bytes to region $0 at $1 from address $2, and to address $2 from there. The address comes from whoever asks for the page to be read or written, never from data.
+fn page.in(I I I)->I:(@raw.copy (@va $0 $1 4096) $2 4096)
+fn page.out(I I I)->I:(@raw.copy $2 (@va $0 $1 4096) 4096)
+fn crc.bits(I I)->I ~ 0:(if (<= $1 0) $0 (@crc.bits (bxor (ushr $0 1) (if (== (band $0 1) 0) 0 0xEDB88320)) (- $1 1)))
+fn crc.bytes(I I I)->I ~ 0:(if (>= $0 $1) $2 (@crc.bytes (+ $0 1) $1 (@crc.bits (bxor $2 (@raw.ld1 $0)) 8)))
+; CRC-32 (IEEE) of $2 bytes of region $0 from $1 on
+fn crc(I I I)->I:(let ((p (@va $0 $1 $2))) (bxor (@crc.bytes p (w+ p $2) 0xFFFFFFFF) 0xFFFFFFFF))
+; address of region $0 at $1 for a device: physical and virtual addresses are the same
+fn dma(I I I)->I:(@va $0 $1 $2)
+
+; ---- time ----
+fn now()->I:(@mrs (@R.cntvct))
+; $0 ticks at $1 units per second
+fn ticks(I I)->I:(/ (w* (@s8 0x28) $0) $1)
+fn before(I)->B:(< (w- (@now) $0) 0)
+fn wait1(I)->I ~ 0:(if (@before $0) (@wait1 $0) 0)

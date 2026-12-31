@@ -15,8 +15,8 @@
     "files": {
       "toolchain/native.bfc": "49ebf1d46821892f4cca98531eb9d95e9b63a49ab2cef23d3cf24921d7a7ed2b",
       "toolchain/native_rt.bfc": "2a4ff847e964c1d05b7c6e8dbf3f3726d95dfcd392feae9d8d55d052138ae2f1",
-      "toolchain/merge.img": "bd57a0fdf402bfd37babc93fc700b243e4d3aa18617c1f4549e86dec547598ed",
-      "toolchain/native.img": "a1ba21da8a6ece450632598fa00de87bde2e1502b1456c74bc50f214b62fe632"
+      "toolchain/merge.img": "e92e15e2764f1e7293016688fbcb988c0705dda5a269a6c0be8a48b30200481c",
+      "toolchain/native.img": "0e740a1b795bad3afce7a055813c9cb4792cb2de3f0bbaeba763b774c9a3d53b"
     }
   },
   "baifai_tools": {

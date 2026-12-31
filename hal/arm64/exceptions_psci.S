@@ -1,7 +1,7 @@
 // ============================================================================
 // Exception vectors, panic, and PSCI power control.
 // A vector starts from SP_EL1 and TPIDR_EL1, which EL0 cannot change, and never from a register it was entered with.
-// bf_exc_classify decides what an exception means; interrupts are masked everywhere but where the program runs (timer.S).
+// bf_exc_classify decides what an exception means; interrupts are masked everywhere but where the program runs (metal/main.bfc).
 // ============================================================================
 
 .section .text.vectors,"ax"

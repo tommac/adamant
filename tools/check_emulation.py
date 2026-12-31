@@ -17,7 +17,6 @@ import tempfile
 
 import artifacts
 from sim import *  # noqa: F401,F403
-from sim import UC_ARM64_REG_X19  # noqa: F401
 
 
 OWNER = "owner-token-of-the-emulation-check-0001"
@@ -523,7 +522,7 @@ def main() -> None:
         return mcp_tool("adamant_factotum", {"op": "mint_cap", "ns_mask": ns_mask, "rights": rights})[1]["data"]["token"]
 
     def state_word(offset: int, fmt: str = "<I") -> int:
-        return struct.unpack(fmt, sim.cpu.mem_read(sim.cpu.reg_read(UC_ARM64_REG_X19) + offset, struct.calcsize(fmt)))[0]
+        return struct.unpack(fmt, sim.cpu.mem_read(sim.state_at + offset, struct.calcsize(fmt)))[0]
 
     same_fields = (*neg_fields, "cache_mode", "csp_strict", "tls_cert_custom")
     _, ref_before = mcp_tool("adamant_status", {"full": True})

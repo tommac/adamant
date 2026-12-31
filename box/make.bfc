@@ -1,10 +1,10 @@
 
 ; ============================================================================
 ; The image of Adamant from its sources, on Adamant. No tool of another system takes part: the compiler compiles itself, then the frontend, the native
-; compiler, the image maker and this program, then the kernel and the program at EL0, and links them. What it gives for the sources that an image carries is
+; compiler, the image maker and this program, then the kernel, the supervisor and the program at EL0, and links them. What it gives for the sources that an image carries is
 ; that image, byte for byte. That is no proof of the kernel: Lean and the prover's 14 GiB stay outside (../tools/build.py).
 ;
-; "recipe" says what the sources are for, one in each line: kernel, program, policy, forge, box, hal, from PATH; hot NAME. A file has its path as its name, and one
+; "recipe" says what the sources are for, one in each line: kernel, program, policy, forge, metal, box, hal, from PATH; hot NAME. A file has its path as its name, and one
 ; that stands behind the image's own takes the place of the one with that name. "kind": release or development. "site.img": the first volume, or empty.
 ; "give": the results that are asked for, one in each line. "running": the image that runs, to compare with.
 ; -> "digests": SHA-256, length and name of everything that was made, and what was asked for
@@ -53,7 +53,7 @@ type Mo = (* Bytes {S B})
 fn mk_source(Mo Bytes Mk)->Mo:(let ((n (@x_txt $1))) (if (get_or (.1 $0) n false) $0 (tup (@x_file (.0 $0) n (@mk_f $2 $1)) (map_put (.1 $0) n true))))
 fn mk_use(Mo S Mk)->Mo:(fold (@mk_all $2 $1) $0 @mk_source $2)
 fn mk_archive(Mk)->Bytes:
-  (.0 (fold (list S "kernel " "program " "policy " "forge " "box " "hal " "from ") (tup (@x_file b"" "recipe" (@x_f $0 "recipe")) (map_new S B)) @mk_use $0))
+  (.0 (fold (list S "kernel " "program " "policy " "forge " "metal " "box " "hal " "from ") (tup (@x_file b"" "recipe" (@x_f $0 "recipe")) (map_new S B)) @mk_use $0))
 fn mk_give(Bytes Bytes Mk)->Bytes:(@x_file $0 (@x_txt $1) (@mk_f $2 $1))
 fn mk_err(S S)->S:(@x_cat (list S "{\"code\":\"E_MAKE\",\"message\":\"" $0 " can't be made\",\"details\":" (@as_json $1) "}"))
 fn mk_try(S (+ S Mk))->(+ S Mk):(match $1 ((e) (err (@mk_err $0 e))) ((m) (ok m)))
@@ -69,14 +69,20 @@ fn mk_tools(Mk)->(+ S Mk):
         (r (@merge (@x_f $0 "toolchain/native_rt.bfc") (@x_f $0 "bare/rt.bfc"))?) (m5 (@mk_try "native_rt.bf" (@mk_compile m4 "native_rt.bf" r))?)
         (n (@merge (@x_f $0 "toolchain/native.bfc") (@x_f $0 "bare/target.bfc"))?) (g (@merge n (fold (@mk_all $0 "forge ") b"" @mk_join $0))?)
         (m6 (@mk_try "forge.bf" (@mk_compile m5 "forge.bf" (@mk_named g (str_to_bytes "!bf2 native") (str_to_bytes "!bf2 forge") 0)))?)
-        (m7 (@mk_try "box.bf" (@mk_compile m6 "box.bf" (fold (@mk_all $0 "box ") b"" @mk_join $0)))?)
+        (q (@merge (@x_f $0 "toolchain/native.bfc") (@x_f $0 "metal/target.bfc"))?)
+        (ma (@mk_try "metalc.bf" (@mk_compile m6 "metalc.bf" (@mk_named q (str_to_bytes "!bf2 native") (str_to_bytes "!bf2 metalc") 0)))?)
+        (m7 (@mk_try "box.bf" (@mk_compile ma "box.bf" (fold (@mk_all $0 "box ") b"" @mk_join $0)))?)
         (m8 (@mk_try "box.img" (@mk_native m7 "box.img" "box.bf" "fs.read" b""))?))
     (@mk_try "tools.img" (@mk_forge m8 "tools \"box.img\"")))
+; The supervisor's own code, and the text that gives it its names
+fn mk_metal(Mk)->(+ S Mk):
+  (let ((m (@mk_compile $0 "metal.bf" (fold (@mk_all $0 "metal ") (str_to_bytes "!bf2 metal\n") @mk_part $0))?) (r (@kernel_mode (@x_f m "metal.bf"))?))
+    (ok (map_put (map_put m "metal.img" (.0 r)) "metal.S" (str_to_bytes (.1 r)))))
 fn make(Mk)->(+ S Bytes):
   (let ((k (bytes_concat (fold (@mk_all $0 "kernel ") b"" @mk_kernel $0) b"0a")) (m0 (map_put $0 "kernel.bfc" k)) (m1 (@mk_try "tools" (@mk_tools m0))?)
         (m2 (@mk_try "kernel.bf" (@mk_compile m1 "kernel.bf" k))?) (m3 (@mk_try "kernel.S" (@mk_forge m2 "kernel"))?)
         (m4 (@mk_try "program.bf" (@mk_compile m3 "program.bf" (@mk_program $0)))?) (m5 (@mk_try "program.img" (@mk_native m4 "program.img" "program.bf" "fs.read,fs.write" (@mk_checked m3)))?)
-        (m6 (map_put (fold (@mk_all $0 "hal ") m5 @mk_hal) "sources.img" (@mk_archive $0))) (m7 (@mk_try "image" (@mk_forge m6 "link \"boot.S\" \"kernel.S\" \"default_site.S\""))?)
+        (mb (@mk_try "metal.img" (@mk_metal m5))?) (m6 (map_put (fold (@mk_all $0 "hal ") mb @mk_hal) "sources.img" (@mk_archive $0))) (m7 (@mk_try "image" (@mk_forge m6 "link \"boot.S\" \"kernel.S\" \"default_site.S\""))?)
         (m8 (@mk_try "efi" (@mk_forge m7 (if (== (@x_s $0 "kind") "release") "efi release" "efi development")))?)
-        (all (list S "compiler.bf" "vm_host.bf" "compact.bf" "bf2p.bf" "verifier.bf" "merge.bf" "native_rt.bf" "forge.bf" "box.bf" "box.img" "tools.img" "kernel.bf" "kernel.S" "program.bf" "program.img" "sources.img" "image" "efi")))
+        (all (list S "compiler.bf" "vm_host.bf" "compact.bf" "bf2p.bf" "verifier.bf" "merge.bf" "native_rt.bf" "forge.bf" "metalc.bf" "box.bf" "box.img" "tools.img" "kernel.bf" "kernel.S" "program.bf" "program.img" "metal.bf" "metal.img" "metal.S" "sources.img" "image" "efi")))
     (ok (fold (@mk_lines (@x_f $0 "give") b"" 0 (list Bytes)) (@x_file b"" "digests" (bytes_concat (fold all b"" @mk_made m8) (if (== (bytes_len (@x_f $0 "running")) 0) b"" (@mk_made b"" "running" $0)))) @mk_give m8)))

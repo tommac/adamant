@@ -22,6 +22,9 @@ program_end:
 .equ PRG_GRACES,            2048
 .equ PRG_H_BYTES,           (14 + PRG_FACTS_BYTES)
 
+.equ PROG_LIMIT_S,          10                  // seconds of its own time for one message
+.equ PROG_START_LIMITS,     12                  // and this many times as much when it starts: it reads its whole disk then
+
 .macro prog_vectors op, base
     \op  q0, q1, [\base, #0]
     \op  q2, q3, [\base, #32]
@@ -59,20 +62,7 @@ program_end:
 .endm
 
 // ---- text without the services --------------------------------------------------------------------------------
-// Append to x0: the string at x1, x2 bytes at x1, the number x1. x0 = where it ends.
-buf_puts:
-1:  ldrb w9, [x1], #1
-    cbz  w9, 2f
-    strb w9, [x0], #1
-    b    1b
-2:  ret
-buf_putn:
-1:  cbz  w2, 2f
-    ldrb w9, [x1], #1
-    strb w9, [x0], #1
-    sub  w2, w2, #1
-    b    1b
-2:  ret
+// Append to x0: the number x1. x0 = where it ends.
 buf_put_u64:
     sub  sp, sp, #32
     add  x10, sp, #32
@@ -913,12 +903,6 @@ prog_calls:
     .hword prog_op_floor - prog_run, prog_op_check - prog_run,  prog_op_sign - prog_run,   prog_op_job - prog_run
     .hword prog_op_job_look - prog_run, prog_op_job_take - prog_run, prog_op_job_end - prog_run
 str_crlf:       .asciz "\r\n"
-str_imds_put_tok:
-    .asciz "PUT /latest/api/token HTTP/1.1\r\nHost: 169.254.169.254\r\nX-aws-ec2-metadata-token-ttl-seconds: 21600\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-str_imds_get_iid:
-    .asciz "GET /latest/meta-data/instance-id HTTP/1.1\r\nHost: 169.254.169.254\r\nX-aws-ec2-metadata-token: "
-str_imds_tail:
-    .asciz "\r\nConnection: close\r\n\r\n"
 str_prog:       .asciz "[PROGRAM] "
 str_prog_trap:  .asciz "[PROGRAM] trap "
 str_prog_timer: .asciz "[WARN] the timer cannot interrupt: a message may take any time\r\n"
@@ -1224,7 +1208,9 @@ prog_take_facts:
     staddr x11, ST_PROGRAM
     ldp  x9, x10, [x11, #PRG_FACTS]
     ubfx x9, x9, #60, #1        // firewall on
-    bfi  x21, x9, #60, #1
+    ldr  x12, [x19, #ST_OS_WORD]
+    bfi  x12, x9, #60, #1
+    str  x12, [x19, #ST_OS_WORD]
     cbz  x10, 1f
     str  w10, [x19, #ST_PENDING_POWER_OP]
 1:  ldp  x9, x10, [x11, #(PRG_FACTS + 16)]

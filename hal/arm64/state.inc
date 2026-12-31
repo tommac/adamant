@@ -351,7 +351,7 @@
 .equ ST_RT_READY,           0x3A28          // u32 1 while firmware's SetVariable can be called after ExitBootServices
 .equ ST_RT_SETVAR,          0x3A30          // u64 its address
 // Private areas, one owner each
-.equ ST_NET_PRIV,           0x3B00          // 256B net_dual.S, ena.S
+.equ ST_NET_PRIV,           0x3B00          // 256B metal/tcp.bfc, metal/ena.bfc
 .equ ST_NET_ISN_KEY,        0x3B00          // 32B boot secret of the TCP initial sequence numbers (RFC 6528)
 .equ ST_NET_TICK,           0x3B20          // u64 counter when the network timers last ran
 .equ ST_ARP_TICK,           0x3B28          // u64 counter when the gateway was last asked for its MAC
@@ -375,8 +375,20 @@
 .equ ST_GICD,               0x3B80          // u64 interrupt controller, 0 = the firmware names none that we can use
 .equ ST_GICR,               0x3B88          // u64 redistributors, u64 length of all of them
 .equ ST_TIMER_IRQ,          0x3B98          // u32 1 once an interrupt of the timer has arrived
+.equ ST_DHCP_GOT,           0x3BA0          // 4 * u32 what the message at hand says: mask, router, server, type; then which of them it had
+.equ ST_DHCP_SEEN,          0x3BB0
+.equ ST_TLS_OUT_LEN,        0x3BB4          // u32 bytes that tls13_on_tcp_data and tls13_goodbye want sent
+.equ ST_TLS_OUT_AT,         0x3BB8          // u64 and where they are
+.equ ST_SEG_SRC,            0x3BC0          // the TCP segment at hand, 8 * u32: every field of it is read once
+.equ ST_SEG_PORTS,          0x3BC4          // the sender's port | ours << 16, as in a slot
+.equ ST_SEG_SEQ,            0x3BC8
+.equ ST_SEG_ACK,            0x3BCC
+.equ ST_SEG_FLAGS,          0x3BD0
+.equ ST_SEG_WND,            0x3BD4
+.equ ST_SEG_LEN,            0x3BD8
+.equ ST_SEG_DATA,           0x3BDC          // where its bytes are among the buffers of the network card
 .equ GICR_RANGE_MAX,        0x1000000       // 128 CPUs
-.equ ST_NVME_PRIV,          0x3C00          // 256B nvme_cow.S, uefi_seal.S
+.equ ST_NVME_PRIV,          0x3C00          // 256B metal/nvme.bfc, uefi_seal.S
 .equ ST_AUDIT_HEAD,         0x3C00          // 32B head of the audit chain; ST_AUDIT_CHAIN shows its first 8 bytes
 .equ ST_KV_ISSUED,          0x3C20          // u64 highest record version given out since boot
 .equ ST_KV_FLOOR,           0x3C28          // u64 the next version is above this one
@@ -421,6 +433,7 @@
 .equ CPU_RT_COUNT,          ST_CPU_PRIV + 0x48      // u32 entries in ST_RT_REGIONS
 .equ CPU_CTX,               ST_CPU_PRIV + 0x50      // u64 registers of the program that runs at EL0: ST_PROGRAM or ST_JOB
 .equ CPU_TTBR,              ST_CPU_PRIV + 0x58      // u64 the kernel's page tables, which are the program's too
+.equ ST_OS_WORD,            ST_CPU_PRIV + 0x60      // u64 executive state (bf_os_boot_advance): bit 60 = the firewall is on
 .equ CPU_M_KERNEL,          0
 .equ CPU_M_WORKER,          1
 .equ CPU_M_FIRMWARE,        2
@@ -431,6 +444,7 @@
 .equ RT_REGIONS_MAX,        256
 .equ ST_EXC_STACK_TOP,      0x10000         // 4 KiB stack for exceptions taken in EL1, whose own stack may be the problem
 
+.equ ST_ENA_ANSWER,         0x7000          // 64B answer of the network card's last command
 .equ ST_CRYPTO_PRIV,        0x4000          // 2048B crypto_runtime.S, uefi_entropy.S
 // The program at EL0 and what it asked for (program.S), 0x560 bytes at 0x6000
 .equ ST_PROGRAM,            0x6000

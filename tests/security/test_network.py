@@ -557,10 +557,10 @@ def test_m02_a_syn_flood_is_limited_and_passes():
 
 def grow_old(m: Machine, seconds: float) -> None:
     """Move every clock reading the slots hold back, as if nothing had happened for so long."""
-    x19, back = m.sim.cpu.reg_read(UC_ARM64_REG_X19), int(seconds * m.state("ST_TIMER_HZ", 8))
+    state, back = m.sim.state_at, int(seconds * m.state("ST_TIMER_HZ", 8))
     for n in range(EQU["TCP_MAX_SLOTS"]):
-        slot = x19 + EQU["ST_TCP_TABLE"] + n * EQU["TCP_SLOT_SIZE"]
-        ext = x19 + (EQU["ST_TCP_TABLE"] + n * EQU["TCP_SLOT_SIZE"]) // 2
+        slot = state + EQU["ST_TCP_TABLE"] + n * EQU["TCP_SLOT_SIZE"]
+        ext = state + (EQU["ST_TCP_TABLE"] + n * EQU["TCP_SLOT_SIZE"]) // 2
         for at in (slot + EQU["TCS_LAST_TICK"], ext + EQU["TCX_SINCE"], ext + EQU["TCX_HEARD"]):
             tick = struct.unpack("<Q", m.sim.cpu.mem_read(at, 8))[0]
             if tick:
@@ -871,11 +871,11 @@ def test_m13_a_closed_window_is_probed_and_the_response_resumes():
 
 def later(m: Machine, seconds: float) -> None:
     """Let the kernel's timers run as if so much time had passed since everything it remembers."""
-    x19, back = m.sim.cpu.reg_read(UC_ARM64_REG_X19), int(seconds * m.state("ST_TIMER_HZ", 8))
-    ticks = [x19 + EQU["ST_NET_TICK"]]
+    state, back = m.sim.state_at, int(seconds * m.state("ST_TIMER_HZ", 8))
+    ticks = [state + EQU["ST_NET_TICK"]]
     for n in range(EQU["TCP_MAX_SLOTS"]):
         slot = EQU["ST_TCP_TABLE"] + n * EQU["TCP_SLOT_SIZE"]
-        ticks += [x19 + slot + EQU["TCS_LAST_TICK"], x19 + slot // 2 + EQU["TCX_SINCE"], x19 + slot // 2 + EQU["TCX_HEARD"]]
+        ticks += [state + slot + EQU["TCS_LAST_TICK"], state + slot // 2 + EQU["TCX_SINCE"], state + slot // 2 + EQU["TCX_HEARD"]]
     for at in ticks:
         tick = struct.unpack("<Q", m.sim.cpu.mem_read(at, 8))[0]
         if tick:
@@ -1580,7 +1580,8 @@ def mutate(rng: random.Random, f: bytes) -> bytes:
 def foreign_ranges(end: int = 0xE000) -> list[tuple[int, int]]:
     """STATE without the fields a frame may change: counters, ENA indexes, the firewall bucket, TCP slots and the network's section."""
     own = [(EQU["ST_PROGRAM"], EQU["ST_PROGRAM"] + 0x594), (EQU["CPU_SAVED_SP"], EQU["CPU_ELR"] + 8)] if PROGRAM else []       # its registers, after a question of the test itself
-    own += [(EQU["ST_NET_PRIV"], EQU["ST_NET_PRIV"] + 0x100), (EQU["ST_TCP_TABLE"], EQU["ST_TCP_TABLE"] + 0x400), (0x0C00, 0x0E00)]
+    own += [(EQU["ST_NET_PRIV"], EQU["ST_NET_PRIV"] + 0x100), (EQU["ST_TCP_TABLE"], EQU["ST_TCP_TABLE"] + 0x400), (0x0C00, 0x0E00),
+            (EQU["ST_OS_WORD"] + 2, EQU["ST_OS_WORD"] + 3)]        # whose turn it is next (bf_sched_next_cursor)
     for name, off in EQU.items():
         if name.startswith("ST_ENA_") or name in ("ST_IPV6_PKTS", "ST_RX_PKTS", "ST_TX_PKTS", "ST_FW_DROPS", "ST_FW_SYN_TOKENS", "ST_SCHED_CURSOR", "ST_IP_ID"):
             own.append((off, off + 8))
@@ -1605,7 +1606,7 @@ def test_fuzz_random_and_mutated_frames():
     foreign = foreign_ranges()
 
     def foreign_state() -> bytes:
-        page = bytes(m.sim.cpu.mem_read(m.sim.cpu.reg_read(UC_ARM64_REG_X19), 0xE000))
+        page = bytes(m.sim.cpu.mem_read(m.sim.state_at, 0xE000))
         return b"".join(page[a:b] for a, b in foreign)
 
     before, disk, kept = foreign_state(), m.digest(), (lease(m), m.state_bytes("ST_GW_MAC_BYTES", 6), iid(m), credential(m))

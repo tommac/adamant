@@ -1,0 +1,86 @@
+; ---- the metadata service of AWS (IMDSv2) at 169.254.169.254:80: only this client asks it, for a session token and the instance id, which is only displayed ----
+; ST_IMDS_CONN_ST: 0 no connection, 1 SYN sent, 2 request sent, 3 body complete, 4 malformed or cut short, 5 refused or reset
+fn imds.send(I I)->I:
+  (let ((f (@tcp.new))) (if (< f 0) 0 (@tcp.out f 0xA9FEA9FE (bor 80 (shl (@s4 (@ST_IMDS_SPORT)) 16)) (@s4 (@ST_IMDS_SND_NXT)) (@s4 (@ST_IMDS_RCV_NXT)) $0 $1)))
+fn imds.ack()->I:(@imds.send 16 0)
+fn text(I Bytes)->I:(let ((_a (@puts 2 $0 $1))) (w+ $0 (bytes_len $1)))
+fn imds.ask()->I:
+  (let ((f (@tcp.new)))
+    (if (< f 0) 0
+      (let ((at (w+ f 54)) (n (@s4 (@ST_IMDS_TOK_LEN)))
+            (z (if (== (@s4 (@ST_IMDS_STEP)) 1) (@text at b"505554202f6c61746573742f6170692f746f6b656e20485454502f312e310d0a486f73743a203136392e3235342e3136392e3235340d0a582d6177732d6563322d6d657461646174612d746f6b656e2d74746c2d7365636f6e64733a2032313630300d0a436f6e74656e742d4c656e6774683a20300d0a436f6e6e656374696f6e3a20636c6f73650d0a0d0a")
+                 (let ((a (@text at b"474554202f6c61746573742f6d6574612d646174612f696e7374616e63652d696420485454502f312e310d0a486f73743a203136392e3235342e3136392e3235340d0a582d6177732d6563322d6d657461646174612d746f6b656e3a20")) (_a (@move 2 a 0 (@ST_IMDS_TOK_STR) n))) (@text (w+ a n) b"0d0a436f6e6e656374696f6e3a20636c6f73650d0a0d0a"))))
+            (l (- z at)) (s (@s4 (@ST_IMDS_SND_NXT))) (_b (@tcp.out f 0xA9FEA9FE (bor 80 (shl (@s4 (@ST_IMDS_SPORT)) 16)) s (@s4 (@ST_IMDS_RCV_NXT)) 24 l)))
+        (@p4 (@ST_IMDS_SND_NXT) (w+ s l)))))
+; The answer, byte by byte: where from, how many, the parser's word. That word again, or -1 when it is not an answer that this question may have.
+fn imds.read(I I I)->I ~ 0:
+  (if (== $1 0) $2
+    (let ((c (@l1 2 $0)) (w (@bf.imds_http_step $2 c)) (step (@s4 (@ST_IMDS_STEP))))
+      (if (!= (band w 15) 7) (@imds.read (w+ $0 1) (- $1 1) w)
+        (if (!= (band $2 15) 7)
+          (if (== (@bf.imds_body_len_ok step (band (ushr w 16) 0xFFFF)) 0) -1 (@imds.read (w+ $0 1) (- $1 1) w))       ; the head ends here: is this a length that the answer may have?
+          (let ((at (band (ushr $2 32) 0xFFFF)))
+            (if (| (== (@bf.imds_body_char_ok step at c) 0) (>= at (@IMDS_BODY_MAX))) -1 (let ((_a (@w1 0 (w+ (@ST_IMDS_BUF) at) c))) (@imds.read (w+ $0 1) (- $1 1) w))))))))
+fn imds.is(I)->I:(@p4 (@ST_IMDS_CONN_ST) $0)
+; Its answer to our SYN | data and perhaps a FIN ($0)
+fn imds.opened()->I:
+  (let ((_a (@p4 (@ST_IMDS_RCV_NXT) (w+ (@s4 (@ST_SEG_SEQ)) 1))) (_b (@p4 (@ST_IMDS_SND_UNA) (@s4 (@ST_SEG_ACK)))) (_c (@imds.is 2)) (_d (@imds.ack))) (@imds.ask))
+fn imds.got(I)->I:
+  (let ((l (@s4 (@ST_SEG_LEN))) (_a (@p4 (@ST_IMDS_SND_UNA) (@s4 (@ST_SEG_ACK)))) (_b (@p4 (@ST_IMDS_RCV_NXT) (w+ (w+ (@s4 (@ST_SEG_SEQ)) l) $0))) (w (@imds.read (@s4 (@ST_SEG_DATA)) l (@s8 (@ST_IMDS_PARSE)))))
+    (if (== w -1) (@imds.is 4)
+      (let ((_c (@p8 (@ST_IMDS_PARSE) w))) (case (@bf.imds_http_state w) (2 (@imds.is 4)) (1 (@imds.is 3)) (_ (if (!= $0 0) (@imds.is 4) (@imds.ack)))))))       ; an end before the body was complete
+; The segment at hand comes from the metadata address
+fn imds.rx()->I:
+  (let ((s (@s4 (@ST_IMDS_CONN_ST))))
+    (if (| (| (== s 0) (> s 2)) (!= (@s4 (@ST_SEG_PORTS)) (bor 80 (shl (@s4 (@ST_IMDS_SPORT)) 16)))) 0
+      (let ((r (@bf.imds_segment (bor (bor s (shl (@s4 (@ST_SEG_FLAGS)) 8)) (shl (@s4 (@ST_SEG_LEN)) 16)) (bor (@s4 (@ST_SEG_SEQ)) (shl (@s4 (@ST_SEG_ACK)) 32)) (bor (@s4 (@ST_IMDS_RCV_NXT)) (shl (@s4 (@ST_IMDS_SND_NXT)) 32)) (@s4 (@ST_IMDS_SND_UNA)))))
+        (case (band r 255) (1 (@imds.opened)) (2 (@imds.got (band (ushr r 8) 1))) (3 (@imds.is 5)) (4 (@imds.ack)) (_ 0)))))
+; the token and the last answer go
+fn imds.forget()->I:(let ((_a (@p4 (@ST_IMDS_TOK_LEN) 0)) (_b (@wipe 0 (@ST_IMDS_TOK_STR) 128))) (@wipe 0 (@ST_IMDS_BUF) 128))
+fn until(I)->I:(w+ (@now) (@ticks $0 1000))
+; A connection: 1 = for the token, 2 = for the id. Each has a random port and first number of its own, so an answer to an earlier one fits no later one, and 800 ms.
+fn imds.open(I)->I:
+  (let ((_a (@p4 (@ST_IMDS_STEP) $0)) (_b (@p4 (@ST_IMDS_TRIES) (w- (@s4 (@ST_IMDS_TRIES)) 1))) (_c (@asm.crypto_random (@va 0 (@ST_DHCP_GOT) 8) 8)) (s (@s4 (w+ (@ST_DHCP_GOT) 4))) (_d (@p4 (@ST_IMDS_SPORT) (bor (band (@s4 (@ST_DHCP_GOT)) 0x3FFF) 0xC000)))
+        (_e (@p4 (@ST_IMDS_SND_UNA) s)) (_f (@p4 (@ST_IMDS_SND_NXT) s)) (_g (@p4 (@ST_IMDS_RCV_NXT) 0)) (_h (@p8 (@ST_IMDS_PARSE) 0)) (_i (@imds.is 1)) (_j (@imds.send 2 0)) (_k (@p4 (@ST_IMDS_SND_NXT) (w+ s 1))))
+    (@p8 (@ST_IMDS_DUE) (@until 800)))
+; After any failure the token goes and is asked for again after a pause. Nothing of a malformed answer is used, and the start does not wait for the long pause after one.
+fn imds.failed(I)->I:
+  (let ((_a (@imds.forget)) (p (@bf.imds_pause (@s4 (@ST_IMDS_PAUSE)) (if (== $0 4) 1 0))) (_b (@p4 (@ST_IMDS_PAUSE) p)) (_c (@p8 (@ST_IMDS_DUE) (@until (@low p))))) (if (== $0 4) (@p4 (@ST_IMDS_SETTLED) 1) 0))
+fn live(I)->I:(@p8 (@ST_OS_WORD) (@bf.os_boot_advance (@s8 (@ST_OS_WORD)) 9 128 $0))      ; stage 9; bit 7 = the id is known
+fn imds.done()->I:
+  (let ((n (band (ushr (@s8 (@ST_IMDS_PARSE)) 16) 0xFFFF)))
+    (if (== (@s4 (@ST_IMDS_STEP)) 2)
+      (let ((_a (@p4 (@ST_IID_LEN) n)) (_b (@w1 0 (w+ (@ST_IID_STR) n) 0)) (_c (@move 0 (@ST_IID_STR) 0 (@ST_IMDS_BUF) n)) (_d (@imds.forget)) (_e (@live 1)))
+        (if (== (@s4 (@ST_IMDS_SETTLED)) 0) (@p4 (@ST_IMDS_SETTLED) 1)
+          ; the [NET] line of this start was printed without it
+          (let ((_f (@asm.prog_tell_id)) (_g (@say b"5b4e45545d206969643d00")) (_h (@asm.uart_puts (@va 0 (@ST_IID_STR) 1)))) (@say b"0d0a00"))))
+      (let ((_i (@p4 (@ST_IMDS_TOK_LEN) n)) (_j (@move 0 (@ST_IMDS_TOK_STR) 0 (@ST_IMDS_BUF) n))) (if (== (@s4 (@ST_IMDS_TRIES)) 0) (@imds.failed 3) (@imds.open 2)))))
+; The next step if one is due; it never waits. It is asked during the start and later by net.timers: the service can refuse or fail while a machine starts, so it is asked until
+; the id is known or ST_IMDS_TRIES connections are used up.
+fn imds.step()->I:
+  (let ((s (@s4 (@ST_IMDS_CONN_ST))))
+    (if (| (| (!= (@s4 (@ST_IID_LEN)) 0) (== (bor s (@s4 (@ST_IMDS_TRIES))) 0)) (| (== (@s4 (@ST_GW_MAC_VALID)) 0) (if (>= s 3) false (@before (@s8 (@ST_IMDS_DUE)))))) 0
+      (if (== s 0) (@imds.open 1)
+        (let ((_a (@imds.is 0)) (_b (if (== s 5) 0 (@imds.send (if (== s 3) 17 20) 0)))) (if (== s 3) (@imds.done) (@imds.failed s))))))
+
+; ---- the start of the network ----
+; Receives until the word of STATE at $1 is at least $2, or the time $0 has come
+fn net.until(I I I)->B ~ 0:
+  (let ((_a (@imds.step)))
+    (if (>= (@l4 0 $1) $2) true
+      (if (! (@before $0)) false
+        (let ((f (@out.ena_poll_rx)) (_b (if (== f 0) (@out.delay_us 100) (let ((_b1 (@net.rx (@low f) (ushr f 32)))) (@rx.refill))))) (@net.until $0 $1 $2)))))
+; a lease, asked for up to $0 times. The number of an exchange is one that nobody can guess, and a new one each time.
+fn net.lease(I)->B ~ 0:
+  (if (== $0 0) (let ((_a (@p4 (@ST_DHCP_STATE) 0))) false)
+    (let ((_b (@asm.crypto_random (@va 0 (@ST_DHCP_XID) 4) 4)) (_c (@p4 (@ST_DHCP_STATE) 1)) (_d (@p4 (@ST_DHCP_SERVER_IP) 0)) (_e (@p4 (@ST_OFFER_IP) 0)) (_f (@dhcp.send 1)))
+      (if (@net.until (@until 1000) (@ST_DHCP_STATE) 3) true (@net.lease (- $0 1)))))
+fn net.route(I)->B ~ 0:(if (== $0 0) false (let ((_a (@arp.ask))) (if (@net.until (@until 300) (@ST_GW_MAC_VALID) 1) true (@net.route (- $0 1)))))
+; An address, the router and the instance id. Every wait has an end; what fails leaves the machine without a network or without a name, never with a credential.
+fn out.net_boot_bringup()->I:
+  (if (! (@en.on)) 0
+    (let ((_a (@asm.crypto_random (@va 0 (@ST_NET_ISN_KEY) 32) 32)) (_b (@p4 (@ST_IID_LEN) 0)) (_c (@p1 (@ST_IID_STR) 0)) (_d (@p4 (@ST_IMDS_TOK_LEN) 0)) (_e (@imds.is 0)) (_f (@p4 (@ST_IMDS_TRIES) 0)) (_g (@p4 (@ST_IMDS_PAUSE) 0)) (_h (@p8 (@ST_IMDS_DUE) 0))
+          (_i (@p4 (@ST_IMDS_SETTLED) 0)))
+      (if (! (@net.lease 5)) 0
+        (let ((_j (@p4 (@ST_IMDS_TRIES) 40)) (_k (if (@net.route 5) (@net.until (@until 600) (@ST_IMDS_SETTLED) 1) false)) (_l (@p4 (@ST_IMDS_SETTLED) 1)))      ; 40 connections: about two minutes with their pauses. After 600 ms the start goes on without the id
+          (@live 0)))))

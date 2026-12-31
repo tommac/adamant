@@ -75,7 +75,11 @@ class ThisImage(unittest.TestCase):
         self.assertEqual(sum(d["bytes"] for d in r["data"]), r["sections"][".rodata"]["bytes"])
         self.assertEqual(r["sections"][".rodata"]["proven_bytes"], 0)
         self.assertGreater(text["trusted_bytes"], 0, "the assembly is not proven")
-        self.assertEqual({f["status"] for f in r["functions"]}, {"proven", "trusted"})
+        self.assertEqual({f["status"] for f in r["functions"]}, {"proven", "trusted", "compiled"})
+        e = r["executable"]
+        self.assertEqual(sum(f["bytes"] for f in r["functions"] if f["status"] == "compiled"), e["supervisor_bytes"])
+        self.assertEqual(e["proven_bytes"] + e["assembly_bytes"] + e["supervisor_bytes"], text["bytes"])
+        self.assertGreater(e["supervisor_bytes"], 0, "compiled, and not proven")
 
     def test_nothing_is_proven_without_lean(self):
         r = coverage.compute(self.elf, self.image, self.module, lean_checked=False)

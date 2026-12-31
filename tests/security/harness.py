@@ -20,7 +20,7 @@ import artifacts  # noqa: E402
 import cow_format  # noqa: E402
 import sim as sim_module  # noqa: E402
 from sim import *  # noqa: E402,F401,F403
-from sim import AdamantGravitonSimulator, UC_ARM64_REG_X19, OUT  # noqa: E402
+from sim import AdamantGravitonSimulator, OUT  # noqa: E402
 
 READ, WRITE, EXEC, COMMIT, BIND, CONNECT, ADMIN, UPGRADE, SIGN = (1 << i for i in range(9))
 NS_WEB, NS_KV, NS_DUMP, NS_FACTOTUM, NS_NET, NS_SRV, NS_PLUMB, NS_SYS = (1 << i for i in range(8))
@@ -150,7 +150,7 @@ class Machine:
         """An HTTPS request given to the handler as the TLS layer gives it, without a handshake: that takes seconds of
         emulation on Unicorn. The first two requests of a boot, and all of them on HVF, are real TLS."""
         rx = WS_ALLOC_BASE + EQU["WS_TCP_RX_OFF"] + 15 * 0x20000
-        slot = self.sim.cpu.reg_read(UC_ARM64_REG_X19) + EQU["ST_TCP_TABLE"] + 15 * 64
+        slot = self.sim.state_at + EQU["ST_TCP_TABLE"] + 15 * 64
         before = bytes(self.sim.cpu.mem_read(slot, 64))
         self.sim.cpu.mem_write(slot + EQU["TCS_PEER_IP"], struct.pack("<I", sim_module.CLIENT_IP))
         self.sim.cpu.mem_write(slot + EQU["TCS_IS_TLS"], b"\1")
@@ -205,10 +205,10 @@ class Machine:
         return int.from_bytes(self.state_bytes(name, size), "little")
 
     def state_bytes(self, name: str, size: int) -> bytes:
-        return bytes(self.sim.cpu.mem_read(self.sim.cpu.reg_read(UC_ARM64_REG_X19) + EQU[name], size))
+        return bytes(self.sim.cpu.mem_read(self.sim.state_at + EQU[name], size))
 
     def poke_state(self, name: str, data: bytes) -> None:
-        self.sim.cpu.mem_write(self.sim.cpu.reg_read(UC_ARM64_REG_X19) + EQU[name], data)
+        self.sim.cpu.mem_write(self.sim.state_at + EQU[name], data)
 
     def workspace(self, off: int, size: int) -> bytes:
         return bytes(self.sim.cpu.mem_read(WS_ALLOC_BASE + off, size))
@@ -216,7 +216,7 @@ class Machine:
     def slots(self) -> list[dict[str, int]]:
         """The TCP slots in use."""
         base, size = EQU["ST_TCP_TABLE"], 64
-        raw = bytes(self.sim.cpu.mem_read(self.sim.cpu.reg_read(UC_ARM64_REG_X19) + base, EQU["TCP_MAX_SLOTS"] * size))
+        raw = bytes(self.sim.cpu.mem_read(self.sim.state_at + base, EQU["TCP_MAX_SLOTS"] * size))
         out = []
         for i in range(EQU["TCP_MAX_SLOTS"]):
             r = raw[i * size : (i + 1) * size]

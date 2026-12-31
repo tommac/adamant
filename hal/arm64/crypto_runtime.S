@@ -6,7 +6,34 @@
 // Zero OpenSSL, zero C, zero Rust, zero Go.
 // ============================================================================
 
-// Helper: write 64-bit big-endian integer x1 at x0
+// Numbers with their highest byte first: read at x0, written there
+read_be32:
+    ldrb w9, [x0, #0]
+    ldrb w10, [x0, #1]
+    ldrb w11, [x0, #2]
+    ldrb w12, [x0, #3]
+    lsl  w9, w9, #24
+    orr  w9, w9, w10, lsl #16
+    orr  w9, w9, w11, lsl #8
+    orr  w0, w9, w12
+    ret
+
+write_be16:
+    lsr  w9, w1, #8
+    strb w9, [x0, #0]
+    strb w1, [x0, #1]
+    ret
+
+write_be32:
+    lsr  w9, w1, #24
+    strb w9, [x0, #0]
+    lsr  w9, w1, #16
+    strb w9, [x0, #1]
+    lsr  w9, w1, #8
+    strb w9, [x0, #2]
+    strb w1, [x0, #3]
+    ret
+
 write_be64:
     rev  x9, x1
     stur x9, [x0, #0]

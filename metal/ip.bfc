@@ -1,0 +1,163 @@
+; ---- Ethernet, ARP, IPv4, ICMP, DHCP, IPv6 with neighbour discovery ----
+; What is decided is decided by the bf.* policies (net/tcp_ip.bfc, net/firewall.bfc). A frame is a place in region 2, whether it arrived or is to be sent. Nothing that
+; arrives here is a credential.
+fn mac(I I)->I:(bor (shl (@h4 $0 $1) 16) (@h2 $0 (w+ $1 4)))
+fn u6(I I I)->I:(let ((_a (@u4 $0 $1 (ushr $2 16)))) (@u2 $0 (w+ $1 4) $2))
+fn ours()->I:(@s8 (@ST_OUR_MAC48))
+; frame, whom it goes to, ethertype
+fn eth(I I I)->I:(let ((_a (@u6 2 $0 $1)) (_b (@u6 2 (w+ $0 6) (@ours)))) (@u2 2 (w+ $0 12) $2))
+fn router()->I:(@mac 0 (@ST_GW_MAC_BYTES))
+; The checksum: of $0, a sum of bf.csum_add, and the $2 bytes at $1 of region 2
+fn ck(I I I)->I:(@bf.csum_final (@bf.csum_add $0 (@sum 2 $1 $2)))
+; the header at $0 of an IPv4 packet: total length, 0x4000 = never in parts, protocol, source, destination. Its number is 0: a counter shared by all connections would tell
+; one peer how much we send to others.
+fn ip4.head(I I I I I I)->I:
+  (let ((_a (@u4 2 $0 (bor 0x45000000 $1))) (_b (@u4 2 (w+ $0 4) $2)) (_c (@u4 2 (w+ $0 8) (bor 0x40000000 (shl $3 16)))) (_d (@u4 2 (w+ $0 12) $4)) (_e (@u4 2 (w+ $0 16) $5))) (@u2 2 (w+ $0 10) (@ck 0 $0 20)))
+
+; ---- ARP ----
+; About address $0, to the hardware address $1 (-1 = all, and none is named): a request (1) or an answer (2)
+fn arp.send(I I I)->I:
+  (let ((f (@tx.new)))
+    (if (< f 0) 0
+      (let ((_a (@eth f $1 0x806)) (_b (@u4 2 (w+ f 14) 0x10800)) (_c (@u4 2 (w+ f 18) (bor 0x6040000 $2))) (_d (@u6 2 (w+ f 22) (@ours))) (_e (@u4 2 (w+ f 28) (@s4 (@ST_OUR_IP)))) (_f (if (< $1 0) 0 (@u6 2 (w+ f 32) $1))) (_g (@u4 2 (w+ f 38) $0)))
+        (@tx.go f 42))))
+; Asks everybody for the router. Only its answer can set the router's address, and only while this is pending.
+fn arp.ask()->I:(let ((_a (@p4 (@ST_ARP_PENDING) 1)) (_b (@p8 (@ST_ARP_TICK) (@now)))) (@arp.send (@s4 (@ST_GW_IP)) -1 1))
+; frame, length, bf.eth_dst_class
+fn arp.rx(I I I)->I:
+  (if (| (< $1 42) (| (!= (@h4 2 (w+ $0 14)) 0x10800) (!= (@h2 2 (w+ $0 18)) 0x604))) 0
+    (let ((who (@mac 2 (w+ $0 22))))
+      (if (== (@bf.mac_is_host who (@ours)) 0) 0
+        (let ((op (@h2 2 (w+ $0 20))) (from (@h4 2 (w+ $0 28))) (about (@h4 2 (w+ $0 38))) (reply (if (== $2 1) (== (@mac 2 (w+ $0 32)) (@ours)) false))
+              (r (@bf.arp_decide (bor (bor op (shl (if reply 1 0) 18)) (bor (shl (if (== (@s4 (@ST_GW_MAC_VALID)) 0) 0 1) 16) (shl (@s4 (@ST_ARP_PENDING)) 17))) (bor about (shl from 32)) (bor (@s4 (@ST_OUR_IP)) (shl (@s4 (@ST_GW_IP)) 32)))))
+          (if (== r 1) (@arp.send from who 2)
+            (if (== r 2) (let ((_a (@u6 0 (@ST_GW_MAC_BYTES) who)) (_b (@p4 (@ST_ARP_PENDING) 0))) (@p4 (@ST_GW_MAC_VALID) 1)) 0))))))
+
+; ---- the firewall's rule about sources ----
+fn fw.dropped()->I:(@bump8 (@ST_FW_DROPS))
+fn fw.denied(I)->B:
+  (let ((m (@s4 (@ST_FW_DENY_MASK)))) (if (if (== m 0) false (== (band (bxor (@s4 (@ST_FW_DENY_IP)) $0) m) 0)) (let ((_a (@fw.dropped))) true) false))
+
+; ---- ICMP echo: IPv4 header, its total length, source ----
+fn icmp.rx(I I I)->I:
+  (if (@fw.denied $2) 0
+    (if (| (< $1 28) (> $1 1500)) 0
+      (if (== (@bf.icmp_decide (@h2 2 (w+ $0 20)) (- $1 28)) 0) 0
+        (let ((f (@tx.new)) (i (w+ f 14)))
+          (if (< f 0) 0
+            (let ((_a (@move 2 i 2 $0 $1)) (_b (@eth f (@mac 2 (w- $0 8)) 0x800)) (_c (@ip4.head i $1 0x4000 1 (@s4 (@ST_OUR_IP)) $2)) (_d (@w4 2 (w+ i 20) 0)) (_e (@u2 2 (w+ i 22) (@ck 0 (w+ i 20) (- $1 20))))) (@tx.go f (+ $1 14))))))))
+
+; ---- DHCP ----
+; type of message: 1 = DISCOVER, 3 = REQUEST
+fn dhcp.send(I)->I:
+  (let ((f (@tx.new)))
+    (if (< f 0) 0
+      (let ((_a (@wipe 2 f 352)) (b (w+ f 42)) (_b (@eth f 0xFFFFFFFFFFFF 0x800)) (_c (@u4 2 b 0x1010600)) (_d (@u4 2 (w+ b 4) (@s4 (@ST_DHCP_XID)))) (_e (@u2 2 (w+ b 10) 0x8000)) (_f (@u6 2 (w+ b 28) (@ours))) (_g (@u4 2 (w+ b 236) 0x63825363))
+            (_h (@u4 2 (w+ b 240) (bor 0x35010000 (shl $0 8)))) (ask (== $0 3)) (s (@s4 (@ST_DHCP_SERVER_IP))) (o1 (w+ b 243)) (_i (if ask (let ((_i1 (@u2 2 o1 0x3204))) (@u4 2 (w+ o1 2) (@s4 (@ST_OFFER_IP)))) 0)) (o2 (if ask (w+ o1 6) o1))
+            (named (if ask (!= s 0) false)) (_j (if named (let ((_j1 (@u2 2 o2 0x3604))) (@u4 2 (w+ o2 2) s)) 0)) (o3 (if named (w+ o2 6) o2)) (_k (@u4 2 o3 0x37030103)) (_l (@u2 2 (w+ o3 4) 0x6FF)) (n (w- (w+ o3 6) f))
+            (_m (@u4 2 (w+ f 34) 0x440043)) (_n (@u2 2 (w+ f 38) (- n 34))) (_o (@ip4.head (w+ f 14) (- n 14) 0 17 0 0xFFFFFFFF)))
+        (@tx.go f n))))
+; One option of ours: type, length, its bytes. Each at most once, and of the length it must have; of several routers the first counts. Any other is passed over.
+fn dhcp.take(I I I)->B:
+  (let ((w (case $0 (1 0) (3 1) (54 2) (53 3) (_ -1))))
+    (if (< w 0) true
+      (if (! (case $0 (53 (== $1 1)) (3 (& (>= $1 4) (== (band $1 3) 0))) (_ (== $1 4)))) false
+        (let ((bit (shl 1 w)) (had (@s4 (@ST_DHCP_SEEN))))
+          (if (!= (band had bit) 0) false (let ((_a (@p4 (@ST_DHCP_SEEN) (bor had bit))) (_b (@w4 0 (w+ (@ST_DHCP_GOT) (shl w 2)) (if (== $0 53) (@l1 2 $2) (@h4 2 $2))))) true))))))
+; message, from where on, its length: true when its options are well formed and there is an end
+fn dhcp.read(I I I)->B ~ 0:
+  (if (>= $1 $2) false
+    (let ((t (@l1 2 (w+ $0 $1))) (a (w+ $1 1)))
+      (if (== t 0) (@dhcp.read $0 a $2)
+        (if (== t 255) true
+          (if (>= a $2) false
+            (let ((n (@l1 2 (w+ $0 a))) (v (w+ a 1)) (z (w+ v n))) (if (> z $2) false (if (@dhcp.take t n (w+ $0 v)) (@dhcp.read $0 z $2) false))))))))
+; IPv4 header, total length, source. Everything is read first and judged as a whole; the configuration is written once, by the ACK that ends the exchange.
+fn dhcp.rx(I I I)->I:
+  (let ((l (- $1 20)) (u (w+ $0 20)) (m (w+ $0 28)))
+    (if (< l 248) 0
+      (let ((_a (@wipe 0 (@ST_DHCP_GOT) 16)) (_b (@p4 (@ST_DHCP_SEEN) 0)) (ports (if (== (@h4 2 u) 0x430044) (== (@h2 2 (w+ u 4)) l) false))
+            (own (if (== (ushr (@h4 2 m) 8) 0x20106) (if (== (@h4 2 (w+ m 4)) (@s4 (@ST_DHCP_XID))) (if (== (@mac 2 (w+ m 28)) (@ours)) (== (@h4 2 (w+ m 236)) 0x63825363) false) false) false))
+            (you (@h4 2 (w+ m 16))) (to (@h4 2 (w+ $0 16))) (here (| (== to you) (== to 0xFFFFFFFF))) (good (@dhcp.read m 240 (- l 8)))
+            (is (bor (bor (if ports 1 0) (if own 2 0)) (bor (if good 4 0) (if here 8 0)))) (g (@ST_DHCP_GOT))
+            (r (@bf.dhcp_decide (bor (@s4 (@ST_DHCP_STATE)) (bor (shl (@s4 (w+ g 12)) 8) (shl is 16))) (bor (@s4 (@ST_DHCP_SERVER_IP)) (shl (@s4 (w+ g 8)) 32)) (bor (@s4 (@ST_OFFER_IP)) (shl you 32)) (bor (@s4 (@ST_DHCP_SRC_IP)) (shl $2 32)))))
+        (if (== r 0) 0
+          (if (== (@bf.dhcp_lease_ok you (@s4 g) (@s4 (w+ g 4))) 0) 0
+            (if (== r 3)
+              (let ((_c (@p4 (@ST_OUR_IP) you)) (_d (@p4 (@ST_SUBNET_MASK) (@s4 g))) (_e (@p4 (@ST_GW_IP) (@s4 (w+ g 4))))) (@p4 (@ST_DHCP_STATE) r))
+              (let ((_f (@p4 (@ST_OFFER_IP) you)) (_g (@p4 (@ST_DHCP_SERVER_IP) (@s4 (w+ g 8)))) (_h (@p4 (@ST_DHCP_SRC_IP) $2)) (_i (@p4 (@ST_DHCP_STATE) r))) (@dhcp.send 3))))))))
+
+; ---- IPv4 ----
+; Is the checksum of what the packet at $0 with $1 bytes carries right? TCP and UDP with the addresses, ICMP without. A UDP packet without one passes (RFC 768): DHCP servers
+; may do that, and nothing else here takes UDP. $2 = protocol
+fn ip4.whole(I I I)->B:
+  (let ((l (- $1 20)) (u (w+ $0 20)))
+    (if (< l 0) false
+      (if (== $2 1) (== (@ck 0 u l) 0)
+        (if (! (| (== $2 6) (== $2 17))) true
+          (if (< l (if (== $2 6) 20 8)) false
+            (if (if (== $2 17) (== (@l2 2 (w+ u 6)) 0) false) true (== (@ck (@bf.csum_add (@bf.csum_add 0 (@sum 2 (w+ $0 12) 8)) (bor $2 (shl l 16))) u l) 0)))))))
+; IPv4 header, length, protocol and checks, destination | source << 32
+fn ip4.class(I I I I)->I:(@bf.ip4_classify (bor $1 (shl (@l1 2 $0) 16)) $2 $3 (@s4 (@ST_OUR_IP)))
+; frame, length, bf.eth_dst_class. A packet that the policy drops anyway is not worth a pass over what it carries, so it is asked first as if that sum were right.
+fn ip4.rx(I I I)->I:
+  (if (< $1 34) 0
+    (let ((i (w+ $0 14)) (n (@h2 2 (w+ i 2))))
+      (if (< $1 (+ n 14)) 0
+        (let ((p (@l1 2 (w+ i 9))) (src (@h4 2 (w+ i 12))) (to (bor (@h4 2 (w+ i 16)) (shl src 32)))
+              (w (bor (bor p (if (== (@ck 0 i 20) 0) 0x100 0)) (bor (if (== (band (@h2 2 (w+ i 6)) 0x3FFF) 0) 0 0x200) (if (== $2 2) 0x800 0)))))
+          (if (== (@ip4.class i n (bor w 0x400) to) 0) 0
+            (let ((ok (@ip4.whole i n p)) (_a (if ok 0 (@bump (@ST_L4_CSUM_BAD)))) (c (@ip4.class i n (if ok (bor w 0x400) w) to)))
+              (case c (6 (@tcp.rx i n src)) (17 (@dhcp.rx i n src)) (1 (@icmp.rx i n src)) (_ 0))))))))
+
+; ---- IPv6: echo requests and neighbour solicitations are answered. An extension header, parts of a packet included, is no protocol that bf.ip6_classify knows ----
+fn ll1()->I:(@s8 (@ST_OUR_IPV6_LL))
+fn ll2()->I:(@s8 (w+ (@ST_OUR_IPV6_LL) 8))
+fn ip6.us(I)->B:(if (== (@l8 2 $0) (@ll1)) (== (@l8 2 (w+ $0 8)) (@ll2)) false)
+fn ip6.put(I)->I:(@move 2 $0 0 (@ST_OUR_IPV6_LL) 16)
+; the sum of both addresses of the header at $0, $1 bytes and ICMPv6
+fn ip6.sum(I I)->I:(@bf.csum_add (@bf.csum_add (@bf.csum_add 0 (@sum 2 (w+ $0 8) 32)) $1) 58)
+; the bits of bf.ndp_ns_decide that the addresses of the header at $0 give
+fn ip6.bits(I)->I:
+  (let ((d (w+ $0 24)) (s (w+ $0 8)) (group (== (@l8 2 d) 0x2FF)) (y (@l8 2 (w+ d 8))))
+    (bor (bor (if (if (== (@l8 2 s) 0) (== (@l8 2 (w+ s 8)) 0) false) 4 0) (if (| (== (@l1 2 s) 255) (@ip6.us s)) 64 0))
+      (bor (if (@ip6.us d) 8 0)
+        (if group (bor (if (== y 0x100000000000000) 128 0) (if (& (== (band y 0xFFFFFFFFFF) 0xFF01000000) (== (ushr y 40) (ushr (@ll2) 40))) 16 0)) 0))))
+; Sends the frame at $0 whose ICMPv6 message has $1 bytes: its checksum is still zero
+fn ip6.go(I I)->I:(let ((_a (@u2 2 (w+ $0 56) (@ck (@ip6.sum (w+ $0 14) $1) (w+ $0 54) $1)))) (@tx.go $0 (+ $1 54)))
+; frame, bytes of its message
+fn ip6.echo(I I)->I:
+  (if (> $1 1460) 0
+    (let ((f (@tx.new)) (i (w+ f 14)))
+      (if (< f 0) 0
+        (let ((_a (@move 2 i 2 (w+ $0 14) (+ $1 40))) (_b (@eth f (@mac 2 (w+ $0 6)) 0x86DD)) (_c (@w1 2 (w+ i 7) 64)) (_d (@ip6.put (w+ i 8))) (_e (@move 2 (w+ i 24) 2 (w+ $0 22) 16)) (_f (@w4 2 (w+ i 40) 129))) (@ip6.go f $1)))))
+; Is there an option with the sender's hardware address (32), and does every option fit (2)? message, from where on, its length, so far
+fn ndp.options(I I I I)->I ~ 0:
+  (if (== $1 $2) (bor $3 2)
+    (if (> (+ $1 8) $2) $3
+      (let ((n (@l1 2 (w+ $0 (w+ $1 1))))) (if (== n 0) $3 (let ((r (if (== (@l1 2 (w+ $0 $1)) 1) (bor $3 32) $3)) (z (w+ $1 (* n 8)))) (if (> z $2) r (@ndp.options $0 z $2 r)))))))
+; Who has our address (RFC 4861 7.1.1)? We say so to the one who asked, or to all when it has no address yet. frame, bytes of the message, bits
+fn ndp.rx(I I I)->I:
+  (let ((m (w+ $0 54)) (r (@bf.ndp_ns_decide (bor (@l1 2 (w+ $0 21)) (shl $1 8)) (@ndp.options m 24 $1 (bor $2 (if (@ip6.us (w+ $0 62)) 1 0))))))
+    (if (== r 0) 0
+      (let ((f (@tx.new)) (one (== r 1)))
+        (if (< f 0) 0
+          (let ((_a (@wipe 2 (w+ f 64) 24)) (_b (@eth f (if one (@mac 2 (w+ $0 6)) 0x333300000001) 0x86DD)) (_c (@w1 2 (w+ f 14) 0x60)) (_d (@u4 2 (w+ f 18) 0x203AFF)) (_e (@ip6.put (w+ f 22)))
+                (_f (if one (@move 2 (w+ f 38) 2 (w+ $0 22) 16) (let ((_f1 (@u2 2 (w+ f 38) 0xFF02))) (@w1 2 (w+ f 53) 1)))) (_g (@w1 2 (w+ f 54) 136)) (_h (@w1 2 (w+ f 58) (if one 0x60 0x20))) (_i (@ip6.put (w+ f 62))) (_j (@u2 2 (w+ f 78) 0x201)) (_k (@u6 2 (w+ f 80) (@ours))))
+            (@ip6.go f 32))))))
+; frame, length
+fn ip6.rx(I I)->I:
+  (if (< $1 54) 0
+    (let ((_a (@bump8 (@ST_IPV6_PKTS))) (l (@h2 2 (w+ $0 18))))
+      (if (< $1 (+ l 54)) 0
+        (let ((i (w+ $0 14)) (b (@ip6.bits i)))
+          (if (| (!= (@bf.ip6_classify (ushr (@l1 2 i) 4) l (@l1 2 (w+ i 6)) (if (== (band b 0x98) 0) 0 1)) 58) (< l 8)) 0
+            (if (!= (@ck (@ip6.sum i l) (w+ $0 54) l) 0) 0
+              (case (@bf.icmp6_decide (@h2 2 (w+ $0 54)) (- l 8)) (1 (if (== (@bf.icmp6_echo_ok b) 0) 0 (@ip6.echo $0 l))) (2 (@ndp.rx $0 l b)) (_ 0))))))))
+
+; ---- a frame: its place, its length ----
+fn net.rx(I I)->I:
+  (let ((_a (@net.timers)))
+    (if (< $1 14) 0
+      (let ((c (@bf.eth_dst_class (@mac 2 $0) (@ours))) (h (@bf.mac_is_host (@mac 2 (w+ $0 6)) (@ours))))
+        (case (@bf.eth_classify (@h2 2 (w+ $0 12)) $1 c h) (1 (@arp.rx $0 $1 c)) (2 (@ip4.rx $0 $1 c)) (3 (@ip6.rx $0 $1)) (_ 0)))))
