@@ -138,7 +138,7 @@ def main() -> None:
         st_wk == 200
         and wk["paradigm"] == "by-ai-for-ai-zero-shell"
         and wk["repository"] == "https://github.com/tommac/adamant"
-        and wk["mcp"]["tools"] == len(json.loads(b_tl)["result"]["tools"]) == 26
+        and wk["mcp"]["tools"] == len(json.loads(b_tl)["result"]["tools"]) == 31
         and wk["mcp"]["public_open_mcp"]["auth_required"] is False
         and "strict-transport-security" in h_wk,
         f"TLS 1.3 discovery mismatch: {wk}",
