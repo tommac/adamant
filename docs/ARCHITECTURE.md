@@ -122,7 +122,11 @@ flowchart TD
 
 `mmu_init_strict_wx` flushes active cache lines, switches `TTBR0_EL1` to the
 new L0 root, disables unused `TTBR1_EL1` walks (`TCR_EL1.EPD1 = 1`), and sets
-**`SCTLR_EL1.WXN = 1`**. One CPU runs everything; no code starts a second one.
+**`SCTLR_EL1.WXN = 1`**. The first CPU runs the network, the program at EL0 and
+the disk. Up to seven others run nothing but jobs of the workbench, one at a
+time, each with its own page tables and its own block of memory
+([`metal/cores.bfc`](../metal/cores.bfc)); without them the first one runs jobs
+in slices.
 
 The kernel asks its network card for packets, without a pause while there is work and for 2 ms after it. Then it sleeps between two questions:
 250 µs, and 1 ms after a second of silence (`idle_us` in `kernel/scheduler.bfc`). The interrupt of the CPU's timer wakes it; on a machine where that

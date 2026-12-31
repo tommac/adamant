@@ -70,7 +70,7 @@ Tests named `test_x` are files in `tests/security/`; each test starts with the n
 | M-23 | CIDR, VPC and subnet are required. Groups are compared rule by rule. The machine is claimed before it is opened to the public. | `test_deploy_aws.py`, `test_marketplace.py` | Tested against a fake AWS account. |
 | M-24 | **Partly.** Actions by commit, read-only token, digests taken from the base branch. | `test_repo_config.py` | Since 1.2.1 the job `image` builds the image with the Linux tools of `toolchain/lock.json`, each with a checked digest, and fails unless it is the one `proof/build_record.json` names; on `cfb1515` all four jobs passed. **Open:** `sources` names every change of the lock and the workflow, but `main` is not protected, so nothing stops a merge without a review. |
 | M-25 | Tokens come from files or stdin. Snapshot and AMI carry the image digest and are compared block by block. | `test_deploy_aws.py`, `test_marketplace.py` | Tags are not signatures. |
-| M-26 | A handler stops after 1,024 instructions. A failed page-table allocation stops the boot. | `test_arch` | One CPU only. Several CPUs would need state per CPU first. |
+| M-26 | A handler stops after 1,024 instructions. A failed page-table allocation stops the boot. | `test_arch` | Services run on the first CPU. Since iteration 38 the others run jobs, each with its own state, stack and page tables (`test_cores`). |
 
 ## Low
 
