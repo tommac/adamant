@@ -85,6 +85,9 @@ from the pinned BAIFAI compiler (`toolchain/rebuilt.bf`, whose SHA-256 is in
 - **An idle machine sleeps.** It used 98% of a processor for waiting and now uses 3.5%. The first call after a silence takes about 1.7 ms longer.
 - **The journal names what a commit published.** Before, whoever went on with a task read that there had been a commit.
 
+- **Two decisions that no proof held are preconditions now.** The check that breaks permissions on purpose found them in the new code: whose module goes into force, and whether look, do and run come from a valid credential.
+  Both were asked, but nothing would have noticed if they were not. `may_mods` and the row of `do_act` are proven at every call now: 92 actions, 461 broken variants refused, 63 controls accepted.
+
 What was found on the way, all repaired:
 
 - **Records with control characters came back with blanks.** That is so in released versions too. A right module was refused because of it.

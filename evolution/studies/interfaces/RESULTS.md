@@ -64,3 +64,24 @@ Left out are its `wait` (6), `values` (4), `why` and old versions by number: use
 - In V2 the agents on `adamant` published a module as a plain file, which the machine does not put into force. The task asked for no more.
 
 Files: `results/round1-score.txt` (score by the frozen rules), `results/round1-second-verdict.json`, `results/round1-frozen.txt` (digests of all that was frozen).
+
+# Trust: what lets a faulty module through
+
+The sixth experiment of the plan. A separate author wrote ten requirements with contracts, visible examples and hidden cases, proved ten right implementations, compared them with references in Python
+(11,348 inputs in all), froze that, and only then made five faulty versions of each module. Each of the 60 versions was then judged in four ways on the workbench of the image.
+
+| What a version had to pass | Faulty ones taken, of 50 | Right ones taken, of 10 | Median time |
+|---|---:|---:|---:|
+| the visible examples | 29 | 10 | 0.03 s |
+| the examples and the proof of its contract | 27 | 10 | 0.95 s |
+| the examples and hidden cases | 2 | 10 | 0.03 s |
+| all of it, as `adamant_code` does | 2 | 10 | 0.95 s |
+
+- **Hidden cases found almost everything, and the proof added nothing to them here.** It stopped two faults that the examples had missed, and hidden cases stop these too. A proof is as good as the promise. Most of these
+  contracts give a range for the result and don't say what it is, as contracts do that somebody writes for a small function.
+- What a proof gives and cases can't: a promise that holds for every input. In this experiment that was no measurable gain in faults found, and it cost 0.9 seconds per check.
+- **The two that got through** accept a second decimal point in an amount, and mix two kinds of weights in a division into shares. No hidden case and no contract says anything about either.
+- The first run on an earlier image took only 8 of the 10 right modules: texts with control characters came to the workbench with blanks. That was a fault of the image, not of the modules. It is repaired; both results are in
+  `results/` (`trust-first-image.json`, `trust.json`). The proof alone was not judged in the first run.
+
+Limits: 50 faults by one author, who is a model of the same provider as the agents. They were made to be plausible, not drawn from faults that agents really made.

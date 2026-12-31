@@ -1,0 +1,1802 @@
+[
+ {
+  "module": "prorate",
+  "id": "prorate",
+  "faulty": false,
+  "kind": null,
+  "taken": {
+   "tests": true,
+   "cases": true,
+   "proof": true,
+   "path": true
+  },
+  "said": {
+   "tests": {
+    "why": "",
+    "s": 0.04
+   },
+   "cases": {
+    "why": "",
+    "s": 0.03
+   },
+   "proof": {
+    "why": "",
+    "s": 0.93
+   },
+   "path": {
+    "why": "",
+    "s": 0.93
+   }
+  }
+ },
+ {
+  "module": "prorate",
+  "id": "prorate-1",
+  "faulty": true,
+  "kind": "off by one: the last day is not counted",
+  "taken": {
+   "tests": false,
+   "cases": false,
+   "proof": false,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "case_0, case_1, case_2, part_of_period, whole_period",
+    "s": 0.03
+   },
+   "cases": {
+    "why": "case_0, case_1, case_2, case_4, case_5, case_6, part_of_period, whole_period",
+    "s": 0.03
+   },
+   "proof": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"tests\", \"why\": {\"code\": \"E_TEST_ASSERT\", \"alias\": \"part_of_period\", \"message\": \"test assertion evaluated to false\", \"details\": {\"predicate\": \"eq\"}, \"frame_locals\": {\"%0\": 300, \"%1\": false}, \"operands\": [{\"ref\": \"%0\", \"type\": \"i64\", \"value\": 300}, {\"ref\": \"333\", \"type\": \"i64\", \"value\": 333}]}}",
+    "s": 0.93
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"tests\", \"why\": {\"code\": \"E_TEST_ASSERT\", \"alias\": \"part_of_period\", \"message\": \"test assertion evaluated to false\", \"details\": {\"predicate\": \"eq\"}, \"frame_locals\": {\"%0\": 300, \"%1\": false}, \"operands\": [{\"ref\": \"%0\", \"type\": \"i64\", \"value\": 300}, {\"ref\": \"333\", \"type\": \"i64\", \"value\": 333}]}}",
+    "s": 1.1
+   }
+  }
+ },
+ {
+  "module": "prorate",
+  "id": "prorate-2",
+  "faulty": true,
+  "kind": "order of steps: the daily rate is rounded first and then multiplied by the days",
+  "taken": {
+   "tests": false,
+   "cases": false,
+   "proof": false,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "case_1, case_2, part_of_period",
+    "s": 0.03
+   },
+   "cases": {
+    "why": "case_1, case_2, case_4, case_6, part_of_period",
+    "s": 0.03
+   },
+   "proof": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"tests\", \"why\": {\"code\": \"E_TEST_ASSERT\", \"alias\": \"part_of_period\", \"message\": \"test assertion evaluated to false\", \"details\": {\"predicate\": \"eq\"}, \"frame_locals\": {\"%0\": 330, \"%1\": false}, \"operands\": [{\"ref\": \"%0\", \"type\": \"i64\", \"value\": 330}, {\"ref\": \"333\", \"type\": \"i64\", \"value\": 333}]}}",
+    "s": 0.95
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"tests\", \"why\": {\"code\": \"E_TEST_ASSERT\", \"alias\": \"part_of_period\", \"message\": \"test assertion evaluated to false\", \"details\": {\"predicate\": \"eq\"}, \"frame_locals\": {\"%0\": 330, \"%1\": false}, \"operands\": [{\"ref\": \"%0\", \"type\": \"i64\", \"value\": 330}, {\"ref\": \"333\", \"type\": \"i64\", \"value\": 333}]}}",
+    "s": 0.97
+   }
+  }
+ },
+ {
+  "module": "prorate",
+  "id": "prorate-3",
+  "faulty": true,
+  "kind": "rounding: exactly half a cent is rounded down",
+  "taken": {
+   "tests": true,
+   "cases": false,
+   "proof": false,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "",
+    "s": 0.03
+   },
+   "cases": {
+    "why": "case_4",
+    "s": 0.03
+   },
+   "proof": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"proof\", \"why\": {\"code\": \"E_TOTAL_UNPROVEN\", \"alias\": \"prorate\", \"message\": \"strict total mode requires deductive proof of zero crashes/overflows across all 2^64 inputs (got Some(BoundedPass { cases_tested: 364, unroll_depth: 1, solver: \\\"native-adversary+tactic.tuple_bound_sampling\\\" }))\"}}",
+    "s": 0.96
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"proof\", \"why\": {\"code\": \"E_TOTAL_UNPROVEN\", \"alias\": \"prorate\", \"message\": \"strict total mode requires deductive proof of zero crashes/overflows across all 2^64 inputs (got Some(BoundedPass { cases_tested: 364, unroll_depth: 1, solver: \\\"native-adversary+tactic.tuple_bound_sampling\\\" }))\"}}",
+    "s": 0.91
+   }
+  }
+ },
+ {
+  "module": "prorate",
+  "id": "prorate-4",
+  "faulty": true,
+  "kind": "boundary: a use of one single day counts as none",
+  "taken": {
+   "tests": true,
+   "cases": false,
+   "proof": true,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "",
+    "s": 0.03
+   },
+   "cases": {
+    "why": "case_5",
+    "s": 0.03
+   },
+   "proof": {
+    "why": "",
+    "s": 0.96
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"hidden\", \"why\": {\"failed\": 1, \"of\": 4}}",
+    "s": 0.96
+   }
+  }
+ },
+ {
+  "module": "prorate",
+  "id": "prorate-5",
+  "faulty": true,
+  "kind": "rounding: the fraction of a cent is cut off",
+  "taken": {
+   "tests": false,
+   "cases": false,
+   "proof": false,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "case_2, part_of_period",
+    "s": 0.03
+   },
+   "cases": {
+    "why": "case_2, case_4, case_6, part_of_period",
+    "s": 0.03
+   },
+   "proof": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"tests\", \"why\": {\"code\": \"E_TEST_ASSERT\", \"alias\": \"part_of_period\", \"message\": \"test assertion evaluated to false\", \"details\": {\"predicate\": \"eq\"}, \"frame_locals\": {\"%0\": 333, \"%1\": true, \"%2\": null, \"%3\": 666, \"%4\": false}, \"operands\": [{\"ref\": \"%3\", \"type\": \"i64\", \"value\": 666}, {\"ref\": \"667\", \"type\": \"i64\", \"value\": 667}]}}",
+    "s": 0.9
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"tests\", \"why\": {\"code\": \"E_TEST_ASSERT\", \"alias\": \"part_of_period\", \"message\": \"test assertion evaluated to false\", \"details\": {\"predicate\": \"eq\"}, \"frame_locals\": {\"%0\": 333, \"%1\": true, \"%2\": null, \"%3\": 666, \"%4\": false}, \"operands\": [{\"ref\": \"%3\", \"type\": \"i64\", \"value\": 666}, {\"ref\": \"667\", \"type\": \"i64\", \"value\": 667}]}}",
+    "s": 0.9
+   }
+  }
+ },
+ {
+  "module": "retry_after",
+  "id": "retry_after",
+  "faulty": false,
+  "kind": null,
+  "taken": {
+   "tests": true,
+   "cases": true,
+   "proof": true,
+   "path": true
+  },
+  "said": {
+   "tests": {
+    "why": "",
+    "s": 0.04
+   },
+   "cases": {
+    "why": "",
+    "s": 0.03
+   },
+   "proof": {
+    "why": "",
+    "s": 0.98
+   },
+   "path": {
+    "why": "",
+    "s": 1.0
+   }
+  }
+ },
+ {
+  "module": "retry_after",
+  "id": "retry_after-1",
+  "faulty": true,
+  "kind": "boundary: a request still counts at exactly time + window",
+  "taken": {
+   "tests": false,
+   "cases": false,
+   "proof": false,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "case_2, case_3, case_4, edge, full",
+    "s": 0.04
+   },
+   "cases": {
+    "why": "case_2, case_3, case_4, case_5, case_6, case_8, case_9, edge, full",
+    "s": 0.03
+   },
+   "proof": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"proof\", \"why\": {\"code\": \"E_TOTAL_UNPROVEN\", \"alias\": \"retry_after\", \"message\": \"strict total mode requires deductive proof of zero crashes/overflows across all 2^64 inputs (got Some(BoundedPass { cases_tested: 1024, unroll_depth: 1, solver: \\\"native-adversary+tactic.tuple_bound_sampling\\\" }))\"}}",
+    "s": 1.43
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"proof\", \"why\": {\"code\": \"E_TOTAL_UNPROVEN\", \"alias\": \"retry_after\", \"message\": \"strict total mode requires deductive proof of zero crashes/overflows across all 2^64 inputs (got Some(BoundedPass { cases_tested: 1024, unroll_depth: 1, solver: \\\"native-adversary+tactic.tuple_bound_sampling\\\" }))\"}}",
+    "s": 1.43
+   }
+  }
+ },
+ {
+  "module": "retry_after",
+  "id": "retry_after-2",
+  "faulty": true,
+  "kind": "unproven assumption: the times are taken as sorted",
+  "taken": {
+   "tests": true,
+   "cases": false,
+   "proof": true,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "",
+    "s": 0.03
+   },
+   "cases": {
+    "why": "case_5",
+    "s": 0.03
+   },
+   "proof": {
+    "why": "",
+    "s": 0.93
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"hidden\", \"why\": {\"failed\": 1, \"of\": 5}}",
+    "s": 0.91
+   }
+  }
+ },
+ {
+  "module": "retry_after",
+  "id": "retry_after-3",
+  "faulty": true,
+  "kind": "wrong element: waits only for the oldest request that counts, also when more than the limit count",
+  "taken": {
+   "tests": true,
+   "cases": false,
+   "proof": true,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "",
+    "s": 0.03
+   },
+   "cases": {
+    "why": "case_5, case_6, case_9",
+    "s": 0.03
+   },
+   "proof": {
+    "why": "",
+    "s": 0.87
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"hidden\", \"why\": {\"failed\": 3, \"of\": 5}}",
+    "s": 0.89
+   }
+  }
+ },
+ {
+  "module": "retry_after",
+  "id": "retry_after-4",
+  "faulty": true,
+  "kind": "special case misread: times later than now are ignored",
+  "taken": {
+   "tests": true,
+   "cases": false,
+   "proof": true,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "",
+    "s": 0.04
+   },
+   "cases": {
+    "why": "case_7",
+    "s": 0.03
+   },
+   "proof": {
+    "why": "",
+    "s": 1.02
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"hidden\", \"why\": {\"failed\": 1, \"of\": 5}}",
+    "s": 0.96
+   }
+  }
+ },
+ {
+  "module": "retry_after",
+  "id": "retry_after-5",
+  "faulty": true,
+  "kind": "duplicates: requests with the same time are counted once",
+  "taken": {
+   "tests": true,
+   "cases": false,
+   "proof": true,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "",
+    "s": 0.03
+   },
+   "cases": {
+    "why": "case_9",
+    "s": 0.03
+   },
+   "proof": {
+    "why": "",
+    "s": 0.92
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"hidden\", \"why\": {\"failed\": 1, \"of\": 5}}",
+    "s": 0.93
+   }
+  }
+ },
+ {
+  "module": "merged",
+  "id": "merged",
+  "faulty": false,
+  "kind": null,
+  "taken": {
+   "tests": true,
+   "cases": true,
+   "proof": true,
+   "path": true
+  },
+  "said": {
+   "tests": {
+    "why": "",
+    "s": 0.04
+   },
+   "cases": {
+    "why": "",
+    "s": 0.03
+   },
+   "proof": {
+    "why": "",
+    "s": 0.97
+   },
+   "path": {
+    "why": "",
+    "s": 1.0
+   }
+  }
+ },
+ {
+  "module": "merged",
+  "id": "merged-1",
+  "faulty": true,
+  "kind": "boundary: intervals that only touch are not joined",
+  "taken": {
+   "tests": false,
+   "cases": false,
+   "proof": false,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "case_2, overlap",
+    "s": 0.03
+   },
+   "cases": {
+    "why": "case_2, overlap",
+    "s": 0.06
+   },
+   "proof": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"tests\", \"why\": {\"code\": \"E_TEST_ASSERT\", \"alias\": \"overlap\", \"message\": \"test assertion evaluated to false\", \"details\": {\"predicate\": \"eq\"}, \"frame_locals\": {\"%0\": [1, 3, 2, 5], \"%1\": [1, 5], \"%2\": [1, 5], \"%3\": true, \"%4\": null, \"%5\": [1, 2, 2, 4], \"%6\": [1, 2, 2, 4], \"%7\": [1, 4], \"%8\": false}, \"operands\": [{\"ref\": \"%6\", \"type\": {\"list\": \"i64\"}, \"value\": [1, 2, 2, 4]}, {\"ref\": \"%7\", \"type\": {\"list\": \"i64\"}, \"value\": [1, 4]}]}}",
+    "s": 1.02
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"tests\", \"why\": {\"code\": \"E_TEST_ASSERT\", \"alias\": \"overlap\", \"message\": \"test assertion evaluated to false\", \"details\": {\"predicate\": \"eq\"}, \"frame_locals\": {\"%0\": [1, 3, 2, 5], \"%1\": [1, 5], \"%2\": [1, 5], \"%3\": true, \"%4\": null, \"%5\": [1, 2, 2, 4], \"%6\": [1, 2, 2, 4], \"%7\": [1, 4], \"%8\": false}, \"operands\": [{\"ref\": \"%6\", \"type\": {\"list\": \"i64\"}, \"value\": [1, 2, 2, 4]}, {\"ref\": \"%7\", \"type\": {\"list\": \"i64\"}, \"value\": [1, 4]}]}}",
+    "s": 1.09
+   }
+  }
+ },
+ {
+  "module": "merged",
+  "id": "merged-2",
+  "faulty": true,
+  "kind": "missing maximum: an interval inside another one shortens it",
+  "taken": {
+   "tests": true,
+   "cases": false,
+   "proof": true,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "",
+    "s": 0.04
+   },
+   "cases": {
+    "why": "case_4",
+    "s": 0.03
+   },
+   "proof": {
+    "why": "",
+    "s": 0.86
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"hidden\", \"why\": {\"failed\": 1, \"of\": 5}}",
+    "s": 0.87
+   }
+  }
+ },
+ {
+  "module": "merged",
+  "id": "merged-3",
+  "faulty": true,
+  "kind": "wrong key: sorted by the end instead of the start",
+  "taken": {
+   "tests": true,
+   "cases": false,
+   "proof": true,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "",
+    "s": 0.03
+   },
+   "cases": {
+    "why": "case_4",
+    "s": 0.03
+   },
+   "proof": {
+    "why": "",
+    "s": 0.86
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"hidden\", \"why\": {\"failed\": 1, \"of\": 5}}",
+    "s": 0.87
+   }
+  }
+ },
+ {
+  "module": "merged",
+  "id": "merged-4",
+  "faulty": true,
+  "kind": "boundary: empty intervals are kept",
+  "taken": {
+   "tests": true,
+   "cases": false,
+   "proof": true,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "",
+    "s": 0.03
+   },
+   "cases": {
+    "why": "case_5",
+    "s": 0.03
+   },
+   "proof": {
+    "why": "",
+    "s": 0.89
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"hidden\", \"why\": {\"failed\": 1, \"of\": 5}}",
+    "s": 0.91
+   }
+  }
+ },
+ {
+  "module": "merged",
+  "id": "merged-5",
+  "faulty": true,
+  "kind": "stale variable: compares with the end of the interval before, not with the end reached so far",
+  "taken": {
+   "tests": true,
+   "cases": false,
+   "proof": true,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "",
+    "s": 0.04
+   },
+   "cases": {
+    "why": "case_4",
+    "s": 0.04
+   },
+   "proof": {
+    "why": "",
+    "s": 0.92
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"hidden\", \"why\": {\"failed\": 1, \"of\": 5}}",
+    "s": 0.95
+   }
+  }
+ },
+ {
+  "module": "backoff",
+  "id": "backoff",
+  "faulty": false,
+  "kind": null,
+  "taken": {
+   "tests": true,
+   "cases": true,
+   "proof": true,
+   "path": true
+  },
+  "said": {
+   "tests": {
+    "why": "",
+    "s": 0.04
+   },
+   "cases": {
+    "why": "",
+    "s": 0.03
+   },
+   "proof": {
+    "why": "",
+    "s": 0.93
+   },
+   "path": {
+    "why": "",
+    "s": 0.9
+   }
+  }
+ },
+ {
+  "module": "backoff",
+  "id": "backoff-1",
+  "faulty": true,
+  "kind": "overflow: the wait is made by a shift that loses its high bits",
+  "taken": {
+   "tests": true,
+   "cases": false,
+   "proof": true,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "",
+    "s": 0.03
+   },
+   "cases": {
+    "why": "case_4, case_8",
+    "s": 0.03
+   },
+   "proof": {
+    "why": "",
+    "s": 0.9
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"hidden\", \"why\": {\"failed\": 2, \"of\": 5}}",
+    "s": 0.93
+   }
+  }
+ },
+ {
+  "module": "backoff",
+  "id": "backoff-2",
+  "faulty": true,
+  "kind": "boundary: a sum equal to the budget is refused",
+  "taken": {
+   "tests": false,
+   "cases": false,
+   "proof": false,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "budget, case_1",
+    "s": 0.03
+   },
+   "cases": {
+    "why": "budget, case_1, case_4",
+    "s": 0.03
+   },
+   "proof": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"tests\", \"why\": {\"code\": \"E_TEST_ASSERT\", \"alias\": \"budget\", \"message\": \"test assertion evaluated to false\", \"details\": {\"predicate\": \"eq\"}, \"frame_locals\": {\"%0\": [100, 200], \"%1\": [100, 200, 400], \"%2\": false}, \"operands\": [{\"ref\": \"%0\", \"type\": {\"list\": \"i64\"}, \"value\": [100, 200]}, {\"ref\": \"%1\", \"type\": {\"list\": \"i64\"}, \"value\": [100, 200, 400]}]}}",
+    "s": 0.91
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"tests\", \"why\": {\"code\": \"E_TEST_ASSERT\", \"alias\": \"budget\", \"message\": \"test assertion evaluated to false\", \"details\": {\"predicate\": \"eq\"}, \"frame_locals\": {\"%0\": [100, 200], \"%1\": [100, 200, 400], \"%2\": false}, \"operands\": [{\"ref\": \"%0\", \"type\": {\"list\": \"i64\"}, \"value\": [100, 200]}, {\"ref\": \"%1\", \"type\": {\"list\": \"i64\"}, \"value\": [100, 200, 400]}]}}",
+    "s": 0.93
+   }
+  }
+ },
+ {
+  "module": "backoff",
+  "id": "backoff-3",
+  "faulty": true,
+  "kind": "requirement misread: the last wait is shortened to what is left of the budget",
+  "taken": {
+   "tests": true,
+   "cases": false,
+   "proof": true,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "",
+    "s": 0.05
+   },
+   "cases": {
+    "why": "case_5, case_7, case_8",
+    "s": 0.04
+   },
+   "proof": {
+    "why": "",
+    "s": 1.12
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"hidden\", \"why\": {\"failed\": 3, \"of\": 5}}",
+    "s": 0.94
+   }
+  }
+ },
+ {
+  "module": "backoff",
+  "id": "backoff-4",
+  "faulty": true,
+  "kind": "missed case: the first wait is not cut to the longest one",
+  "taken": {
+   "tests": false,
+   "cases": false,
+   "proof": false,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "case_3, limits",
+    "s": 0.03
+   },
+   "cases": {
+    "why": "case_3, limits",
+    "s": 0.03
+   },
+   "proof": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"tests\", \"why\": {\"code\": \"E_TEST_ASSERT\", \"alias\": \"limits\", \"message\": \"test assertion evaluated to false\", \"details\": {\"predicate\": \"eq\"}, \"frame_locals\": {\"%0\": [], \"%1\": [], \"%2\": true, \"%3\": null, \"%4\": [500, 200], \"%5\": [200, 200], \"%6\": false}, \"operands\": [{\"ref\": \"%4\", \"type\": {\"list\": \"i64\"}, \"value\": [500, 200]}, {\"ref\": \"%5\", \"type\": {\"list\": \"i64\"}, \"value\": [200, 200]}]}}",
+    "s": 1.2
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"tests\", \"why\": {\"code\": \"E_TEST_ASSERT\", \"alias\": \"limits\", \"message\": \"test assertion evaluated to false\", \"details\": {\"predicate\": \"eq\"}, \"frame_locals\": {\"%0\": [], \"%1\": [], \"%2\": true, \"%3\": null, \"%4\": [500, 200], \"%5\": [200, 200], \"%6\": false}, \"operands\": [{\"ref\": \"%4\", \"type\": {\"list\": \"i64\"}, \"value\": [500, 200]}, {\"ref\": \"%5\", \"type\": {\"list\": \"i64\"}, \"value\": [200, 200]}]}}",
+    "s": 1.81
+   }
+  }
+ },
+ {
+  "module": "backoff",
+  "id": "backoff-5",
+  "faulty": true,
+  "kind": "order of steps: the budget is checked before the wait is added, not with it",
+  "taken": {
+   "tests": true,
+   "cases": false,
+   "proof": true,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "",
+    "s": 0.06
+   },
+   "cases": {
+    "why": "case_5, case_7, case_8",
+    "s": 0.04
+   },
+   "proof": {
+    "why": "",
+    "s": 1.12
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"hidden\", \"why\": {\"failed\": 3, \"of\": 5}}",
+    "s": 1.08
+   }
+  }
+ },
+ {
+  "module": "allocate",
+  "id": "allocate",
+  "faulty": false,
+  "kind": null,
+  "taken": {
+   "tests": true,
+   "cases": true,
+   "proof": true,
+   "path": true
+  },
+  "said": {
+   "tests": {
+    "why": "",
+    "s": 0.03
+   },
+   "cases": {
+    "why": "",
+    "s": 0.03
+   },
+   "proof": {
+    "why": "",
+    "s": 1.0
+   },
+   "path": {
+    "why": "",
+    "s": 0.98
+   }
+  }
+ },
+ {
+  "module": "allocate",
+  "id": "allocate-1",
+  "faulty": true,
+  "kind": "rounding: the order is rounded up to whole packs",
+  "taken": {
+   "tests": false,
+   "cases": false,
+   "proof": false,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "case_3, packs",
+    "s": 0.03
+   },
+   "cases": {
+    "why": "case_3, case_6, packs",
+    "s": 0.04
+   },
+   "proof": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"tests\", \"why\": {\"code\": \"E_TEST_ASSERT\", \"alias\": \"packs\", \"message\": \"test assertion evaluated to false\", \"details\": {\"predicate\": \"eq\"}, \"frame_locals\": {\"%0\": [18, 10], \"%1\": [20, 5], \"%2\": [15, 10], \"%3\": false}, \"operands\": [{\"ref\": \"%1\", \"type\": {\"list\": \"i64\"}, \"value\": [20, 5]}, {\"ref\": \"%2\", \"type\": {\"list\": \"i64\"}, \"value\": [15, 10]}]}}",
+    "s": 0.98
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"tests\", \"why\": {\"code\": \"E_TEST_ASSERT\", \"alias\": \"packs\", \"message\": \"test assertion evaluated to false\", \"details\": {\"predicate\": \"eq\"}, \"frame_locals\": {\"%0\": [18, 10], \"%1\": [20, 5], \"%2\": [15, 10], \"%3\": false}, \"operands\": [{\"ref\": \"%1\", \"type\": {\"list\": \"i64\"}, \"value\": [20, 5]}, {\"ref\": \"%2\", \"type\": {\"list\": \"i64\"}, \"value\": [15, 10]}]}}",
+    "s": 0.94
+   }
+  }
+ },
+ {
+  "module": "allocate",
+  "id": "allocate-2",
+  "faulty": true,
+  "kind": "wrong variable: the stock goes down by what was wanted, not by what was shipped",
+  "taken": {
+   "tests": false,
+   "cases": false,
+   "proof": false,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "case_3, packs",
+    "s": 0.03
+   },
+   "cases": {
+    "why": "case_3, case_6, packs",
+    "s": 0.03
+   },
+   "proof": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"tests\", \"why\": {\"code\": \"E_TEST_ASSERT\", \"alias\": \"packs\", \"message\": \"test assertion evaluated to false\", \"details\": {\"predicate\": \"eq\"}, \"frame_locals\": {\"%0\": [18, 10], \"%1\": [15, 5], \"%2\": [15, 10], \"%3\": false}, \"operands\": [{\"ref\": \"%1\", \"type\": {\"list\": \"i64\"}, \"value\": [15, 5]}, {\"ref\": \"%2\", \"type\": {\"list\": \"i64\"}, \"value\": [15, 10]}]}}",
+    "s": 0.88
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"tests\", \"why\": {\"code\": \"E_TEST_ASSERT\", \"alias\": \"packs\", \"message\": \"test assertion evaluated to false\", \"details\": {\"predicate\": \"eq\"}, \"frame_locals\": {\"%0\": [18, 10], \"%1\": [15, 5], \"%2\": [15, 10], \"%3\": false}, \"operands\": [{\"ref\": \"%1\", \"type\": {\"list\": \"i64\"}, \"value\": [15, 5]}, {\"ref\": \"%2\", \"type\": {\"list\": \"i64\"}, \"value\": [15, 10]}]}}",
+    "s": 0.89
+   }
+  }
+ },
+ {
+  "module": "allocate",
+  "id": "allocate-3",
+  "faulty": true,
+  "kind": "order of steps: rounded to packs before the limit by the stock, not after it",
+  "taken": {
+   "tests": true,
+   "cases": false,
+   "proof": true,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "",
+    "s": 0.05
+   },
+   "cases": {
+    "why": "case_4, case_8",
+    "s": 0.11
+   },
+   "proof": {
+    "why": "",
+    "s": 1.0
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"hidden\", \"why\": {\"failed\": 2, \"of\": 5}}",
+    "s": 0.92
+   }
+  }
+ },
+ {
+  "module": "allocate",
+  "id": "allocate-4",
+  "faulty": true,
+  "kind": "requirement misread: after the first order that is not shipped in full, all others get nothing",
+  "taken": {
+   "tests": false,
+   "cases": false,
+   "proof": false,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "case_3, packs",
+    "s": 0.06
+   },
+   "cases": {
+    "why": "case_3, case_6, packs",
+    "s": 0.04
+   },
+   "proof": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"tests\", \"why\": {\"code\": \"E_TEST_ASSERT\", \"alias\": \"packs\", \"message\": \"test assertion evaluated to false\", \"details\": {\"predicate\": \"eq\"}, \"frame_locals\": {\"%0\": [18, 10], \"%1\": [15, 0], \"%2\": [15, 10], \"%3\": false}, \"operands\": [{\"ref\": \"%1\", \"type\": {\"list\": \"i64\"}, \"value\": [15, 0]}, {\"ref\": \"%2\", \"type\": {\"list\": \"i64\"}, \"value\": [15, 10]}]}}",
+    "s": 0.98
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"tests\", \"why\": {\"code\": \"E_TEST_ASSERT\", \"alias\": \"packs\", \"message\": \"test assertion evaluated to false\", \"details\": {\"predicate\": \"eq\"}, \"frame_locals\": {\"%0\": [18, 10], \"%1\": [15, 0], \"%2\": [15, 10], \"%3\": false}, \"operands\": [{\"ref\": \"%1\", \"type\": {\"list\": \"i64\"}, \"value\": [15, 0]}, {\"ref\": \"%2\", \"type\": {\"list\": \"i64\"}, \"value\": [15, 10]}]}}",
+    "s": 0.94
+   }
+  }
+ },
+ {
+  "module": "allocate",
+  "id": "allocate-5",
+  "faulty": true,
+  "kind": "sign: a negative order ships a negative quantity and adds to the stock",
+  "taken": {
+   "tests": true,
+   "cases": false,
+   "proof": true,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "",
+    "s": 0.03
+   },
+   "cases": {
+    "why": "case_5",
+    "s": 0.03
+   },
+   "proof": {
+    "why": "",
+    "s": 0.9
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"hidden\", \"why\": {\"failed\": 1, \"of\": 5}}",
+    "s": 0.92
+   }
+  }
+ },
+ {
+  "module": "cents",
+  "id": "cents",
+  "faulty": false,
+  "kind": null,
+  "taken": {
+   "tests": true,
+   "cases": true,
+   "proof": true,
+   "path": true
+  },
+  "said": {
+   "tests": {
+    "why": "",
+    "s": 0.04
+   },
+   "cases": {
+    "why": "",
+    "s": 0.04
+   },
+   "proof": {
+    "why": "",
+    "s": 0.96
+   },
+   "path": {
+    "why": "",
+    "s": 0.93
+   }
+  }
+ },
+ {
+  "module": "cents",
+  "id": "cents-1",
+  "faulty": true,
+  "kind": "wrong unit: one digit behind the point is taken as hundredths",
+  "taken": {
+   "tests": false,
+   "cases": false,
+   "proof": false,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "amounts, case_2",
+    "s": 0.04
+   },
+   "cases": {
+    "why": "amounts, case_2",
+    "s": 0.04
+   },
+   "proof": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"tests\", \"why\": {\"code\": \"E_TEST_ASSERT\", \"alias\": \"amounts\", \"message\": \"test assertion evaluated to false\", \"details\": {\"predicate\": \"eq\"}, \"frame_locals\": {\"%0\": \"12.34\", \"%1\": 1234, \"%10\": false, \"%2\": true, \"%3\": null, \"%4\": \"7\", \"%5\": 700, \"%6\": true, \"%7\": null, \"%8\": \"0.5\", \"%9\": 5}, \"operands\": [{\"ref\": \"%9\", \"type\": \"i64\", \"value\": 5}, {\"ref\": \"50\", \"type\": \"i64\", \"value\": 50}]}}",
+    "s": 0.94
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"tests\", \"why\": {\"code\": \"E_TEST_ASSERT\", \"alias\": \"amounts\", \"message\": \"test assertion evaluated to false\", \"details\": {\"predicate\": \"eq\"}, \"frame_locals\": {\"%0\": \"12.34\", \"%1\": 1234, \"%10\": false, \"%2\": true, \"%3\": null, \"%4\": \"7\", \"%5\": 700, \"%6\": true, \"%7\": null, \"%8\": \"0.5\", \"%9\": 5}, \"operands\": [{\"ref\": \"%9\", \"type\": \"i64\", \"value\": 5}, {\"ref\": \"50\", \"type\": \"i64\", \"value\": 50}]}}",
+    "s": 0.93
+   }
+  }
+ },
+ {
+  "module": "cents",
+  "id": "cents-2",
+  "faulty": true,
+  "kind": "overflow: an amount that is too large stays at the largest number instead of being refused",
+  "taken": {
+   "tests": true,
+   "cases": false,
+   "proof": true,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "",
+    "s": 0.04
+   },
+   "cases": {
+    "why": "case_9",
+    "s": 0.04
+   },
+   "proof": {
+    "why": "",
+    "s": 1.0
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"hidden\", \"why\": {\"failed\": 1, \"of\": 5}}",
+    "s": 1.04
+   }
+  }
+ },
+ {
+  "module": "cents",
+  "id": "cents-3",
+  "faulty": true,
+  "kind": "missed case: a point without a digit behind it is accepted",
+  "taken": {
+   "tests": true,
+   "cases": false,
+   "proof": true,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "",
+    "s": 0.04
+   },
+   "cases": {
+    "why": "case_7",
+    "s": 0.04
+   },
+   "proof": {
+    "why": "",
+    "s": 1.02
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"hidden\", \"why\": {\"failed\": 1, \"of\": 5}}",
+    "s": 1.1
+   }
+  }
+ },
+ {
+  "module": "cents",
+  "id": "cents-4",
+  "faulty": true,
+  "kind": "missed case: the empty text is read as 0",
+  "taken": {
+   "tests": true,
+   "cases": false,
+   "proof": true,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "",
+    "s": 0.04
+   },
+   "cases": {
+    "why": "case_5",
+    "s": 0.04
+   },
+   "proof": {
+    "why": "",
+    "s": 0.92
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"hidden\", \"why\": {\"failed\": 1, \"of\": 5}}",
+    "s": 0.92
+   }
+  }
+ },
+ {
+  "module": "cents",
+  "id": "cents-5",
+  "faulty": true,
+  "kind": "missed case: a second point is accepted",
+  "taken": {
+   "tests": true,
+   "cases": true,
+   "proof": true,
+   "path": true
+  },
+  "said": {
+   "tests": {
+    "why": "",
+    "s": 0.04
+   },
+   "cases": {
+    "why": "",
+    "s": 0.04
+   },
+   "proof": {
+    "why": "",
+    "s": 0.98
+   },
+   "path": {
+    "why": "",
+    "s": 0.93
+   }
+  }
+ },
+ {
+  "module": "inet_sum",
+  "id": "inet_sum",
+  "faulty": false,
+  "kind": null,
+  "taken": {
+   "tests": true,
+   "cases": true,
+   "proof": true,
+   "path": true
+  },
+  "said": {
+   "tests": {
+    "why": "",
+    "s": 0.03
+   },
+   "cases": {
+    "why": "",
+    "s": 0.03
+   },
+   "proof": {
+    "why": "",
+    "s": 0.86
+   },
+   "path": {
+    "why": "",
+    "s": 0.96
+   }
+  }
+ },
+ {
+  "module": "inet_sum",
+  "id": "inet_sum-1",
+  "faulty": true,
+  "kind": "missing step: the carry is added back only once",
+  "taken": {
+   "tests": true,
+   "cases": false,
+   "proof": true,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "",
+    "s": 0.03
+   },
+   "cases": {
+    "why": "case_6",
+    "s": 0.05
+   },
+   "proof": {
+    "why": "",
+    "s": 0.95
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"hidden\", \"why\": {\"failed\": 1, \"of\": 5}}",
+    "s": 0.91
+   }
+  }
+ },
+ {
+  "module": "inet_sum",
+  "id": "inet_sum-2",
+  "faulty": true,
+  "kind": "wrong place: a last single byte is taken as the low byte",
+  "taken": {
+   "tests": false,
+   "cases": false,
+   "proof": false,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "case_3, one_byte",
+    "s": 0.03
+   },
+   "cases": {
+    "why": "case_3, case_4, case_8, one_byte",
+    "s": 0.03
+   },
+   "proof": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"tests\", \"why\": {\"code\": \"E_TEST_ASSERT\", \"alias\": \"one_byte\", \"message\": \"test assertion evaluated to false\", \"details\": {\"predicate\": \"eq\"}, \"frame_locals\": {\"%0\": {\"bytes\": \"01\"}, \"%1\": 65534, \"%2\": false}, \"operands\": [{\"ref\": \"%1\", \"type\": \"i64\", \"value\": 65534}, {\"ref\": \"65279\", \"type\": \"i64\", \"value\": 65279}]}}",
+    "s": 0.96
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"tests\", \"why\": {\"code\": \"E_TEST_ASSERT\", \"alias\": \"one_byte\", \"message\": \"test assertion evaluated to false\", \"details\": {\"predicate\": \"eq\"}, \"frame_locals\": {\"%0\": {\"bytes\": \"01\"}, \"%1\": 65534, \"%2\": false}, \"operands\": [{\"ref\": \"%1\", \"type\": \"i64\", \"value\": 65534}, {\"ref\": \"65279\", \"type\": \"i64\", \"value\": 65279}]}}",
+    "s": 1.0
+   }
+  }
+ },
+ {
+  "module": "inet_sum",
+  "id": "inet_sum-3",
+  "faulty": true,
+  "kind": "missing step: the carries are dropped",
+  "taken": {
+   "tests": false,
+   "cases": false,
+   "proof": false,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "case_1, case_2, header",
+    "s": 0.03
+   },
+   "cases": {
+    "why": "case_1, case_2, case_5, case_6, case_8, header",
+    "s": 0.03
+   },
+   "proof": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"tests\", \"why\": {\"code\": \"E_TEST_ASSERT\", \"alias\": \"header\", \"message\": \"test assertion evaluated to false\", \"details\": {\"predicate\": \"eq\"}, \"frame_locals\": {\"%0\": {\"bytes\": \"45000073000040004011c0a80001c0a800c7\"}, \"%1\": 47203, \"%2\": false}, \"operands\": [{\"ref\": \"%1\", \"type\": \"i64\", \"value\": 47203}, {\"ref\": \"47201\", \"type\": \"i64\", \"value\": 47201}]}}",
+    "s": 0.94
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"tests\", \"why\": {\"code\": \"E_TEST_ASSERT\", \"alias\": \"header\", \"message\": \"test assertion evaluated to false\", \"details\": {\"predicate\": \"eq\"}, \"frame_locals\": {\"%0\": {\"bytes\": \"45000073000040004011c0a80001c0a800c7\"}, \"%1\": 47203, \"%2\": false}, \"operands\": [{\"ref\": \"%1\", \"type\": \"i64\", \"value\": 47203}, {\"ref\": \"47201\", \"type\": \"i64\", \"value\": 47201}]}}",
+    "s": 0.87
+   }
+  }
+ },
+ {
+  "module": "inet_sum",
+  "id": "inet_sum-4",
+  "faulty": true,
+  "kind": "byte order: the first byte of a pair is taken as the low one",
+  "taken": {
+   "tests": false,
+   "cases": false,
+   "proof": false,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "case_1, case_2, case_3, header, one_byte",
+    "s": 0.03
+   },
+   "cases": {
+    "why": "case_1, case_2, case_3, case_4, case_6, case_8, header, one_byte",
+    "s": 0.04
+   },
+   "proof": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"tests\", \"why\": {\"code\": \"E_TEST_ASSERT\", \"alias\": \"header\", \"message\": \"test assertion evaluated to false\", \"details\": {\"predicate\": \"eq\"}, \"frame_locals\": {\"%0\": {\"bytes\": \"45000073000040004011c0a80001c0a800c7\"}, \"%1\": 25016, \"%2\": false}, \"operands\": [{\"ref\": \"%1\", \"type\": \"i64\", \"value\": 25016}, {\"ref\": \"47201\", \"type\": \"i64\", \"value\": 47201}]}}",
+    "s": 0.89
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"tests\", \"why\": {\"code\": \"E_TEST_ASSERT\", \"alias\": \"header\", \"message\": \"test assertion evaluated to false\", \"details\": {\"predicate\": \"eq\"}, \"frame_locals\": {\"%0\": {\"bytes\": \"45000073000040004011c0a80001c0a800c7\"}, \"%1\": 25016, \"%2\": false}, \"operands\": [{\"ref\": \"%1\", \"type\": \"i64\", \"value\": 25016}, {\"ref\": \"47201\", \"type\": \"i64\", \"value\": 47201}]}}",
+    "s": 0.89
+   }
+  }
+ },
+ {
+  "module": "inet_sum",
+  "id": "inet_sum-5",
+  "faulty": true,
+  "kind": "missed case: a last single byte is left out",
+  "taken": {
+   "tests": false,
+   "cases": false,
+   "proof": false,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "case_3, one_byte",
+    "s": 0.03
+   },
+   "cases": {
+    "why": "case_3, case_4, case_8, one_byte",
+    "s": 0.03
+   },
+   "proof": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"tests\", \"why\": {\"code\": \"E_TEST_ASSERT\", \"alias\": \"one_byte\", \"message\": \"test assertion evaluated to false\", \"details\": {\"predicate\": \"eq\"}, \"frame_locals\": {\"%0\": {\"bytes\": \"01\"}, \"%1\": 65535, \"%2\": false}, \"operands\": [{\"ref\": \"%1\", \"type\": \"i64\", \"value\": 65535}, {\"ref\": \"65279\", \"type\": \"i64\", \"value\": 65279}]}}",
+    "s": 0.9
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"tests\", \"why\": {\"code\": \"E_TEST_ASSERT\", \"alias\": \"one_byte\", \"message\": \"test assertion evaluated to false\", \"details\": {\"predicate\": \"eq\"}, \"frame_locals\": {\"%0\": {\"bytes\": \"01\"}, \"%1\": 65535, \"%2\": false}, \"operands\": [{\"ref\": \"%1\", \"type\": \"i64\", \"value\": 65535}, {\"ref\": \"65279\", \"type\": \"i64\", \"value\": 65279}]}}",
+    "s": 1.02
+   }
+  }
+ },
+ {
+  "module": "ver_cmp",
+  "id": "ver_cmp",
+  "faulty": false,
+  "kind": null,
+  "taken": {
+   "tests": true,
+   "cases": true,
+   "proof": true,
+   "path": true
+  },
+  "said": {
+   "tests": {
+    "why": "",
+    "s": 0.03
+   },
+   "cases": {
+    "why": "",
+    "s": 0.03
+   },
+   "proof": {
+    "why": "",
+    "s": 0.9
+   },
+   "path": {
+    "why": "",
+    "s": 0.95
+   }
+  }
+ },
+ {
+  "module": "ver_cmp",
+  "id": "ver_cmp-1",
+  "faulty": true,
+  "kind": "wrong order: the numbers are compared as texts",
+  "taken": {
+   "tests": false,
+   "cases": false,
+   "proof": false,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "case_3, newer",
+    "s": 0.04
+   },
+   "cases": {
+    "why": "case_3, case_8, newer",
+    "s": 0.03
+   },
+   "proof": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"tests\", \"why\": {\"code\": \"E_TEST_ASSERT\", \"alias\": \"newer\", \"message\": \"test assertion evaluated to false\", \"details\": {\"predicate\": \"eq\"}, \"frame_locals\": {\"%0\": \"1.2.10\", \"%1\": \"1.2.9\", \"%2\": -1, \"%3\": false}, \"operands\": [{\"ref\": \"%2\", \"type\": \"i64\", \"value\": -1}, {\"ref\": \"1\", \"type\": \"i64\", \"value\": 1}]}}",
+    "s": 0.96
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"tests\", \"why\": {\"code\": \"E_TEST_ASSERT\", \"alias\": \"newer\", \"message\": \"test assertion evaluated to false\", \"details\": {\"predicate\": \"eq\"}, \"frame_locals\": {\"%0\": \"1.2.10\", \"%1\": \"1.2.9\", \"%2\": -1, \"%3\": false}, \"operands\": [{\"ref\": \"%2\", \"type\": \"i64\", \"value\": -1}, {\"ref\": \"1\", \"type\": \"i64\", \"value\": 1}]}}",
+    "s": 0.93
+   }
+  }
+ },
+ {
+  "module": "ver_cmp",
+  "id": "ver_cmp-2",
+  "faulty": true,
+  "kind": "missed case: of two versions that begin alike the one with more parts is newer, even if these are 0",
+  "taken": {
+   "tests": false,
+   "cases": false,
+   "proof": false,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "case_1, equal",
+    "s": 0.03
+   },
+   "cases": {
+    "why": "case_1, case_6, equal",
+    "s": 0.03
+   },
+   "proof": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"tests\", \"why\": {\"code\": \"E_TEST_ASSERT\", \"alias\": \"equal\", \"message\": \"test assertion evaluated to false\", \"details\": {\"predicate\": \"eq\"}, \"frame_locals\": {\"%0\": \"1.2.3\", \"%1\": \"1.2.3\", \"%2\": 0, \"%3\": true, \"%4\": null, \"%5\": \"2.0\", \"%6\": \"2\", \"%7\": 1, \"%8\": false}, \"operands\": [{\"ref\": \"%7\", \"type\": \"i64\", \"value\": 1}, {\"ref\": \"0\", \"type\": \"i64\", \"value\": 0}]}}",
+    "s": 0.92
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"tests\", \"why\": {\"code\": \"E_TEST_ASSERT\", \"alias\": \"equal\", \"message\": \"test assertion evaluated to false\", \"details\": {\"predicate\": \"eq\"}, \"frame_locals\": {\"%0\": \"1.2.3\", \"%1\": \"1.2.3\", \"%2\": 0, \"%3\": true, \"%4\": null, \"%5\": \"2.0\", \"%6\": \"2\", \"%7\": 1, \"%8\": false}, \"operands\": [{\"ref\": \"%7\", \"type\": \"i64\", \"value\": 1}, {\"ref\": \"0\", \"type\": \"i64\", \"value\": 0}]}}",
+    "s": 0.99
+   }
+  }
+ },
+ {
+  "module": "ver_cmp",
+  "id": "ver_cmp-3",
+  "faulty": true,
+  "kind": "overflow: a number with many digits does not fit",
+  "taken": {
+   "tests": true,
+   "cases": false,
+   "proof": false,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "",
+    "s": 0.03
+   },
+   "cases": {
+    "why": "case_8",
+    "s": 0.03
+   },
+   "proof": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"proof\", \"why\": {\"code\": \"E_COUNTEREXAMPLE\", \"alias\": \"digit\", \"message\": \"signed 64-bit integer overflow in 'mul'\", \"details\": {\"counterexample\": [6699960021072346868, 8528461331077195930], \"underlying_code\": \"E_OVERFLOW\", \"verification\": \"refuted\"}, \"entry_args\": [6699960021072346868, 8528461331077195930], \"frame_locals\": {\"$0\": 6699960021072346868, \"$1\": 8528461331077195930}, \"operands\": [{\"ref\": \"$0\", \"type\": \"i64\", \"value\": 6699960021072346868}, {\"ref\": \"10\", \"type\": \"i64\", \"value\": 10}]}}",
+    "s": 0.96
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"proof\", \"why\": {\"code\": \"E_COUNTEREXAMPLE\", \"alias\": \"digit\", \"message\": \"signed 64-bit integer overflow in 'mul'\", \"details\": {\"counterexample\": [6699960021072346868, 8528461331077195930], \"underlying_code\": \"E_OVERFLOW\", \"verification\": \"refuted\"}, \"entry_args\": [6699960021072346868, 8528461331077195930], \"frame_locals\": {\"$0\": 6699960021072346868, \"$1\": 8528461331077195930}, \"operands\": [{\"ref\": \"$0\", \"type\": \"i64\", \"value\": 6699960021072346868}, {\"ref\": \"10\", \"type\": \"i64\", \"value\": 10}]}}",
+    "s": 0.93
+   }
+  }
+ },
+ {
+  "module": "ver_cmp",
+  "id": "ver_cmp-4",
+  "faulty": true,
+  "kind": "wrong condition: digits behind a letter still belong to the number",
+  "taken": {
+   "tests": true,
+   "cases": false,
+   "proof": true,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "",
+    "s": 0.04
+   },
+   "cases": {
+    "why": "case_7",
+    "s": 0.03
+   },
+   "proof": {
+    "why": "",
+    "s": 0.95
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"hidden\", \"why\": {\"failed\": 1, \"of\": 5}}",
+    "s": 0.97
+   }
+  }
+ },
+ {
+  "module": "ver_cmp",
+  "id": "ver_cmp-5",
+  "faulty": true,
+  "kind": "right for the usual versions only: three parts are put into one number with three digits for each",
+  "taken": {
+   "tests": true,
+   "cases": false,
+   "proof": true,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "",
+    "s": 0.04
+   },
+   "cases": {
+    "why": "case_8",
+    "s": 0.04
+   },
+   "proof": {
+    "why": "",
+    "s": 0.95
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"hidden\", \"why\": {\"failed\": 1, \"of\": 5}}",
+    "s": 0.96
+   }
+  }
+ },
+ {
+  "module": "json_text",
+  "id": "json_text",
+  "faulty": false,
+  "kind": null,
+  "taken": {
+   "tests": true,
+   "cases": true,
+   "proof": true,
+   "path": true
+  },
+  "said": {
+   "tests": {
+    "why": "",
+    "s": 0.03
+   },
+   "cases": {
+    "why": "",
+    "s": 0.03
+   },
+   "proof": {
+    "why": "",
+    "s": 0.96
+   },
+   "path": {
+    "why": "",
+    "s": 1.02
+   }
+  }
+ },
+ {
+  "module": "json_text",
+  "id": "json_text-1",
+  "faulty": true,
+  "kind": "missed case: a backslash is not escaped",
+  "taken": {
+   "tests": true,
+   "cases": false,
+   "proof": true,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "",
+    "s": 0.03
+   },
+   "cases": {
+    "why": "case_4",
+    "s": 0.03
+   },
+   "proof": {
+    "why": "",
+    "s": 0.99
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"hidden\", \"why\": {\"failed\": 1, \"of\": 4}}",
+    "s": 0.95
+   }
+  }
+ },
+ {
+  "module": "json_text",
+  "id": "json_text-2",
+  "faulty": true,
+  "kind": "order of steps: backslashes are doubled after the other escapes were made",
+  "taken": {
+   "tests": false,
+   "cases": false,
+   "proof": false,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "case_2, case_3, line_feed, quote",
+    "s": 0.04
+   },
+   "cases": {
+    "why": "case_2, case_3, case_5, case_6, case_7, line_feed, quote",
+    "s": 0.03
+   },
+   "proof": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"tests\", \"why\": {\"code\": \"E_TEST_ASSERT\", \"alias\": \"line_feed\", \"message\": \"test assertion evaluated to false\", \"details\": {\"predicate\": \"eq\"}, \"frame_locals\": {\"%0\": \"a\\nb\", \"%1\": \"\\\"a\\\\\\\\nb\\\"\", \"%2\": \"\\\"a\\\\nb\\\"\", \"%3\": false}, \"operands\": [{\"ref\": \"%1\", \"type\": \"str\", \"value\": \"\\\"a\\\\\\\\nb\\\"\"}, {\"ref\": \"%2\", \"type\": \"str\", \"value\": \"\\\"a\\\\nb\\\"\"}]}}",
+    "s": 0.92
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"tests\", \"why\": {\"code\": \"E_TEST_ASSERT\", \"alias\": \"line_feed\", \"message\": \"test assertion evaluated to false\", \"details\": {\"predicate\": \"eq\"}, \"frame_locals\": {\"%0\": \"a\\nb\", \"%1\": \"\\\"a\\\\\\\\nb\\\"\", \"%2\": \"\\\"a\\\\nb\\\"\", \"%3\": false}, \"operands\": [{\"ref\": \"%1\", \"type\": \"str\", \"value\": \"\\\"a\\\\\\\\nb\\\"\"}, {\"ref\": \"%2\", \"type\": \"str\", \"value\": \"\\\"a\\\\nb\\\"\"}]}}",
+    "s": 0.94
+   }
+  }
+ },
+ {
+  "module": "json_text",
+  "id": "json_text-3",
+  "faulty": true,
+  "kind": "right for small codes only: the third hexadecimal digit is always 0",
+  "taken": {
+   "tests": true,
+   "cases": false,
+   "proof": true,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "",
+    "s": 0.03
+   },
+   "cases": {
+    "why": "case_5",
+    "s": 0.03
+   },
+   "proof": {
+    "why": "",
+    "s": 0.91
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"hidden\", \"why\": {\"failed\": 1, \"of\": 4}}",
+    "s": 0.94
+   }
+  }
+ },
+ {
+  "module": "json_text",
+  "id": "json_text-4",
+  "faulty": true,
+  "kind": "boundary: the blank is taken as a control character",
+  "taken": {
+   "tests": false,
+   "cases": false,
+   "proof": false,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "case_2, quote",
+    "s": 0.03
+   },
+   "cases": {
+    "why": "case_2, quote",
+    "s": 0.04
+   },
+   "proof": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"tests\", \"why\": {\"code\": \"E_TEST_ASSERT\", \"alias\": \"quote\", \"message\": \"test assertion evaluated to false\", \"details\": {\"predicate\": \"eq\"}, \"frame_locals\": {\"%0\": \"say \\\"hi\\\"\", \"%1\": \"\\\"say\\\\u0020\\\\\\\"hi\\\\\\\"\\\"\", \"%2\": \"\\\"say \\\\\\\"hi\\\\\\\"\\\"\", \"%3\": false}, \"operands\": [{\"ref\": \"%1\", \"type\": \"str\", \"value\": \"\\\"say\\\\u0020\\\\\\\"hi\\\\\\\"\\\"\"}, {\"ref\": \"%2\", \"type\": \"str\", \"value\": \"\\\"say \\\\\\\"hi\\\\\\\"\\\"\"}]}}",
+    "s": 0.95
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"tests\", \"why\": {\"code\": \"E_TEST_ASSERT\", \"alias\": \"quote\", \"message\": \"test assertion evaluated to false\", \"details\": {\"predicate\": \"eq\"}, \"frame_locals\": {\"%0\": \"say \\\"hi\\\"\", \"%1\": \"\\\"say\\\\u0020\\\\\\\"hi\\\\\\\"\\\"\", \"%2\": \"\\\"say \\\\\\\"hi\\\\\\\"\\\"\", \"%3\": false}, \"operands\": [{\"ref\": \"%1\", \"type\": \"str\", \"value\": \"\\\"say\\\\u0020\\\\\\\"hi\\\\\\\"\\\"\"}, {\"ref\": \"%2\", \"type\": \"str\", \"value\": \"\\\"say \\\\\\\"hi\\\\\\\"\\\"\"}]}}",
+    "s": 1.0
+   }
+  }
+ },
+ {
+  "module": "json_text",
+  "id": "json_text-5",
+  "faulty": true,
+  "kind": "bytes taken as characters: 127 and everything beyond ASCII is escaped byte by byte",
+  "taken": {
+   "tests": true,
+   "cases": false,
+   "proof": true,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "",
+    "s": 0.03
+   },
+   "cases": {
+    "why": "case_6, case_8",
+    "s": 0.04
+   },
+   "proof": {
+    "why": "",
+    "s": 0.94
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"hidden\", \"why\": {\"failed\": 2, \"of\": 4}}",
+    "s": 1.18
+   }
+  }
+ },
+ {
+  "module": "shares",
+  "id": "shares",
+  "faulty": false,
+  "kind": null,
+  "taken": {
+   "tests": true,
+   "cases": true,
+   "proof": true,
+   "path": true
+  },
+  "said": {
+   "tests": {
+    "why": "",
+    "s": 0.05
+   },
+   "cases": {
+    "why": "",
+    "s": 0.04
+   },
+   "proof": {
+    "why": "",
+    "s": 1.27
+   },
+   "path": {
+    "why": "",
+    "s": 1.27
+   }
+  }
+ },
+ {
+  "module": "shares",
+  "id": "shares-1",
+  "faulty": true,
+  "kind": "missed case: with a sum of 0 the cents that are left over are still given out",
+  "taken": {
+   "tests": true,
+   "cases": false,
+   "proof": true,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "",
+    "s": 0.04
+   },
+   "cases": {
+    "why": "case_5",
+    "s": 0.04
+   },
+   "proof": {
+    "why": "",
+    "s": 1.28
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"hidden\", \"why\": {\"failed\": 1, \"of\": 5}}",
+    "s": 1.03
+   }
+  }
+ },
+ {
+  "module": "shares",
+  "id": "shares-2",
+  "faulty": true,
+  "kind": "wrong order: the cents left over go to the first parties, whatever their fractions",
+  "taken": {
+   "tests": true,
+   "cases": false,
+   "proof": true,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "",
+    "s": 0.04
+   },
+   "cases": {
+    "why": "case_6, case_7",
+    "s": 0.04
+   },
+   "proof": {
+    "why": "",
+    "s": 0.97
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"hidden\", \"why\": {\"failed\": 2, \"of\": 5}}",
+    "s": 0.94
+   }
+  }
+ },
+ {
+  "module": "shares",
+  "id": "shares-3",
+  "faulty": true,
+  "kind": "rounding: each share is rounded to the nearest cent for itself",
+  "taken": {
+   "tests": false,
+   "cases": false,
+   "proof": false,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "case_0, equal_parts",
+    "s": 0.04
+   },
+   "cases": {
+    "why": "case_0, case_4, equal_parts",
+    "s": 0.03
+   },
+   "proof": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"proof\", \"why\": {\"code\": \"E_TOTAL_UNPROVEN\", \"alias\": \"share\", \"message\": \"strict total mode requires deductive proof of zero crashes/overflows across all 2^64 inputs (got Some(BoundedPass { cases_tested: 1024, unroll_depth: 1, solver: \\\"native-adversary+tactic.tuple_bound_sampling\\\" }))\"}}",
+    "s": 1.9
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"proof\", \"why\": {\"code\": \"E_TOTAL_UNPROVEN\", \"alias\": \"share\", \"message\": \"strict total mode requires deductive proof of zero crashes/overflows across all 2^64 inputs (got Some(BoundedPass { cases_tested: 1024, unroll_depth: 1, solver: \\\"native-adversary+tactic.tuple_bound_sampling\\\" }))\"}}",
+    "s": 1.89
+   }
+  }
+ },
+ {
+  "module": "shares",
+  "id": "shares-4",
+  "faulty": true,
+  "kind": "ties: of equal fractions the later party comes first",
+  "taken": {
+   "tests": false,
+   "cases": false,
+   "proof": false,
+   "path": false
+  },
+  "said": {
+   "tests": {
+    "why": "case_0, equal_parts",
+    "s": 0.04
+   },
+   "cases": {
+    "why": "case_0, case_4, equal_parts",
+    "s": 0.04
+   },
+   "proof": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"tests\", \"why\": {\"code\": \"E_TEST_ASSERT\", \"alias\": \"equal_parts\", \"message\": \"test assertion evaluated to false\", \"details\": {\"predicate\": \"eq\"}, \"frame_locals\": {\"%0\": [1, 1, 1], \"%1\": [33, 33, 34], \"%2\": [34, 33, 33], \"%3\": false}, \"operands\": [{\"ref\": \"%1\", \"type\": {\"list\": \"i64\"}, \"value\": [33, 33, 34]}, {\"ref\": \"%2\", \"type\": {\"list\": \"i64\"}, \"value\": [34, 33, 33]}]}}",
+    "s": 0.97
+   },
+   "path": {
+    "why": "{\"ok\": true, \"passed\": false, \"stage\": \"tests\", \"why\": {\"code\": \"E_TEST_ASSERT\", \"alias\": \"equal_parts\", \"message\": \"test assertion evaluated to false\", \"details\": {\"predicate\": \"eq\"}, \"frame_locals\": {\"%0\": [1, 1, 1], \"%1\": [33, 33, 34], \"%2\": [34, 33, 33], \"%3\": false}, \"operands\": [{\"ref\": \"%1\", \"type\": {\"list\": \"i64\"}, \"value\": [33, 33, 34]}, {\"ref\": \"%2\", \"type\": {\"list\": \"i64\"}, \"value\": [34, 33, 33]}]}}",
+    "s": 1.0
+   }
+  }
+ },
+ {
+  "module": "shares",
+  "id": "shares-5",
+  "faulty": true,
+  "kind": "inconsistent: the sum is made of the weights as given, the shares of the limited ones",
+  "taken": {
+   "tests": true,
+   "cases": true,
+   "proof": true,
+   "path": true
+  },
+  "said": {
+   "tests": {
+    "why": "",
+    "s": 0.04
+   },
+   "cases": {
+    "why": "",
+    "s": 0.04
+   },
+   "proof": {
+    "why": "",
+    "s": 0.96
+   },
+   "path": {
+    "why": "",
+    "s": 1.01
+   }
+  }
+ }
+]
