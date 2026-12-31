@@ -36,8 +36,9 @@
   "not_shown": "the same on a server. An update is a new boot file on the disk, put there from outside; the machine doesn't replace its own image"
  },
  "got_slower_since_1_2_1": {
-  "start_and_restart": "about 0.65 s instead of 0.15 to 0.2 s in the emulated machine: the image is 8 MiB with the workbench and its sources in it, and the machine takes its SHA-256 at every start with the proven functions",
-  "first_call_after_silence": "about 12 ms instead of 4 ms: an idle machine sleeps instead of asking the network card without a pause, which took a whole processor",
+  "a_call_with_a_connection_of_its_own": "3.95 ms instead of 3.32 with one client, 25.2 instead of 24.3 with eight. On a connection that stays open it is 0.56, which 1.2.1 doesn't have",
+  "start_and_restart": "0.68 and 0.65 s instead of 0.20 and 0.14 s in the emulated machine: the image is 8 MB with the workbench and its sources in it, and the machine takes its SHA-256 at every start with the proven functions",
+  "first_call_after_silence": "11.1 ms instead of 3.6 ms: an idle machine sleeps, 5 to 7% of a processor, instead of asking the network card without a pause, which took a whole one",
   "a_file_of_the_image": "8.0 MB instead of 0.9 MB: 2.9 are the workbench, 3.8 the sources that it rebuilds the image from, 1.35 everything else. The secondary aim was below 1 MiB"
  },
  "unknown": [
@@ -64,7 +65,32 @@
   "target_of_25_percent": "missed: against the best other system the ratio is 0.99 (0.85 to 1.12) with one model and 0.94 (0.84 to 1.03) with the other"
  },
  "placement": {
-  "compared": "one graph of 12 equal pieces, 3 that join four and a root, with the same module, questions and values (tests/measure/graph.py): on one processor, on four, and on two other machines; each at three weights, three runs in random order",
-  "result": "TO FILL"
+  "compared": "one graph of 12 equal pieces, 3 that join four and a root, with the same module, questions and values (tests/measure/graph.py): on one processor, on four, and on two other machines; three weights, three runs each in random order, one connection for each call. Medians in ms",
+  "nothing_to_compute": {
+   "here_one_processor": 630,
+   "here_four_processors": 174,
+   "two_other_machines_of_one_processor": 1980,
+   "two_other_machines_of_four": 1120,
+   "where_the_machine_chooses_of_one": 623,
+   "where_the_machine_chooses_of_four": 184
+  },
+  "about_40_ms_a_piece": {
+   "here_one_processor": 1141,
+   "here_four_processors": 277,
+   "two_other_machines_of_one_processor": 1891,
+   "two_other_machines_of_four": 1238,
+   "where_the_machine_chooses_of_one": 1138,
+   "where_the_machine_chooses_of_four": 256
+  },
+  "about_390_ms_a_piece": {
+   "here_one_processor": 5291,
+   "here_four_processors": 1317,
+   "two_other_machines_of_one_processor": 3665,
+   "two_other_machines_of_four": 2803,
+   "where_the_machine_chooses_of_one": 2815,
+   "where_the_machine_chooses_of_four": 1287
+  },
+  "says": "more processors in one machine beat more machines at every weight. Two other machines pay against one processor only with pieces of several hundred ms. All of it ran on one computer, where the courier's way costs next to nothing",
+  "the_machines_choice": "within 6% of the best fixed place or better in all six cases"
  }
 }

@@ -99,7 +99,7 @@ from the pinned BAIFAI compiler (`toolchain/rebuilt.bf`, whose SHA-256 is in
   tests that asked and waited in one place could not see it.
 - **The client measured itself, twice.** Its TLS in Python took 60 ms a connection, and its loop slept through 50 ms after each answer. A status call seemed to take 55 ms and takes 4.8. What is measured has to be compared with something known first.
 - **The choice of the place counted limits as if they were times.** With `where:"any"` the machine sent work to other machines although its own workbench would have been done sooner: 2.0 s for a graph that takes 0.6 s here. For each question that waited it reckoned with the most that this may take,
-  not with what the last one like it took. It does now, and the choice is as good as the best fixed place or better in all six cases (`test_rest::test_r09`).
+  not with what the last one like it took. It does now, and in all six cases the choice is better than the best fixed place or at most 6% behind it (`test_rest::test_r09`).
 - **A guarantee was lost, and the tests had gone along.** Since records are drafts, a write that expected the version from before one's own draft was accepted: two clients with one key overwrote each other's draft, which release 1.2.1 refuses. All tests passed, because they had been changed
   along with the program. `tools/check_emulation.py`, which nobody had run since, still expected `409`. It is refused again (`test_drafts::test_k08`). After that the tests of 1.2.1 itself were run against the image: 240 of 322 pass as they are. The others need names of the old kernel or the old format of the disk, or
   follow from decisions that are now listed in `docs/AGENT_OS_RESUME.md` under what a client of 1.2.1 has to know.
