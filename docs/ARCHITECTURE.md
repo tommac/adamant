@@ -17,7 +17,7 @@ leakage).
 `Go`, and `Linux` altogether. The entire operating system boots directly from
 ARM64 UEFI firmware (`\EFI\BOOT\BOOTAA64.EFI`) into bare-metal AArch64 machine
 code: <!--n functions-->229<!--/n--> total BAIFAI functions (<!--n words-->19,907<!--/n--> AArch64 words, checked by
-<!--n theorems_machine_code-->244<!--/n--> Lean 4 theorems, <!--n proven_percent-->8.3%<!--/n--> of the executable bytes), one BAIFAI program at EL0 with storage, credentials,
+<!--n theorems_machine_code-->244<!--/n--> Lean 4 theorems, <!--n proven_percent-->7.5%<!--/n--> of the executable bytes), one BAIFAI program at EL0 with storage, credentials,
 tasks, services, HTTP and MCP, a supervisor in BAIFAI for the start, memory, exceptions, drivers and TCP ([`metal/`](../metal/README.md)), and TLS with its
 cryptography in handwritten assembly. The machine code of these three is tested and not proven (`0` bytes of C, `0` bytes of Rust, `0` bytes of Go).
 
