@@ -201,7 +201,7 @@ def test_d06_the_workbench_has_a_queue_and_an_end():
 
 
 def test_d07_the_image_makes_itself_again():
-    m = Machine(jobs=1024)
+    m = Machine(jobs=1024, blocks=1)
     order = {"ms": 120000, "kind": "development"}
     with m.sim.cpu.unmarked():              # the running image goes before the job when it starts, and that is when nothing stands before it any more
         for _ in range(100):

@@ -1,14 +1,20 @@
 ; ---- jobs ----
 ; The image has more programs than the one that serves: BAIFAI's own tools. That one can start one of them on a task and look later what became of it. A job runs at EL0 under page tables of
 ; its own, which have nothing but the tools' code, its memory and the four parts of the kernel that an exception needs. It gets one task, gives one answer, and can reach no disk, no network,
-; no clock and no random number, so the same task has the same answer. The timer ends each slice of its time; between two the network is served. Its memory and its time are fixed when it
-; starts, and whatever becomes of it, the first program goes on as before. A machine whose timer cannot interrupt has no jobs.
+; no clock and no random number, so the same task has the same answer. Its memory and its time are fixed when it starts, and whatever becomes of it, the first program goes on as before.
+; Where the machine has other processors, each of them runs one job at a time (cores.bfc) and the first one serves the network. Where it has none, the first one does both: the timer ends each
+; slice of a job, and between two the network is served. A machine whose timer cannot interrupt has no jobs.
 ; Its calls: 1 next, 2 take, 3 say, 4 log (kept as the answer of a job that traps), 5 clock (0), 10 trap. Every other one is refused.
-; Region 8 is the box: 32 MiB for the task and the answer, which only the kernel reaches.
-fn jg8(I)->I:(@s8 (w+ (@ST_JOB) $0))
-fn jg4(I)->I:(@s4 (w+ (@ST_JOB) $0))
-fn js8(I I)->I:(@p8 (w+ (@ST_JOB) $0) $1)
-fn js4(I I)->I:(@p4 (w+ (@ST_JOB) $0) $1)
+; Region 10 is the STATE of the processor whose job is meant (ST_SLOT), and region 8 its box: 32 MiB for the task and the answer, which only the kernel reaches.
+fn jg8(I)->I:(@l8 10 (w+ (@ST_JOB) $0))
+fn jg4(I)->I:(@l4 10 (w+ (@ST_JOB) $0))
+fn js8(I I)->I:(@w8 10 (w+ (@ST_JOB) $0) $1)
+fn js4(I I)->I:(@w4 10 (w+ (@ST_JOB) $0) $1)
+; what only the first processor has
+fn cg8(I)->I:(@s8 (w+ (@ST_JOB) $0))
+fn cg4(I)->I:(@s4 (w+ (@ST_JOB) $0))
+fn cs8(I I)->I:(@p8 (w+ (@ST_JOB) $0) $1)
+fn cs4(I I)->I:(@p4 (w+ (@ST_JOB) $0) $1)
 
 ; ---- their page tables ----
 ; $2 bytes from $1 on in blocks of 2 MiB as memory of kind $3, into tables $0. bf.mmu_wx_valid has the rule for a page; a block has the same rights in the same bits, and only its bit 1 is another.
@@ -16,18 +22,37 @@ fn jb.blocks(I I I I)->I ~ 0:
   (if (>= $1 $2) 1 (let ((d (bor $1 $3))) (if (== (@bf.mmu_wx_valid d) 0) 0 (if (== (@pt.put $0 $1 (band d -3) 21) 0) 0 (@jb.blocks $0 (w+ $1 (@JOB_BLOCK)) $2 $3)))))
 fn jb.map(I I I I)->I:
   (let ((e (w+ $1 $2)) (a (@bf.mmu_pte_attr $3))) (if (| (!= (band (bor $1 $2) (- (@JOB_BLOCK) 1)) 0) (| (<= $2 0) (| (!= (ushr e 48) 0) (== a 0)))) 0 (@jb.blocks $0 $1 e a)))
+; What a job needs, into the tables $0: the kernel's code and constants, the tools, the checked code, stack and STATE of the processor whose workspace is at $1, and the memory at $2. 1 / 0
+fn jb.needs(I I I)->I:
+  (let ((i (@s8 (@ST_EFI_IMAGE_BASE))) (b (@at.jobs_begin)))
+    (if (== (@out.mmu_map_range_checked $0 i (w- (@at.program_begin) i) 1) 0) 0 (if (== (@out.mmu_map_range_checked $0 b (w- (@at.jobs_end) b) 5) 0) 0 (if (== (@pt.part $0 (@WS_STAGE2_OFF) (@WS_STATE_OFF) 1) 0) 0
+    (if (== (@pt.of $0 $1 (@WS_STACK_BASE) (@WS_STACK_TOP) 3) 0) 0 (if (== (@pt.of $0 $1 (@WS_STATE_OFF) (@WS_NVME_OFF) 3) 0) 0 (if (== (@jb.map $0 $2 (@JOB_BOX_BYTES) 3) 0) 0
+    (if (== (@jb.map $0 (w+ $2 (@JOB_STACK_OFF)) (@JOB_STACK_BYTES) 6) 0) 0 (@jb.map $0 (w+ $2 (@JOB_ARENA_OFF)) (@cg8 (@JOB_ARENA_BYTES)) 6)))))))))
 ; While the kernel's tables $0 are built: the tools, the sources and the box go into those, and the job's own get what a job needs. 1 / 0
 fn jb.tables(I)->I:
-  (let ((b (@at.jobs_begin)) (m (@jg8 (@JOB_BASE))))
+  (let ((b (@at.jobs_begin)) (m (@cg8 (@JOB_BASE))))
     (if (== (@out.mmu_map_range_checked $0 b (w- (@at.sources_after) b) 2) 0) 0
-      (if (== m 0) 1 (if (== (@jb.map $0 m (@JOB_BOX_BYTES) 3) 0) 0
-        (let ((t (@pt.new)) (i (@s8 (@ST_EFI_IMAGE_BASE))) (_a (@js8 (@PRG_TTBR) t)))
-          (if (== t 0) 0 (if (== (@out.mmu_map_range_checked t i (w- (@at.program_begin) i) 1) 0) 0      ; the kernel's code and constants
-          (if (== (@out.mmu_map_range_checked t b (w- (@at.jobs_end) b) 5) 0) 0 (if (== (@pt.part t (@WS_STACK_BASE) (@WS_STACK_TOP) 3) 0) 0 (if (== (@pt.part t (@WS_STAGE2_OFF) (@WS_STATE_OFF) 1) 0) 0
-          (if (== (@pt.part t (@WS_STATE_OFF) (@WS_NVME_OFF) 3) 0) 0 (if (== (@jb.map t m (@JOB_BOX_BYTES) 3) 0) 0 (if (== (@jb.map t (w+ m (@JOB_STACK_OFF)) (@JOB_STACK_BYTES) 6) 0) 0
-            (@jb.map t (w+ m (@JOB_ARENA_OFF)) (@jg8 (@JOB_ARENA_BYTES)) 6))))))))))))))
+      (if (== m 0) 1 (if (== (@jb.map $0 m (@JOB_BOX_BYTES) 3) 0) 0 (let ((t (@pt.new)) (_a (@cs8 (@PRG_TTBR) t))) (if (== t 0) 0 (@jb.needs t (@s8 (@ST_WS_BASE)) m)))))))
+; From here on, and until `jb.out`, the job's own memory can be reached. The tables of another processor never have anything else.
+fn jb.in()->I:(let ((t (@jg8 (@PRG_TTBR)))) (if (== t 0) 0 (@tables t)))
+fn jb.out()->I:(if (== (@jg8 (@PRG_TTBR)) 0) 0 (@tables (@s8 (@CPU_TTBR))))
 
 ; ---- what the first program asks for ----
+; The job $0, from 0 on, is meant from now on
+fn jb.pick(I)->I:(let ((_a (@p8 (@ST_SLOT) (@l8 0 (w+ (+ (@ST_JOB) (@JOB_AT)) (shl $0 3)))))) (@cs8 (@JOB_BASE) (@jg8 (@JOB_BASE))))
+; What it is at. What another processor wrote before it said so can be read afterwards. One that does nothing for ten seconds, and nothing when it is called, is lost, with what it was at: it gets nothing any more
+fn jb.is()->I:
+  (let ((s (@jg4 (@JOB_STATE))) (_a (@cpu 2)))
+    (if (| (!= s 1) (== (@jg8 (@JOB_CPU)) 0)) s (if (== (@jg4 (@JOB_READY)) 0) 2 (if (< (w- (@now) (@jg8 (@JOB_BEAT))) (w* (@s8 (@ST_TIMER_HZ)) 10)) 1 (if (@co.beats (@jg8 (@JOB_BEAT)) (w+ (@now) (ushr (@s8 (@ST_TIMER_HZ)) 3))) 1 (let ((_b (@js4 (@JOB_READY) 0))) 2))))))
+; Why it ended: 68 = it is lost
+fn jb.why()->I:(if (== (@jg4 (@JOB_READY)) 0) (if (== (@jg4 (@JOB_NUMBER)) 0) 0 68) (@jg4 (@JOB_WHY)))
+; The first from $0 on that could take one and is at $1, or -1
+fn jb.free(I I)->I ~ 0:
+  (if (>= $0 (@cg4 (@JOB_SLOTS))) -1 (let ((_a (@jb.pick $0)) (s (@jb.is))) (if (if (== (@jg4 (@JOB_READY)) 0) false (== s $1)) $0 (@jb.free (+ $0 1) $1))))
+; Is one of them at $0?
+fn jb.any(I I)->B ~ 0:(if (>= $1 (@cg4 (@JOB_SLOTS))) false (let ((_a (@jb.pick $1))) (if (== (@jb.is) $0) true (@jb.any $0 (+ $1 1)))))
+; The one with the number $0 is meant from now on, if it is still there
+fn jb.by(I I)->B ~ 0:(if (| (<= $0 0) (>= $1 (@cg4 (@JOB_SLOTS)))) false (let ((_a (@jb.pick $1))) (if (== (@jg4 (@JOB_NUMBER)) $0) true (@jb.by $0 (+ $1 1)))))
 ; $2 bytes from the image into the box at $0: where they end
 fn jb.copy(I I I)->I:(let ((_a (@img.in 8 $0 $1 $2))) (w+ $0 $2))
 ; the image as it runs, as a file with the name "running"
@@ -36,44 +61,56 @@ fn jb.running(I)->I:
     (@jb.copy (w+ p (w- e b)) e (w- z e)))
 ; Its registers as at the start
 fn jb.reset(I)->I:
-  (let ((m (@jg8 (@JOB_BASE))) (a (w+ m (@JOB_ARENA_OFF))) (t (@at.job_tools)) (_a (@wipe 0 (@ST_JOB) (@PRG_REGS_BYTES))) (_b (@wipe 0 (+ (@ST_JOB) (@PRG_V)) 512)) (_c (@js8 (@PRG_ARENA) a)) (_d (@js8 0 a)) (_e (@js8 8 (@jg8 (@JOB_ARENA_BYTES)))) (_f (@js8 16 (@JOB_STACK_BYTES)))
+  (let ((m (@jg8 (@JOB_BASE))) (a (w+ m (@JOB_ARENA_OFF))) (t (@at.job_tools)) (_a (@wipe 10 (@ST_JOB) (@PRG_REGS_BYTES))) (_b (@wipe 10 (+ (@ST_JOB) (@PRG_V)) 512)) (_c (@js8 (@PRG_ARENA) a)) (_d (@js8 0 a)) (_e (@js8 8 (@jg8 (@JOB_ARENA_BYTES)))) (_f (@js8 16 (@JOB_STACK_BYTES)))
         (_g (@js8 (@PRG_SP) (w+ m (+ (@JOB_STACK_OFF) (@JOB_STACK_BYTES))))) (_h (@js8 (@PRG_PC) (w+ t (@img.4 (w+ t (w+ 8 (shl $0 3))))))))
     (@js8 (@PRG_PSTATE) (@pg8 (@PRG_START_STATE))))
-; Number of the program, address and length of its task, seconds that it may compute | what stands before the task << 32: 1 = the sources that are in the image, 2 = the image as it runs
-; The first job clears its memory too, which came from the firmware as it was
+; Number of the program, address and length of its task, seconds that it may compute | what stands before the task << 32: 1 = the sources that are in the image, 2 = the image as it runs.
+; It takes a place where none is, or else that of one that has ended. The result is its number, from 1 on.
 fn jb.start(I I I I)->I:
   (let ((w (ushr $3 32)) (s (band $3 0xFFFFFFFF)))
     (if (> w 3) -14 (if (! (@pr.shown $1 $2)) -14
-      (let ((sb (@at.sources_begin)) (sn (w- (@at.sources_end) sb)) (n (w+ $2 (w+ (if (== (band w 1) 0) 0 sn) (if (== (band w 2) 0) 0 (w+ (w- (@at.image_data_end) (@at._start)) 15))))))
-        (if (== (@bf.job_admit (@jg4 (@JOB_STATE)) $0 (if (== (@jg4 (@JOB_READY)) 0) 0 (@img.4 (w+ (@at.job_tools) 4))) n) 0) -16 (if (| (< s 1) (> s 3600)) -14
-          (let ((a (if (== (band w 1) 0) 0 (@jb.copy 0 sb sn))) (b (if (== (band w 2) 0) a (@jb.running a))) (_a (@user.get (@va 8 b $2) $1 $2)) (_b (@js8 (@JOB_LEN) (w+ b $2))) (_c (@js8 (@PRG_LIMIT) (w* (@s8 (@ST_TIMER_HZ)) s))) (_d (@js8 (@JOB_USED) 0))
-                (_e (@js4 (@JOB_WHY) 0)) (_z (if (== (@jg4 (@JOB_STARTS)) 0) (@jb.dirty) 0)) (_f (@js4 (@JOB_TAKEN) 0)) (_g (@js4 (@JOB_TOOL) $0)) (_h (@js4 (@JOB_STARTS) (w+ (@jg4 (@JOB_STARTS)) 1))) (_i (@jb.reset $0)) (_j (@js4 (@JOB_STATE) 1)))
-            0)))))))
-; It runs on here until it ends or the time $0 comes, which another packet that waits makes $1 at most
+      (let ((sb (@at.sources_begin)) (sn (w- (@at.sources_end) sb)) (n (w+ $2 (w+ (if (== (band w 1) 0) 0 sn) (if (== (band w 2) 0) 0 (w+ (w- (@at.image_data_end) (@at._start)) 15))))) (k (@jb.free 0 0)) (_k (if (< k 0) (@jb.free 0 2) 0)))
+        (if (== (@bf.job_admit (@jb.is) $0 (if (== (@jg4 (@JOB_READY)) 0) 0 (@img.4 (w+ (@at.job_tools) 4))) n) 0) -16 (if (| (< s 1) (> s 3600)) -14
+          (let ((a (if (== (band w 1) 0) 0 (@jb.copy 0 sb sn))) (b (if (== (band w 2) 0) a (@jb.running a))) (_a (@user.get (@va 8 b $2) $1 $2)) (_b (@js8 (@JOB_LEN) (w+ b $2))) (_c (@js8 (@PRG_LIMIT) (w* (@s8 (@ST_TIMER_HZ)) s))) (_d (@js8 (@JOB_USED) 0)) (_e (@js4 (@JOB_WHY) 0))
+                (_z (if (== (@jg4 (@JOB_NUMBER)) 0) (@jb.dirty) 0))      ; its first one clears the memory too, which came from the firmware as it was
+                (_f (@js4 (@JOB_TAKEN) 0)) (_g (@js4 (@JOB_TOOL) $0)) (_y (@js4 (@JOB_STOP) 0)) (q (w+ (@cg4 (@JOB_STARTS)) 1)) (_h (@cs4 (@JOB_STARTS) q)) (_x (@js4 (@JOB_NUMBER) q)) (_i (@jb.reset $0)) (_w (@js8 (@JOB_BEAT) (@now)))
+                (_v (@cpu 2)) (_j (@js4 (@JOB_STATE) 1)) (_u (@co.call)))      ; from here on it is the other processor's
+            q)))))))
+; Until the time $0, or until one of those that run has ended. Another packet that waits makes it $1 at most. Without other processors it is what is computed meanwhile.
 fn jb.wait(I I)->I ~ 0:
-  (if (!= (@jg4 (@JOB_STATE)) 1) 0
-    (let ((w (@out.ena_rx_waits)) (n (@now)) (u (if (== w 0) $0 (@least $0 (w+ n $1))))) (if (>= (w- n u) 0) 0 (let ((_a (@jb.slice))) (@jb.wait u $1)))))
-; Address, 64, microseconds that it waits for the end of a job if it runs -> state and why (4 each), microseconds that it has computed (8), bytes of the answer (8), its memory (8), which program, jobs so
-; far (4 each), microseconds that it still may (8), how many programs there are, can there be jobs (4 each), 0
+  (if (if (! (@jb.any 1 0)) true (@jb.any 2 0)) 0
+    (let ((w (@out.ena_rx_waits)) (n (@now)) (u (if (== w 0) $0 (@least $0 (w+ n $1))))) (if (>= (w- n u) 0) 0 (let ((_a (if (@co.none) (@jb.slice) (@co.nap 13)))) (@jb.wait u $1)))))
+; What the job that is meant is at, to the address $0: state and why (4 each), microseconds that it has computed (8), bytes of the answer (8), its memory (8), which program, its number (4 each),
+; microseconds that it still may (8), how many programs there are, can it take one (4 each), jobs so far, how many can run at the same time (4 each)
+fn jb.tell(I)->I:
+  (let ((s (@jb.is)) (_b (@user.w8 $0 (bor s (shl (@jb.why) 32)))) (_c (@user.w8 (w+ $0 8) (@us (@jg8 (@JOB_USED))))) (_d (@user.w8 (w+ $0 16) (if (& (== s 2) (!= (@jb.why) 68)) (@jg8 (@JOB_LEN)) 0))) (_e (@user.w8 (w+ $0 24) (@jg8 (@JOB_ARENA_BYTES))))
+        (_f (@user.w8 (w+ $0 32) (bor (@jg4 (@JOB_TOOL)) (shl (@jg4 (@JOB_NUMBER)) 32)))) (_g (@user.w8 (w+ $0 40) (@us (@jg8 (@PRG_LIMIT))))) (_h (@user.w8 (w+ $0 48) (bor (@img.4 (w+ (@at.job_tools) 4)) (shl (@jg4 (@JOB_READY)) 32)))))
+    (@user.w8 (w+ $0 56) (bor (@cg4 (@JOB_STARTS)) (shl (@cg4 (@JOB_SLOTS)) 32))))
+fn jb.tells(I I)->I ~ 0:
+  (if (>= $1 (@JOB_MOST)) 0
+    (let ((at (w+ $0 (shl $1 6))) (_a (if (>= $1 (@cg4 (@JOB_SLOTS))) (@user.zero at 64) (let ((_b (@jb.pick $1))) (@jb.tell at))))) (@jb.tells $0 (+ $1 1))))
+; Address, 7 * 64, microseconds that it waits for the end of a job if one runs and none has ended
 fn jb.look(I I I)->I:
-  (if (!= $1 64) -14 (if (! (@pr.arena $0 64)) -14
-    (let ((h (@s8 (@ST_TIMER_HZ))) (m (if (| (< $2 0) (> $2 250000)) 250000 $2)) (_a (@jb.wait (w+ (@now) (/ (w* m h) 1000000)) (ushr h 8))) (s (@jg4 (@JOB_STATE))) (_b (@user.w8 $0 (bor s (shl (@jg4 (@JOB_WHY)) 32)))) (_c (@user.w8 (w+ $0 8) (@us (@jg8 (@JOB_USED)))))
-          (_d (@user.w8 (w+ $0 16) (if (== s 2) (@jg8 (@JOB_LEN)) 0))) (_e (@user.w8 (w+ $0 24) (@jg8 (@JOB_ARENA_BYTES)))) (_f (@user.w8 (w+ $0 32) (bor (@jg4 (@JOB_TOOL)) (shl (@jg4 (@JOB_STARTS)) 32)))) (_g (@user.w8 (w+ $0 40) (@us (@jg8 (@PRG_LIMIT)))))
-          (_h (@user.w8 (w+ $0 48) (bor (@img.4 (w+ (@at.job_tools) 4)) (shl (@jg4 (@JOB_READY)) 32)))) (_i (@user.w8 (w+ $0 56) 0)))
-      0)))
-; address, length, from where: that part of the answer
-fn jb.take(I I I)->I:
-  (if (! (@pr.arena $0 $1)) -14 (if (!= (@jg4 (@JOB_STATE)) 2) -14 (if (== (@bf.prog_inside $2 $1 0 (@jg8 (@JOB_LEN))) 0) -14 (let ((_a (@user.put $0 (@va 8 $2 $1) $1))) 0))))
-; whatever it is at, it is over, and its answer goes too
-fn jb.end()->I:(let ((_a (if (== (@jg4 (@JOB_STATE)) 1) (@jb.dirty) 0)) (_b (@js4 (@JOB_STATE) 0)) (_c (@js8 (@JOB_LEN) 0))) 0)
+  (if (!= $1 (* 64 (@JOB_MOST))) -14 (if (! (@pr.arena $0 $1)) -14
+    (let ((h (@s8 (@ST_TIMER_HZ))) (m (if (| (< $2 0) (> $2 250000)) 250000 $2)) (_a (@jb.wait (w+ (@now) (/ (w* m h) 1000000)) (ushr h 8)))) (@jb.tells $0 0))))
+; address, length, from where, number of the job: that part of its answer
+fn jb.take(I I I I)->I:
+  (if (! (@pr.arena $0 $1)) -14 (if (if (! (@jb.by $3 0)) true (| (== (@jg4 (@JOB_READY)) 0) (!= (@jb.is) 2))) -14 (if (== (@bf.prog_inside $2 $1 0 (@jg8 (@JOB_LEN))) 0) -14 (let ((_a (@user.put $0 (@va 8 $2 $1) $1))) 0))))
+; Whatever the job is at, it is over, and its answer goes too. Another processor is told, and what it still does is waited for: that takes no longer than a slice.
+fn jb.end1()->I:
+  (let ((s (@jb.is)) (o (== (@jg8 (@JOB_CPU)) 0)) (_a (if (!= s 1) 0 (if o (@jb.dirty) (let ((_b (@js4 (@JOB_STOP) 1)) (_c (@co.call))) (if (@co.until (@ST_JOB) 2 (w+ (@now) (@s8 (@ST_TIMER_HZ)))) 1 0))))))
+    (if (== (@jg4 (@JOB_READY)) 0) 0 (if (if o false (== (@jb.is) 1)) (@js4 (@JOB_READY) 0) (let ((_d (@js4 (@JOB_STATE) 0))) (@js8 (@JOB_LEN) 0)))))
+fn jb.none(I)->I ~ 0:(if (>= $0 (@cg4 (@JOB_SLOTS))) 0 (let ((_a (@jb.pick $0)) (_b (@jb.end1))) (@jb.none (+ $0 1))))
+; the job with the number $0, or all of them (0)
+fn jb.end(I)->I:(if (== $0 0) (@jb.none 0) (if (@jb.by $0 0) (let ((_a (@jb.end1))) 0) -14))
 
-; ---- its time ----
+; ---- its time: the processor that runs it does this ----
 fn jb.dirty()->I:(@js8 (@JOB_DIRT) (w+ (@jg8 (@JOB_BASE)) (@JOB_STACK_OFF)))
-; why it ended: 0 = with an answer, 1 to 64 = with that trap, 65 = its time was over, 66 = it did something it may not
-fn jb.over(I)->I:(let ((_a (@js4 (@JOB_WHY) $0)) (_b (@js4 (@JOB_STATE) 2)) (_c (@jb.dirty))) 1)
-; Zeros in the next block of its stack and its arena, before anything else runs there. Behind the stack comes a guard, and then the arena.
+; why it ended: 0 = with an answer, 1 to 64 = with that trap, 65 = its time was over, 66 = it did something it may not. Nothing of the job is this processor's any more once it has said so.
+fn jb.over(I)->I:(let ((_a (@js4 (@JOB_WHY) $0)) (_c (@jb.dirty)) (_d (@cpu 2)) (_b (@js4 (@JOB_STATE) 2))) 1)
+; Zeros in the next block of its stack and its arena, before anything else runs there. Behind the stack comes a guard, and the arena after what the processor has for itself.
 fn jb.clear(I)->I:
-  (let ((_a (@tables (@jg8 (@PRG_TTBR)))) (_b (@user.zeros $0 (@JOB_BLOCK))) (_c (@tables (@s8 (@CPU_TTBR)))) (m (@jg8 (@JOB_BASE))) (e (w+ $0 (@JOB_BLOCK))) (n (if (== e (w+ m (+ (@JOB_STACK_OFF) (@JOB_STACK_BYTES)))) (w+ m (@JOB_ARENA_OFF)) e))
+  (let ((_a (@jb.in)) (_b (@user.zeros $0 (@JOB_BLOCK))) (_c (@jb.out)) (m (@jg8 (@JOB_BASE))) (e (w+ $0 (@JOB_BLOCK))) (n (if (== e (w+ m (+ (@JOB_STACK_OFF) (@JOB_STACK_BYTES)))) (w+ m (@JOB_ARENA_OFF)) e))
         (_d (@js8 (@JOB_DIRT) (if (>= n (w+ (w+ m (@JOB_ARENA_OFF)) (@jg8 (@JOB_ARENA_BYTES)))) 0 n))))
     1)
 fn jb.arena(I I)->B:(!= (@bf.prog_inside $0 $1 (@jg8 (@PRG_ARENA)) (@jg8 (@JOB_ARENA_BYTES))) 0)
@@ -81,11 +118,11 @@ fn jb.arena(I I)->B:(!= (@bf.prog_inside $0 $1 (@jg8 (@PRG_ARENA)) (@jg8 (@JOB_A
 fn jb.box(I I)->B:
   (let ((b (@at.jobs_begin)))
     (if (! (if (!= (@bf.prog_inside $0 $1 b (w- (@at.jobs_end) b)) 0) true (@jb.arena $0 $1))) false
-      (let ((to (@va 8 0 $1)) (_a (@tables (@jg8 (@PRG_TTBR)))) (_b (@user.get to $0 $1)) (_c (@tables (@s8 (@CPU_TTBR)))) (_d (@js8 (@JOB_LEN) $1))) true)))
+      (let ((to (@va 8 0 $1)) (_a (@jb.in)) (_b (@user.get to $0 $1)) (_c (@jb.out)) (_d (@js8 (@JOB_LEN) $1))) true)))
 ; it takes its task: address, length
 fn jb.give(I I)->I:
   (if (| (!= $1 (@jg8 (@JOB_LEN))) (!= (@jg4 (@JOB_TAKEN)) 0)) -14 (if (! (@jb.arena $0 $1)) -14
-    (let ((_a (@js4 (@JOB_TAKEN) 1)) (from (@va 8 0 $1)) (_b (@tables (@jg8 (@PRG_TTBR)))) (_c (@user.put $0 from $1)) (_d (@tables (@s8 (@CPU_TTBR))))) 0)))
+    (let ((_a (@js4 (@JOB_TAKEN) 1)) (from (@va 8 0 $1)) (_b (@jb.in)) (_c (@user.put $0 from $1)) (_d (@jb.out))) 0)))
 ; Its call $0 with $1 and $2: true = it goes on, false = it is over
 fn jb.call(I I I)->B:
   (let ((t (!= (@jg4 (@JOB_TAKEN)) 0)))
@@ -105,7 +142,7 @@ fn jb.run(I)->I ~ 0:
       (1 1)      ; the next slice goes on
       (2 (let ((_d (@js8 (@JOB_LEN) 0))) (@jb.over 65)))
       (_ (let ((_d (@js8 (@JOB_LEN) 0))) (@jb.over 66)))))
-; What the main loop does when no packet waits: 1 when a slice of a job ran. A slice is 488 us.
+; 1 when a slice of a job ran, or a part of its memory was cleared. A slice is 488 us.
 fn jb.slice()->I:
-  (let ((d (@jg8 (@JOB_DIRT))))
-    (if (!= d 0) (@jb.clear d) (if (!= (@jg4 (@JOB_STATE)) 1) 0 (let ((s (@least (ushr (@s8 (@ST_TIMER_HZ)) 11) (@jg8 (@PRG_LIMIT)))) (_a (@js8 (@PRG_LEFT) s))) (@jb.run s)))))
+  (let ((d (@jg8 (@JOB_DIRT))) (s (@jg4 (@JOB_STATE))) (_a (@cpu 2)) (_b (if (== s 1) (@js8 (@JOB_BEAT) (@now)) 0)))
+    (if (!= d 0) (@jb.clear d) (if (!= s 1) 0 (if (!= (@jg4 (@JOB_STOP)) 0) (@jb.over 65) (let ((t (@least (ushr (@s8 (@ST_TIMER_HZ)) 11) (@jg8 (@PRG_LIMIT)))) (_c (@js8 (@PRG_LEFT) t))) (@jb.run t))))))

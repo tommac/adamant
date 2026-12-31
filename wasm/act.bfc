@@ -503,7 +503,8 @@ fn t_run(Os Bytes)->Tr:
       (if (| (| (== at -2) (== (.0 f) 2)) (| (== (.0 ev) 2) (& (== (.0 ev) 1) (| (< d 1) (!= (.1 lo) d))))) (@args $0)
         (@run_end (if (== (.0 ev) 1) (@run_each (tup $0 200 b"") m fn_ (.0 lo) (.0 hi) 0) (if (< at 0) (@run_1 (tup $0 200 b"") m fn_ (@s "[]")) (@run_l (tup $0 200 b"") m fn_ $1 at 0)))))))
 fn run_end(Tr)->Tr:(if (>= (@r (.0 $0) 2264) 100) $0 (if (== (bytes_len (.2 $0)) 0) (@args (.0 $0)) $0))
-; One call with arguments $3 (an array), its result as a line. One that has to wait stops the others: the machine asks again, and results that are there are found.
+; One call with arguments $3 (an array), its result as a line. When one has to wait, those behind it are asked for as well, so that they can be worked out at the same time, and
+; the machine asks again: results that are there are found.
 fn run_1(Tr Bytes Bytes Bytes)->Tr:
   (let ((t (@called (.0 $0) 61 (@j (list Bytes b"7b" (@arg "op" (@s "\"run\"")) b"2c" (@arg "module" (@quoted $1)) b"2c" (@arg "function" (@quoted $2)) b"2c" (@arg "arguments" $3) b"7d")))) (r (@mem (.2 t) "result")) (ok (& (@is2xx (.1 t)) (> (bytes_len r) 0))))
     (if (>= (@r (.0 t) 2264) 100) t
@@ -511,9 +512,18 @@ fn run_1(Tr Bytes Bytes Bytes)->Tr:
 fn run_on(Tr I)->B:(if (>= (@r (.0 $0) 2264) 100) false (& (< $1 40) (!= (.1 $0) 404)))
 fn run_l(Tr Bytes Bytes Bytes I I)->Tr ~ (clamp (- (bytes_len $3) $4) 0 4611686018427387904):
   (if (| (@arr_done $3 $4) (! (@run_on $0 $5))) $0
-    (let ((e (@val_end $3 $4)) (n (@arr_next $3 e)) (x (@sl $3 $4 e)) (r (@run_1 $0 $1 $2 (if (== (@at x 0) 91) x (@j (list Bytes b"5b" x b"5d")))))) (if (<= n $4) r (@run_l r $1 $2 $3 n (+ $5 1)))))
+    (let ((e (@val_end $3 $4)) (n (@arr_next $3 e)) (x (@sl $3 $4 e)) (r (@run_1 $0 $1 $2 (if (== (@at x 0) 91) x (@j (list Bytes b"5b" x b"5d")))))) (if (<= n $4) r (if (>= (@r (.0 r) 2264) 100) (@run_more r $1 $2 $3 n (+ $5 1)) (@run_l r $1 $2 $3 n (+ $5 1))))))
+; $0 waits. One more is asked for, with the arguments $3: (what $0 becomes, does another one make sense?) What it says otherwise is for when its turn comes.
+fn run_too(Tr Bytes Bytes Bytes)->(* Tr B):
+  (let ((r (@run_1 (tup (@w (.0 $0) 2264 0) 200 b"") $1 $2 $3))) (if (>= (@r (.0 r) 2264) 100) (tup (tup (.0 r) (.1 $0) (.2 $0)) true) (tup $0 (| (@is2xx (.1 r)) (== (.1 r) 422)))))
+fn run_more(Tr Bytes Bytes Bytes I I)->Tr ~ (clamp (- (bytes_len $3) $4) 0 4611686018427387904):
+  (if (| (@arr_done $3 $4) (>= $5 40)) $0
+    (let ((e (@val_end $3 $4)) (n (@arr_next $3 e)) (x (@sl $3 $4 e)) (r (@run_too $0 $1 $2 (if (== (@at x 0) 91) x (@j (list Bytes b"5b" x b"5d")))))) (if (if (.1 r) (<= n $4) true) (.0 r) (@run_more (.0 r) $1 $2 $3 n (+ $5 1)))))
+fn run_rest(Tr Bytes Bytes I I I)->Tr ~ (clamp (- 40 $5) 0 40):
+  (if (| (> $3 $4) (>= $5 40)) $0 (let ((r (@run_too $0 $1 $2 (@j (list Bytes b"5b" (@dec $3) b"5d"))))) (if (.1 r) (@run_rest (.0 r) $1 $2 (w+ $3 1) $4 (+ $5 1)) (.0 r))))
 fn run_each(Tr Bytes Bytes I I I)->Tr ~ (clamp (- 40 $5) 0 40):
-  (if (| (> $3 $4) (! (@run_on $0 $5))) $0 (@run_each (@run_1 $0 $1 $2 (@j (list Bytes b"5b" (@dec $3) b"5d"))) $1 $2 (w+ $3 1) $4 (+ $5 1)))
+  (if (| (> $3 $4) (! (@run_on $0 $5))) $0
+    (let ((r (@run_1 $0 $1 $2 (@j (list Bytes b"5b" (@dec $3) b"5d"))))) (if (>= (@r (.0 r) 2264) 100) (@run_rest r $1 $2 (w+ $3 1) $4 (+ $5 1)) (@run_each r $1 $2 (w+ $3 1) $4 (+ $5 1)))))
 
 ; The three tools for agents, behind a decision about row $3, which is 60 for them: any valid credential. $0 = what authz returned, $1 = tool, $4 = caller
 fn do_act(Vr I Bytes I Au)->Tr ? (== (.1 $0) (@may $3 $4)):

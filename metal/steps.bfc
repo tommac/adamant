@@ -32,6 +32,8 @@ fn i.subr(I I I)->I:(bor 0xCB000000 (bor (shl $2 16) (bor (shl $1 5) $0)))
 fn i.addr4(I I I)->I:(bor 0x8B000800 (bor (shl $2 16) (bor (shl $1 5) $0)))
 fn i.cmpp(I I)->I:(bor 0xF140001F (bor (shl $1 10) (shl $0 5)))
 fn i.lower(I I)->I:(bor 0x9A9F3000 (bor (shl $1 5) $0))
+; goes on $1 instructions from here when register $0 is not 0
+fn i.nonzero(I I)->I:(bor 0xB5000000 (bor (shl (band $1 0x7FFFF) 5) $0))
 fn i.blr(I)->I:(bor 0xD63F0000 (shl $0 5))
 fn i.br(I)->I:(bor 0xD61F0000 (shl $0 5))
 fn i.b(I)->I:(bor 0x14000000 (band $0 0x3FFFFFF))
@@ -73,9 +75,10 @@ fn s.elr2()->I:(@i.sys 3 4 4 0 1)
 fn s.spsr2()->I:(@i.sys 3 4 4 0 0)
 
 ; ---- the block ----
-; $0 code from here to the constants, $1 bytes of the constants, $2 functions that can be called from outside, and last the one that takes exceptions of EL1 and the one that starts.
+; $0 code from here to the constants, $1 bytes of the constants, $2 functions that can be called from outside, and last where another processor starts, the one that takes exceptions of EL1
+; and the one that starts the machine.
 ; The first instruction is where they all enter, with their number in x17: x19 = STATE is outside what x28 is here. Behind it the table of them; at 0x800 the vectors of EL1, at
-; 0x1000 those of EL2, at 0x1800 what the vectors go on with, and at 0x1900 the entry of the image.
+; 0x1000 those of EL2, at 0x1800 what the vectors go on with, at 0x18A0 the entry of another processor, and at 0x1900 the entry of the image.
 ; The end of the stack is known only for the supervisor's own (WS_STACK_BASE and 8 KiB); on any other, as that of the firmware, it is 0 and never reached.
 fn begin(I I [I])->[I]:
   (let ((c (list I (@i.push 29 30 31 96) (@i.add 29 31 0) (@i.stp 19 20 31 16) (@i.stp 21 22 31 32) (@i.stp 23 24 31 48) (@i.stp 25 26 31 64) (@i.stp 27 28 31 80) (@i.mov 28 19)
@@ -86,8 +89,15 @@ fn begin(I I [I])->[I]:
             (@i.ldp 27 28 31 80) (@i.ldp 25 26 31 64) (@i.ldp 23 24 31 48) (@i.ldp 21 22 31 32) (@i.ldp 19 20 31 16) (@i.pop 29 30 31 96) (@i.ret))) @door))
         (v (fold (range 0 16) (fold (range 0 (- 512 (list_len h))) h @v.nought) @v.slot)) (w (fold (range 0 16) v @v.slot2)) (l (@ws w (@v.leave))) (n (list_len l))
         (x (@ws l (list I (@i.mrs 28 (@s.tpidr)) (@i.addp 9 28 (shr (@ST_EXC_STACK_TOP) 12)) (@i.add 31 9 0) (@i.sub 25 9 0xA00)
-      (@adr 27 (- $0 (* 4 (+ n 4)))) (@adr 26 (- (+ $0 $1) (* 4 (+ n 5)))) (@lab 0x14000000 (@n $2 (- (list_len $2) 2)))))))
-    (@v.entry (fold (range 0 (- 0x640 (list_len x))) x @v.nought) $0 $1 (@n $2 (- (list_len $2) 1))))
+      (@adr 27 (- $0 (* 4 (+ n 4)))) (@adr 26 (- (+ $0 $1) (* 4 (+ n 5)))) (@lab 0x14000000 (@n $2 (- (list_len $2) 2))))))
+        (y (@v.core (fold (range 0 (- (shr (@CORE_ENTRY) 2) (list_len x))) x @v.nought) $0 $1 (@n $2 (- (list_len $2) 3)))))
+    (@v.entry (fold (range 0 (- 0x640 (list_len y))) y @v.nought) $0 $1 (@n $2 (- (list_len $2) 1))))
+; Another processor starts here, with every exception masked, its MMU off and x0 = its STATE: on its own stack, whose end is where the first one's is. It never returns.
+; What it writes now goes past the caches, so no line of the 4 KiB of its stack that it uses first may be in them.
+fn v.core([I] I I I)->[I]:
+  (let ((r (@ws $0 (list I (@i.mask) (@i.mov 28 0) (@i.subp 9 28 (shr (@WS_STATE_OFF) 12)) (@i.addp 10 9 (shr (@WS_STACK_TOP) 12)) (@i.add 31 10 0) (@i.addp 25 9 2) (@i.set 29 0) (@i.set 30 0)
+      (@i.subp 11 10 1) (@i.msr (@i.sys 1 3 7 14 1) 11) (@i.add 11 11 16) (@i.subr 9 10 11) (@i.nonzero 9 -3) (@i.dsb 15)))) (n (list_len r)))
+    (@ws r (list I (@adr 27 (- $1 (* 4 n))) (@adr 26 (- (+ $1 $2) (* 4 (+ n 1)))) (@lab 0x14000000 $3))))
 ; The firmware calls the image here: x0 = ImageHandle, x1 = SystemTable. There is no STATE yet, so x28 is where the one field of it that a call needs (CPU_X20, 0) is on the stack of the
 ; firmware, and x2 is room behind it. The stack has no known end. What comes back, comes back to the firmware.
 fn v.entry([I] I I I)->[I]:

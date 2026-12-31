@@ -27,12 +27,12 @@ fn t_burn(Km Bytes)->(* Km Bytes) eff(fs.write):
   (let ((n (@ld64 $1 2)) (w (if (== (@at $1 1) 119) (if (@st_write 49151 (@zeros 4096)) 1 0) 0))
         (r (if (== (@at $1 1) 104) (bytes_len (fold (range 0 n) b"" @t_heap)) (fold (range 0 n) w @t_spin))))
     (tup (@km_os $0 (@w (.0 $0) 2264 9)) (@st64 r)))
-; 'J' and s, a program, seconds (3), what goes before it (1) and a task; l and perhaps microseconds (4) to wait; t, from where and how much (8 each); e: the calls for jobs
+; 'J' and s, a program, seconds (3), what goes before it (1) and a task; l and perhaps microseconds (4) to wait; t, number of a job, from where and how much (8 each); e, number of a job (8): the calls for jobs
 fn t_job(Km Bytes)->(* Km Bytes) eff(fs.read fs.write):
   (tup $0 (case (@at $1 1)
     (115 (match (fs_write (@txt (bytes_concat (@s "@job:") (bytes_concat (@dec (@at $1 2)) (bytes_concat (@s ":") (bytes_concat (@dec (band (@ld32 $1 3) 16777215)) (bytes_concat (@s ":") (@dec (@at $1 6)))))))) (@from $1 7) true) ((_) (@s "no")) ((_) (@s "ok"))))
-    (101 (match (fs_write "@job:end" b"" true) ((_) (@s "no")) ((_) (@s "ok"))))
-    (116 (match (fs_read (@txt (bytes_concat (@s "@job:") (bytes_concat (@dec (@ld64 $1 2)) (bytes_concat (@s ":") (@dec (@ld64 $1 10))))))) ((_) (@s "no")) ((b) b)))
+    (101 (match (fs_write (@txt (bytes_concat (@s "@job:end:") (@dec (@ld64 $1 2)))) b"" true) ((_) (@s "no")) ((_) (@s "ok"))))
+    (116 (match (fs_read (@txt (@j (list Bytes (@s "@job:") (@dec (@ld64 $1 2)) (@s ":") (@dec (@ld64 $1 10)) (@s ":") (@dec (@ld64 $1 18)))))) ((_) (@s "no")) ((b) b)))
     (_ (match (fs_read (if (== (bytes_len $1) 2) "@job" (@txt (bytes_concat (@s "@job?") (@dec (@ld32 $1 2)))))) ((_) (@s "no")) ((b) b)))))
 fn serve_init()->Km:(@km_new)
 fn serve_line(Km Bytes)->(* Km [(* S Bytes)] Bytes) eff(fs.read fs.write):

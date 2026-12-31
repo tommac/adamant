@@ -144,6 +144,7 @@ fn W.sctlr12()->I:45
 fn W.sctlr2()->I:46
 fn W.pmuser()->I:47
 fn W.amuser()->I:48
+fn W.sgi1()->I:49
 fn trap(I)->I:(let ((_a (@p8 0x3E70 $0))) (@raw.brk 256))
 
 ; ---- memory ----
@@ -219,6 +220,8 @@ fn wait1(I)->I ~ 0:(if (@before $0) (@wait1 $0) 0)
 ; ---- the machine under this one, and what the image has ----
 fn call.hvc(I)->I:(@raw.hvc $0 0 0 0)
 fn call.smc(I)->I:(@raw.smc $0 0 0 0)
+fn call.hvc3(I I I I)->I:(@raw.hvc $0 $1 $2 $3)
+fn call.smc3(I I I I)->I:(@raw.smc $0 $1 $2 $3)
 ; 4 bytes at an address that at.X gave
 fn img.4(I)->I:(@raw.ld4 $0)
 fn img.8(I)->I:(@raw.ld8 $0)

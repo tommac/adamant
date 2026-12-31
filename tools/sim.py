@@ -240,6 +240,9 @@ class AdamantGravitonSimulator:
         ena: dict | None = None,
         clock=time.time,
         jobs: int = 0,
+        cores: int = 4,
+        blocks: int | None = None,
+        psci=None,
     ):
         self.efi_bytes = efi_bytes
         self.syms = elf_syms
@@ -251,6 +254,11 @@ class AdamantGravitonSimulator:
         self.backend = pick_backend(backend)
         self.gic = gic                              # range | cpu: how the MADT names the redistributors; none: it names no interrupt controller; short: the redistributors end before that of this CPU
         self.jobs = jobs                            # MiB that the firmware can give for jobs beside the workspace
+        self.cores = cores                          # processors that the MADT names; those after the first one can be started for jobs (hvf)
+        self.blocks = cores - 1 if blocks is None else blocks      # how many times the firmware has that memory
+        self.psci = psci or (lambda core: None)     # what PSCI answers when processor `core` shall start, None: it starts
+        self.started: list[int] = []                # processors that the image started
+        self.blocks_given = 0
         self.mmu_on = mmu_on
         if self.backend == "hvf":
             import hvf_cpu
@@ -324,6 +332,7 @@ class AdamantGravitonSimulator:
         self.ena_admin_log: list[int] = []
         self.tx_log: list[bytes] | None = None      # every frame sent, once a test sets it
         self.idle_until = 0.0
+        self.waits_for_rest = True                  # a request that waits for a job is waited for: with False the machine counts as idle meanwhile
         self.dma_log: set[int] | None = None        # pages the devices read or wrote, once a test sets it
 
         # ENA state
@@ -359,12 +368,17 @@ class AdamantGravitonSimulator:
 
         self._setup_memory_and_uefi()
 
+    @property
+    def block_room(self) -> int:
+        return (self.jobs + 4) << 20
+
     def _setup_memory_and_uefi(self) -> None:
         cpu = self.cpu
         cpu.mem_map(UEFI_MEM_BASE, UEFI_MEM_SIZE)
         cpu.mem_map(WS_ALLOC_BASE, WS_ALLOC_SIZE)
         if self.jobs:
-            cpu.mem_map(JOBS_BASE, (self.jobs + 4) << 20)
+            for k in range(max(1, self.blocks)):
+                cpu.mem_map(JOBS_BASE + k * self.block_room, self.block_room)
         self.efi_map_sz = (len(self.efi_bytes) + 0xFFFF) & ~0xFFFF
         cpu.mem_map(EFI_LOAD_BASE, self.efi_map_sz)
         for mmio in (UART_MMIO, NVME_MMIO, ENA_MMIO):
@@ -372,7 +386,7 @@ class AdamantGravitonSimulator:
         cpu.mmio_map(ENA_MEM, 0x100000)
 
         cpu.mem_write(EFI_LOAD_BASE, self.efi_bytes)
-        for at in range(JOBS_BASE, JOBS_BASE + ((self.jobs + 4) << 20) if self.jobs else 0, 1 << 20):      # nobody has cleared memory that the firmware gives
+        for at in range(JOBS_BASE, JOBS_BASE + max(1, self.blocks) * self.block_room if self.jobs else 0, 1 << 20):      # nobody has cleared memory that the firmware gives
             cpu.mem_write(at, b"\xa5" * 4096)
 
         if self.corrupt == "opcode":
@@ -477,11 +491,11 @@ class AdamantGravitonSimulator:
         struct.pack_into("<H", facp_b, 129, 0x0003)
         cpu.mem_write(facp, bytes(facp_b))
 
-        # ACPI MADT ("APIC") with 4 enabled GICC (0x0B) Graviton cores!
-        madt_b = bytearray(44 + 4 * 80)
+        # ACPI MADT ("APIC") with an enabled GICC (0x0B) for each processor
+        madt_b = bytearray(44 + self.cores * 80)
         madt_b[0:4] = b"APIC"
         struct.pack_into("<I", madt_b, 4, len(madt_b))
-        for core in range(4):
+        for core in range(self.cores):
             off = 44 + core * 80
             madt_b[off] = 0x0B
             madt_b[off + 1] = 80
@@ -492,7 +506,7 @@ class AdamantGravitonSimulator:
         if self.backend == "hvf" and self.gic != "none":
             madt_b += struct.pack("<BBHIQIB3x", 0x0C, 24, 0, 0, GIC[0], 0, 3)
             if self.gic != "cpu":
-                madt_b += struct.pack("<BBHQI", 0x0E, 16, 0, GIC[1], 0x10000 if self.gic == "short" else 4 * 0x20000)
+                madt_b += struct.pack("<BBHQI", 0x0E, 16, 0, GIC[1], 0x10000 if self.gic == "short" else self.cores * 0x20000)
             struct.pack_into("<I", madt_b, 4, len(madt_b))
         cpu.mem_write(madt, bytes(madt_b))
 
@@ -580,6 +594,8 @@ class AdamantGravitonSimulator:
                 pa = (gib << 30) | (i << 21)
                 ents.append(pa | 0x401 | (0x60 << 48) if pa in device else pa | 0x401 | (3 << 2) | (3 << 8))
             cpu.mem_write(table, struct.pack("<512Q", *ents))
+        for gib in range(JOBS_BASE >> 30, (JOBS_BASE + max(1, self.blocks) * self.block_room + (1 << 30) - 1) >> 30 if self.jobs else 0):
+            cpu.mem_write(l1 + 8 * gib, struct.pack("<Q", gib << 30 | 0x401 | (3 << 2) | (3 << 8)))
         sctlr = 0x30D0180D if self.mmu_on else 0x30D00800
         if cpu.el == 2:
             tcr = 0x3510 | (1 << 31) | (1 << 23) | (2 << 16)
@@ -609,10 +625,17 @@ class AdamantGravitonSimulator:
         assert jump >> 26 == 5
         return at + 4 * ((jump & 0x3FFFFFF ^ 0x2000000) - 0x2000000)
 
+    def resting(self) -> list[int]:
+        """The connections whose request waits for a job"""
+        at = self.syms.get("ST_REST")
+        return [] if at is None else [i for i, since in enumerate(struct.unpack("<16Q", self.cpu.mem_read(self.state_at + at, 128))) if since]
+
     def _on_idle_delay(self, cpu: Uc, address: int, size: int, data) -> None:
         if not self.ready_reached or not self.saw_poll_since_step or time.monotonic() < self.idle_until:
             return
         if self.pending_rx_frames and not self.ena_ctrl & 1:
+            return
+        if self.waits_for_rest and self.resting():
             return
         (pending_pwr,) = struct.unpack("<I", cpu.mem_read(self.state_at + 0x0298, 4))
         if pending_pwr == 0:
@@ -624,6 +647,14 @@ class AdamantGravitonSimulator:
         if fn_id in (0x84000008, 0x84000009):
             self.psci_calls.append(fn_id)
             cpu.emu_stop()
+        elif fn_id == 0xC4000003 and self.backend == "hvf":             # CPU_ON: which, where, with what in x0
+            core, entry, context = (cpu.reg_read(UC_ARM64_REG_X0 + k) for k in (1, 2, 3))
+            require(0 < core < self.cores, f"processor {core:#x} shall start, which the MADT does not name")
+            code = self.psci(core)
+            if code is None:
+                self.started.append(core)
+                code = cpu.core_start(core, entry, context)
+            cpu.reg_write(UC_ARM64_REG_X0, code & 0xFFFFFFFFFFFFFFFF)
         elif fn_id >> 31 & 1:
             self.other_calls.append(fn_id)
 
@@ -680,28 +711,47 @@ class AdamantGravitonSimulator:
             "gen2_strict_rox": True,
         }
 
+    def job_blocks(self) -> list[int]:
+        """The memory for jobs that has a processor of its own"""
+        at, sy = self.state_at + self.syms["ST_JOB"], self.syms
+        (n,) = struct.unpack("<I", self.cpu.mem_read(at + sy["JOB_BLOCKS"], 4))
+        return list(struct.unpack(f"<{n}Q", self.cpu.mem_read(at + sy["JOB_BLOCK_AT"], 8 * n)))
+
     def _enforce_job_tables(self, kernel: dict[int, int]) -> None:
-        """A job translates with other tables. They have the kernel's code, its stack, its state and the box, none of which EL0 can reach, the code of the tools and the
-        job's memory, and nothing else. The kernel's own tables have the box, and of the rest of that memory nothing."""
+        """A job translates with other tables. They have the kernel's code, a stack, a state and a box, none of which EL0 can reach, the code of the tools and the
+        job's memory, and nothing else. Another processor always has such tables, with a stack and a state of its own, its page for the test of the barriers, and nothing of the
+        first one's. The kernel's own tables have the boxes, the state of the other processors, and of the rest of that memory nothing."""
         cpu, sy = self.cpu, self.syms
         at = self.state_at + sy["ST_JOB"]
-        root, base, arena = (struct.unpack("<Q", cpu.mem_read(at + sy[n], 8))[0] for n in ("PRG_TTBR", "JOB_BASE", "JOB_ARENA_BYTES"))
+        word = lambda a: struct.unpack("<Q", cpu.mem_read(a, 8))[0]  # noqa: E731
+        blocks = self.job_blocks()
+        root, base, arena = word(at + sy["PRG_TTBR"]), blocks[0] if blocks else word(at + sy["JOB_BASE"]), word(at + sy["JOB_ARENA_BYTES"])
         require((base != 0) == (self.jobs >= 128 and self.backend == "hvf" and self.gic != "none") and (root != 0) == (base != 0), "there is memory for jobs without tables for it, or none although the firmware has some")
         rx, rw, no = UC_PROT_READ | UC_PROT_EXEC, UC_PROT_READ | UC_PROT_WRITE, 0
         span = lambda a, n, el1, el0: {p: (el1, el0) for p in range(a, a + n, 4096)}  # noqa: E731
-        image, ws = EFI_LOAD_BASE, WS_ALLOC_BASE
-        box = span(base, sy["JOB_BOX_BYTES"], rw, no) if base else {}
-        require({p: page_permissions(d, True) for p, d in kernel.items() if p >= JOBS_BASE} == box, "the kernel's tables have more of a job's memory than the box")
+        image, ws, state, state_bytes = EFI_LOAD_BASE, WS_ALLOC_BASE, sy["WS_STATE_OFF"], sy["WS_NVME_OFF"] - sy["WS_STATE_OFF"]
+        box = lambda m: span(m, sy["JOB_BOX_BYTES"], rw, no) if m else {}  # noqa: E731
+        reach = box(base)
+        for m in blocks:
+            reach |= {**box(m), **span(m + sy["JOB_CPU_OFF"] + state, state_bytes, rw, no)}
+        require({p: page_permissions(d, True) for p, d in kernel.items() if p >= JOBS_BASE} == reach, "the kernel's tables have more of a job's memory than the box")
         if not base:
             return
-        want = {**span(image, sy["program_begin"], rx, no), **span(image + sy["jobs_begin"], sy["jobs_end"] - sy["jobs_begin"], UC_PROT_READ, rx),
-                **span(ws + sy["WS_STACK_BASE"], sy["WS_STACK_TOP"] - sy["WS_STACK_BASE"], rw, no), **span(ws + sy["WS_STAGE2_OFF"], sy["WS_STATE_OFF"] - sy["WS_STAGE2_OFF"], rx, no),
-                **span(ws + sy["WS_STATE_OFF"], sy["WS_NVME_OFF"] - sy["WS_STATE_OFF"], rw, no), **box,
-                **span(base + sy["JOB_STACK_OFF"], sy["JOB_STACK_BYTES"], rw, rw), **span(base + sy["JOB_ARENA_OFF"], arena, rw, rw)}
-        pages = walk_tables(cpu.mem_read, root & 0x0000FFFFFFFFF000)
-        require(all(p == d & 0x0000FFFFFFFFF000 for p, d in pages.items()), "a job's tables are no identity mapping")
-        have = {p: page_permissions(d, True) for p, d in pages.items()}
-        require(have == want, f"a job can reach more or less than its own: {[(hex(p), a) for p, a in sorted(set(have.items()) ^ set(want.items()))[:8]]}")
+        def holds(root: int, m: int, w: int, more: dict) -> None:
+            want = {**span(image, sy["program_begin"], rx, no), **span(image + sy["jobs_begin"], sy["jobs_end"] - sy["jobs_begin"], UC_PROT_READ, rx),
+                    **span(w + sy["WS_STACK_BASE"], sy["WS_STACK_TOP"] - sy["WS_STACK_BASE"], rw, no), **span(ws + sy["WS_STAGE2_OFF"], state - sy["WS_STAGE2_OFF"], rx, no),
+                    **span(w + state, state_bytes, rw, no), **box(m), **more,
+                    **span(m + sy["JOB_STACK_OFF"], sy["JOB_STACK_BYTES"], rw, rw), **span(m + sy["JOB_ARENA_OFF"], arena, rw, rw)}
+            pages = walk_tables(cpu.mem_read, root & 0x0000FFFFFFFFF000)
+            require(all(p == d & 0x0000FFFFFFFFF000 for p, d in pages.items()), "a job's tables are no identity mapping")
+            have = {p: page_permissions(d, True) for p, d in pages.items()}
+            require(have == want, f"a job can reach more or less than its own: {[(hex(p), a) for p, a in sorted(set(have.items()) ^ set(want.items()))[:8]]}")
+        holds(root, base, ws, {})
+        for m in blocks:
+            w = m + sy["JOB_CPU_OFF"]
+            root = word(w + state + sy["CPU_TTBR"])
+            require(root != 0, "there are no tables for another processor")
+            holds(root, m, w, {**span(w + sy["WS_EL0_CODE_OFF"], sy["WS_EL0_CODE_BYTES"], UC_PROT_READ, rx), **span(w + sy["WS_EL0_STACK_OFF"], sy["WS_EL0_STACK_BYTES"], rw, rw)})
 
     @staticmethod
     def _efi_desc(kind: int, base: int, pages: int, attr: int) -> bytes:
@@ -768,7 +818,8 @@ class AdamantGravitonSimulator:
             if cpu.reg_read(UC_ARM64_REG_X1) == 1:              # code: the workspace, which comes first
                 base, room = WS_ALLOC_BASE, WS_ALLOC_SIZE >> 12
             else:                                               # data: memory for jobs, not at a multiple of 2 MiB
-                base, room = JOBS_BASE + 0x101000, (self.jobs << 8) + 512 if self.jobs else 0
+                base, room = JOBS_BASE + 0x101000 + self.blocks_given * self.block_room, (self.jobs << 8) + 512 if self.jobs and self.blocks_given < max(1, self.blocks) else 0
+                self.blocks_given += pages <= room
             if pages <= room:
                 cpu.mem_write(x3, struct.pack("<Q", base))
             cpu.reg_write(UC_ARM64_REG_X0, 0 if pages <= room else EFI_OUT_OF_RESOURCES)

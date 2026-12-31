@@ -9,7 +9,21 @@ fn gic.mine(I I I)->I ~ 0:
     (let ((t (@l8 20 (w+ $0 8)))) (if (== (ushr t 32) $2) $0 (if (!= (band t 16) 0) -1 (@gic.mine (+ $0 (if (== (band t 2) 0) 0x20000 0x40000)) $1 $2)))))      ; GICv4: twice as long
 ; the other processors' interrupts, 32 at a time
 fn gic.others(I I)->I ~ 0:(if (> $0 $1) 0 (let ((_a (@w4 19 (w+ 0x180 (shl $0 2)) 0xFFFFFFFF))) (@gic.others (+ $0 1) $1)))
-fn gic.awake(I I)->B ~ 0:(if (== (band (@l4 20 (w+ $0 0x14)) 4) 0) true (if (== $1 0) false (@gic.awake $0 (- $1 1))))
+fn gic.awake(I)->B ~ 0:(if (== (band (@l4 22 0x14) 4) 0) true (if (== $0 0) false (@gic.awake (- $0 1))))
+; The redistributor at JOB_GICR: of the interrupts of its processor only those in $0 are on, with priority 128: 27 is its timer, 0 a call from the first processor
+fn gic.redist(I)->B:
+  (let ((_a (@w4 22 0x14 (band (@l4 22 0x14) 0xFFFFFFFD))))
+    (if (! (@gic.awake 0x100000)) false
+      (let ((_e (@w4 22 0x10180 0xFFFFFFFF)) (_f (@w4 22 0x10280 0xFFFFFFFF)) (_g (@w4 22 0x10080 0xFFFFFFFF)) (_h (@w4 22 0x10D00 0)) (_i (@w1 22 0x1041B 128)) (_z (@w1 22 0x10400 128)) (_j (@w4 22 0x10100 $0)) (_k (@cpu 0))) true)))
+; What this processor lets through; with ICC_CTLR 0 one write ends an interrupt
+fn gic.here()->I:(let ((_l (@msr (@W.pmr) 0xF0)) (_m (@msr (@W.bpr1) 0)) (_n (@msr (@W.icctl) 0)) (_o (@msr (@W.igrpen1) 1))) (@cpu 1))
+; the registers of the interrupt controller are there
+fn gic.regs()->B:(let ((_c (@msr (@W.sre) (bor (@mrs (@R.sre)) 7))) (_d (@cpu 1))) (!= (band (@mrs (@R.sre)) 1) 0))
+; does the timer interrupt within an eighth of a second?
+fn tm.works()->B:(let ((n (@now)) (_a (@tm.at n))) (@tm.comes (w+ n (ushr (@s8 (@ST_TIMER_HZ)) 3))))
+; the number of the processor $0 as a redistributor has it
+fn gic.name(I)->I:(bor (band $0 0xFFFFFF) (shl (band (ushr $0 32) 255) 24))
+fn gic.range()->I:(let ((n (@s8 (w+ (@ST_GICR) 8)))) (if (< n (@GICR_RANGE_MAX)) n (@GICR_RANGE_MAX)))
 fn tm.off()->I:(let ((_a (@msr (@W.vctl) 0))) (@cpu 1))
 fn tm.at(I)->I:(let ((_a (@msr (@W.vcval) $0)) (_b (@msr (@W.vctl) 1))) (@cpu 1))
 ; Takes the interrupt that is pending, with the timer off: its number, 1023 = there is none any more
@@ -23,19 +37,14 @@ fn gic.on(I)->B:
     (if (! (@gic.settle)) false
       (let ((_b (@gic.others 1 (band (@l4 19 4) 31))) (_c (@w4 19 0 0x13)))      ; affinity routing, group 1
         (if (! (@gic.settle)) false
-          (let ((_d (@w4 20 (w+ $0 0x14) (band (@l4 20 (w+ $0 0x14)) 0xFFFFFFFD))))
-            (if (! (@gic.awake $0 0x100000)) false
-              (let ((g (w+ $0 0x10000)) (_e (@w4 20 (w+ g 0x180) 0xFFFFFFFF)) (_f (@w4 20 (w+ g 0x280) 0xFFFFFFFF)) (_g (@w4 20 (w+ g 0x80) 0xFFFFFFFF)) (_h (@w4 20 (w+ g 0xD00) 0)) (_i (@w1 20 (w+ g 0x41B) 128)) (_j (@w4 20 (w+ g 0x100) 0x8000000)) (_k (@cpu 0))
-                    (_l (@msr (@W.pmr) 0xF0)) (_m (@msr (@W.bpr1) 0)) (_n (@msr (@W.icctl) 0)) (_o (@msr (@W.igrpen1) 1)) (_p (@cpu 1)) (n (@now)) (_q (@tm.at n)))      ; with ICC_CTLR 0 one write ends an interrupt
-                (@tm.comes (w+ n (ushr (@s8 (@ST_TIMER_HZ)) 3))))))))))
+          (let ((_d (@cs8 (@JOB_GICR) (w+ (@s8 (@ST_GICR)) $0)))) (if (! (@gic.redist 0x8000000)) false (let ((_e (@gic.here))) (@tm.works))))))))
 ; 1 when an interrupt of the timer has arrived. Everything else that the firmware left on goes off.
 fn out.timer_init()->I:
   (let ((_a (@p4 (@ST_TIMER_IRQ) 0)) (_b (@msr (@W.vctl) 0)) (n (@s8 (w+ (@ST_GICR) 8))))
     (if (if (== (band (@mrs (@R.pfr0)) 0xF000000) 0) true (| (== (@s8 (@ST_GICD)) 0) (| (== (@s8 (@ST_GICR)) 0) (< n 0x20000)))) 0      ; no registers of a GIC in the processor, or no place
-      (let ((_c (@msr (@W.sre) (bor (@mrs (@R.sre)) 7))) (_d (@cpu 1)))
-        (if (== (band (@mrs (@R.sre)) 1) 0) 0
-          (let ((p (@mrs (@R.mpidr))) (r (@gic.mine 0 (if (< n (@GICR_RANGE_MAX)) n (@GICR_RANGE_MAX)) (bor (band p 0xFFFFFF) (shl (band (ushr p 32) 255) 24)))) (on (if (< r 0) false (@gic.on r))))
-            (if on (let ((_e (@p4 (@ST_TIMER_IRQ) 1))) 1) 0))))))
+      (if (! (@gic.regs)) 0
+        (let ((r (@gic.mine 0 (@gic.range) (@gic.name (@mrs (@R.mpidr))))) (on (if (< r 0) false (@gic.on r))))
+          (if on (let ((_e (@p4 (@ST_TIMER_IRQ) 1))) 1) 0)))))
 
 ; ---- the loop: packets, jobs, time ----
 ; Nothing to do since $0. Sleeps for as long as bf.idle_us says, until the timer wakes the processor; its interrupt stays pending, masked, and is taken here. Without the timer's
@@ -55,7 +64,7 @@ fn turn(I)->I:
 ; rounds with nothing to do, packets, when there last was something to do. A job gets a slice when no packet waits, and after 64 packets even if there is always one more.
 fn round(I I I)->I ~ 0:
   (let ((_a (@tx.reaped)) (_b (@power)) (f (@out.ena_poll_rx)))
-    (if (!= f 0) (let ((n (@now)) (p (w+ $1 1)) (_c (if (== (band p 63) 0) (@jb.slice) 0)) (_d (@turn f)) (_e (@rx.refill))) (@round $0 p n))
-      (if (!= (@jb.slice) 0) (let ((n (@now)) (_f (@out.tcp_periodic_tick)) (_g (@out.idle_sleep n))) (@round $0 $1 n))
+    (if (!= f 0) (let ((n (@now)) (p (w+ $1 1)) (_c (if (== (band p 63) 0) (@co.turn) 0)) (_d (@turn f)) (_e (@rx.refill))) (@round $0 p n))
+      (if (if (!= (@rest.turn) 0) true (!= (@co.turn) 0)) (let ((n (@now)) (_f (@out.tcp_periodic_tick)) (_g (@out.idle_sleep n))) (@round $0 $1 n))
         (let ((c (w+ $0 1)) (_h (if (== (band c 63) 0) (@out.tcp_periodic_tick) 0)) (_i (@out.delay_us 20)) (_j (if (@out.idle_sleep $2) (@out.tcp_periodic_tick) 0))) (@round c $1 $2)))))      ; after a sleep rounds are rare
 fn out.os_main_loop()->I:(@round 0 0 (@now))

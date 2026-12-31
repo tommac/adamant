@@ -102,7 +102,7 @@ fn named1(S S {S I} I)->S:
 fn area(I)->(* I I I):
   (case $0
     (0 (tup 0 0 0x10000)) (1 (tup 0 0x10000 0x10000)) (2 (tup 0 0x20000 0x20000)) (3 (tup 0 0x40000 0x100000)) (4 (tup 0 0x180000 0xC0000)) (5 (tup 0 0x240000 0x2100000))
-    (6 (tup 0 0x141000 0x3E000)) (7 (tup 0 -0x80000 0x80000)) (8 (tup 1 0x6DB8 0x2000000)) (9 (tup 0 0x2640000 0x5800000)) (21 (tup 1 8 0x1000))
+    (6 (tup 0 0x141000 0x3E000)) (7 (tup 0 -0x80000 0x80000)) (8 (tup 1 0x6DB8 0x2000000)) (9 (tup 0 0x2640000 0x5800000)) (10 (tup 1 0x6DF0 0x10000)) (21 (tup 1 8 0x1000)) (22 (tup 1 0x6EF8 0x20000))
     (16 (tup 1 0x20 0x10000)) (17 (tup 1 0x10 0x10000)) (18 (tup 1 0x18 0x100000)) (19 (tup 1 0x3B80 0x10000)) (20 (tup 2 0x3B88 0x3B90))
     (_ (tup 0 0 0)))
 ; instructions without an operand
@@ -122,7 +122,7 @@ fn sysw()->[I]:
               (list I 3 4 1 1 0) (list I 3 4 0 0 0) (list I 3 4 0 0 5) (list I 3 4 14 0 3) (list I 3 4 12 9 5) (list I 3 4 12 11 0) (list I 3 4 1 1 3) (list I 3 4 2 1 0) (list I 3 4 1 1 1)
               (list I 3 4 1 1 4) (list I 3 4 1 1 5) (list I 3 4 1 1 6) (list I 3 4 3 1 4) (list I 3 4 3 1 5) (list I 3 4 12 0 0) (list I 3 4 1 1 2) (list I 3 4 14 1 0)
               (list I 3 0 10 2 0) (list I 3 0 2 0 2) (list I 3 0 2 0 1) (list I 3 0 1 0 0) (list I 3 5 10 2 0) (list I 3 5 2 0 2) (list I 3 5 2 0 0) (list I 3 5 2 0 1) (list I 3 5 1 0 0) (list I 3 4 1 0 0)
-              (list I 3 3 9 14 0) (list I 3 3 13 2 3))
+              (list I 3 3 9 14 0) (list I 3 3 13 2 3) (list I 3 0 12 11 5))
     (list I) @five 0xD5000000)
 fn five([I] [I] I)->[I]:(@w $0 (bor $2 (shl (@i.sys (@n $1 0) (@n $1 1) (@n $1 2) (@n $1 3) (@n $1 4)) 5)))
 ; Both operands known: so is the result, when it is small enough that no other rule of the operation matters.
@@ -263,8 +263,8 @@ fn build3(Mod)->(+ S (* Bytes S)):
         (d2 (fold (.1 $0) (tup z b"") @lay)) (d3 (fold (.2 $0) (tup z (.1 d2)) @lay)) (is (.0 (fold (.3 $0) (tup (map_new Bytes I) 0) @index))) (names (fold (.4 $0) (map_new S I) @alias "" is))
         (outs (fold (.4 $0) (list S) @picked "out.")) (ins (fold (.4 $0) (list S) @abroads))
         (cx (tup (.3 $0) 0 (list M (@mod0) (tup (.1 t1) (.0 d2) (.0 d3) is (fold (.4 $0) (map_new Bytes I) @rawno (@raws)))) (fold (.4 $0) names @abroad "" is) 0))
-        (r (@reach (.0 t1) cx (fold (map (@ws2 outs (list S "kernel.main" "exc.el1" "boot.start" "trap")) @rtn cx) (tup z (map_new I B)) @visit) 0 (list F))) (fns (.1 r)) (tys (.0 (.0 r)))
-        (en (fold fns (tup (map_new I I) 0) @enter)) (ent (.0 en)) (tl (@labof (@rt cx "trap") ent)) (ls (map (map (@ws2 outs (list S "exc.el1" "boot.start")) @rtn cx) @labof ent))
+        (r (@reach (.0 t1) cx (fold (map (@ws2 outs (list S "kernel.main" "core.main" "exc.el1" "boot.start" "trap")) @rtn cx) (tup z (map_new I B)) @visit) 0 (list F))) (fns (.1 r)) (tys (.0 (.0 r)))
+        (en (fold fns (tup (map_new I I) 0) @enter)) (ent (.0 en)) (tl (@labof (@rt cx "trap") ent)) (ls (map (map (@ws2 outs (list S "core.main" "exc.el1" "boot.start")) @rtn cx) @labof ent))
         (e (fold fns (tup z (.1 d3)) @emit2 (tup tys ent (list I tl tl tl tl tl tl tl tl) cx))) (data (@zeros (.1 e) (band (- 0 (bytes_len (.1 e))) 15)))
         (len (.1 (fold (.0 e) (tup z (list_len (@start 0 0 0 0 ls))) @pos))) (size (@up (* 4 len) 16)) (all (@ws (@start size (bytes_len data) 0 0 ls) (.0 e))) (lb (.0 (fold all (tup z 0) @pos)))
         (fx (fold all (tup b"" 0 0) @fix lb)) (code (.0 fx)))

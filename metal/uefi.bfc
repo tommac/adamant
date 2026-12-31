@@ -32,7 +32,7 @@ fn boot.start(I I I)->I:
 fn boot.over(I)->I:(let ((_a (@wipe 0 (+ (@ST_PROGRAM) (@PRG_ROOT)) 32)) (_b (@wipe 0 (@ST_DRBG_KEY) 32))) $0)
 ; $0 ImageHandle, $1 SystemTable, $2 BootServices, $3 = where the memory begins
 fn boot.on(I I I I)->I:
-  (let ((_a (@p8 (@ST_WS_BASE) $3)) (i (w- (band (@at._start) -4096) 4096)) (_b (@p8 (@ST_EFI_IMAGE_BASE) i)) (_c (@p8 (@ST_EFI_IMAGE_SIZE) (w- (band (w+ (@at.image_end) 4095) -4096) i)))      ; the page of the header too
+  (let ((_a (@p8 (@ST_WS_BASE) $3)) (_z (@p8 (@ST_SLOT) (@va 0 0 8))) (i (w- (band (@at._start) -4096) 4096)) (_b (@p8 (@ST_EFI_IMAGE_BASE) i)) (_c (@p8 (@ST_EFI_IMAGE_SIZE) (w- (band (w+ (@at.image_end) 4095) -4096) i)))      ; the page of the header too
         (_d (@p4 (@ST_PSCI_USE_HVC) 1)) (_e (@p4 (@ST_SMP_CORES) 1)) (_f (@acpi.look $1)) (_g (@pci.look $2)) (_h (@out.uefi_job_memory $2)))
     (if (== (@out.uefi_collect_entropy $1 $2) 0) -1
       (if (! (@seal.load $1 $2)) -1
@@ -61,7 +61,7 @@ fn acpi.tables(I I I)->I ~ 0:
     (let ((t (@fw.r8 $0)) (k (if (== t 0) 0 (@fw.r4 t))) (_a (case k (0x50434146 (@acpi.facp t)) (0x43495041 (@acpi.madt t)) (0x52435053 (@acpi.spcr t)) (_ 0))))
       (@acpi.tables (w+ $0 8) (- $1 1) (if (== k 0x50434146) t $2))))
 ; FACP: does the machine have PSCI, and by which instruction?
-fn acpi.facp(I)->I:(if (< (@fw.r4 (w+ $0 4)) 132) 0 (let ((b (@fw.r2 (w+ $0 129)))) (if (== (band b 1) 0) 0 (@p4 (@ST_PSCI_USE_HVC) (band (shr b 1) 1)))))
+fn acpi.facp(I)->I:(if (< (@fw.r4 (w+ $0 4)) 132) 0 (let ((b (@fw.r2 (w+ $0 129)))) (if (== (band b 1) 0) 0 (let ((_a (@cs4 (@JOB_PSCI) 1))) (@p4 (@ST_PSCI_USE_HVC) (band (shr b 1) 1))))))
 ; SPCR: the console
 fn acpi.spcr(I)->I:
   (let ((a (@fw.r8 (w+ $0 44))))
@@ -77,9 +77,13 @@ fn madt.one(I I I)->I:
   (case $1
     (12 (if (< $2 24) 0 (if (< (@fw.r1 (w+ $0 20)) 3) 0 (@p8 (@ST_GICD) (@fw.r8 (w+ $0 8))))))
     (14 (if (| (< $2 16) (!= (@s8 (@ST_GICR)) 0)) 0 (let ((_a (@p8 (@ST_GICR) (@fw.r8 (w+ $0 4))))) (@p8 (+ (@ST_GICR) 8) (@fw.r4 (w+ $0 12))))))
-    (11 (if (< $2 76) 0 (if (!= (band (bxor (@fw.r8 (w+ $0 68)) (@mrs (@R.mpidr))) 0xFFFFFF) 0) 0
+    (11 (if (< $2 76) 0 (if (!= (band (bxor (@fw.r8 (w+ $0 68)) (@mrs (@R.mpidr))) 0xFF00FFFFFF) 0) (@madt.other (band (@fw.r4 (w+ $0 12)) 1) (band (@fw.r8 (w+ $0 68)) 0xFF00FFFFFF) (@fw.r8 (w+ $0 60)))
           (let ((a (@fw.r8 (w+ $0 60)))) (if (== a 0) 0 (let ((_a (@p8 (@ST_GICR) a))) (@p8 (+ (@ST_GICR) 8) 0x20000)))))))
     (_ 0))
+; Another processor that could run jobs: can it be used, which one, its redistributor if it has one of its own there
+fn madt.other(I I I)->I:
+  (let ((n (@cg4 (@JOB_CORES))) (at (w+ (+ (@ST_JOB) (@JOB_CORE_AT)) (shl n 4))))
+    (if (| (== $0 0) (>= n (@JOB_MOST))) 0 (let ((_a (@w8 0 at $1)) (_b (@w8 0 (w+ at 8) $2))) (@cs4 (@JOB_CORES) (w+ n 1)))))
 ; Without an SPCR: the memory of the device ARMH0011 (PL011) in the DSDT, whose code is searched and not run. $0 = FACP
 fn dsdt.look(I)->I:
   (let ((x (if (< (@fw.r4 (w+ $0 4)) 148) 0 (@fw.r8 (w+ $0 140)))) (d (if (!= x 0) x (@fw.r4 (w+ $0 40)))) (l (if (== d 0) 0 (@fw.r4 (w+ d 4))))) (if (< l 64) 0 (@dsdt.name (w+ d 36) (w+ d (- l 24)))))
@@ -240,11 +244,19 @@ fn out.uefi_read_clock(I)->I:
   (let ((_a (@ps8 (@PRG_UNIX_MS) 0)) (_b (@wipe 0 (@ST_ROOM) 16)) (r (@fw.r8 (w+ $0 0x58))) (f (if (== r 0) 0 (@fw.r8 (w+ r 0x18)))))      ; RuntimeServices->GetTime
     (if (== f 0) 0 (if (!= (@fw.do f (@va 0 (@ST_ROOM) 16) 0 0 0) 0) 0
       (let ((n (@now)) (_c (@ps8 (@PRG_UNIX_MS) (w* (@bf.efi_unix (@s8 (@ST_ROOM)) (shr (shl (@s2 (w+ (@ST_ROOM) 12)) 48) 48)) 1000)))) (@ps8 (+ (@PRG_UNIX_MS) 8) n)))))      ; and the counter then, see prog_init
-; Memory for jobs: the largest of 1024, 512, 256 and 128 MiB that there is, and what it takes to start at 2 MiB. $0 = AllocatePages, pages
+; $1 pages from a multiple of 2 MiB on, 0 = there are none left: $0 = AllocatePages
+fn job.block(I I)->I:
+  (let ((_a (@p8 (@ST_ROOM) 0)) (m (- (@JOB_BLOCK) 1))) (if (!= (@fw.do $0 0 2 (w+ $1 512) (@va 0 (@ST_ROOM) 8)) 0) 0 (band (w+ (@s8 (@ST_ROOM)) m) (bxor -1 m))))
+; Memory for jobs: the largest of 1024, 512, 256 and 128 MiB that there is
 fn job.memory(I I)->I ~ 0:
   (if (< $1 0x8000) 0
-    (let ((_a (@p8 (@ST_ROOM) 0)))
-      (if (!= (@fw.do $0 0 2 (w+ $1 512) (@va 0 (@ST_ROOM) 8)) 0) (@job.memory $0 (ushr $1 1))
-        (let ((m (- (@JOB_BLOCK) 1)) (_b (@js8 (@JOB_BASE) (band (w+ (@s8 (@ST_ROOM)) m) (bxor -1 m))))) (@js8 (@JOB_ARENA_BYTES) (w- (shl $1 12) (@JOB_ARENA_OFF)))))))
+    (let ((b (@job.block $0 $1)))
+      (if (== b 0) (@job.memory $0 (ushr $1 1)) (let ((_a (@cs8 (@JOB_BASE) b)) (_b (@cs8 (@JOB_ARENA_BYTES) (w- (shl $1 12) (@JOB_ARENA_OFF))))) (if (== (@cg4 (@JOB_PSCI)) 0) 0 (@job.more $0 $1 b 0))))))
+; The same once more for every other processor, never less: what a job may use must not depend on where it runs. $2 = the next one, $3 = how many there are.
+; In each the part that its processor has for itself is made ready while all memory can be reached. That processor sees it with its MMU off, so nothing of it may stay in a cache.
+fn job.more(I I I I)->I ~ 0:
+  (if (| (== $2 0) (>= $3 (@cg4 (@JOB_CORES)))) 0
+    (let ((w (w+ $2 (@JOB_CPU_OFF))) (_a (@fw.zeros w (@JOB_CPU_BYTES))) (_b (@words (w+ w (@WS_EL0_CODE_OFF)) (@step.stubs) (@EL0_STUBS_BYTES))) (_c (@clean w (@JOB_CPU_BYTES))) (_d (@w8 0 (w+ (+ (@ST_JOB) (@JOB_BLOCK_AT)) (shl $3 3)) $2)) (_e (@cs4 (@JOB_BLOCKS) (w+ $3 1))))
+      (@job.more $0 $1 (if (>= (+ $3 1) (@cg4 (@JOB_CORES))) 0 (@job.block $0 $1)) (+ $3 1))))
 ; if there is a timer that can end a slice: $0 = BootServices
 fn out.uefi_job_memory(I)->I:(if (== (@s8 (@ST_GICR)) 0) 0 (@job.memory (@fw.r8 (w+ $0 0x28)) 0x40000))

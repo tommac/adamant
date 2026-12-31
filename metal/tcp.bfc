@@ -146,7 +146,7 @@ fn tcp.hello(I)->I:(@tcp.bare $0 (@f4 $0 (@TCS_SND_UNA)) 18)
 fn tcp.open()->I:
   (let ((who (@s4 (@ST_SEG_SRC))) (c (@tcp.count who 0 0)) (n (@now)) (b (@tcp.best who (shl (@bf.tcp_over_share (@low c) (ushr c 32)) 9) n 0 0x400 0)))
     (if (>= b 0x400) (@fw.dropped)
-      (let ((i (band b 15)) (t (@t.at i)) (x (ushr t 1)) (_a (@wipe 0 t 64)) (_b (@w4 0 (w+ (w+ (@ST_PROGRAM) (@PRG_NEED)) (shl i 2)) 0)) (_c (@wipe 0 (w+ x (@TCX_SINCE)) 32)) (_d (@g4 t (@TCS_PEER_IP) who)) (ports (@s4 (@ST_SEG_PORTS))) (_e (@g4 t (@TCS_PEER_PORT) ports))
+      (let ((i (band b 15)) (t (@t.at i)) (x (ushr t 1)) (_a (@wipe 0 t 64)) (_b (@w4 0 (w+ (w+ (@ST_PROGRAM) (@PRG_NEED)) (shl i 2)) 0)) (_r (@rest.off i)) (_c (@wipe 0 (w+ x (@TCX_SINCE)) 32)) (_d (@g4 t (@TCS_PEER_IP) who)) (ports (@s4 (@ST_SEG_PORTS))) (_e (@g4 t (@TCS_PEER_PORT) ports))
             (tls (== (ushr ports 16) 443)) (_f (@g1 t (@TCS_IS_TLS) (if tls 1 0))) (_g (if tls (@asm.tls13_session_reset i) 0)) (s (@tcp.first t)) (_h (@g4 t (@TCS_SND_UNA) s)) (_i (@g4 t (@TCS_SND_NXT) (w+ s 1))) (_j (@w4 0 (w+ x (@TCX_SND_MAX)) (w+ s 1)))
             (_k (@g4 t (@TCS_RCV_NXT) (w+ (@s4 (@ST_SEG_SEQ)) 1))) (w (@s4 (@ST_SEG_WND))) (_l (@g2 t (@TCS_PEER_WND) w)) (_m (@w2 0 (w+ x (@TCX_MAX_WND)) w)) (n2 (@now)) (_n (@w8 0 (w+ t (@TCS_LAST_TICK)) n2)) (_o (@y8 t (@TCX_SINCE) n2)) (_p (@y8 t (@TCX_HEARD) n2))
             (_q (@g4 t (@TCS_STATE) 1)))
@@ -190,18 +190,51 @@ fn tx.room(I I)->I:
 fn out.tx_room(I I)->I:(@tx.room (band $0 15) (@low $1))
 ; The request can't be answered yet, and never when no more comes
 fn tcp.wants(I)->I:(if (!= (@seg.fin) 0) (@tcp.close $0) (@tcp.ack $0))
+; ---- requests that wait for a job ----
+; The program can say that a request has to wait until a job has ended. It stays where it is, everybody else is served meanwhile, and the program is asked again when a job has ended, or
+; when it has waited long enough: then it answers what there is.
+fn rest.at(I)->I:(w+ (@ST_REST) (shl $0 3))
+fn rest.off(I)->I:(@w8 0 (@rest.at $0) 0)
+fn rest.count(I I)->I ~ 0:(if (>= $0 (@TCP_MAX_SLOTS)) $1 (@rest.count (+ $0 1) (if (== (@l8 0 (@rest.at $0)) 0) $1 (+ $1 1))))
+; May the request in slot $0 wait? Not when its client will send nothing any more, for that can mean that it does not listen either
+fn rest.may(I)->B:
+  (let ((t (@t.at $0)) (since (@l8 0 (@rest.at $0))) (n (@now)) (bye (if (== (@f1 t (@TCS_IS_TLS)) 0) 0 (band (@l4 5 (w+ (@b.tls $0) (@TLSS_FLAGS))) 4))))
+    (if (| (!= bye 0) (!= (@seg.fin) 0)) false
+      (if (!= since 0) (< (w- n since) (w* (@REST_SECONDS) (@hz))) (if (< (@rest.count 0 0) (@REST_MOST)) (< (w- n (@x8 t (@TCX_SINCE))) (w* 11 (@hz))) false))))
+; The one in slot $0 waits from now on, if it does not already
+fn rest.on(I)->I:(if (== (@l8 0 (@rest.at $0)) 0) (@w8 0 (@rest.at $0) (@now)) 0)
+; Those that have waited long enough: $0 = next, $1 = so far
+fn rest.late(I I)->I ~ 0:
+  (if (>= $0 (@TCP_MAX_SLOTS)) $1 (let ((s (@l8 0 (@rest.at $0)))) (@rest.late (+ $0 1) (if (if (== s 0) false (>= (w- (@now) s) (w* (@REST_SECONDS) (@hz)))) (bor $1 (shl 1 $0)) $1))))
+; Nothing has arrived, and the request in slot $0 is asked again. 1 = it was answered
+fn rest.ask(I)->I:
+  (let ((t (@t.at $0)) (l (@f4 t (@TCS_RX_LEN))))
+    (if (| (| (== (@l8 0 (@rest.at $0)) 0) (< (@f4 t (@TCS_STATE)) 2)) (| (== l 0) (!= (bor (@f4 t (@TCS_TX_LEN)) (@f1 t (@TCS_SEND_FIN))) 0))) (let ((_a (@rest.off $0))) 0)
+      (if (== (@f1 t (@TCS_IS_TLS)) 0) (@tcp.answer t $0 l) (@tcp.sent t (@asm.tls13_on_tcp_data $0 (@va 2 0 0) 0 (@b.addr (@b.tx $0)))))))
+fn rest.first(I I)->I ~ 0:(if (!= (band (ushr $0 $1) 1) 0) $1 (@rest.first $0 (+ $1 1)))
+; In every round of the main loop: one of those that are due is asked again. 1 = one was
+fn rest.turn()->I:
+  (let ((d (@s4 (@ST_REST_DUE))) (n (@now)))
+    (if (!= d 0) (let ((i (@rest.first d 0)) (_a (@p4 (@ST_REST_DUE) (band d (- d 1)))) (_b (@p4 (@ST_SEG_FLAGS) 0)) (_c (@rest.ask i))) 1)
+      (if (< (w- n (@s8 (@ST_REST_NEXT))) 0) 0
+        (let ((_a (@p8 (@ST_REST_NEXT) (w+ n (ushr (@hz) 11))))) (if (== (@rest.count 0 0) 0) 0 (let ((_b (@p4 (@ST_REST_DUE) (if (@jb.any 2 0) 0xFFFF (@rest.late 0 0))))) 0))))))
 ; Port 443: the answer is sealed right into the buffer of this connection, or into a long one that it takes. 1 = send and stay, 2 and 3 = then close
 fn tcp.sealed(I I I)->I:
   (let ((r (@asm.tls13_on_tcp_data $1 (@va 2 (@s4 (@ST_SEG_DATA)) $2) $2 (@b.addr (@b.tx $1)))))
-    (if (== r 0) (@tcp.wants $0)
-      (let ((stay (== r 1)) (_a (if stay 0 (@g4 $0 (@TCS_RX_LEN) 0)))) (@tcp.queue $0 (@s8 (@ST_TLS_OUT_AT)) (@s4 (@ST_TLS_OUT_LEN)) (if stay (@seg.fin) 1)))))
+    (if (== r 0) (@tcp.wants $0) (@tcp.sent $0 r)))
+fn tcp.sent(I I)->I:
+  (if (== $1 0) 0 (let ((stay (== $1 1)) (_a (if stay 0 (@g4 $0 (@TCS_RX_LEN) 0))) (_b (@tcp.queue $0 (@s8 (@ST_TLS_OUT_AT)) (@s4 (@ST_TLS_OUT_LEN)) (if stay (@seg.fin) 1)))) 1))
 ; Port 80: $2 bytes more of the request in the buffer of connection $1, which has room for 131056
 fn tcp.plain(I I I)->I:
   (let ((b (@b.rx $1)) (had (@f4 $0 (@TCS_RX_LEN))) (all (+ had $2)) (fits (<= all 131056)) (n (if fits all 131057)) (_a (@g4 $0 (@TCS_RX_LEN) n)) (_b (if fits (let ((_b1 (@move 5 (w+ b had) 2 (@s4 (@ST_SEG_DATA)) $2))) (@w1 5 (w+ b n) 0)) 0)))
-    (if (== (@out.http_check_complete (@b.addr b) n) 0) (@tcp.wants $0)
-      (let ((_c (@g4 $0 (@TCS_RX_LEN) 0)) (p (@b.plain)) (r (@low (@out.beacon_handle_http (@b.addr b) n (@b.addr p) 0))) (m (if (> r (@HTTP_RESP_MAX)) 0 r)) (to (@tx.room $1 m)))
-        (if (!= to 0) (let ((_d (@move 5 (@b.of to) 5 p m))) (@tcp.queue $0 to m 1))
-          (let ((k (@low (@out.http_say_busy (@b.addr p)))) (own (@b.tx $1)) (_e (@move 5 own 5 p k))) (@tcp.queue $0 (@b.addr own) k 1))))))
+    (if (== (@tcp.answer $0 $1 n) 0) (@tcp.wants $0) 0))
+; the answer to the $2 bytes there are; 0 = there is none yet
+fn tcp.answer(I I I)->I:
+  (let ((b (@b.rx $1)))
+    (if (== (@out.http_check_complete (@b.addr b) $2) 0) 0
+      (let ((_c (@g4 $0 (@TCS_RX_LEN) 0)) (p (@b.plain)) (r (@low (@out.beacon_handle_http (@b.addr b) $2 (@b.addr p) 0))) (m (if (> r (@HTTP_RESP_MAX)) 0 r)) (to (@tx.room $1 m)))
+        (if (!= to 0) (let ((_d (@move 5 (@b.of to) 5 p m)) (_e (@tcp.queue $0 to m 1))) 1)
+          (let ((k (@low (@out.http_say_busy (@b.addr p)))) (own (@b.tx $1)) (_e (@move 5 own 5 p k)) (_f (@tcp.queue $0 (@b.addr own) k 1))) 1)))))
 fn tcp.data(I)->I:
   (let ((l (@s4 (@ST_SEG_LEN))) (_a (@g4 $0 (@TCS_RCV_NXT) (w+ (@f4 $0 (@TCS_RCV_NXT)) (w+ l (@seg.fin))))) (i (@t.nr $0))) (if (== (@f1 $0 (@TCS_IS_TLS)) 0) (@tcp.plain $0 i l) (@tcp.sealed $0 i l)))
 ; A segment of a connection. The state of its slot decides, and nothing is written before the decision.
@@ -214,7 +247,7 @@ fn tcp.known(I)->I:
       (1 (@tcp.refuse))
       (3 (@tcp.ack $0))
       (4 (@tcp.data $0))
-      (5 (let ((_c (@tcp.ended $0))) (@tcp.close $0)))
+      (5 (let ((_c (@tcp.ended $0))) (if (!= (@rest.ask (@t.nr $0)) 0) 0 (@tcp.close $0))))      ; it says no more: what waits for a job is answered with what there is
       (6 (@tcp.hello $0))
       (7 (@tcp.challenge $0))
       (8 (let ((_d (@tcp.ended $0))) (@tcp.ack $0)))

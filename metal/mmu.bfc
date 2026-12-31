@@ -29,7 +29,9 @@ fn out.mmu_map_range_checked(I I I I)->I:
 ; low-latency queue and nvme_init look at the length before they touch it, and do without the device.
 fn pt.bar(I I I I)->I:(if (| (== $1 0) (== $2 0)) 1 (@out.mmu_map_range_checked $0 $1 (if (| (< $2 0) (> $2 $3)) $3 $2) 4))
 ; a part of the workspace: tables, where it starts and ends there, kind
-fn pt.part(I I I I)->I:(@out.mmu_map_range_checked $0 (w+ (@s8 (@ST_WS_BASE)) $1) (w- $2 $1) $3)
+fn pt.part(I I I I)->I:(@pt.of $0 (@s8 (@ST_WS_BASE)) $1 $2 $3)
+; the same of the one at $1
+fn pt.of(I I I I I)->I:(@out.mmu_map_range_checked $0 (w+ $1 $2) (w- $3 $2) $4)
 ; What is not named here stays unmapped: the guard below the kernel's stack, the first generation of the checked code, and what is around the memory of EL0.
 fn pt.workspace(I)->B:
   (if (== (@pt.part $0 (@WS_STACK_BASE) (@WS_STACK_TOP) 3) 0) false (if (== (@pt.part $0 (@WS_STAGE2_OFF) (@WS_STATE_OFF) 1) 0) false (if (== (@pt.part $0 (@WS_STATE_OFF) (@WS_NVME_OFF) 3) 0) false
@@ -66,15 +68,18 @@ fn el2.leave(I)->I:
         (@step.down))
       (let ((_a (@msr (@W.cptr) (shl 3 20))) (_b (@msr (@W.cnthctl) (shl 3 10))) (_c (@msr (@W.mair12) (@el1.mair))) (_d (@msr (@W.tcr12) (@el1.tcr))) (_e (@msr (@W.ttbr012) $0)) (_f (@msr (@W.ttbr112) 0)) (_g (@msr (@W.sctlr12) (@el1.sctlr))))
         (@step.down))))
+; Does this processor translate with the tables $0, at EL1, with everything as it was told? 0 = no
+fn mmu.holds(I)->I:
+  (let ((ok (@bf.mmu_active_ok (@mrs (@R.sctlr)) (bxor (@mrs (@R.ttbr0)) $0) (bxor (@mrs (@R.tcr)) (@el1.tcr)) (bxor (@mrs (@R.mair)) (@el1.mair))))) (if (== (@mrs (@R.current)) 4) (band ok 0xFFFFFFFF) 0))
 ; Makes the tables, installs them, goes on at EL1 and looks at what the processor holds. 1 only if all of it worked. It is entered at EL1 or EL2 with the firmware's MMU on.
 fn out.mmu_init_strict_wx()->I:
   (let ((_a (@p4 (@ST_MMU_WX_ACTIVE) 0)) (_b (@p4 (@ST_PT_NEXT_PAGE) 0)) (_c (@p4 (@ST_MMU_PTE_CHECKED) 0)) (t (@pt.new)) (_d (@p8 (@CPU_TTBR) t)))
     (if (== t 0) 0 (if (! (@pt.image t)) 0 (if (! (@pt.workspace t)) 0 (if (! (@pt.devices t)) 0 (if (== (@jb.tables t) 0) 0
-      (let ((_e (@p4 (@ST_RT_READY) (@rt.map t)))      ; last: if the firmware's memory does not fit, only its variables are lost
+      (let ((_e (@p4 (@ST_RT_READY) (@rt.map t))) (_z (@co.tables t))      ; last: if the firmware's memory does not fit, only its variables are lost, and without room for more tables the jobs run here
             ; what was written so far has to be visible to walks, to instruction fetches and to devices, whatever type of memory it is from now on
             (_f (@clean (@s8 (@ST_WS_BASE)) (@WS_ZERO_BYTES))) (_g (@clean (@s8 (@ST_EFI_IMAGE_BASE)) (@s8 (@ST_EFI_IMAGE_SIZE))))
             (_h (if (== (@s4 (@CPU_ENTRY_CLASS)) 2) (@el2.leave t) (@step.mmu t (@el1.mair) (@el1.tcr) (@el1.sctlr)))) (_i (@out.cpu_init_el1))
-            (ok (@bf.mmu_active_ok (@mrs (@R.sctlr)) (bxor (@mrs (@R.ttbr0)) t) (bxor (@mrs (@R.tcr)) (@el1.tcr)) (bxor (@mrs (@R.mair)) (@el1.mair)))) (r (if (== (@mrs (@R.current)) 4) (band ok 0xFFFFFFFF) 0)) (_j (@p4 (@ST_MMU_WX_ACTIVE) r)))
+            (r (@mmu.holds t)) (_j (@p4 (@ST_MMU_WX_ACTIVE) r)))
         r)))))))
 
 ; ---- the firmware's memory that outlives it: code and data of its services ----

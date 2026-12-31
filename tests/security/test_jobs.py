@@ -1,4 +1,5 @@
 """Jobs (metal/jobs.bfc): a second program at EL0 gets a task, a part of the memory and of the time, and nothing else, whatever it does.
+On a machine with several processors each job has one of its own (metal/cores.bfc, test_cores.py), and the last test here does all of it once more on a machine with one.
 
 The hostile job is tests/bare/probe.S, which only the image for tests has, as the last of its programs. The simulator checks the page tables of every machine
 that starts (tools/sim.py, _enforce_job_tables); here the processor has to refuse what they refuse.
@@ -16,16 +17,25 @@ TIME, FAULT = 65, 66
 CLEAN, READ, WRITE, JUMP, SPIN, CALL, FILL, SCAN, STACK, CLOCK, TRAP, TWICE, AGAIN, ROUNDS, OTHER = range(15)
 
 
+ALWAYS: dict = {}           # what every machine of these tests has
+
+
 class Machine(ProgramMachine):
     def __init__(self, jobs: int = 128, **more):
-        super().__init__(jobs=jobs, **more)
+        super().__init__(**{"jobs": jobs, **ALWAYS, **more})
         if self.sim.backend != "hvf":
             raise Skip("needs an interrupt controller")
 
     def look(self, us: int | None = None) -> dict:
+        """What the job that started last is at, or the first place when none has started"""
+        return max(self.places(us), key=lambda p: (p["number"] == p["jobs"], p["ready"], p["state"]))
+
+    def places(self, us: int | None = None) -> list[dict]:
         s = self.tell(b"Jl" + (b"" if us is None else struct.pack("<I", us)))
-        check(len(s) == 64, f"what the job is at: {s!r}")
-        return dict(zip(("state", "why", "us", "bytes", "arena", "tool", "jobs", "left", "tools", "ready"), struct.unpack("<IIQQQIIQII8x", s)))
+        check(len(s) == 7 * 64, f"what the jobs are at: {s!r}")
+        p = [dict(zip(("state", "why", "us", "bytes", "arena", "tool", "number", "left", "tools", "ready", "jobs", "places"), struct.unpack_from("<IIQQQIIQIIII", s, at))) for at in range(0, len(s), 64)]
+        check(not any(s[64 * p[0]["places"] :]), "places that are not there have something to tell")
+        return p[: max(1, p[0]["places"])]
 
     def start(self, task: bytes, tool: int | None = None, seconds: int = 20, before: int = 0) -> bool:
         tool = self.look()["tools"] - 1 if tool is None else tool
@@ -39,16 +49,29 @@ class Machine(ProgramMachine):
         return at
 
     def answer(self, start: int = 0, size: int | None = None) -> bytes:
-        return self.tell(b"Jt" + struct.pack("<QQ", start, self.look()["bytes"] if size is None else size))
+        at = self.look()
+        return self.tell(b"Jt" + struct.pack("<QQQ", at["jobs"], start, at["bytes"] if size is None else size))
+
+    def end(self, number: int = 0) -> bool:
+        return self.tell(b"Je" + struct.pack("<Q", number)) == b"ok"
 
     def probe(self, op: int, a: int = 0, b: int = 0, **more) -> tuple[int, int | None]:
         """(why it ended, what it got)"""
         check(self.start(struct.pack("<QQQ", op, a, b), **more), f"the job {op} did not start")
         at = self.wait()
-        return at["why"], struct.unpack("<q", self.answer())[0] if at["bytes"] == 8 else None
+        got = struct.unpack("<q", self.answer())[0] if at["bytes"] == 8 else None
+        check(self.end(at["number"]), "its place is not free")       # so the next one runs in the same place
+        return at["why"], got
 
     def job(self, name: str, size: int = 8) -> int:
-        return int.from_bytes(self.kernel_read(self.sim.state_at + Q["ST_JOB"] + Q[name], size), "little")
+        return int.from_bytes(self.kernel_read(self.place() + Q["ST_JOB"] + Q[name], size), "little")
+
+    def place(self) -> int:
+        """The STATE of the processor that has the job that started last"""
+        at = self.sim.state_at + Q["ST_JOB"]
+        n, last = (int.from_bytes(self.kernel_read(at + Q[k], 4), "little") for k in ("JOB_SLOTS", "JOB_STARTS"))
+        places = struct.unpack(f"<{n}Q", self.kernel_read(at + Q["JOB_AT"], 8 * n))
+        return next((p for p in places if int.from_bytes(self.kernel_read(p + Q["ST_JOB"] + Q["JOB_NUMBER"], 4), "little") == last), places[0])
 
     def alive(self) -> None:
         check(self.http("GET", "/health")[0] in (200, 404), "the machine does not answer")
@@ -124,7 +147,7 @@ def test_j05_nothing_of_a_job_is_left_for_the_next():
         check((why, got) == (0, 0), f"the next job finds what the last one wrote: {why}, {got}")
     check(m.start(struct.pack("<QQQ", FILL, 0x77, 0)), "the job did not start")
     m.sim.run_for(0.002)
-    check(m.tell(b"Je") == b"ok" and m.look()["state"] == 0 and m.answer(size=1) == b"no", "a job that was given up is still there")
+    check(m.end() and m.look()["state"] == 0 and m.answer(size=1) == b"no", "a job that was given up is still there")
     check(m.probe(SCAN) == (0, 0), "the next job finds what one that was given up wrote")
 
 
@@ -142,16 +165,18 @@ def test_j07_what_starts_and_what_does_not():
     task, n = struct.pack("<QQQ", SPIN, 0, 0), m.look()["tools"]
     for what, ok in (("no task", m.start(b"")), ("a program that is not there", m.start(task, tool=n)), ("no time", m.start(task, seconds=0)), ("more than an hour", m.start(task, seconds=3601))):
         check(not ok, f"a job with {what} starts")
-    check(m.look()["jobs"] == 0 and m.start(task, seconds=3600) and not m.start(task), "a second job starts beside the first")
+    places = m.look()["places"]
+    check(m.look()["jobs"] == 0 and places == (1 if m.sim.cores == 1 else 3), f"{places} jobs at the same time")
+    check(all(m.start(task, seconds=3600) for _ in range(places)) and not m.start(task) and m.look()["jobs"] == places, "more jobs run than there are places")
     check(m.answer(size=0) == b"no", "a job that runs has an answer")
-    check(m.tell(b"Je") == b"ok" and m.start(struct.pack("<QQQ", CLEAN, 0, 0)), "no job starts after one that was given up")
+    check(m.end() and m.start(struct.pack("<QQQ", CLEAN, 0, 0)), "no job starts after one that was given up")
     m.wait()
     check(m.answer(0, 8) == bytes(8) and m.answer(4, 4) == bytes(4) and m.answer(4, 5) == b"no" and m.answer(9, 0) == b"no" and m.answer(2**63, 1) == b"no", "parts of an answer")
     m.reboot()
     check(m.look()["state"] == 0 and m.look()["jobs"] == 0, "a job outlives its machine")
     for why, more in (("memory", {"jobs": 0}), ("a timer", {"gic": "none"})):
         k = ProgramMachine(**{"jobs": 128, **more})
-        k.look, k.start = Machine.look.__get__(k), Machine.start.__get__(k)
+        k.places, k.look, k.start = (getattr(Machine, name).__get__(k) for name in ("places", "look", "start"))
         check(k.look()["ready"] == 0 and not k.start(task, tool=0), f"a machine without {why} for jobs has them")
         Machine.alive(k)
 
@@ -159,13 +184,13 @@ def test_j07_what_starts_and_what_does_not():
 def test_j09_a_look_can_wait_and_ends_with_the_job():
     m = Machine()
     check(m.look(200_000)["state"] == 0, "a look waits although there is no job")
-    check(m.start(struct.pack("<QQQ", ROUNDS, 1000, 0)) and m.look(250_000)["state"] == 2, "a look ends before a short job does")
+    check(m.start(struct.pack("<QQQ", ROUNDS, 1000, 0)) and m.look(250_000)["state"] == 2 and m.end(), "a look ends before a short job does")
     check(m.start(struct.pack("<QQQ", SPIN, 0, 0)), "the job did not start")
     began = time.monotonic()
     at = m.look(2**32 - 1)
     check(at["state"] == 1 and 100_000 < at["us"] < 300_000 and time.monotonic() - began < 10, f"a look has no end: {at}")
     check(m.look(0)["us"] - at["us"] < 20_000, "a look that shall not wait does")
-    check(m.tell(b"Je") == b"ok", "the job goes on")
+    check(m.end(), "the job goes on")
     m.alive()
 
 
@@ -179,7 +204,7 @@ def test_j10_the_sources_and_the_image_go_before_a_task():
     for before, want in ((0, task), (1, sources + task), (2, running + task), (3, sources + running + task)):
         check(m.start(task, before=before), f"no job starts with {before}")
         check(m.job("JOB_LEN") == len(want) and m.kernel_read(m.job("JOB_BASE"), len(want)) == want, f"what stands before the task with {before}")
-        check(m.tell(b"Je") == b"ok", "it goes on")
+        check(m.end(), "it goes on")
     for before in (4, 255):
         check(not m.start(task, before=before), f"a job starts with {before}")
     m.alive()
@@ -187,8 +212,16 @@ def test_j10_the_sources_and_the_image_go_before_a_task():
 
 def test_j08_the_most_memory_that_there_is():
     for mib in (128, 256, 512, 1024, 700):
-        m = Machine(jobs=mib)
+        m = Machine(jobs=mib, blocks=1 if mib > 512 else 2)
         most = max(k for k in (128, 256, 512, 1024) if k <= mib)
         check(m.look()["arena"] == (most << 20) - Q["JOB_ARENA_OFF"], f"{mib} MiB: {m.look()}")
         check(m.probe(WRITE, m.job("JOB_BASE") + (most << 20) - 8, 5) == (0, 5), "its last bytes")
     check(ProgramMachine(jobs=100).sim.ready_reached, "a machine with little memory does not start")
+
+
+def test_j11_a_machine_with_one_processor_does_it_all_as_well():
+    ALWAYS["cores"] = 1
+    for name, test in sorted(globals().items()):
+        if name.startswith("test_j") and not name.startswith(("test_j08", "test_j11")):
+            test()
+            check(not Machine().sim.started, "there is no other processor to start")

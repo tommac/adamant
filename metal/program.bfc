@@ -42,11 +42,11 @@ fn pr.reset(I)->I:
 fn out.prog_init()->I:
   (let ((w (@s8 (@ST_WS_BASE))) (_a (@ps8 (@PRG_ARENA) (@va 9 0 (@WS_ARENA_BYTES)))) (_b (@ps8 (@PRG_TOP) (w+ w (+ (@WS_PRG_STACK_OFF) (@WS_PRG_STACK_BYTES))))) (m (@pg8 (@PRG_UNIX_MS))) (h (@s8 (@ST_TIMER_HZ)))
         (_c (if (== m 0) 0 (@ps8 (@PRG_UNIX_MS) (w+ m (/ (w* (w- (@s8 (@ST_BOOT_TICKS)) (@pg8 (+ (@PRG_UNIX_MS) 8))) 1000) h)))))      ; the counter ran on until the kernel started
-        (t (!= (@out.timer_init) 0)) (_d (@js4 (@JOB_READY) (if (if t (!= (@jg8 (@JOB_BASE)) 0) false) 1 0))) (_e (if t 0 (@say b"5b5741524e5d207468652074696d65722063616e6e6f7420696e746572727570743a2061206d657373616765206d61792074616b6520616e792074696d650d0a00")))      ; it says [WARN] the timer cannot interrupt: a message may take any time
+        (t (!= (@out.timer_init) 0)) (_e (if t 0 (@say b"5b5741524e5d207468652074696d65722063616e6e6f7420696e746572727570743a2061206d657373616765206d61792074616b6520616e792074696d650d0a00")))      ; it says [WARN] the timer cannot interrupt: a message may take any time
         (_f (@ps8 (@PRG_LIMIT) (w* h 10)))      ; seconds of its own time for one message
         (_g (@ps8 (@PRG_START_STATE) (bor (if t 0x340 0x3C0) (bor (if (== (band (@mrs (@R.mmfr1)) 0xF00000) 0) 0 (shl 1 22)) (if (== (band (ushr (@mrs (@R.pfr0)) 48) 15) 0) 0 (shl 1 24))))))      ; EL0, only the timer may interrupt; PAN and DIT
-        (_h (@msr (@W.cpacr) (shl 3 20))))
-    (@cpu 1))
+        (_h (@msr (@W.cpacr) (shl 3 20))) (_i (@cpu 1)))
+    (@co.begin (if t 1 0)))
 
 ; ---- its calls ----
 fn pr.dma()->I:(@va 1 (@NVME_DMA_OFF) 4096)
@@ -112,8 +112,8 @@ fn pr.call(I I I I)->I:
     (18 (@pr.sign $1 $2 $3 (@pg8 24)))
     (19 (@jb.start $1 $2 $3 (@pg8 24)))
     (20 (@jb.look $1 $2 $3))
-    (21 (@jb.take $1 $2 $3))
-    (22 (@jb.end))
+    (21 (@jb.take $1 $2 $3 (@pg8 24)))
+    (22 (@jb.end $1))
     (_ -38))
 ; The time for this message is over, or the interrupt came too late to be one. Its collector keeps in its arena what it is at (216 and 224): the one moment when its state is in two places.
 ; That one it may end. False: it has to be started again.
@@ -190,9 +190,9 @@ fn pr.begin()->B:
             (_j (@move 0 (@hd 65) 0 (@ST_IMAGE_SHA256) 32)) (_k (@p1 (@hd 97) (@pg4 (@PRG_DISK)))) (_l (@move 0 (@hd 98) 0 (+ (@ST_PROGRAM) (@PRG_ROOT)) 32)) (_m (@p8 (@hd 130) (@s8 (@ST_SEAL_FLOOR)))) (_n (@move 0 (@hd 138) 0 (@ST_FLOOR_MAC) 32))
             (_o (@ps4 (@PRG_IID_SENT) l)) (_p (@move 0 (@hd 170) 0 (@ST_IID_STR) l)) (r (@out.prog_ask 0 0)) (_q (@wipe 0 (@hd 0) (@PRG_HEAD_BYTES))))
         (if (!= r 1) false (let ((_r (@pr.print (@pg8 (@PRG_ANSWER)) (@pg8 (@PRG_ANSWER_LEN))))) (@pr.identity))))))
-; 1 = it runs. Every barrier around EL0 was seen to hold, or nothing runs there; nobody waits for the rest of a request that the last run has seen.
+; 1 = it runs. Every barrier around EL0 was seen to hold, or nothing runs there; nobody waits for the rest of a request that the last run has seen, or for its jobs.
 fn out.prog_boot()->I:
-  (let ((_a (@ps4 (@PRG_READY) 0)))
+  (let ((_a (@ps4 (@PRG_READY) 0)) (_z (@jb.none 0)))
     (if (if (== (@s4 (@CPU_EL0_READY)) 0) false (let ((_b (@wipe 0 (+ (@ST_PROGRAM) (@PRG_NEED)) (* 4 (@TCP_MAX_SLOTS))))) (@pr.begin))) 1
       (let ((_c (@ps4 (@PRG_READY) 0)) (_d (@say b"5b50524f4752414d5d20646f6573206e6f742073746172740d0a00"))) 0)))      ; it says [PROGRAM] does not start
 ; the id of the instance came after the program had started
@@ -207,16 +207,16 @@ fn pr.kept(I I I)->I ~ 0:
 fn pr.request(I I)->I:
   (let ((s (ushr $0 17)) (nd (+ (+ (@ST_PROGRAM) (@PRG_NEED)) (shl s 2))) (t (@t.at s)) (tls (!= (@f1 t (@TCS_IS_TLS)) 0)))
     (if (< $1 (@l4 0 nd)) 0
-      (let ((_a (@w4 0 nd 0)) (f (bor (if tls 7 6) (if (== (@s4 (@ST_FLOOR_PENDING)) 0) 0 8)))      ; more can come; facts follow; the floor is behind
+      (let ((_a (@w4 0 nd 0)) (f (bor (bor (if tls 7 6) (if (== (@s4 (@ST_FLOOR_PENDING)) 0) 0 8)) (if (@rest.may s) 32 0)))      ; more can come; facts follow; the floor is behind; it may wait for a job
             (c (if tls (@pr.kept 0 s 0) 0)) (k (bor f (if tls (shl (band (@bf.tcp_keep (band c 0xFFFFFFFF) (@l1 0 (w+ (ushr t 1) (@TCX_KEPT))) (ushr c 32)) 0xFFFFFFFF) 4) 0))) (_b (@ps4 (@PRG_KEEP) k)) (_c (@pr.kind 72 78))
             (_d (@p1 (@hd 1) k)) (_e (@p8 (@hd 2) (@out.prog_uptime_us))) (_f (@p4 (@hd 10) (@f4 t (@TCS_PEER_IP)))) (_g (@p8 (@hd 14) (@s4 (@ST_MMU_PTE_CHECKED)))) (_h (@p8 (@hd 22) (@s4 (@ST_SMP_CORES)))) (_i (@p8 (@hd 30) (@s8 (@ST_TLS_HANDSHAKES))))
             (_j (@p8 (@hd 38) (@s8 (@ST_TLS_RECORDS_RX)))) (_k (@p8 (@hd 46) (@s8 (@ST_TLS_RECORDS_TX)))) (_l (@p8 (@hd 54) (@s8 (@ST_FW_DROPS))))
             (_m (@p4 (@hd 62) (w+ (@pg4 (@PRG_LOST)) (@pg4 (@PRG_STOPS))))) (_n (@p4 (@hd 66) (if (== (@s4 (@ST_TIMER_IRQ)) 0) 0 (/ (@pg8 (@PRG_LIMIT)) (@s8 (@ST_TIMER_HZ))))))      ; seconds that a message may take, 0 = there is no limit
             (_o (@p8 (@hd 70) (@s8 (@ST_IPV6_PKTS)))) (r (@out.prog_ask (@va 5 $0 $1) $1)) (l (@pg8 (@PRG_ANSWER_LEN))))
-        (if (if (== r 1) (> l 64) false) 1
+        (if (if (== r 1) (> l 64) false) (let ((_z (@rest.off s))) 1)
           (let ((_p (@ps8 (@PRG_ANSWER_LEN) 0)))
-            (if (if (== r 1) (== l 64) false)      ; no more than the facts: it wants the rest of the request
-              (let ((_q (@pr.facts)) (w (@fact 6)) (m (if (| (< w 0) (> w 0x20000)) 0x20000 w)) (_r (@w4 0 nd (@least 0x20000 (if (< m (+ $1 1)) (+ $1 1) m))))) 0)
+            (if (if (== r 1) (== l 64) false)      ; no more than the facts: it wants the rest of the request, or a job to end
+              (let ((_q (@pr.facts)) (_z (if (== (@fact 7) 2) (@rest.on s) (@rest.off s))) (w (if (== (@fact 7) 2) 1 (@fact 6))) (m (if (| (< w 0) (> w 0x20000)) 0x20000 w)) (_r (@w4 0 nd (if (== (@fact 7) 2) 0 (@least 0x20000 (if (< m (+ $1 1)) (+ $1 1) m)))))) 0)
               (if (!= (@pg4 (@PRG_READY)) 0) 1 (let ((_q (@say b"5b50524f4752414d5d2073746172747320616761696e2066726f6d20697473206469736b0d0a00")) (_r (@out.prog_boot)) (_s (@ps8 (@PRG_ANSWER_LEN) 0))) 1))))))))      ; it says [PROGRAM] starts again from its disk
 fn out.http_check_complete(I I)->I:(@pr.request (@b.of $0) (band $1 0xFFFFFFFF))
 ; The answer when no buffer for a long one is free, to $0: its bytes

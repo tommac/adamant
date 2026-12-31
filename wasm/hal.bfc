@@ -41,6 +41,7 @@ type Os = (* Bytes Bytes Bytes [Bytes] Bytes Bytes Bytes Bytes Bytes Bytes Bytes
 ;   2160 last request that made something last, + 1: all that one request makes last is stored in one write
 ;   2168 last request that could not pay, + 1, << 3 | which of the six numbers was too small (lineage.bfc)   2176 how much of it was needed
 ;   2184 Unix time at uptime 0, or 0: not known   2272 key of this machine, expanded (64)   2336 its public key (32)
+;   2368 how many questions the workbench can work on at the same time, 0 = there is none   2376 this request may wait until the workbench has an answer
 
 fn r(Os I)->I:(@ld64 (.0 $0) $1)
 fn rb(Os I I)->Bytes:(@sl (.0 $0) $1 (w+ $1 $2))
@@ -708,7 +709,7 @@ fn snap_restore(Os I I Au)->(* Os I) ? (@allowed 14 $2 $3):
         (if (== (.1 c) 1) (tup (@all_done (@kv_raise (.0 c))) 1) (tup (@why_not $0 (.0 c)) 0)))))
 
 ; --- factory volume ----------------------------------------------------------------------
-fn blank()->Os:(tup (@zeros 2368) (@zeros 61696) b"" (list_new Bytes) b"" b"" b"" (@refusals_new) b"" (@jrn_new) b"" b"" b"" b"")
+fn blank()->Os:(tup (@zeros 2384) (@zeros 61696) b"" (list_new Bytes) b"" b"" b"" (@refusals_new) b"" (@jrn_new) b"" b"" b"" b"")
 fn fac_loop([Bytes] I Bytes)->Bytes ~ (clamp (- (list_len $0) $1) 0 4611686018427387904):
   (match (list_get $0 $1)
     ((_) $2)

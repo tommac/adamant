@@ -23,7 +23,7 @@ import el0_program as el0
 ROOT = el0.ROOT
 NAMES, CHECKED, RAW = "metal/names.bfc", "metal/checked.bfc", "metal/raw.bfc"
 TARGET = ("metal/target.bfc", "metal/steps.bfc", NAMES)      # laid on the compiler, one behind the other
-SOURCES = (RAW, NAMES, *(f"metal/{n}.bfc" for n in ("mmu", "nvme", "ena", "ip", "tcp", "imds", "exc", "program", "jobs", "uefi", "boot", "main")), CHECKED)
+SOURCES = (RAW, NAMES, *(f"metal/{n}.bfc" for n in ("mmu", "nvme", "ena", "ip", "tcp", "imds", "exc", "program", "jobs", "cores", "uefi", "boot", "main")), CHECKED)
 ONLY = {"raw.": (), "fw.": ("metal/mmu.bfc", "metal/uefi.bfc"), "user.": ("metal/exc.bfc", "metal/program.bfc", "metal/jobs.bfc")}      # who may use what metal/raw.bfc declares under such a name
 FILES = ("metal.S", "metal.img")      # in a build directory
 

@@ -8,12 +8,13 @@
 ;       2 ours, but this machine is new and nothing on it counts, 16 + STORAGE_REASON it is refused; then root key (32), rollback floor (40), instance id
 ;       -> lines for the console
 ;   'H' flags (1), uptime in us (8), IPv4 address of the sender (4), with flag 4 the facts (64), HTTP request  -> the 64 bytes, HTTP response
-;       flags: 1 it came over TLS, 2 more of it can come, 4 facts follow, 8 the firmware's rollback floor is behind, 16 its connection may stay open
+;       flags: 1 it came over TLS, 2 more of it can come, 4 facts follow, 8 the firmware's rollback floor is behind, 16 its connection may stay open, 32 it may wait until a job has ended
 ;       facts: page descriptors checked, cores, TLS handshakes, records received, records sent, packets dropped, times that the program was lost, IPv6 packets
 ;   'T' -> the 64 bytes, P-256 key of TLS (32), number of certificates (4), 1 = they are the owner's (4), length of their list (8), the list
 ;   'I' instance id, when it came later
 ; The 64 bytes tell the supervisor: executive state word, power operation that was asked for, blocked address and mask, limit of new connections, 1 = the TLS
-; identity is another one: ask for it, bytes that the request must have before it can be answered (then there is no response), and 1 = the response says that the connection stays open.
+; identity is another one: ask for it, bytes that the request must have before it can be answered (then there is no response), and 1 = the response says that the connection stays open, or 2 = there is
+; no response yet, for the request waits for a job: it is asked again when one has ended.
 ; ============================================================================
 
 ; Orders are in the head, so none is lost or numbered twice.
@@ -42,7 +43,7 @@ fn km_start(Bytes)->(* Km Bytes) eff(fs.read fs.write):
         (p (if (! use) p0 (if lost 6 (if (& has (< in 0)) 3 0))))
         (im (if (& (== p 0) (! use)) b"" (@km_image p (if has (@st_ring h v) ab) (if (!= p 0) b"" (if has (@st_log in) (@st_logs ab))))))
         (o0 (@boot im (@sl $0 17 65) (@from $0 170) now (if kept (bytes_concat root (if has (@sl h 136 176) (if (== p 0) fl (@zeros 40)))) b"") (if (== sha (@zeros 32)) b"" sha) (if own site (@factory (@site_files)))))
-        (o1 (@km_seals (if (& has (== (@r o0 32) 1)) (@with_head o0 rec) o0) root)) (o (@w (@w o1 320 (if (if own (>= (@ino_find site (@dx_path)) 0) false) 1 0)) 2184 (/ birth 1000)))
+        (o1 (@km_seals (if (& has (== (@r o0 32) 1)) (@with_head o0 rec) o0) root)) (o (@w (@w (@w o1 320 (if (if own (>= (@ino_find site (@dx_path)) 0) false) 1 0)) 2184 (/ birth 1000)) 2368 (@jl_can (@km_look 0) 0 0)))
         (km (tup (@st_slim (@wuart o b"") 0) (if has (@ld64 h 8) 0) (- now up) birth key (if has (@maxi in 0) (@st_active o)) b"" (@dx_new 0 0)))
         (_f (if (& has (!= (@hd_floor h) fl)) (@st_do "@floor" (@hd_floor h)) true)))
     (tup km (.5 o)))
@@ -69,7 +70,7 @@ fn pe_out(Bytes Os I I)->Bytes:
 fn km_ask(Km Bytes)->(* Km Bytes) eff(fs.read fs.write):
   (let ((f (@at $1 1)) (told (== (band f 4) 4)) (rq (@from $1 (if told 78 14))) (n (if (== (band f 2) 2) (@km_need rq (band f 1)) 0)))
     (if (> n 0) (tup $0 (@km_facts (.0 $0) 0 n 0))
-      (let ((ip (@ld32 $1 10)) (at (@pe_row (.6 $0) ip 0 0)) (o (if told (@w (@w (@wb (.0 $0) 2192 (@sl $1 14 78)) 2256 (bits f 3 1)) 344 (bits f 4 1)) (.0 $0)))
+      (let ((ip (@ld32 $1 10)) (at (@pe_row (.6 $0) ip 0 0)) (o (@w (if told (@w (@w (@wb (.0 $0) 2192 (@sl $1 14 78)) 2256 (bits f 3 1)) 344 (bits f 4 1)) (.0 $0)) 2376 (bits f 5 1)))
             (r (@km_does (@km_os $0 (@pe_in o (.6 $0) ip at)) (band f 1) (@km_now $0 (@ld64 $1 2)) rq)) (k (.0 r)))
         (tup (tup (.0 k) (.1 k) (.2 k) (.3 k) (.4 k) (.5 k) (@pe_out (.6 k) (.0 k) ip at) (.7 k)) (.1 r)))))
 ; Bytes that request $0 must have before it can be answered, 0 when it can. $1 = TLS. What is refused is refused at once.
@@ -89,41 +90,69 @@ fn new_msg(Os)->Os:(if (== (@r $0 328) 0) $0 (@w $0 328 0))
 fn km_does(Km I I Bytes)->(* Km Bytes) eff(fs.read fs.write):
   (let ((a (@exchange (@told (@new_msg (if (== (bytes_len (.12 (.0 $0))) 0) (.0 $0) (@km_bench (.0 $0) 0))) $1 $2) $3 $1)) (w (@r (.0 a) 2264)))
     (if (== w 0) (if (== (.1 a) (@for_docs)) (@km_docs $0 $1 $2 $3 (.0 a)) (@km_keep $0 $1 $2 $3 a))
-      (if (== w 100) (@km_keep $0 $1 $2 $3 (@km_work $1 $2 $3 a 8))
-      ; The job at work is not wanted any more (nodes.bfc).
-      (if (== w 101) (@km_keep $0 $1 $2 $3 (@km_stop $1 $2 $3 (.0 a)))
+      (if (== w 100)
+        (if (& (== (@r (.0 a) 2376) 1) (== (@r (.0 a) 328) 0))
+          (let ((b (@km_work $1 $2 $3 a 8 0)) (k (@km_keep $0 $1 $2 $3 b))) (if (== (@r (.0 b) 2264) 100) (@km_rest k (.1 b)) k))
+          (@km_keep $0 $1 $2 $3 (@km_work $1 $2 $3 a 8 200000)))
+      ; Job number w - 100 is not wanted any more (nodes.bfc).
+      (if (> w 100) (@km_keep $0 $1 $2 $3 (@km_stop $1 $2 $3 (.0 a) (- w 100)))
       ; It needs snapshot w - 1, of which only a stub is in memory.
       (let ((k (@km_os $0 (@st_fetch (.0 $0) w)))) (@km_keep k $1 $2 $3 (@exchange (@told (.0 k) $1 $2) $3 $1)))))))
-; The job at work ends, with the time that it took until now, and request $2 is asked again.
-fn km_stop(I I Bytes Os)->(* Os Bytes) eff(fs.read fs.write):
-  (let ((l (@km_look 0)) (e (@st_do "@job:end" b"")) (o (@w $3 2264 0)) (j (@job_in (.12 o) 2 0)))
-    (@exchange (@told (if (if e (>= j 0) false) (@job_done o j b"0245" (/ (@ld64 l 8) 1000)) o) $0 $1) $2 $0))
-; Answer $3 waits for the workbench. Ask again as soon as it has said something, for a short time, at most $4 times.
-fn km_work(I I Bytes (* Os Bytes) I)->(* Os Bytes) eff(fs.read fs.write) ~ (clamp $4 0 4611686018427387904):
-  (let ((o (@w (.0 $3) 2264 0)) (n (@job_count (.12 o) 3 0 0 0)) (b (@km_bench o 200000)))
-    (if (| (<= $4 0) (== (@job_count (.12 b) 3 0 0 0) n)) (tup b (.1 $3))
-      (let ((a (@exchange (@told b $0 $1) $2 $0))) (if (== (@r (.0 a) 2264) 100) (@km_work $0 $1 $2 a (- $4 1)) a))))
-; The workbench: what the job at work has said goes into the state, waiting for that at most $1 microseconds, and the next question becomes a job.
-; "@job" says: state (1 it runs, 2 it ended) and why (4 bytes each), microseconds, length of the answer, its memory (8 each), program and number of the job (4 each), and at 52
-; whether this machine can have jobs.
+; Job number $4 ends, with the time that it took until now, and request $2 is asked again.
+fn km_stop(I I Bytes Os I)->(* Os Bytes) eff(fs.read fs.write):
+  (let ((l (@km_look 0)) (e (@job_off $4)) (o (@w $3 2264 0)) (j (@job_by (.12 o) $4 0)))
+    (@exchange (@told (if (if e (>= j 0) false) (@job_done o j b"0245" (@jl_ms l (@jl_of l $4 0))) o) $0 $1) $2 $0))
+; The request whose answer would be $1, "working", has no response yet. The supervisor asks again, about the whole of it: what it asked the workbench for is found there then.
+fn km_rest((* Km Bytes) Bytes)->(* Km Bytes):(if (== (@from (.1 $0) 64) $1) (tup (.0 $0) (bytes_concat (@sl (.1 $0) 0 56) (@st64 2))) $0)
+; Answer $3 waits for the workbench. Ask again as soon as it has said something, for $5 microseconds, at most $4 times. The answer; 100 at 2264 when it still waits
+fn km_work(I I Bytes (* Os Bytes) I I)->(* Os Bytes) eff(fs.read fs.write) ~ (clamp $4 0 4611686018427387904):
+  (let ((o (@w (.0 $3) 2264 0)) (n (@job_count (.12 o) 3 0 0 0)) (b (@km_bench o $5)))
+    (if (| (<= $4 0) (== (@job_count (.12 b) 3 0 0 0) n)) (tup (@w b 2264 100) (.1 $3))
+      (let ((a (@exchange (@told b $0 $1) $2 $0))) (if (== (@r (.0 a) 2264) 100) (@km_work $0 $1 $2 a (- $4 1) $5) a))))
+; The workbench: what the jobs at work have said goes into the state, waiting for the first at most $1 microseconds, and the next questions become jobs, as many as there is room for.
+; "@job" says for each of 7 places, 64 bytes: state (1 it runs, 2 it ended) and why (4 bytes each), microseconds, length of the answer, its memory (8 each), program and number of the
+; job (4 each), at 52 whether this place can have jobs, and at 56 the number of the last one that started anywhere.
 fn km_bench(Os I)->Os eff(fs.read fs.write):
-  (let ((t (.12 $0)) (a (@job_in t 2 0)) (n (@job_next t)) (o (if (& (< a 0) (>= n 0)) (@km_begin $0 n) $0)) (b (if (< a 0) (@job_in (.12 o) 2 0) a)))
-    (if (< b 0) o
-      (let ((l (@km_look $1)))
-        (if (& (== (@ld32 l 0) 1) (== (@ld32 l 36) (@ld64 (.12 o) (w+ b 40)))) o
-          (let ((d (@job_done o b (@km_heard l (@ld64 (.12 o) (w+ b 40))) (/ (@ld64 l 8) 1000))) (m (@job_next (.12 d)))) (if (< m 0) d (@km_begin d m)))))))
-fn km_look(I)->Bytes eff(fs.read):(match (fs_read (if (== $0 0) "@job" (str_concat "@job?" (@txt (@dec $0))))) ((_) (@zeros 64)) ((l) l))
-; Answer of the job that $0 tells of, if it is number $1
-fn km_heard(Bytes I)->Bytes eff(fs.read):
-  (if (| (!= (@ld32 $0 0) 2) (!= (@ld32 $0 36) $1)) b"0244"
-    (if (!= (@ld32 $0 4) 0) (bytes_concat b"02" (@b1 (@ld32 $0 4)))
-      (if (> (@ld64 $0 16) 4194304) b"0244" (match (fs_read (str_concat "@job:0:" (@txt (@dec (@ld64 $0 16))))) ((_) b"0244") ((b) (if (== (bytes_len b) 0) b"0244" b))))))
-; Start the question at $1. It stays where it is while the memory of the last job is being cleared.
-fn km_begin(Os I)->Os eff(fs.read fs.write):
-  (let ((t (.12 $0)) (be (@ld64 t (w+ $1 48))) (sec (+ (/ (@ld64 t (w+ $1 32)) 1000) 1)) (q (@job_text t $1)) (l (@km_look 0)))
-    (if (== (@ld32 l 52) 0) (@job_done $0 $1 b"0243" 0)
-      (if (@st_do (str_concat "@job:0:" (str_concat (@txt (@dec sec)) (str_concat ":" (@txt (@dec be))))) (if (== be 3) (bytes_concat q (@f1 "site.img" (@st_site))) q)) (@job_begun $0 $1 (@ld32 (@km_look 0) 36))
-        (if (== (@ld32 l 0) 1) $0 (if (< (@ld32 l 0) 3) (@job_done $0 $1 b"0244" 0) $0)))))
+  (let ((t (.12 $0)) (n (@job_count t 3 0 0 0)))
+    (if (== (+ (@job_count t 1 0 0 0) (@job_count t 2 0 0 0)) 0) $0
+      (let ((o (@km_turn $0 0))) (if (| (== $1 0) (| (== (@job_count (.12 o) 2 0 0 0) 0) (!= (@job_count (.12 o) 3 0 0 0) n))) o (@km_turn o $1)))))
+fn km_turn(Os I)->Os eff(fs.read fs.write):(@km_fill (@km_hear $0 (@km_look $1) 8) 8)
+fn km_look(I)->Bytes eff(fs.read):(match (fs_read (if (== $0 0) "@job" (str_concat "@job?" (@txt (@dec $0))))) ((_) (@zeros 448)) ((l) l))
+; Where $0 tells of job number $1, or -1. $2 = next
+fn jl_of(Bytes I I)->I ~ (clamp (- 448 $2) 0 448):(if (>= $2 448) -1 (if (== (@ld32 $0 (+ $2 36)) $1) $2 (@jl_of $0 $1 (+ $2 64))))
+; Milliseconds that the one there has computed
+fn jl_ms(Bytes I)->I:(if (< $1 0) 0 (/ (@ld64 $0 (+ $1 8)) 1000))
+; How many places can have jobs. $1 = next, $2 = so far
+fn jl_can(Bytes I I)->I ~ (clamp (- 448 $1) 0 448):(if (>= $1 448) $2 (@jl_can $0 (+ $1 64) (if (== (@ld32 $0 (+ $1 52)) 0) $2 (+ $2 1))))
+; The first question at work, from $2 on in $0, whose job does not run any more, as $1 says, or -1
+fn jl_ended(Bytes Bytes I)->I ~ (clamp (- (bytes_len $0) $2) 0 4611686018427387904):
+  (if (>= $2 (bytes_len $0)) -1
+    (if (if (@job_is $0 $2 2 0) (let ((a (@jl_of $1 (@ld64 $0 (w+ $2 40)) 0))) (if (< a 0) true (!= (@ld32 $1 a) 1))) false) $2 (@jl_ended $0 $1 (@pap_end $0 $2))))
+fn job_off(I)->B eff(fs.read fs.write):(@st_do (str_concat "@job:end:" (@txt (@dec $0))) b"")
+; The answers of those that have ended, as $1 says, $2 at most. Each leaves its place free: only a free one gets the next, so that none is lost that has not been heard.
+fn km_hear(Os Bytes I)->Os eff(fs.read fs.write) ~ (clamp $2 0 8):
+  (let ((t (.12 $0)) (j (if (<= $2 0) -1 (@jl_ended t $1 0))))
+    (if (< j 0) $0
+      (let ((n (@ld64 t (w+ j 40))) (a (@jl_of $1 n 0)) (d (@job_done $0 j (@km_heard $1 a n) (@jl_ms $1 a))) (e (@job_off n)))
+        (@km_hear d $1 (if e (- $2 1) (- $2 1))))))
+; Answer of job number $2, of which $0 tells at $1
+fn km_heard(Bytes I I)->Bytes eff(fs.read):
+  (if (< $1 0) b"0244"
+    (if (!= (@ld32 $0 (+ $1 4)) 0) (bytes_concat b"02" (@b1 (@ld32 $0 (+ $1 4))))
+      (let ((n (@ld64 $0 (+ $1 16))))
+        (if (> n 4194304) b"0244" (match (fs_read (@txt (@j (list Bytes (@s "@job:") (@dec $2) (@s ":0:") (@dec n))))) ((_) b"0244") ((b) (if (== (bytes_len b) 0) b"0244" b)))))))
+; Questions become jobs while there is room, $1 at most.
+fn km_fill(Os I)->Os eff(fs.read fs.write) ~ (clamp $1 0 8):
+  (let ((n (if (<= $1 0) -1 (@job_next (.12 $0)))))
+    (if (< n 0) $0
+      (let ((can (@jl_can (@km_look 0) 0 0)) (o (if (== (@r $0 2368) can) $0 (@w $0 2368 can))))
+        (if (== can 0) (@km_fill (@job_done o n b"0243" 0) (- $1 1))
+          (if (>= (@job_count (.12 o) 2 0 0 0) can) o
+            (@km_fill (if (@km_begin o n) (@job_begun o n (@ld32 (@km_look 0) 56)) (@job_done o n b"0244" 0)) (- $1 1)))))))
+; Does the question at $1 become a job?
+fn km_begin(Os I)->B eff(fs.read fs.write):
+  (let ((t (.12 $0)) (be (@ld64 t (w+ $1 48))) (sec (+ (/ (@ld64 t (w+ $1 32)) 1000) 1)) (q (@job_text t $1)))
+    (@st_do (@txt (@j (list Bytes (@s "@job:0:") (@dec sec) (@s ":") (@dec be)))) (if (== be 3) (bytes_concat q (@f1 "site.img" (@st_site))) q)))
 ; The documentation server answers, for the machine $4. The index of its catalog stays with the machine.
 fn km_docs(Km I I Bytes Os)->(* Km Bytes) eff(fs.read fs.write):
   (let ((d (@dx_of (.7 $0) (.1 $4)))) (@km_keep (@km_dx $0 d) $1 $2 $3 (@docs_http $4 $3 d $1)))

@@ -1,6 +1,7 @@
-// Test-only host helper: runs one vCPU of the shipped image under Apple's Hypervisor.framework.
+// Test-only host helper: runs the vCPUs of the shipped image under Apple's Hypervisor.framework.
 // It is never linked into the image. tools/sim.py owns every device model and policy; this file only
-// maps shared memory, runs the vCPU and reports each exit.
+// maps shared memory, runs the first vCPU and reports each of its exits. Further ones, which the image
+// starts for jobs, run on threads of their own whether the first one runs or not. They reach no device.
 //
 //   hvrun <shm-name> <shm-bytes> <1|2: exception level>[,<GIC distributor>,<redistributors>] <ipa>:<shm-offset>:<bytes> ...
 //
@@ -13,10 +14,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <mach/mach_time.h>
+#include <pthread.h>
+#include <stdatomic.h>
 #include <sys/mman.h>
 #include <unistd.h>
 
-enum { CMD_RUN = 1, CMD_GETSYS = 2, CMD_SETSYS = 3, CMD_CLEAN = 4 };
+enum { CMD_RUN = 1, CMD_GETSYS = 2, CMD_SETSYS = 3, CMD_CLEAN = 4, CMD_CORE = 5, CMD_FREEZE = 6 };
 enum { EXIT_EXCEPTION = 1, EXIT_DEADLINE = 2, EXIT_REPLY = 3, EXIT_ERROR = 4 };
 
 struct regs { uint64_t x[31], sp_el1, sp_el0, pc, cpsr, sp_el2; };
@@ -61,6 +64,59 @@ static uint64_t micros(void) {
   static mach_timebase_info_data_t tb;
   if (!tb.denom) mach_timebase_info(&tb);
   return mach_absolute_time() * tb.numer / tb.denom / 1000;
+}
+
+enum { CORES = 8 };
+static struct core { hv_vcpu_t v; hv_vcpu_exit_t *x; uint64_t entry, context; dispatch_semaphore_t up; _Atomic int state, frozen; } cores[CORES];  // state: 0 off, 1 runs, 2 stopped
+
+static void *core_main(void *arg) {
+  struct core *c = arg;
+  int i = (int)(c - cores);
+  CHECK(hv_vcpu_create(&c->v, &c->x, NULL));
+  CHECK(hv_vcpu_set_sys_reg(c->v, HV_SYS_REG_MPIDR_EL1, 0x80000000 | (uint64_t)i));
+  CHECK(hv_vcpu_set_vtimer_mask(c->v, false));
+  // as PSCI says: MMU and caches off, every exception masked, X0 is the context; nothing else is known
+  CHECK(hv_vcpu_set_sys_reg(c->v, HV_SYS_REG_SCTLR_EL1, 0x30D00800));
+  if (el2) {
+    CHECK(hv_vcpu_set_sys_reg(c->v, HV_SYS_REG_SCTLR_EL2, 0x30C50830));
+    CHECK(hv_vcpu_set_sys_reg(c->v, HV_SYS_REG_HCR_EL2, 1ull << 31));
+  }
+  for (int r = 1; r < 31; r++) CHECK(hv_vcpu_set_reg(c->v, HV_REG_X0 + r, 0xDEAD0000DEAD0000ull + r));
+  CHECK(hv_vcpu_set_reg(c->v, HV_REG_X0, c->context));
+  CHECK(hv_vcpu_set_reg(c->v, HV_REG_PC, c->entry));
+  CHECK(hv_vcpu_set_reg(c->v, HV_REG_CPSR, el2 ? 0x3C9 : 0x3C5));
+  c->state = 1;
+  dispatch_semaphore_signal(c->up);
+  for (;;) {
+    while (c->frozen) usleep(200);
+    CHECK(hv_vcpu_run(c->v));
+    if (c->x->reason == HV_EXIT_REASON_CANCELED || c->x->reason == HV_EXIT_REASON_VTIMER_ACTIVATED) continue;
+    uint64_t esr = c->x->exception.syndrome, pc = 0;
+    CHECK(hv_vcpu_get_reg(c->v, HV_REG_PC, &pc));
+    if (c->x->reason == HV_EXIT_REASON_EXCEPTION && esr >> 26 == 0x18) {  // a system register that the hypervisor doesn't have
+      uint32_t rt = (esr >> 5) & 31;
+      bool counter = ((esr >> 20) & 3) == 3 && ((esr >> 14) & 7) == 3 && ((esr >> 10) & 15) == 14 && ((esr >> 1) & 15) == 0 && ((esr >> 17) & 7) == 1;  // CNTPCT_EL0
+      if ((esr & 1) && rt != 31) CHECK(hv_vcpu_set_reg(c->v, HV_REG_X0 + rt, counter ? mach_absolute_time() : 0));
+      CHECK(hv_vcpu_set_reg(c->v, HV_REG_PC, pc + 4));
+      continue;
+    }
+    fprintf(stderr, "hvrun: processor %d stopped: reason %u esr %#llx far %#llx ipa %#llx pc %#llx\n", i, c->x->reason, (unsigned long long)esr,
+            (unsigned long long)c->x->exception.virtual_address, (unsigned long long)c->x->exception.physical_address, (unsigned long long)pc);
+    c->state = 2;
+    return 0;
+  }
+}
+
+// processor i starts at an address, with X0: 0, or what PSCI says when it can't
+static uint32_t core_start(uint32_t i, uint64_t entry, uint64_t context) {
+  if (i == 0 || i >= CORES) return (uint32_t)-2;
+  struct core *c = &cores[i];
+  if (c->state) return (uint32_t)-4;
+  pthread_t t;
+  c->entry = entry; c->context = context; c->up = dispatch_semaphore_create(0);
+  if (pthread_create(&t, 0, core_main, c)) return (uint32_t)-6;
+  dispatch_semaphore_wait(c->up, DISPATCH_TIME_FOREVER);
+  return 0;
 }
 
 int main(int argc, char **argv) {
@@ -115,6 +171,14 @@ int main(int argc, char **argv) {
       // The guest may map a DMA window non-cacheable; the device models write through this process's cache.
       for (uint64_t a = q.value & ~63ull; a < q.value + q.bytes; a += 64) __asm__ volatile("dc civac, %0" :: "r"(shm + a));
       __asm__ volatile("dsb sy");
+    } else if (q.cmd == CMD_CORE) {
+      p.code = core_start(q.arg, q.value, q.bytes);
+    } else if (q.cmd == CMD_FREEZE) {
+      // Processor q.arg does nothing any more until it may again; code: is there one that runs?
+      struct core *c = &cores[q.arg % CORES];
+      p.code = c->state;
+      c->frozen = q.value != 0;
+      if (c->state == 1 && c->frozen) { hv_vcpu_t one = c->v; hv_vcpus_exit(&one, 1); }
     } else if (q.cmd == CMD_RUN) {
       load(&q.r);
       uint64_t end = micros() + q.value;

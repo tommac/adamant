@@ -456,6 +456,12 @@
 .equ RT_REGIONS_MAX,        256
 .equ ST_EXC_STACK_TOP,      0x10000         // 4 KiB stack for exceptions taken in EL1, whose own stack may be the problem
 
+// Requests that wait for a job (metal/tcp.bfc)
+.equ ST_REST,               0x6F00          // 16 * u64 the counter when the request in this slot began to wait, 0 = it does not
+.equ ST_REST_DUE,           0x6F80          // u32 bit i: the one in slot i is asked again next
+.equ ST_REST_NEXT,          0x6F88          // u64 the counter when it is looked again whether a job has ended
+.equ REST_MOST,             8               // this many wait at the same time, so that slots go round
+.equ REST_SECONDS,          8               // this long, for a connection on which nothing is heard for ten seconds is given up
 .equ ST_ENA_ANSWER,         0x7000          // 64B answer of the network card's last command
 .equ ST_CRYPTO_PRIV,        0x4000          // 2048B crypto_runtime.S, uefi_entropy.S
 // The program at EL0 and what it asked for (metal/program.bfc), 0x560 bytes at 0x6000
@@ -498,26 +504,47 @@
 .equ PRG_STAYS,             0x594           // u32 1 = the last answer says that its connection stays open, which PRG_KEEP allowed
 .equ PRG_KEEP,              0x590           // u32 flags of the last request that it got; bit 4 = its connection may stay open
 
-// A job (metal/jobs.bfc): the same fields for its registers and its time, and these. 0x5E0 bytes
+// A job (metal/jobs.bfc): the same fields for its registers and its time, and these. Each processor that runs jobs has them in a STATE of its own (metal/cores.bfc). While
+// JOB_STATE is 1 they are that processor's, but for JOB_STOP; otherwise they are the first one's, but for JOB_DIRT and JOB_ALIVE.
 .equ ST_JOB,                0x6800
 .equ JOB_STATE,             0x590           // u32 0 = there is none, 1 = it runs, 2 = it has ended
 .equ JOB_WHY,               0x594           // u32 0 = with an answer, 1..64 = with that trap, 65 = its time was over, 66 = it did something it may not
 .equ JOB_LEN,               0x598           // u64 bytes in the box: the task until it was taken, then the answer
 .equ JOB_USED,              0x5A0           // u64 ticks that it has computed
 .equ JOB_TOOL,              0x5A8           // u32 which program
-.equ JOB_STARTS,            0x5AC           // u32 jobs since the start of the machine
+.equ JOB_NUMBER,            0x5AC           // u32 which job it is, from 1 on, 0 = there was none yet
 .equ JOB_TAKEN,             0x5B0           // u32 1 once it has its task
+.equ JOB_STOP,              0x5B4           // u32 1 = it is not wanted any more
 .equ JOB_BASE,              0x5B8           // u64 its memory, divisible by 2 MiB, 0 = the machine has none for jobs
 .equ JOB_ARENA_BYTES,       0x5C0           // u64
 .equ JOB_DIRT,              0x5C8           // u64 address from which on its memory is still to be cleared, 0 = clean
 .equ JOB_READY,             0x5D0           // u32 1 = a job can be started
+.equ JOB_ALIVE,             0x5D4           // u32 how far the start of its processor is: 1 = it has its own page tables, and every barrier around EL0 holds there, 2 = its timer interrupts, 3 = a call wakes it
+.equ JOB_BEAT,              0x5D8           // u64 the counter when it last worked on a job
+.equ JOB_CPU,               0x5E0           // u64 its processor (MPIDR), 0 = the first one, between two packets
+.equ JOB_GO,                0x5E8           // u32 1 = its interrupts are set up
+// Only the first processor uses these, but every STATE has the first of them
+.equ ST_SLOT,               ST_JOB + 0x5F0  // u64 address of the STATE whose job is meant
+.equ JOB_SLOTS,             0x5F8           // u32 how many can run at the same time
+.equ JOB_STARTS,            0x5FC           // u32 jobs since the start of the machine
+.equ JOB_AT,                0x600           // 7 * u64 the STATE of each
+.equ JOB_MOST,              7
+.equ JOB_BLOCKS,            0x638           // u32 blocks of memory for jobs that the firmware gave, then their addresses
+.equ JOB_CORES,             0x63C           // u32 other processors that the firmware names, at most 7, then MPIDR and place of the redistributor of each
+.equ JOB_BLOCK_AT,          0x640
+.equ JOB_CORE_AT,           0x680
+.equ JOB_PSCI,              0x6F0           // u32 1 = the firmware says that PSCI is there
+.equ JOB_GICR,              0x6F8           // u64 the redistributor that is being set up
 
 // Its memory, in blocks of 2 MiB. The unmapped ones are guards.
 .equ JOB_BLOCK,             0x200000
 .equ JOB_BOX_BYTES,         0x2000000       // 32 MiB for the task and the answer: only the kernel reaches them
 .equ JOB_STACK_OFF,         0x2200000
 .equ JOB_STACK_BYTES,       0x800000
-.equ JOB_ARENA_OFF,         0x2C00000
+.equ JOB_CPU_OFF,           0x2C00000       // what its processor has for itself, at the places of the workspace: stack, STATE, and what the self-test runs at EL0
+.equ JOB_CPU_BYTES,         0x400000
+.equ JOB_ARENA_OFF,         0x3000000
+.equ CORE_ENTRY,            0x18A0          // where another processor starts in the supervisor's code
 
 .equ ST_KV_AUTHOR,          0x5000          // 64 * u64: who wrote record i since the last commit, principal + 1; 0 = committed
 

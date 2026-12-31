@@ -317,9 +317,9 @@ class Arena:
         if op == 19:                            # a machine that has no memory for jobs: nothing starts, and there is nothing to tell
             return -16
         if op == 20:
-            if not self.inside(a[0], 64):
+            if a[1] != 448 or not self.inside(a[0], 448):
                 return -14
-            cpu.write(a[0], bytes(64))
+            cpu.write(a[0], bytes(448))
             return 0
         raise Stopped(f"call {op} {a[:3]}")
 

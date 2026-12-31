@@ -1,0 +1,78 @@
+; ---- the other processors ----
+; Each of them runs jobs and nothing else. It has a stack and a STATE of its own, in the memory for its jobs, and page tables of its own, which it never changes: the kernel's code, the tools'
+; code, that stack, that STATE and the memory of its jobs. Nothing of the first processor's can be reached from there: no key, no request, no disk, no network, no device at all. So what
+; a job could do to the code that runs it is not enough to do anything to the machine.
+; JOB_STATE says whose a job is. While it is 1 the other processor has it; at 0 and 2 the first one has. Whoever gives it away has written everything else before. The memory in which a job
+; computes is cleared by the processor that computes there, before the next one runs.
+; It sleeps while there is nothing to do, and the first one wakes it by interrupt 0.
+
+; ---- its tables, while the kernel's ($0) are built. $1 = the next block of memory for jobs ----
+fn co.at(I I)->I:(w+ (+ (@ST_JOB) $0) $1)
+fn co.tables1(I I I)->I:      ; for the memory at $1; $2 = the redistributor that its processor has to itself, or 0
+  (let ((w (w+ $1 (@JOB_CPU_OFF))) (t (@pt.new)))
+    (if (| (== t 0) (== (@pt.of $0 w (@WS_STATE_OFF) (@WS_NVME_OFF) 3) 0)) 0 (if (== (@pt.bar $0 $2 0x20000 0x20000) 0) 0 (if (== (@jb.needs t w $1) 0) 0
+      (if (== (@pt.of t w (@WS_EL0_CODE_OFF) (+ (@WS_EL0_CODE_OFF) (@WS_EL0_CODE_BYTES)) 5) 0) 0 (if (== (@pt.of t w (@WS_EL0_STACK_OFF) (+ (@WS_EL0_STACK_OFF) (@WS_EL0_STACK_BYTES)) 6) 0) 0 t))))))
+fn co.table(I I)->I ~ 0:
+  (if (>= $1 (@cg4 (@JOB_BLOCKS))) 0
+    (let ((m (@l8 0 (@co.at (@JOB_BLOCK_AT) (shl $1 3)))) (c (@co.at (@JOB_CORE_AT) (shl $1 4))) (g (@l8 0 (w+ c 8))) (box (if (== $1 0) 1 (@jb.map $0 m (@JOB_BOX_BYTES) 3))) (t (if (== box 0) 0 (@co.tables1 $0 m g))) (w (w+ m (@JOB_CPU_OFF))) (_a (@p8 (@ST_SLOT) (w+ w (@WS_STATE_OFF))))
+          (_b (@w8 10 (@CPU_TTBR) t)) (_c (@w8 10 (@ST_WS_BASE) w)) (_d (@js8 (@JOB_BASE) m)) (_e (@js8 (@JOB_ARENA_BYTES) (@cg8 (@JOB_ARENA_BYTES)))) (_f (@js8 (@JOB_CPU) (bor (@l8 0 c) (shl 1 63)))) (_g (@js8 (@JOB_GICR) g)))
+      (@co.table $0 (+ $1 1))))
+fn co.tables(I)->I:(let ((_a (@co.table $0 0))) (@p8 (@ST_SLOT) (@va 0 0 8)))
+
+; ---- the first processor starts them ----
+; Interrupt 0 for the processor whose job is meant
+fn co.call()->I:
+  (let ((p (@jg8 (@JOB_CPU))))
+    (if (== p 0) 0 (let ((_a (@cpu 12)) (_b (@msr (@W.sgi1) (bor (shl (band (ushr p 32) 255) 48) (bor (shl (band (ushr p 4) 15) 44) (bor (shl (band (ushr p 16) 255) 32) (bor (shl (band (ushr p 8) 255) 16) (shl 1 (band p 15))))))))) (@cpu 1))))
+; This processor sleeps for 1 / 2^$0 seconds, or until an interrupt comes
+fn co.nap(I)->I:(let ((_a (@tm.at (w+ (@now) (ushr (@s8 (@ST_TIMER_HZ)) $0)))) (_b (@cpu 0)) (_c (@cpu 7))) (@out.timer_taken))
+; Has the one whose job is meant come as far as $1 before the time $2? $0 = ST_JOB + JOB_ALIVE for its start, ST_JOB for the end of a job
+fn co.until(I I I)->B ~ 0:
+  (if (if (== $0 (@ST_JOB)) (!= (@jg4 (@JOB_STATE)) 1) (>= (@jg4 (@JOB_ALIVE)) $1)) (let ((_a (@cpu 2))) true) (if (@before $2) (let ((_b (@cpu 5))) (@co.until $0 $1 $2)) false))
+; Does it still do something? All processors may have stood still for a long time. $0 = when it last did something, $1 = as long as this waits
+fn co.beats(I I)->B ~ 0:(if (!= (@jg8 (@JOB_BEAT)) $0) true (if (!= (@jg4 (@JOB_STATE)) 1) true (if (@before $1) (let ((_a (@cpu 5))) (@co.beats $0 $1)) false)))
+; the place of its redistributor, where its interrupts are set up: 0 = the firmware names none that says it is this processor's
+fn co.gicr()->I:
+  (let ((n (@gic.name (@jg8 (@JOB_CPU)))) (g (@jg8 (@JOB_GICR))) (r (if (!= g 0) -1 (@gic.mine 0 (@gic.range) n))) (a (if (!= g 0) g (if (< r 0) 0 (w+ (@s8 (@ST_GICR)) r)))) (_a (@cs8 (@JOB_GICR) a))) (if (== a 0) 0 (if (== (ushr (@l8 22 8) 32) n) a 0)))
+; PSCI starts it (CPU_ON). It says when the barriers around EL0 have held there, when its timer has interrupted it, and when a call has woken it. Only then it gets jobs.
+fn co.start()->B:
+  (if (== (@l8 10 (@CPU_TTBR)) 0) false
+    (let ((h (@s8 (@ST_TIMER_HZ))) (_a (@w8 10 (@ST_TIMER_HZ) h)) (_b (@w8 10 (@CPU_X20) (@s8 (@CPU_X20)))) (_c (@w8 10 (@ST_SLOT) (@s8 (@ST_SLOT)))) (s (@va 10 0 0x10000)) (_d (@clean s 0x10000)) (f (@bf.psci_fn_id 4)) (e (w+ (@at.metal_blob) (@CORE_ENTRY))) (p (band (@jg8 (@JOB_CPU)) 0xFF00FFFFFF))
+          (r (if (!= (@s4 (@ST_PSCI_USE_HVC)) 0) (@call.hvc3 f p e s) (@call.smc3 f p e s))))
+      (if (!= (band r 0xFFFFFFFF) 0) false (if (! (@co.until (@JOB_ALIVE) 1 (w+ (@now) h))) false (if (== (@co.gicr) 0) false (if (! (@gic.redist 0x8000001)) false
+        (let ((_e (@cpu 2)) (_f (@js4 (@JOB_GO) 1))) (if (! (@co.until (@JOB_ALIVE) 2 (w+ (@now) h))) false (let ((_g (@co.call))) (@co.until (@JOB_ALIVE) 3 (w+ (@now) h)))))))))))
+; every one of them: next block, how many run jobs so far
+fn co.each(I I)->I ~ 0:
+  (if (>= $0 (@cg4 (@JOB_BLOCKS))) $1
+    (let ((s (w+ (@l8 0 (@co.at (@JOB_BLOCK_AT) (shl $0 3))) (+ (@JOB_CPU_OFF) (@WS_STATE_OFF)))) (_a (@p8 (@ST_SLOT) s)) (on (@co.start)) (_b (if on (let ((_c (@js4 (@JOB_READY) 1))) (@w8 0 (@co.at (@JOB_AT) (shl $1 3)) s)) 0)))
+      (@co.each (+ $0 1) (if on (+ $1 1) $1))))
+; Where jobs run: on the other processors, or on this one if none of them does. $0 = its timer interrupts
+fn co.begin(I)->I:
+  (let ((me (@va 0 0 8)) (n (if (== $0 0) 0 (@co.each 0 0))) (_a (@p8 (@ST_SLOT) me)) (_b (if (== n 0) (@w8 0 (@co.at (@JOB_AT) 0) me) 0)) (ok (if (== $0 0) false (!= (@cg8 (@JOB_BASE)) 0))) (_c (@cs4 (@JOB_READY) (if ok 1 0))) (_d (@cs4 (@JOB_SLOTS) (if (== n 0) 1 n))))
+    (if (== n 0) 0 (let ((_e (@say b"5b4a4f42535d2070726f636573736f72733d00")) (_f (@con.dec n))) (@say b"0d0a00"))))      ; it says [JOBS] processors=
+; does the first processor run the jobs?
+fn co.none()->B:(== (@l8 0 (@co.at (@JOB_AT) 0)) (@va 0 0 8))
+; In every round of the main loop: a slice of a job, where this processor runs them. If the code on another one has failed, nothing goes on here either.
+fn co.turn()->I:(if (@co.none) (@jb.slice) (let ((_a (@co.watch 0))) 0))
+fn co.watch(I)->I ~ 0:
+  (if (>= $0 (@cg4 (@JOB_SLOTS))) 0
+    (let ((_a (@jb.pick $0))) (if (!= (@l4 10 (@CPU_MODE)) (@CPU_M_PANIC)) (@co.watch (+ $0 1))
+      (let ((_b (@cpu 2)) (_c (@say b"0d0a5b50414e49435d20612070726f636573736f7220666f72206a6f6273206573723d00")) (_d (@con.hex (@l8 10 (@CPU_ESR)) 16)) (_e (@say b"20656c723d00")) (_f (@con.hex (@l8 10 (@CPU_ELR)) 16)) (_g (@say b"206661723d00")) (_h (@con.hex (@l8 10 (@CPU_FAR)) 16)) (_i (@say b"0d0a00")))      ; it says [PANIC] a processor for jobs esr= | elr= | far=
+        (@step.halt)))))
+
+; ---- what each of them does ----
+; metal/steps.bfc comes here from the entry of another processor, whose MMU is off. Whatever is not as it has to be, it stops here and gets no job.
+fn core.main()->I:
+  (let ((t (@s8 (@CPU_TTBR))) (_a (if (== (band (@mrs (@R.current)) 12) 8) (@el2.leave t) (@step.mmu t (@el1.mair) (@el1.tcr) (@el1.sctlr)))) (_b (@out.cpu_init_el1)))
+    (if (== (@mmu.holds t) 0) (@step.halt) (if (== (@out.exceptions_init) 0) (@step.halt) (if (== (@out.el0_self_test) 0) (@step.halt)
+      (let ((_c (@msr (@W.cpacr) (shl 3 20))) (_d (@cpu 1)) (_e (@co.says 1)))      ; floating point at EL0, as for the program
+        (if (! (@co.goes (w+ (@now) (@s8 (@ST_TIMER_HZ))))) (@step.halt) (if (! (@gic.regs)) (@step.halt)
+          (let ((_f (@msr (@W.vctl) 0)) (_g (@gic.here)))
+            (if (! (@tm.works)) (@step.halt)
+              (let ((_h (@p4 (@ST_TIMER_IRQ) 1)) (_i (@co.says 2))) (if (! (@co.called (w+ (@now) (@s8 (@ST_TIMER_HZ))))) (@step.halt) (let ((_j (@co.says 3))) (@co.loop 0)))))))))))))
+fn co.says(I)->I:(let ((_a (@cpu 2))) (@cs4 (@JOB_ALIVE) $0))
+; the first one has set up its interrupts
+fn co.goes(I)->B ~ 0:(if (!= (@cg4 (@JOB_GO)) 0) (let ((_a (@cpu 2))) true) (if (@before $0) (let ((_b (@cpu 5))) (@co.goes $0)) false))
+fn co.called(I)->B ~ 0:(if (!= (band (@mrs (@R.isr)) 128) 0) (== (@out.timer_taken) 0) (if (@before $0) (@co.called $0) false))
+; Nothing to do: it sleeps until a call, an eighth of a second at most. A call that comes before it sleeps stays pending and wakes it at once.
+fn co.loop(I)->I ~ 0:(let ((_a (if (!= (@jb.slice) 0) 0 (@co.nap 3)))) (@co.loop $0))

@@ -205,6 +205,15 @@ class HvfCpu:
         if rep[1]:
             raise RuntimeError(f"hv_vcpu_set_sys_reg({name}) = {rep[1]:#x}")
 
+    # --- other processors, which run on their own from here on ------------------------------------------------
+    def core_start(self, core: int, entry: int, context: int) -> int:
+        """0, or what PSCI says when it can't"""
+        return self._call(5, core, entry, context)[1]
+
+    def core_freeze(self, core: int, on: bool = True) -> int:
+        """It does nothing any more, until it may again. 0: it was never started, 1: it runs, 2: it stopped at something that this harness doesn't have"""
+        return self._call(6, core, int(on))[1]
+
     # --- hooks ----------------------------------------------------------------------------------------------
     def hook_add(self, kind: int, fn, user_data=None, begin: int = 1, end: int = 0):
         if kind == UC_HOOK_CODE:
