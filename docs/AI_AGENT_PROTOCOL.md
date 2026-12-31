@@ -126,7 +126,7 @@ request. That saves the handshake, which is most of the time of a short call. Wi
 - Every request shows its credential again. Nothing about the last one is kept, so a seal that has been revoked is refused at the next request.
 - The machine closes the connection after 6 seconds without a request, after 100 answers, and after an answer with a status from 400 on. It says so with
   `Connection: close` or, when it has waited, with TLS's `close_notify`.
-- One address keeps at most 6 connections, and 7 of the machine's 16 stay free. Beyond that the answer says `close`.
+- One address keeps at most 6 connections, and the machine 9 of its 16. Beyond that the answer says `close`.
 - One request at a time: the next one after the answer to the last.
 
 A JSON string may hold every character but U+0000. Control characters come back as `\u00XX`. `adamant_code` takes byte strings as `{"bytes": "<hex>"}`.

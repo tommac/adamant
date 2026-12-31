@@ -87,7 +87,7 @@ def same(n: int) -> list[str]:
 def instruction() -> str:
     k = RND.randrange(24)
     if k < 4:
-        op, r = RND.choice("add adds sub subs and orr eor ands bic".split()), same(3)
+        op, r = RND.choice("add adds sub subs and orr eor ands bic bics".split()), same(3)
         last = imm() if RND.random() < 0.5 else r[2]
         return f"{op} {r[0]}, {r[1]}, {last}" + (shift() if RND.random() < 0.4 else "")
     if k < 6:

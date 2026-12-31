@@ -830,6 +830,13 @@ def test_n05_a_hundred_answers_six_connections_for_one_source_nine_in_all():
             check(c.closed, "it says close and stays")
     check(kept == [0, 1, 2, 3, 4, 5, 8, 9, 10], f"these stay open: {kept}")       # six of one source, and nine in all
     alive(m)
+    m = Machine()
+    all_ = [Client(m, 30 + i, src=0x0A000030 + i).open() for i in range(16)]         # every slot is taken when the first one asks
+    said = [ask(c)[1]["connection"] for c in all_]
+    check(said == ["keep-alive"] * 9 + ["close"] * 7, f"with all slots taken: {said}")
+    for i in range(20):                                                             # seven slots go round among the others
+        check(ask(Client(m, 60 + i, src=0x0A000060 + i).open())[0] == 200, f"new client {i}")
+        check(ask(all_[i % 9])[1]["connection"] == "keep-alive", "one that stayed")
 
 
 def test_n06_a_client_that_says_goodbye_with_its_request():

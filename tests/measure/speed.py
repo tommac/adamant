@@ -67,6 +67,7 @@ class Client:
         self.handshakes = self.failed = self.resent = 0
         self.ms: list[float] = []
         self.wire: list[bytes] = []
+        self.ending: dict = {}
         self.calls = 0
 
     def begin(self) -> list[bytes]:
@@ -144,8 +145,21 @@ class Client:
             self.failed += 1
         last = [self.tcp.frame(0x11 if fin else 0x10)]
         if fin or not A.stay or b"connection: close" in head.lower():
+            if not fin:
+                self.ending[self.tcp.sport] = self.tcp
             self.tcp = None
         return last
+
+    def end(self, sport: int, segs: list[Seg]) -> list[bytes]:
+        """The machine says goodbye on a connection whose answer is complete"""
+        tcp = self.ending.get(sport)
+        for s in segs if tcp else ():
+            if s.seq == tcp.ack:
+                tcp.ack = (tcp.ack + len(s.data) + (s.flags & 1)) & M32
+                if s.flags & 1:
+                    del self.ending[sport]
+                    return [tcp.frame(0x11)]
+        return []
 
     def late(self, now: float) -> list[bytes]:
         """Nothing came for a second: send it again, as TCP does"""
@@ -183,6 +197,9 @@ def run(m: Machine, clients: int, calls: int) -> dict:
         spent, out = spent + s, out[24:]
         now = time.perf_counter()
         for c in cs:
+            for (dst, port), segs in heard.items():
+                if dst == c.src and port in c.ending:
+                    out += c.end(port, segs)
             if c.tcp is not None and (segs := heard.get((c.src, c.tcp.sport))):
                 had = len(c.ms)
                 out += c.hear(segs)
@@ -194,9 +211,24 @@ def run(m: Machine, clients: int, calls: int) -> dict:
         if time.perf_counter() - begun > 300:
             break
     took = time.perf_counter() - begun
-    for c in cs:
-        if c.tcp is not None:
-            step(m, [c.tcp.frame(0x14)])
+    for _ in range(50):             # those who were still asking get their answers, so that nothing of this round is left for the next one
+        if not any(c.tcp is not None for c in cs) and not out:
+            break
+        for c in cs:
+            if c.tcp is not None and not out and not c.wire:
+                out.append(c.tcp.frame(0x14))
+                c.tcp = None
+        heard, _ = step(m, out[:24])
+        out = out[24:]
+        for c in cs:
+            if c.tcp is not None:
+                had = len(c.ms)
+                out += c.hear(heard.get((c.src, c.tcp.sport), []))
+                if len(c.ms) > had:
+                    del c.ms[had:]
+                    if c.tcp is not None:
+                        out.append(c.tcp.frame(0x14))
+                        c.tcp = None
     ms = sorted(x for c in cs for x in c.ms)
     q = lambda p: round(ms[min(len(ms) - 1, int(p * len(ms)))], 3) if ms else None  # noqa: E731
     return {"clients": clients, "calls": len(ms), "median": q(0.5), "p95": q(0.95), "p99": q(0.99) if len(ms) >= 300 else None, "max": round(ms[-1], 3), "calls_per_s": round(len(ms) / took, 1),

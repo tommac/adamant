@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Adamant OS 1.2 — Zero-Shell AI Agent SDK & Binary ACP / 25-Tool MCP Client (`adamantctl`).
+"""Adamant OS 1.2 — Zero-Shell AI Agent SDK & Binary ACP / 29-Tool MCP Client (`adamantctl`).
 
 Designed for autonomous AI agents operating bare-metal Adamant OS instances over Native TLS 1.3 (:443):
   - Binary Machine-to-Machine ACP Frames (`POST /_acp`, 64-byte `ADMNTACP` state-vector & Merkle protocol)
-  - 25-Tool Synthetic Namespace MCP Portal (`POST /mcp`)
+  - 29-Tool Synthetic Namespace MCP Portal (`POST /mcp`)
   - Factotum zero-key-exposure Ed25519 attestation & attenuated per-agent `rfork` capability minting
 
 Transport policy (the bearer token is the root credential):

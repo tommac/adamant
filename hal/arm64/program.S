@@ -1294,18 +1294,24 @@ http_check_complete:
 1:  str  w9, [x25, #PRG_KEEP]
     ldrb w9, [x27, #TCS_IS_TLS]
     cbz  w9, 3f
-    mov  x0, #0                 // free slots
-    mov  x2, #0                 // slots of this source
+    mov  x0, #0                 // other connections that have stayed open
+    mov  x2, #0                 // those of this source
     ldr  w13, [x27, #TCS_PEER_IP]
     mov  x9, #ST_TCP_TABLE
     add  x9, x19, x9
     mov  w10, #TCP_MAX_SLOTS
 2:  ldp  w11, w12, [x9, #TCS_STATE]     // and TCS_PEER_IP
-    cmp  w11, #0
-    cinc x0, x0, eq
-    ccmp w12, w13, #0, ne
+    cmp  x9, x27
+    b.eq 21f
+    cmp  w11, #2
+    b.ne 21f
+    slot_ext x11, x9
+    ldrb w11, [x11, #TCX_KEPT]
+    cbz  w11, 21f
+    add  x0, x0, #1
+    cmp  w12, w13
     cinc x2, x2, eq
-    add  x9, x9, #TCP_SLOT_SIZE
+21: add  x9, x9, #TCP_SLOT_SIZE
     subs w10, w10, #1
     b.ne 2b
     sub  x9, x27, x19

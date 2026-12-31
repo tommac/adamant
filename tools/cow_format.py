@@ -1,4 +1,5 @@
-"""Volume format 2 (`ADMNTCOW`): the one Python description of what hal/arm64/nvme_cow.S writes and accepts.
+"""Volume format 2 (`ADMNTCOW`): the one Python description of what the program at EL0 writes and
+accepts (wasm/hal.bfc, bare/store.bfc).
 
 Used by tools/default_fs.py and tools/disk.py to build the factory volume, and by the tests to parse, check and
 forge volumes. The layout constants are the COW_* and COWH_* equates of hal/arm64/state.inc; tests/test_cow_format.py

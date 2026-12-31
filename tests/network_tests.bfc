@@ -445,12 +445,11 @@ test tcp_connections_stay_open_within_limits:
         (begun (<< 5 8)))
     (do
       ; seven slots stay free, one source keeps six of sixteen, and 100 answers are the most
-      (assert (== (@tcp_keep 7 0 1) 1))
-      (assert (== (@tcp_keep 6 0 1) 0))
-      (assert (== (@tcp_keep 10 0 6) 1))
-      (assert (== (@tcp_keep 9 0 7) 0))
-      (assert (== (@tcp_keep 15 98 1) 1))
-      (assert (== (@tcp_keep 15 99 1) 0))
+      (assert (== (@tcp_keep 8 0 5) 1))
+      (assert (== (@tcp_keep 9 0 0) 0))
+      (assert (== (@tcp_keep 6 0 6) 0))
+      (assert (== (@tcp_keep 0 98 0) 1))
+      (assert (== (@tcp_keep 0 99 0) 0))
       ; a source that keeps six may connect four times more
       (assert (== (@tcp_over_share 9 7) 0))
       ; 6 s without a sign of another request
