@@ -1,6 +1,6 @@
 # Work record: the plan of 30 December 2026
 
-*Working file of the branch `agent-os`. It says what the engineering plan asks for, where each part is, and what is open. History with numbers: iterations 27 to 34 in
+*Working file of the branch `agent-os`. It says what the engineering plan asks for, where each part is, and what is open. History with numbers: iterations 27 to 36 in
 [`evolution/ADAMANT_ITERATIONS.md`](../evolution/ADAMANT_ITERATIONS.md). Nothing of this branch is released or runs on a public machine.*
 
 ## The plan, section by section
@@ -17,14 +17,14 @@
 | 12 Toolchain | Compiler of the kernel, assembler, linker, EFI and disk writer in BAIFAI. clang, lld and the Python tools only check them, byte for byte | [`forge/`](../forge) |
 | 13, 14 Several machines | Tasks move between machines as signed texts that a courier carries; repeated and lost texts do no harm | [`kernel/nodes.bfc`](../kernel/nodes.bfc), [`wasm/nodes.bfc`](../wasm/nodes.bfc) |
 | 15 Demonstrations | A shop that four agents change; an order that a power cut interrupts | `tests/security/test_stories.py` |
-| 16 Experiments | Two rounds with held-out tasks, planted faults, six controlled experiments | [`evolution/studies/interfaces/`](../evolution/studies/interfaces) |
+| 16 Experiments | Two rounds with held-out tasks, planted faults, six controlled experiments, a handover to another provider's agent, a relay through power cuts | [`evolution/studies/interfaces/`](../evolution/studies/interfaces) |
 | 17 Targets | Speed, memory, idle time | [`tests/measure/`](../tests/measure) |
 | 19, 20 Record | One JSON object for one state of the repository | `tests/measure/record.py`, [`evolution/evidence/`](../evolution/evidence) |
 
 ## What stays open
 
 - Thirty days without anybody touching the machine: needs the thirty days.
-- An assessment of the cryptography by somebody outside. Until then it stays assembly.
+- An assessment of the cryptography by somebody outside. Until then TLS and the cryptography stay assembly (1.8% of the executable bytes), and nobody may call the image all BAIFAI.
 - Graviton: every number here comes from emulation or from a virtual machine on a desktop processor. A run costs money and is the operator's decision, as is release 1.3.
 - 64 records and 128 files for a machine. In both rounds of the study two of twelve tasks had larger worlds. It needs another format of the volume, new proofs for its rules and a way to take old volumes along.
 - 64 MiB at rest: 127 are reserved. A full volume of 6 MiB is held in several copies while it is replaced.
