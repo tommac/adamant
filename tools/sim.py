@@ -216,6 +216,11 @@ def verify_ed25519_openssl(pub32: bytes, msg: bytes, sig64: bytes) -> bool:
         return res.returncode == 0
 
 
+BIG_HASH = 1 << 18              # bytes; see _on_big_hash
+SHA_CONTEXT = 112               # SHA256_CTX in hal/arm64/crypto_runtime.S
+HASHED = ROOT / "target/unicorn_hashed"
+
+
 class AdamantGravitonSimulator:
     def __init__(
         self,
@@ -573,6 +578,12 @@ class AdamantGravitonSimulator:
         rest_addr = EFI_LOAD_BASE + self.supervisor_entry("idle_sleep")
         cpu.hook_add(UC_HOOK_CODE, lambda u, a, s, d: setattr(self, "saw_poll_since_step", True), begin=poll_addr, end=poll_addr)
         cpu.hook_add(UC_HOOK_CODE, self._on_idle_delay, begin=rest_addr, end=rest_addr)
+        if self.backend == "unicorn":
+            sha, end = (EFI_LOAD_BASE + self.syms[k] for k in ("sha256_update", "sha256_final"))
+            self.hashing = None
+            require(self.efi_bytes[end - 4 - EFI_LOAD_BASE:][:4] == b"\xc0\x03\x5f\xd6", "sha256_update does not end in front of sha256_final")
+            cpu.hook_add(UC_HOOK_CODE, self._on_big_hash, begin=sha, end=sha)
+            cpu.hook_add(UC_HOOK_CODE, self._on_hashed, begin=end - 4, end=end - 4)
         if self.backend == "hvf":
             for addr in (*self.trampolines, poll_addr, rest_addr, EFI_LOAD_BASE + 0x1000, UEFI_MEM_BASE + 0xFF000):
                 cpu.patch_hook(addr)
@@ -638,6 +649,33 @@ class AdamantGravitonSimulator:
         while not self.client_rx_frames and self.waits_for_rest and self.resting() and not getattr(self.cpu, "halted", False):
             require(time.monotonic() < end, "a request waits for a job without end")
             self.step_os(400_000_000)
+
+    def _on_big_hash(self, cpu, address: int, size: int, data) -> None:
+        """sha256_update(x0 = context, x1 = data, x2 = length) over much data, which Unicorn has done before.
+
+        The image takes the SHA-256 of itself at every start: a minute of Unicorn's time, the same each time, and some tests start it twenty
+        times. What its own code made of a context and data is kept in target/, under a name that covers the image, the context and the data,
+        so the next start continues behind it. Nothing is computed here, and the first time is never left out. HVF runs it every time."""
+        n = cpu.reg_read(UC_ARM64_REG_X2)
+        if n < BIG_HASH:
+            return
+        at = cpu.reg_read(UC_ARM64_REG_X0)
+        key = hashlib.sha256(hashlib.sha256(self.efi_bytes).digest() + cpu.mem_read(at, SHA_CONTEXT) + cpu.mem_read(cpu.reg_read(UC_ARM64_REG_X1), n)).hexdigest()
+        kept = HASHED / key
+        if kept.is_file():
+            cpu.mem_write(at, kept.read_bytes())
+            cpu.reg_write(UC_ARM64_REG_PC, cpu.reg_read(UC_ARM64_REG_LR))
+        else:
+            self.hashing = (at, cpu.reg_read(UC_ARM64_REG_SP), kept)
+
+    def _on_hashed(self, cpu, address: int, size: int, data) -> None:
+        if self.hashing and cpu.reg_read(UC_ARM64_REG_SP) == self.hashing[1]:
+            at, _, kept = self.hashing
+            self.hashing = None
+            kept.parent.mkdir(parents=True, exist_ok=True)
+            new = kept.with_suffix(f".{os.getpid()}")
+            new.write_bytes(cpu.mem_read(at, SHA_CONTEXT))
+            new.replace(kept)
 
     def _on_idle_delay(self, cpu: Uc, address: int, size: int, data) -> None:
         if not self.ready_reached or not self.saw_poll_since_step:
