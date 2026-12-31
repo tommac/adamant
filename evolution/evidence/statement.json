@@ -35,6 +35,17 @@
   "from_release_1_2_1": "its image writes files, records and a snapshot; this image finds all of them; until this one changes something the earlier one can go on with the disk; afterwards the earlier one refuses it and leaves it as it is, and this one refuses the disk from before (tests/bare/takeover.py)",
   "not_shown": "the same on a server. An update is a new boot file on the disk, put there from outside; the machine doesn't replace its own image"
  },
+ "got_slower_since_1_2_1": {
+  "start_and_restart": "about 0.65 s instead of 0.15 to 0.2 s in the emulated machine: the image is 8 MiB with the workbench and its sources in it, and the machine takes its SHA-256 at every start with the proven functions",
+  "first_call_after_silence": "about 12 ms instead of 4 ms: an idle machine sleeps instead of asking the network card without a pause, which took a whole processor",
+  "a_file_of_the_image": "8.0 MB instead of 0.9 MB: 2.9 are the workbench, 3.8 the sources that it rebuilds the image from, 1.35 everything else. The secondary aim was below 1 MiB"
+ },
+ "unknown": [
+  "what a job, a call or an idle hour costs on a server: burst credits, storage, network and the charges for them were not measured for this image",
+  "energy",
+  "how long a network of real machines takes to hand a task over; the runs with several machines used one computer and a courier program",
+  "what allocates so much in each step of a job near the end of its memory (tests/measure/graph.py with 200,000 rounds); the machine now stops such a job after seconds instead of a minute"
+ ],
  "not_done": {
   "thirty_days_unattended": "needs thirty days",
   "assessment_of_the_cryptography_by_somebody_outside": "needs somebody outside; until then TLS and the cryptography stay assembly, and the image is not all BAIFAI",

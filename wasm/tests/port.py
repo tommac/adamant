@@ -43,7 +43,7 @@ from fields import FIELDS  # noqa: E402
 
 HDR = 88            # of the packed state, see pack in wasm/hal.bfc
 Q = H.EQU
-EXTRA = {"ST_FLOOR_MAC": (1552, 32), "ST_CALLER_ID": (976, 8), "ST_DRBG_KEY": (1232, 32), "ST_NVME_ACTIVE_RING": (96, 4), "X21": (0, 8)}
+EXTRA = {"ST_FLOOR_MAC": (1552, 32), "ST_CALLER_ID": (976, 8), "ST_DRBG_KEY": (1232, 32), "ST_NVME_ACTIVE_RING": (96, 4), "X21": (0, 8), "ST_OS_WORD": (0, 8)}
 GUID = H.sim_module._guid(cf.VENDOR_GUID)
 SEAL, FLOOR = (GUID, cf.SEAL_NAME), (GUID, cf.FLOOR_NAME)
 LIVE, STAGE, DRAFTS, VOLUME = Q["WS_LIVE_COW_OFF"], Q["WS_STAGE_COW_OFF"], Q["WS_DRAFT_COW_OFF"], 0x600000

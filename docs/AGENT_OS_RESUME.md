@@ -1,6 +1,6 @@
 # Work record: the plan of 30 December 2026
 
-*Working file of the branch `agent-os`. It says what the engineering plan asks for, where each part is, and what is open. History with numbers: iterations 27 to 36 in
+*Working file of the branch `agent-os`. It says what the engineering plan asks for, where each part is, and what is open. History with numbers: iterations 27 to 37 in
 [`evolution/ADAMANT_ITERATIONS.md`](../evolution/ADAMANT_ITERATIONS.md). Nothing of this branch is released or runs on a public machine.*
 
 ## The plan, section by section
