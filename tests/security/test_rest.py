@@ -253,14 +253,15 @@ def test_r04_only_some_can_wait():
 
 def test_r05_a_list_of_arguments_is_worked_out_at_the_same_time():
     m = Machine()
-    one = m.client().ask("run", module="slow", **{"with": [SHORT]})
-    alone = m.until(lambda: one.done)
-    check(one.said().startswith(f"slow({SHORT}) = "), f"{one.said()!r}")
+    for core in (1, 2, 3):
+        m.sim.cpu.core_freeze(core, True)           # none can finish before the others have begun
     c = m.client().ask("run", module="slow", **{"with": [SHORT + 1, SHORT + 2, SHORT + 3]})
-    took = m.until(lambda: c.done)
+    m.until(lambda: [p["state"] for p in m.places()][:3] == [1, 1, 1], 5)
+    check(not c.done, f"an answer before any of them was worked out: {c.data!r}")
+    m.go_on()
+    m.until(lambda: c.done)
     lines = c.said().split("\n")
     check([x.split(" = ")[0] for x in lines] == [f"slow({SHORT + i})" for i in (1, 2, 3)] and all(x.split(" = ")[1].isdigit() for x in lines), f"{lines}")
-    check(took < 2.2 * alone, f"three at the same time took {took:.3f} s, one {alone:.3f} s")
     c = m.client().ask("run", module="slow", each=f"{SHORT + 1}..{SHORT + 5}")
     m.until(lambda: c.done)
     check(c.said().split("\n")[:3] == lines and len(c.said().split("\n")) == 5, f"{c.said()!r}")
