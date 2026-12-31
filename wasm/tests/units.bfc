@@ -1,4 +1,4 @@
-; Known-answer and state tests for the wasm HAL. check.py runs them on the BAIFAI VM and in wasm.
+; Known-answer and state tests for the wasm HAL. check.py runs the tests on the BAIFAI VM and in wasm, and the h_ functions as native code and in wasm.
 test t_lib:
   (do (assert (== (@dec -1) (@s "18446744073709551615"))) (assert (== (@dec 0) (@s "0"))) (assert (== (@dec 1200) (@s "1200")))
       (assert (== (@hex64 -2) (@s "fffffffffffffffe")))
@@ -13,6 +13,13 @@ test t_sha:
       (assert (== (@hexb (@sha256 (@zeros 5000))) (@s "7ca5bd879f393d9dd05b14f38add9c0fc6b67928f7f2d261b2e47a32ee8219e3")))
       (assert (== (@hexb (@hmac (@s "Jefe") (@s "what do ya want for nothing?"))) (@s "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843")))
       (assert (== (@hexb (@sha512 (@s "abc"))) (@s "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"))))
+; A hash over parts is that of the joined bytes, wherever they are cut: around the ends of blocks and of the padding, and with empty parts.
+fn sha_cut(B I Bytes)->B:
+  (let ((n (band $1 127)) (m (band (* $1 7) 63)) (v (@sl $2 0 (w+ 64 $1))) (k (bytes_len v)) (a (if (< n k) n k)) (b (if (< (w+ a m) k) (w+ a m) k)))
+    (if (== (@sha256_l (@sl v 0 a) (list Bytes (@sl v a b) b"" (@sl v b k))) (@sha256 v)) $0 false))
+test t_parts:
+  (let ((v (@j (list Bytes (@sha512 b"01") (@sha512 b"02") (@sha512 b"03") (@sha512 b"04")))))
+    (do (assert (== (@sha256_l b"" (list_new Bytes)) (@sha256 b""))) (assert (fold (range 0 192) true @sha_cut v))))
 ; The shared vector of tests/cow_format_vectors.json for the sealed credentials.
 test t_keys:
   (let ((o (@root_keys (@blank) b"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")))

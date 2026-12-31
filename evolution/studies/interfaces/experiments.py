@@ -127,15 +127,15 @@ def history(brief: str):
 def note(brief: str):
     """Only the last note that the agent before left for whoever comes after it"""
     def make(sessions: list[dict]) -> str:
-        notes = [s["input"].get("note") for s in sessions[-1]["steps"] if s.get("tool", "").endswith("adamant_task") and s["input"].get("op") == "checkpoint"]
+        notes = [i.get("note") for name, i, _ in told(sessions[-1]) if name == "adamant_task" and i.get("op") == "checkpoint"]
         return brief + "\n\n# The last note of the agent before you\n\n" + (notes[-1] if notes and notes[-1] else "It left none.") + "\n\nWhat it wrote and didn't publish is still among your drafts."
     return make
 
 
 def resumes(first: str, then: str, m: dict, after: int, *rest: dict) -> dict:
-    keep = " Leave a note with adamant_task op checkpoint after each part of the work: you may be stopped at any time."
+    keep = " Leave a note with task op checkpoint after each part of the work: you may be stopped at any time."
     line = lambda b1, b2: {"steps": [{"agent": "a", "may": m, "brief": b1, "stop_after": after}, {"successor": "a", "as": "b", "brief": b2, "model": OTHER}, *rest]}
-    return {"history": line(first, history(then)), "note": line(first + keep, note(then)), "view": line(first, then + " adamant_task op resume shows where the work stands.")}
+    return {"history": line(first, history(then)), "note": line(first + keep, note(then)), "view": line(first, then + " adamant_do without calls shows where the work stands.")}
 
 
 RESUME = {"history": way(), "note": way(), "view": way()}
@@ -244,7 +244,7 @@ def asks(name: str, must: str) -> dict:
     goal = {"text": f"The module {name} does what its requirement says", "code": {"module": name, "must": must, "open": [name], "cases": []}}
     plain = {"steps": [{"agent": "a", "may": may(where, runs=30), "brief": typed}]}
     return {"declared": {"steps": [{"agent": "a", "may": {**may(where, runs=30), "goal": goal},
-                                    "brief": f"Your goal on this machine, which adamant_task op resume shows, is a function in {where}. You are done when adamant_task op check says passed; the operator then adopts it."},
+                                    "brief": f"Your goal on this machine, which adamant_do without calls shows, is a function in {where}. You are done when task op check says passed; the operator then adopts it."},
                                    {"adopt": "a"}]}, "typed": plain, "rival": plain}
 
 
@@ -269,7 +269,7 @@ for i, (n, must, cases) in enumerate((("price", A1_MUST, [([p, k], price(p, k)) 
 
 # ---- what the transcripts say ----------------------------------------------------------------------------------------------------------------------
 def told(s: dict) -> list[tuple[str, dict, str]]:
-    """Calls of a session with their answers, in order"""
+    """Calls of a session with their answers, in order; those of one message (adamant_do) one by one"""
     calls, out = [], []
     for x in s["steps"]:
         if "tool" in x:
@@ -277,7 +277,16 @@ def told(s: dict) -> list[tuple[str, dict, str]]:
         elif "result" in x and calls:
             c = calls.pop(0)
             text = "".join(p.get("text", "") for p in x["result"] if isinstance(p, dict)) if isinstance(x["result"], list) else str(x["result"])
-            out.append((c["tool"].split("__")[-1], c["input"], text))
+            name, given = c["tool"].split("__")[-1], c["input"]
+            calls_in = given.get("calls") if isinstance(given, dict) else None
+            if name == "adamant_do" and isinstance(calls_in, list) and all(isinstance(x, dict) for x in calls_in):
+                try:
+                    answers = json.loads(text).get("answers", [])
+                except (ValueError, AttributeError):
+                    answers = []
+                out += [("adamant_" + str(one.get("do")), one, json.dumps(answers[i], ensure_ascii=False, separators=(",", ":")) if i < len(answers) else "") for i, one in enumerate(calls_in)]
+            else:
+                out.append((name, given, text))
     return out
 
 
@@ -298,7 +307,7 @@ def main() -> None:
         more = {}
         if needs[t]:
             names = [n.removeprefix("record ").removeprefix("/web") for n in needs[t]]
-            reads = [c for c in calls if c[0].removeprefix("adamant_") in ("get_file", "kv_get", "list_files", "search", "kv_scan", "ns_walk")]
+            reads = [c for c in calls if c[0].removeprefix("adamant_") in ("do", "get_file", "kv_get", "list_files", "search", "kv_scan", "ns_walk")]
             idle = [c for c in reads if not any(n in json.dumps(c[1]) or n in c[2] for n in names)]
             more = {"reads": len(reads) // len(x), "irrelevant answers": len(idle) // len(x), "bytes read": sum(len(c[2]) for c in reads) // len(x), "missing": sum(len(r["problems"] or []) for r in x)}
         if t.startswith("S"):

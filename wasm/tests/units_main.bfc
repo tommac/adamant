@@ -1,0 +1,5 @@
+; The unit functions of units.bfc as a program of BAIFAI's native backend: units NAME prints what that function returns.
+fn cli_main([S])->(* I [(* S Bytes)] Bytes Bytes):
+  (tup 0 (list (* S Bytes))
+    (case (get_or $0 1 "")
+      ("h_factory" (@h_factory)) ("h_commits" (@h_commits)) ("h_reboot" (@h_reboot)) ("h_reserve" (@h_reserve)) ("h_snapkv" (@h_snapkv)) ("h_audit" (@h_audit)) (_ b"")) b"")

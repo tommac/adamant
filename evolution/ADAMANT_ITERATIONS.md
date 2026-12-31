@@ -63,6 +63,60 @@ from the pinned BAIFAI compiler (`toolchain/rebuilt.bf`, whose SHA-256 is in
 | 33 | `BFC-DURABLE-ORDER-059` | The order in which writes become durable is a promise that the compiler checks | Unsigned proposal. Observed: a head of several blocks, written in one step, was half there after a power cut, and the machine refused its disk |
 | 33 | `BFC-CASE-CONDITIONS-060` | A condition is carried into an arm with several keys, and a choice may be promised | Unsigned proposal. Observed: the arms for making tasks and the rule for their paths had to be written out one by one |
 | 33 | `BFC-FOLD-RANGE-061` | A fold over a range makes no list, and a run that needs too much says of what | Unsigned proposal. Observed: a function with 300,000 rounds ended with a bare trap number in a job of 256 MiB |
+| 34 | `BFC-NAMES-OWN-MODULE-062` | A type or function belongs to its module, and two of one name in a program are an error that names both | Unsigned proposal. Observed: a second `type Cs` in another module showed as a failure of the gate that named neither |
+| 34 | `BFC-LIMIT-UNITS-063` | A limit is stated with what it is a limit of, and a threshold beside the sizes that it has to separate | Unsigned proposal. Observed: jobs of 256 MiB fell under a threshold of 256 MiB by the size of their program and lost more than half of their heap |
+| 34 | `BFC-PATH-BUDGET-064` | A proof that runs out of paths splits the function by itself or names the branches that multiply | Unsigned proposal. Observed: `E_TOTAL_UNPROVEN` with a path budget for `rec_stage`; which branches to move out was a guess |
+| 34 | `BFC-LIST-BASICS-065` | `str_split`, `join`, `map_has` and `list_pop` in the base | Unsigned proposal. Observed: the sources of Adamant have joins of their own in four places |
+| 34 | `BFC-FAILURE-KIND-066` | A refusal says which kind it is: not proven, refuted by a value, a failing test, or a limit | Unsigned proposal. Observed: a failing test and an unproven promise look alike; the workbench sorts and cuts refusals itself |
+
+## Iteration 33: records are drafts, and one message makes several calls
+
+What two rounds of practice with agents showed, and what it changed. The study itself is in [`studies/interfaces`](studies/interfaces/PROTOCOL.md).
+
+- **Behaviour that changed on purpose: a record is a draft until its author commits.** Up to 1.2.1 a record was in force at once, and the commit of one agent published what another had only half
+  written. Now files and records are published together, by their author, or not at all. What a service stores is still in force at once.
+- **`adamant_do`** makes up to 32 calls in one message. A seal gets a list of tools of 4 to 6 KB instead of 15 to 25. Six practice tasks cost an agent 1.39 USD at list prices before this, 1.06 after the first
+  round and 0.70 after the second; the same agent on the two other systems of the study 0.47 and 0.50.
+- **`adamant_code op publish`** checks a source and puts it in force with everything that links it, in one commit.
+- **A volume is kept in parts** and built once for each change; byte strings from 64 KiB on are not moved by the collector. The program has 88 MiB instead of 128 and the machine reserves 127 MiB instead of 211
+  (1.2.0: 160). Six long answers share 24 MiB; whoever finds no room gets `503` after the call was done, and the text says so. **The plan's 64 MiB are not reached:** a full volume of 6 MiB is
+  held in several copies while it is replaced, 29 MiB alive at the most, and a copying collector needs its room twice.
+- **A task gives parts of what it has to others** without `ADMIN`: with a budget of `seals` it makes, lists, feeds and ends tasks of its own, which stay within its paths, rights and budget.
+
+What was found on the way, all repaired:
+
+- **A power cut in a head of several blocks left a disk that the machine refused.** The first sector is written last now. Both stories of the plan cut the power after every step, and that is what found it.
+- **A full volume could not be snapshotted or replaced** for lack of memory.
+- **An order's text changed after a restart,** because it named a key that is new at every start.
+- **Jobs of 256 MiB lost most of their memory** to the area for big byte strings, by a limit that was meant for the small program and that a job stayed just below. The only sign was a test
+  that failed sometimes.
+- **A test that proved nothing about time:** its slow function ended because its memory was full, not because it was slow.
+
+## Iteration 32: tools on the machine, and several machines
+
+- **A workbench.** The image carries BAIFAI's compiler, prover and interpreters. `adamant_code` finds, checks and runs modules against a requirement that the author of the code cannot change. They run as jobs:
+  a second program at EL0 with page tables, memory and time of its own, and without disk, network, clock or random numbers. A program that tries to reach them is one of the tests.
+- **Services with a state.** Handler 8 is an accepted module with a pure function from state and request to state and answer. A numbered request has one effect, also after a power cut.
+- **Several machines.** One machine has the tasks and decides. The others work out functions of accepted modules over signed texts, which somebody carries; the kernel opens no connection of its own. A value
+  counts when the first machine has checked it against type and promise. What gets lost is given out again as a new generation, and an old answer can't end a new piece.
+- **Messages between tasks** have three states told apart (waiting, seen, done with), credit that the recipient gives, a time limit, and an end to answers to answers. They give no rights.
+- **The machine makes its own image again** from the sources that it carries, byte for byte, in a job.
+
+Attempts that failed, kept here: the workbench compared the numbers of types instead of the types, so it refused good modules and let a changed type through. A recipient of `-1` was read as recipient 1.
+Both were found by tests before any release.
+
+## Iteration 31: the image without assembly for its services
+
+- **HTTP, MCP, credentials, drafts, services and volumes in assembly are gone,** 13,000 lines of it. One BAIFAI program at EL0 does their work. What decides rights, routes and storage is the machine code that Lean checked,
+  of which the kernel puts a copy where the program may execute and nobody may write.
+- **What is still assembly:** drivers for disk and network, TCP, TLS 1.3 and its cryptography, the start, page tables, exceptions. The cryptography waits for an assessment by somebody outside; nothing of it is hidden
+  behind a BAIFAI name.
+- **Assembler, linker, EFI file, volume and disk image are made by BAIFAI** (`forge/`). A build stops unless every byte is what clang, lld and the Python packagers give for the same sources.
+- **A message may compute for ten seconds.** Then the timer ends it, and the state is that from before.
+- **The program is tested, not proven.** Its sources pass the gate: no privileged step without its question, and each durable step paid for. Its machine code comes from BAIFAI's native backend, about which nothing is proven.
+
+What was found on the way, all repaired: a machine whose program had to start again in its first run called its disk rolled back. A failed commit used a salt twice. In the rewrite, signatures and the comparison of seals took a time
+that depends on the secret; no test had noticed, and reading the code did. The kernel's constant-time code makes signatures again.
 
 ## Iteration 30: the same program without an operating system
 

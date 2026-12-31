@@ -518,6 +518,51 @@
       "observation": "`(fold (range 0 300000) ...)` first builds the list. In the interpreter that takes about 190 bytes and 20 steps for each number, so 300,000 numbers need 54 MiB, and a job with 256 MiB for all of its parts ended with trap 11. An agent spent 12 of its 35 calls on finding out what that meant, wrote the values down by hand and rightly didn't publish them.",
       "proposal": "(1) A fold, `any` or `all` over a `range` that is used nowhere else counts and keeps no list, in the compiled program and in the interpreter alike. (2) A run that ends for lack of something answers with its name, its limit and what was in use: steps, depth, memory or time. (3) `baifai` states before a run how much memory it needs when the prover knows the length.",
       "acceptance_test": "`wear(11)` with 300,000 rounds runs with less than 1 MiB alive and at most 8 steps for each round. A list of 10^8 texts in a job of 128 MiB is refused with `memory`, the limit and the function that asked for it."
+    },
+    {
+      "iteration": 34,
+      "id": "BFC-NAMES-OWN-MODULE-062",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "Linked modules share one namespace, also for types. A second `type Cs` in `wasm/calls.bfc` clashed with the one in `wasm/code.bfc`. Nothing named the two places; it showed as a failure of the gate. One of the types got another name, and helpers carry prefixes (`br_`, `wk_`, `nd_`) because of this.",
+      "proposal": "(1) A name belongs to its module; another module uses it as `module.name` or lists it in an import. (2) Until then two definitions of one name, types included, are an error that names both places.",
+      "acceptance_test": "Two modules with a `type Cs` of different fields link and are proven when neither uses the other's. A third that uses `Cs` without saying whose is refused, with both places in the answer."
+    },
+    {
+      "iteration": 34,
+      "id": "BFC-LIMIT-UNITS-063",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "The runtime divides its memory differently below 256 MiB. Jobs get 256 MiB, but the size that the runtime sees is that without program and stack, so they fell below the limit and got about 30 MiB for each half of the heap instead of 68. A function with 100,000 rounds, which took 0.3 seconds before the change, ended for lack of memory after 36 seconds on a busy computer. The only sign was a test that failed sometimes.",
+      "proposal": "(1) A constant in a comparison can carry its unit and what it separates, such as `(split 88MiB 256MiB)`, and the build refuses a value within 10% of one of the two. (2) A program that collects more than a stated share of its time says so in its result.",
+      "acceptance_test": "The runtime with the limit at 256 MiB is refused by the build, because jobs of 256 MiB are within 10% of it. With 112 MiB it is accepted. A control that spends 95% of its time in the collector has that share in its result."
+    },
+    {
+      "iteration": 34,
+      "id": "BFC-PATH-BUDGET-064",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "The strict gate ended with `E_TOTAL_UNPROVEN` and a path budget for `rec_stage`. The message doesn't say which conditions multiply. Moving branches into a pure helper that returns a tuple was enough, and which ones to move was a guess.",
+      "proposal": "(1) Conditions on which no obligation depends are joined again after their arms. (2) If the budget still ends, the answer lists the conditions by the number of paths that each one costs, and one place where a split into two functions leaves the least.",
+      "acceptance_test": "`rec_stage` in one piece is proven. A control in which one arm breaks the promise is refused with that arm's path. A function with 30 independent conditions that all matter is refused with the list."
+    },
+    {
+      "iteration": 34,
+      "id": "BFC-LIST-BASICS-065",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "The base has no `str_split`, no join for a list of strings or bytes, no `map_has`, no `list_pop`. The sources of Adamant have joins of their own in `box/main.bfc`, `box/find.bfc`, `wasm` and `services`, two of them by adding one piece after the other.",
+      "proposal": "Add them to the base with contracts, total, and with the cost of one allocation for a join.",
+      "acceptance_test": "They are in the guide and proven. `x_join` and `f_join` in `box/` are replaced by the base's, the program doesn't grow, and joining 10,000 pieces of 100 bytes makes one allocation for the result."
+    },
+    {
+      "iteration": 34,
+      "id": "BFC-FAILURE-KIND-066",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "A refused module comes back as text that begins with a code. A test that fails while the prover runs it is not told apart from a promise that isn't proven, some refusals are plain text and not JSON, and refusals carry whole call stacks and digests that the reader can't use. The workbench of Adamant cuts and sorts them itself (`brief` in `box/main.bfc`).",
+      "proposal": "Each refusal has a field `kind` with one of `refuted` (and the values), `unproven` (and the open case), `test_failed` (and expected and found) and `limit` (and which, and how much was used).",
+      "acceptance_test": "Four modules, one for each kind, get four kinds. A fifth, whose promise is false but where the search for values ends early, is `unproven` and never `refuted`."
     }
   ],
   "baifai_evolution_receipt_id": "8c5474942e0c8eaf73aba38ead1445227b0b9bd18dc1212affa79a3071519fab",

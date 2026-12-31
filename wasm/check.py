@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check the WebAssembly port.
 
-  check.py                       unit vectors and state digests, BAIFAI VM against wasm;
+  check.py                       unit vectors (BAIFAI's VM and wasm) and state digests (native code and wasm);
                                  audit log rules over HTTP, MCP and ACP in wasm;
                                  a privileged action without its check is refused (tests/authorization.py);
                                  the security and storage suites of the kernel (tests/security) against wasm;
@@ -29,23 +29,34 @@ WORK = build.OUT / "check"
 def units() -> None:
     sources = [build.ROOT / f"{m}.bfc" for m in build.KERNEL] + [build.HERE / f"{m}.bfc" for m in build.HAL]
     # `test` nodes use emit, which the wasm profile does not have; h_* functions are called directly there.
-    build.compile_module("units", sources + [build.HERE / "tests/units.bfc"], WORK, unsupported_ok=True)
-    host = os.environ.get("BAIFAI_BIN", build.BAIFAI / "target/release/baifai")
+    build.compile_module("units", sources + [build.HERE / "tests/units.bfc", build.HERE / "tests/units_main.bfc"], WORK, unsupported_ok=True)
     text = (build.HERE / "tests/units.bfc").read_text(encoding="utf-8")
     digests = re.findall(r"^fn (h_\w+)\(\)", text, re.M)
-    plain = [t for t in re.findall(r"^test (t_\w+)", text, re.M) if "h" + t[1:] not in digests]
+    tests = re.findall(r"^test (t_\w+)", text, re.M)
+    plain = [t for t in tests if "h" + t[1:] not in digests]
     wasm = json.loads(build.run(["node", build.HERE / "tests/units.mjs", WORK / "units.wasm", *digests, *plain]))
-    vm = json.loads(build.run([host, "--json", "run", WORK / "units.bf", "--allow-io", "--max-steps", 20_000_000_000, "--max-depth", 1_000_000]))
+    # The same functions as machine code of BAIFAI's native backend, which shares no code generator with the wasm profile. macOS on ARM64 only.
+    native, program = build.BAIFAI / "target/dripstone/native", WORK / "units"
+    build.run([native, WORK / "units.bf", native.with_name("native_rt.bf"), program])
+    program.chmod(0o755)
     bad = 0
-    ran = {t["name"]: t for t in vm["tests"]}
-    for name in plain + ["t" + d[1:] for d in digests]:
-        t = ran[name]
-        digest = bytes.fromhex(t["output"].removeprefix("0x")).decode() if t.get("output") else ""
-        want = digest or "passed"
-        got = wasm.get("h" + name[1:]) or wasm.get(name)
-        ok = t["status"] == "passed" and got == want
+    for name in digests:
+        got = build.run([program, name]).strip()
+        ok = len(got) == 64 and got == wasm[name]
         bad += not ok
-        print(f"{'ok  ' if ok else 'FAIL'} {name:12} vm {t['steps']:>13,} steps  {want[:24]}")
+        print(f"{'ok  ' if ok else 'FAIL'} {name:12} native and wasm  {got[:24]}", flush=True)
+    # BAIFAI's VM needs more than an hour for one commit (a signature costs it minutes), so it runs the vectors and the factory volume, each in a process of its own.
+    host = os.environ.get("BAIFAI_BIN", build.BAIFAI / "target/release/baifai")
+
+    def vm(name: str) -> tuple[str, dict]:
+        r = json.loads(build.run([host, "--json", "trace", WORK / "units.bf", name, "--allow-io", "--max-steps", 20_000_000_000, "--max-depth", 1_000_000]))
+        return name, r["tests"][0] if r.get("tests") else r
+    with ThreadPoolExecutor(2) as pool:
+        for name, t in pool.map(vm, plain + ["t_factory"]):
+            digest = bytes.fromhex(t["output"].removeprefix("0x")).decode() if t.get("output") else ""
+            ok = t["status"] == "passed" and (wasm["h" + name[1:]] == digest if digest else wasm[name] == "passed")
+            bad += not ok
+            print(f"{'ok  ' if ok else 'FAIL'} {name:12} VM and wasm  {t['steps']:>13,} steps  {digest[:24] or 'passed'}", flush=True)
     if bad:
         raise SystemExit(f"{bad} unit tests differ")
 

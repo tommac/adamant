@@ -141,7 +141,7 @@ python3 wasm/check.py
 
 | Step | What it does |
 |---|---|
-| `tests/units.bfc` | Known-answer vectors and digests of the whole state, on the BAIFAI VM and in WebAssembly (Node). The results must be equal. |
+| `tests/units.bfc` | Known-answer vectors on the BAIFAI VM and in WebAssembly (Node), and digests of the whole state as native code and in WebAssembly. The results must be equal. |
 | `tests/audit.mjs` | Rules of the audit log over MCP, REST and ACP. |
 | `tests/authorization.py` | Variants of the port and of Parley in which one action, caller or promise lost its check. The strict gate must refuse each one, although it compiles in an ordinary build. |
 | `tests/gaps.mjs` | Four requests that no other test sent. Planted faults that every test had missed led to them. |

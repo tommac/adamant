@@ -58,7 +58,7 @@ flowchart LR
         FW["ENA Dual-Stack IPv4/IPv6<br/>+ Token-Bucket Firewall"]
         TLS["Native TLS 1.3 (:443)<br/>X25519 + ECDSA-P256 + ChaCha20-Poly1305"]
         FAC["/factotum Enclave<br/>P-256 ACME Signing & Scoped cap_* Seals"]
-        ACP["Binary /_acp (64B ADMNTACP)<br/>& 25-Tool /mcp Portal"]
+        ACP["Binary /_acp (64B ADMNTACP)<br/>& 29-Tool /mcp Portal"]
         NS["Synthetic Namespace Tree (rfork Masks)<br/>/web  /kv  /dump  /factotum  /net  /srv  /plumb  /sys"]
         COW["Authenticated CoW NVMe Volume (HMAC-SHA-256)<br/>Files + CAS KV DB + 8x Venti Snapshots"]
         VM["Built-In Server Handlers (/api/*)<br/>at EL0, 4-Level ARMv8 W^X MMU"]
@@ -75,7 +75,7 @@ flowchart LR
 
 - **Zero-Shell Agent Control (`ACP` + `MCP` over Native TLS 1.3 `:443`)**:
   - **Binary Agent Capsule Protocol (`POST /_acp`)**: Zero-ASCII 64-byte fixed-width `ADMNTACP` binary frames exchanging raw 64-bit executive registers, SHA-256 volume digests, ACID Compare-And-Swap KV tuples, Ed25519 attestations, and runs of built-in handlers in a single round-trip.
-  - **25-Tool Namespace MCP Portal (`POST /mcp`)**: Standard Streamable HTTP Model Context Protocol (`2025-03-26`) auto-discovered via `/.well-known/adamant.json` and `/llms.txt` (including open unauthenticated `adamant_about`, sanitized `adamant_status`, and 5 `adamant://*` MCP resources, plus 22 Factotum-sealed operator tools).
+  - **29-Tool Namespace MCP Portal (`POST /mcp`)**: Standard Streamable HTTP Model Context Protocol (`2025-03-26`) auto-discovered via `/.well-known/adamant.json` and `/llms.txt` (including open unauthenticated `adamant_about`, sanitized `adamant_status`, and 5 `adamant://*` MCP resources, plus 22 Factotum-sealed operator tools).
 - **Plan 9-Inspired Private Namespaces, Factotum Enclave, & Zero-Key-Export Let's Encrypt**:
   - **Monotonic `rfork` Capability Seals**: an agent with `ADMIN` on `/factotum` mints narrower seals (`cap_<32 hex>_<32 hex>`) that limit the visible namespaces (`/web`, `/kv`, `/dump`, `/factotum`, `/net`, `/srv`, `/plumb`, `/sys`), the rights and the lifetime. A tree outside a seal answers exactly like a path that does not exist (**`404`**), and `tools/list` shows only the tools the seal can use. A seal can be limited to one path of `/web` or `/kv`, such as `/kv/orders/`; the path is signed with it. An argument that a tool does not know is refused, never dropped. The tag is HMAC-SHA-256 cut to 128 bits. Where the disk keeps the tasks, its key comes from the root key and a seal outlives a restart as its task does; elsewhere the key is new at every start. One authorization table decides for MCP, `/_acp`, the `/_adamant/*` REST routes, the `commit` flag, namespace walks, RCPU, the Plumber and services.
   - **Drafts, one set per agent**: what an agent changes in `/web` is its own draft. `adamant_commit` publishes the caller's drafts, all or none, and answers `409` when somebody else changed one of these files meanwhile. `adamant_search` finds a passage and `adamant_edit_file` changes it, without sending the file. See [`docs/AI_AGENT_PROTOCOL.md`](docs/AI_AGENT_PROTOCOL.md#drafts).

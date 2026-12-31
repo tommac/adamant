@@ -79,11 +79,13 @@ Each line below is something they needed and did not have, with what the system 
 | Be told when it is misunderstood | Unknown arguments were ignored. | They are refused, with the names that exist. Errors carry a hint. |
 | Read and write little | A small change took the whole file twice, and finding the place took all files. | `adamant_search` finds the lines, `adamant_edit_file` sends the change alone. The status is short unless `full` is asked for. |
 | Know what lasts | Nothing told a durable record from one that a restart would drop. | Such a record shows `uncommitted_by`. A commit and a snapshot name what they made durable. |
+| Say all at once what it has decided | One round trip for every call, each with the whole history read again. | `adamant_do` makes up to 32 calls in one message. A seal's list of tools is one text of 4 to 6 KB. |
+| Use one name for one thing | The namespace said `/web/x`, the file tools wanted `/x`. | The file tools take both. |
 | Leave a trace that the next one can use | The audit log named the tool, not the file. | It names the path or key. |
 
 The same jobs were given to three new agents on 1.2.0 before the last two rows were complete. All three finished. The numbers are
-in [`REVIEW_STATUS.md`](REVIEW_STATUS.md). Not done, and wanted by them: writing several records in one step, a view of the differences between a
-draft and the published file, and an audit log that can be asked for a part.
+in [`REVIEW_STATUS.md`](REVIEW_STATUS.md). Writing several records in one step was wanted by them, and is what a commit does since records are drafts too.
+Not done: a view of the differences between a draft and the published file, and an audit log that can be asked for a part.
 
 ---
 

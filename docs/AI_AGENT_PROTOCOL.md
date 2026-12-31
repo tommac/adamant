@@ -9,7 +9,7 @@ through two complementary machine interfaces:
 1. **Auto-Discovery**: `GET https://<host>/.well-known/adamant.json` (and `/llms.txt`)
 2. **Binary Machine-to-Machine ACP (`POST https://<host>/_acp`)**: Fixed 64-byte
    binary state-vector & volume digest frames (`0` bytes of JSON/ASCII).
-3. **25-Tool Namespace MCP Portal (`POST https://<host>/mcp`)**: Standard
+3. **29-Tool Namespace MCP Portal (`POST https://<host>/mcp`)**: Standard
    Streamable HTTP Model Context Protocol (`2025-03-26`) for zero-client-code
    agent onboarding.
 
@@ -36,7 +36,7 @@ a longer one gets `413`. In JSON a file counts with its escapes.
 | `+0x0C` | `u32` | `flags` | `bit 0`: auto-commit to NVMe (needs `COMMIT`); `bits [2:1]`: `cas_mode` (`0=any`, `1=if_ver_eq`, `2=if_absent`) |
 | `+0x10` | `u64` | `cap_word` | The first 16 hex digits of a seal inside the frame, as a number, or `0` when the credential is in the `Authorization` header |
 | `+0x18` | `u64` | `cap_ext` | The next 16 hex digits of that seal (serial and expiry), or `0` |
-| `+0x20` | `u64` | `arg0` | `key_len` (opcode `3`) or `handler_op` (`1..7`, opcode `4`) |
+| `+0x20` | `u64` | `arg0` | `key_len` (opcode `3`) or `handler_op` (`1..8`, opcode `4`) |
 | `+0x28` | `u64` | `arg1` | `expected_version` (opcode `3`) or `req_param` (opcode `4`) |
 | `+0x30` | `u64` | `reserved0` | `0` |
 | `+0x38` | `u64` | `payload_len` | Byte length (`0..16384`) immediately following the 64-byte header |
@@ -60,10 +60,11 @@ bytes) with the attestation key; a verifier has to add that prefix.
 
 ---
 
-## 2. 25-Tool Namespace MCP Portal (`POST /mcp`)
+## 2. 29-Tool Namespace MCP Portal (`POST /mcp`)
 
-`tools/list` answers with the tools that the caller's credential can use: all 25 for the owner, the ones below that fit
-for a seal, the public ones for nobody. A tool that is missing from the list is still refused when it is called.
+`tools/list` answers the owner with all 29 tools and their schemas, and nobody with the public ones. A seal gets two: `adamant_do`, whose description has
+one line for every call that this seal can make, and `adamant_about`, which has the whole entry of each tool as a topic. That is 4 to 6 KB instead of 15 to 25.
+Every tool can also be called by its own name, with the same result. A tool that is missing from the list is refused when it is called.
 `initialize` says in its `instructions` who is calling and what the credential opens, `adamant_status` says it under `you`,
 and `adamant_about` has the topics `changes` (drafts, commits, several agents) and `rights` (seals, trees, paths).
 
@@ -73,16 +74,17 @@ that a caller can correct carry a `hint`.
 | Tool | Required `rfork` Namespace | Required Right | Purpose |
 | :--- | :--- | :--- | :--- |
 | `adamant_about` | Public, also on port 80 | — | Documentation by topic |
+| `adamant_do` | Any valid credential | What each call needs | Several calls in one message, see [below](#several-calls-in-one-message). It allows nothing itself |
 | `adamant_status` | Public | — | Generation, counts, storage state (`durable`, `storage`) and `you`. With `"full": true` also MMU, TLS, `storage_reason`, volume digest, health, and `service_handlers`, the `module_sha256` of every handler. REST and `/sys/status` always show everything |
 | `adamant_ns_walk` | The tree of the path; in `/dump/<0..7>/web` and `/kv` also `/web` or `/kv` | `READ` (`1`), for `"op": "write"` also `WRITE` | `/` lists the caller's trees, and a tree what is in it. Walk `/web/*`, `/kv/*`, `/dump/<0..7>/*` (snapshots), `/factotum/pub`, `/net`, `/srv`, `/plumb`, `/sys` |
 | `adamant_factotum` | `/factotum` (`bit 3`) | `pubkeys`: `READ`; `sign`, `sign_p256`: `SIGN` (`256`); `mint_cap`, `list_caps`, `revoke_cap`, `give`: `ADMIN` (`64`), or a seal with `seals` in its budget; `journal`: `ADMIN`; `revoke_all`, `settle`: owner only | Public keys, attestation signatures (prefixed as above), certificate requests for the machine's own TLS key, seals (`ns_mask` or `path`, `rights`, `ttl_s`, `write`), revocation of seals. A seal made from another one never has more rights, paths or budget than that one |
 | `adamant_task` | A seal, for itself and those made from it | — | What the seal is for: goal, checkpoint, branch, handing on, adoption, and messages (`about` topic `tasks`) |
-| `adamant_code` | — | `READ` on `/web` for every module that a call uses; its time comes from the budget `steps` | Find, check and run BAIFAI modules on the machine, and rebuild its image from the sources that it carries (`about` topic `code`). Only the ARM64 image has the compiler and prover |
+| `adamant_code` | — | `READ` on `/web` for every module that a call uses; its time comes from the budget `steps`; `publish`: `READ`, `WRITE` and `COMMIT` on `/web`, for the path of the source | Find, check, publish and run BAIFAI modules on the machine, and rebuild its image from the sources that it carries (`about` topic `code`). Only the ARM64 image has the compiler and prover |
 | `adamant_node` | `/net` (`bit 4`) | `CONNECT` (`32`); `admit`, `remove`: `ADMIN` (`64`) | Work and messages between machines (`about` topic `machines`). Not from a branch |
 | `adamant_tls_cert` | `/factotum` (`bit 3`) | `WRITE\|ADMIN` (`66`) | Install a certificate chain for the machine's P-256 key |
 | `adamant_rcpu_eval` | `/srv` (`bit 5`), with a key also `/kv` | `EXEC` (`4`), with a key also `READ`, and `WRITE` if the handler stores its result | Run a built-in handler once at EL0 with an instruction limit |
 | `adamant_plumb` | `/plumb` (`bit 6`), and `/kv` if the service uses a key | `WRITE` (`2`), and the rights on `/kv` the service would use | Send an event to a service deployed with `plumb` |
-| `adamant_list_files` | `/web` (`bit 0`) | `READ` (`1`) | List published files with sizes and FNV-64 ETags. `"source": "staged"` lists the drafts: path, change, author, conflict |
+| `adamant_list_files` | `/web` (`bit 0`) | `READ` (`1`) | List published files with sizes and FNV-64 ETags. `"source": "staged"` lists the drafts: path, change, author, conflict. `prefix` limits the paths; `texts` (up to 16,384) adds the text of every file that has at most that many bytes |
 | `adamant_get_file` | `/web` (`bit 0`) | `READ` (`1`) | Read a text file and its ETag: `live`, or `staged` for the caller's draft, or with `principal` somebody else's. A binary one answers `415`: fetch it with `GET` |
 | `adamant_search` | `/web` (`bit 0`) | `READ` (`1`) | Every line of a text file that contains `text` (1 to 128 bytes, case counts): path, line number, and up to 200 bytes of the line. `prefix` limits the paths, `"source": "staged"` takes the caller's drafts instead of the files that they replace. At most 100 lines; `more` says that there are others |
 | `adamant_put_file` | `/web` (`bit 0`) | `WRITE` (`2`) | Draft a whole file. `if_etag` refuses unless the file is still the version that was read |
@@ -100,6 +102,34 @@ that a caller can correct carry a `hint`.
 | `adamant_firewall_rule` | `/net` (`bit 4`) | `ADMIN` (`64`) | IPv4 CIDR block and SYN burst limit |
 | `adamant_audit_logs` | `/sys` (`bit 7`) | `READ` (`1`) | Read the hash-chained audit ring. An event names the path or key it was about, if the reader may read that tree |
 | `adamant_system_power` | `/sys` (`bit 7`) | `UPGRADE` (`128`)| Commit, then `reboot` or `shutdown`. With `"commit": false` it discards what is uncommitted. While others have drafts it answers `409`, unless `discard_drafts` is `true`, which needs `COMMIT` and `ADMIN` on `/web` and `/kv`. `ab_upgrade` answers `501`: the machine cannot verify an image |
+
+### Several calls in one message
+
+`adamant_do` takes `calls`, a list of up to 32 objects. Each has `do`, the name of a tool without `adamant_`, and that tool's arguments:
+
+```json
+{"calls": [{"do": "put_file", "path": "/web/hours.txt", "content": "9 to 18"}, {"do": "kv_put", "key": "hours", "value": "9-18"}, {"do": "commit"}]}
+```
+
+- They are made in their order, each exactly as if it had come alone: the same rights, the same entry in the audit log, the same cost to the budget. `answers` has one answer for each, `done` counts them.
+- The first refusal ends the message. What was done before it stays done; drafts are not published. With `"go_on": true` the rest is made too.
+- A message with an unknown tool, an unknown argument or something that is not a call does nothing at all.
+- It is no transaction. What has to happen together is drafted and committed once.
+- When a call has to wait for the workbench or for other machines, the answer says `working` with the answers so far, and the same message sent again goes on from there. A call that was done is not done twice.
+- Without `calls` it says where the caller stands: its task, the published files with the text of the short ones, and the records. What is empty or `0` is left out there.
+- An answer of more than 32,000 bytes is replaced by its length, and has to be asked for alone.
+
+### Names of files
+
+A file has the name that a browser asks for, such as `/hours.txt`. Every tool also takes the name that the namespace has for it, `/web/hours.txt`, which is how `write` limits, references and
+messages name it. A file that really lies below `/web/` is `/web/web/...`. `GET` over HTTP takes a path as it is.
+
+### A module in force
+
+`adamant_code` with `"op": "publish"` and `module` checks the caller's draft of `/code/<module>.bfc`, or `source`, against the requirement on record or that of the caller's goal. When it compiles, is proved
+and passes, the source and the compiled module are committed together, and so is every module that links it, after the same check. Otherwise nothing changes. The caller needs to be able to
+write the source. The compiled `/code/<module>.bf` is made by the machine; somebody's own draft of it is refused.
+The requirement stays: only the owner or a task that was given one can change it.
 
 ### Drafts
 

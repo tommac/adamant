@@ -87,8 +87,8 @@ proven, and has had no independent audit:
      twice. Kind and scope are checked at every use, and so are the task of the seal
      and every task above it.
    - A tree outside the seal answers **`404`**, with the same bytes as a path that
-     does not exist. A missing right answers **`403`**. `tools/list` shows the tools
-     that the seal can use, and no others. The audit log keeps the real reason.
+     does not exist. A missing right answers **`403`**. `tools/list` tells a
+     seal about the calls that it can make, and no others. The audit log keeps the real reason.
    - With `path` instead of `ns_mask` a seal covers one part of `/web` or `/kv`:
      `/kv/orders/` everything below, `/kv/order-*` every name that starts like this,
      `/web/index.html` one file (`cap_covers`). The path follows the tag in the token
@@ -107,6 +107,10 @@ proven, and has had no independent audit:
    the decision are proven to compute what their source says. That every action of
    the program needs such a decision is proven from its source (`wasm/gate.py`). The
    compiled program is tested, not proven.
+   `adamant_do` makes several calls in one message. It has no rights of its own: each
+   call asks the same table with the same credential, which is looked up again before
+   each one, is charged by itself and leaves its own entry in the audit log
+   (`tests/security/test_calls.py`).
 5. **Only the owner replaces the owner token**: the new token is sent twice, has
    20 to 95 printable characters, and is committed before it is acknowledged.
 6. **Services** are private unless deployed with `public` (`ADMIN`). They can read
@@ -127,11 +131,13 @@ Limits of drafts and paths:
   drafts and read them. A seal for one path sees only the drafts under it.
 - ETags are 64-bit FNV-1a. They notice a change made by accident, not one that
   somebody computed to have the same ETag.
-- Records, services and settings have no drafts. They are in force at once, and a
-  commit by anybody who may commit `/kv` makes all uncommitted records durable, also
+- Services, settings and what a service stores have no drafts. They are in force at once, and a
+  commit by anybody who may commit `/kv` makes all uncommitted results of services durable, also
   with a seal for one path. The answer names only those that the caller may read.
-  Whoever may read a record sees the number of the principal who wrote it, until it is
-  committed.
+  Up to 1.2.1 this was so for every record: the commit of one agent published what another had only half written.
+- `adamant_code op publish` writes the compiled file, and those of the modules that link it, without asking whether
+  the caller may write these names: they follow from the source, which the caller has to be able to write. Nobody can
+  put a compiled file there by hand and have it published by this call.
 - Drafts are in memory only. A restart drops them.
 
 ## 4. What the Disk Can and Cannot Do
