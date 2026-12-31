@@ -361,10 +361,13 @@ def soon(after: int | None, name: str) -> int | None:
 def frozen(which: str) -> str:
     files = [HERE / n for n in ("RULES.md", "PROTOCOL.md", "run.py", "adamant/__init__.py", "adamant/machine.py", "adamant/relay.py")] + [GUIDE, CLAUDE, STUDY / "pace.json"]
     build = Path(os.environ.get("ADAMANT_BUILD") or ROOT / "target/adamant")
-    files += [build / "BOOTAA64.EFI"] + sorted(p for s in ("conventional", "rival") for p in SYSTEMS[s].parent.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
+    images = sorted(build.glob("BOOTAA64*.EFI"))
+    if len(images) != 1:
+        raise SystemExit(f"{build} has to hold one image")
+    files += images + sorted(p for s in ("conventional", "rival") for p in SYSTEMS[s].parent.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
     files += [STUDY / "rival/rival"]
     files += [HERE / f"{which}.py"] if which != "held" else [STUDY / "held/tasks.py", STUDY / "held/reference.py"]
-    return "".join(f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {str(f).replace(str(HOME), '~')}\n" for f in files if f.is_file())
+    return "".join(f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {str(f).replace(str(HOME), '~')}\n" for f in files)
 
 
 def run(a) -> int:
