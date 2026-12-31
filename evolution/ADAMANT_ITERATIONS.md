@@ -92,7 +92,8 @@ What was found on the way, all repaired:
 - **An edit after a write of the same act saw nothing,** because the view for the workbench leaves drafts out.
 
 Changed expectations of tests: `r3` and `r6` (what a request on a kept connection may do), the list of tools for a seal, the text at the start of a session, that `UPGRADE` goes with write paths when `/sys` is not among the
-trees, and `authz_unknown_operation`, whose example of an operation that doesn't exist, 58, exists now: it takes 59 and states what 58 needs.
+trees, and `authz_unknown_operation`, whose example of an operation that doesn't exist, 58, exists now: it takes 59 and states what 58 needs. The reference reader of JSON in `test_http` has no
+limit of 64 names for one object any more: an act names every file and record it changes. 256 for a request stay.
 
 ## Iteration 33: records are drafts, and one message makes several calls
 

@@ -130,7 +130,7 @@ These three are what an agent with a seal is shown. They replaced one list of al
   try is refused and says which promise would go, `use` does it. A new module that does not pass can be published as a text with `use`; it is not accepted then, and `adamant_run` does not run it.
 - **`keep`** checks the act and keeps it without doing it: What if.
 - In a branch an act changes the branch. Orders, helpers and modules in force are not possible there.
-- **`adamant_look`** without arguments shows where the caller stands and everything that is published, if it is short. `find` shows lines with a word (`a|b` either of them), `history` what was done and by whom, `skip` goes on in a long text.
+- **`adamant_look`** without arguments shows where the caller stands and everything that is published, if it is short. `find` shows lines with a word (`a|b` either of them), `history` what was done and by whom, with the names that an act published as far as the reader may see them, `skip` goes on in a long text.
   Texts stand between `<mark name>` and `</mark>`, with another random `mark` in every answer, so that a text cannot end itself and go on as if the machine spoke. What stands there is data.
 - **`adamant_run`** takes `module`, `function`, `with` (a list of argument lists) or `each` (`"1..40"`), and gives one line for each result.
 

@@ -7,23 +7,23 @@
 - **No C, Rust or Go**: every loaded byte comes from the assembled object files
   of the build (`tools/pe_efi.py` compares the sizes and refuses writable
   sections). This says how the image was built. It is not a security property.
-- **Totality Proof Gate (`FLAG_TOTAL_PROVEN`)**: All <!--n functions-->225<!--/n--> BAIFAI functions are
+- **Totality Proof Gate (`FLAG_TOTAL_PROVEN`)**: All <!--n functions-->229<!--/n--> BAIFAI functions are
   compiled by the pinned self-hosted BAIFAI compiler (`toolchain/rebuilt.bf`,
   whose SHA-256 is in `toolchain/lock.json`) with `--cross-check`. Every function carries a checked
   termination and bounds certificate (`total_proven: true`, acyclic call graph,
-  at most <!--n max_stack_bytes-->1,792<!--/n--> bytes of stack inside a guarded `252 KiB` kernel stack).
-- **<!--n theorems_machine_code-->240<!--/n--> Lean 4 theorems about the machine code**: `proof/prove.py` decodes
+  at most <!--n max_stack_bytes-->1,840<!--/n--> bytes of stack inside a guarded `252 KiB` kernel stack).
+- **<!--n theorems_machine_code-->244<!--/n--> Lean 4 theorems about the machine code**: `proof/prove.py` decodes
   the linked AArch64 machine words directly from `adamant.elf` / `adamant.bin`
   and proves in `leanprover/lean4:v4.37.1` (against `proof/Arm64.lean`) that
   every emitted AArch64 function—and the linked whole-program entry theorem
   `checked_program`—is semantically equivalent to its BAIFAI SSA specification.
 - **Dual-Generation Boot Self-Reassembly**: Before serving a single packet,
-  Adamant's `bf_emit` function re-encodes all <!--n words-->19,603<!--/n--> kernel machine
+  Adamant's `bf_emit` function re-encodes all <!--n words-->19,907<!--/n--> kernel machine
   words twice (`Gen1 -> Gen2`) and verifies 100% byte equality against the
   immutable reference text, halting with `'F'` on any single-bit discrepancy.
 
 <!--coverage-->
-Of the 818,100 executable bytes in the image, 78,412 (9.5%) are BAIFAI functions whose machine code Lean has checked against their source. Another 682,464 bytes are the program that runs without rights at EL0: storage, credentials, tasks, services, HTTP and MCP, written in BAIFAI and compiled by BAIFAI's native compiler. Its machine code is tested, not proven. It calls 82 of the checked functions instead of having copies of its own. The last 57,224 bytes are handwritten assembly: boot, exceptions, memory, drivers, TCP, TLS and the supervisor. They are tested, not proven. Assembly and program can reach 207 of the 225 functions. A theorem about a function says nothing about the code that calls it. The build writes these numbers to `proof/build_record.json`; `tools/release_gate.py` recomputes them.
+Of the 957,332 executable bytes in the image, 79,628 (8.3%) are BAIFAI functions whose machine code Lean has checked against their source. Another 818,432 bytes are the program that runs without rights at EL0: storage, credentials, tasks, services, HTTP and MCP, written in BAIFAI and compiled by BAIFAI's native compiler. Its machine code is tested, not proven. It calls 82 of the checked functions instead of having copies of its own. The last 59,272 bytes are handwritten assembly: boot, exceptions, memory, drivers, TCP, TLS and the supervisor. They are tested, not proven. Assembly and program can reach 211 of the 229 functions. A theorem about a function says nothing about the code that calls it. The build writes these numbers to `proof/build_record.json`; `tools/release_gate.py` recomputes them.
 <!--/coverage-->
 
 ---
@@ -149,7 +149,8 @@ Limits of drafts and paths:
 - `STALE` follows from what the writer said (`from`) or had read. It shows that a source changed, not that a text is wrong, and
   a text without the mark may still be. A reader who may not see a source is not told its name.
 - Replacing the requirement of an accepted module by an act needs `WRITE` and `UPGRADE` on `/web` (row 58 of the table). Nobody has
-  `UPGRADE` whom the operator did not give it. Without it a requirement can be met and not changed. The first requirement of a module is
+  `UPGRADE` whom the operator did not give it. Without it a requirement can be met and not changed. A seal with write paths can have
+  `UPGRADE` as long as `/sys` is not among its trees; it then counts below these paths only. The first requirement of a module is
   what its author promised in it: it holds whoever comes later, and says nothing about whether the promise is enough.
 
 ## 4. What the Disk Can and Cannot Do

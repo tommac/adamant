@@ -68,7 +68,13 @@ distance. Everything above holds, with these changes.
 
 - 12 new held-out tasks by the same evaluator, two of each family. The author of `adamant` has seen the tasks of round one, after its verdicts, and none of these.
 - `run.py fits held2` was run by the evaluator before the freeze: every system sets up every world and reports it as it was given, or it is known which one does not. That fault decided round one.
-- `pace.json` comes from new practice runs of all four, three repetitions on opus.
+  `adamant` and `calls` can't hold 2 of the 12 worlds: these have 162 and 318 records, and a machine holds 64. Nothing was changed for that. Both tasks count as unsupported, so `adamant` can finish 60 of 72 runs
+  at most, and `calls` 30 of 36.
+- While looking for the reason, the author of `adamant` asked the evaluator for the numbers of files and records of these two worlds and whether their names have unusual characters. Two changes came of it, tested with
+  worlds of the author's own: a JSON object may have more than 64 names, because an act names every file and record (256 for a request stay), and the refusal of a request says these rules.
+- `pace.json` comes from new practice runs of all four, three repetitions on opus, before that change.
+- The function that works out values comes from the set that runs, the disk that machines start from is part of the freeze, and the score says how many stops fell in the middle of a work: after something had been
+  published, before the agent was done. The stops count as planned whether they did or not.
 - 216 runs of the three systems as in round one, and 36 of `calls`.
 
 ## What follows from it

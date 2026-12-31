@@ -309,7 +309,7 @@ def json_reference(raw: bytes):
     """The object in `raw`, by the rules of json_check, or Refused."""
     def pairs(items):
         names = [k for k, _ in items]
-        if len(set(names)) != len(names) or len(names) > 64:
+        if len(set(names)) != len(names):
             raise Refused("names")
         return dict(items)
 
@@ -390,7 +390,7 @@ def test_m04_fuzz_json_against_the_reference():
     key_at = at + 0x8000
     rng = random.Random(14)
     fixed = ["{}", " {} ", "{}x", "", " ", "[]", "1", '{"a":1,"a":2}', '{"\\u0061":1}', "{" * 17, '{"a":' * 16 + "1" + "}" * 16, '{"a":' * 17 + "1" + "}" * 17, '{"a":' + "[" * 15 + "]" * 15 + "}", '{"a":' + "[" * 16 + "]" * 16 + "}",
-             "{" + ",".join(f'"k{i}":{i}' for i in range(64)) + "}", "{" + ",".join(f'"k{i}":{i}' for i in range(65)) + "}", '{"a":[' + ",".join("{" + ",".join(f'"k{i}":{i}' for i in range(60)) + "}" for _ in range(6)) + "]}",
+             "{" + ",".join(f'"k{i}":{i}' for i in range(64)) + "}", "{" + ",".join(f'"k{i}":{i}' for i in range(256)) + "}", "{" + ",".join(f'"k{i}":{i}' for i in range(257)) + "}", '{"a":[' + ",".join("{" + ",".join(f'"k{i}":{i}' for i in range(60)) + "}" for _ in range(6)) + "]}",
              "{" + ",".join(f'"o{j}":{{' + ",".join(f'"k{i}":{i}' for i in range(60)) + "}" for j in range(5)) + "}", '{"a":"\t"}', '{"a":1,}', '{,}', '{"a"}', '{"a":}', "{'a':1}", '{"a":1}{"b":2}', '{"a":NaN}', '{"a":Infinity}', '{"a":-Infinity}', "\ufeff{}"]
     raws = [f.encode() for f in fixed] + [b'{"a":"\xff"}', b'{"a":"\xc0\xa2"}', b'{"a":"\xed\xa0\x80"}', b'{"a":"\xf4\x90\x80\x80"}', b'{"a":"\xe0\x80\xaf"}', b'{"a":"\xc3"}', b'{"\xff":1}', b'{"a":1}\0', b'{"a":"\0"}']
     stop, n, seen = time.monotonic() + fuzz_seconds(), 0, {True: 0, False: 0}

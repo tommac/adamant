@@ -296,3 +296,21 @@ def test_a11_in_a_branch():
     seen = m.task("check", principal=m.last)
     r = m.task("adopt", principal=m.last, version=seen["branch"]["version"], generation=seen["branch"]["generation"])
     check(r.get("ok") and m.value("/a") == "2" and m.value("m") == "3", f"{seen} {r}")
+
+
+def test_a12_as_many_names_as_the_machine_has_places():
+    m = Machine()
+    gone = {f"/{n}": None for n in (f["path"].strip("/") for f in m.ask("list_files")["files"])}
+    r = refused(m.do(OWNER, write=gone))
+    done(m.do(OWNER, use=[re.search(r"Kept as (k\d+)", r)[1]]))
+    world = {**{f"/part/{i:03}.html": f"part {i}" for i in range(128)}, **{f"part/{i:03}": str(i) for i in range(64)}}
+    done(m.do(OWNER, write=world))
+    check(m.value("/part/127.html") == "part 127" and m.value("part/063") == "63", "all of them are there")
+    s = m.seal()
+    names = [n for n in world if n[-6] == "1" or n[-1] == "1"]
+    m.look(s, *names)
+    done(m.do(s, write={n: "new" for n in names}))
+    check(all(m.value(n) == "new" for n in (names[0], names[-1])) and m.value("/part/000.html") == "part 0", f"an act with {len(names)} names")
+    before = m.generation()
+    r = m.do(OWNER, write={f"part/{i}": "x" for i in range(300)})
+    check("Invalid JSON-RPC" in r and m.generation() == before, f"more names than a request can have: {r[:200]}")

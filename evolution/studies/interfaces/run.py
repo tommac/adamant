@@ -373,7 +373,9 @@ def frozen(which: str) -> str:
     images = sorted(build.glob("BOOTAA64*.EFI"))
     if len(images) != 1:
         raise SystemExit(f"{build} has to hold one image")
-    files += images + sorted(p for s in ("conventional", "rival") for p in SYSTEMS[s].parent.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
+    if not (build / "disk.raw").exists():
+        raise SystemExit(f"{build} has to hold disk.raw, a copy of target/adamant-os-arm64.raw: machines start from it")
+    files += [*images, build / "disk.raw"] + sorted(p for s in ("conventional", "rival") for p in SYSTEMS[s].parent.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
     files += [STUDY / "rival/rival"]
     files += [STUDY / which / "tasks.py", STUDY / which / "reference.py", HERE / "experiments.py"] if held(which) else [HERE / f"{which}.py"]
     return "".join(f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {str(f).replace(str(HOME), '~')}\n" for f in files)

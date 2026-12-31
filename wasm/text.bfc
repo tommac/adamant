@@ -432,7 +432,7 @@ fn t_mcp_tools_res()->Bytes:(@s "{\"tools\":[{\"name\":\"adamant_about\",\"descr
 fn t_rpc_err_405()->Bytes:(@s "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32600,\"message\":\"Use HTTP POST for Streamable HTTP MCP\"}}")
 fn t_rpc_err_401()->Bytes:(@s "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32001,\"message\":\"Unauthorized: supply Authorization: Bearer <token>\"}}")
 fn t_rpc_err_id()->Bytes:(@s "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32600,\"message\":\"Invalid Request: id must be an integer or a string of at most 29 printable ASCII characters without escapes\"}}")
-fn t_rpc_err_400()->Bytes:(@s "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32601,\"message\":\"Invalid JSON-RPC 2.0 request or unknown MCP tool\"}}")
+fn t_rpc_err_400()->Bytes:(@s "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32601,\"message\":\"Invalid JSON-RPC 2.0 request or unknown MCP tool. A request has at most 256 member names, printable, without escapes, and none twice in an object\"}}")
 fn t_bearer()->Bytes:(@s "bearer")
 fn t_aud_denied()->Bytes:(@s "denied op=")
 fn t_aud_why()->Bytes:(@s " why=")

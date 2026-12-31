@@ -41,12 +41,14 @@ import default_fs  # noqa: E402
 import disk  # noqa: E402
 import el0_program  # noqa: E402
 import evidence  # noqa: E402
+import forge  # noqa: E402
 import pe_efi  # noqa: E402
 import prove  # noqa: E402
 import safe_run  # noqa: E402
 import suite_records  # noqa: E402
 import toolchain  # noqa: E402
 import validate  # noqa: E402
+import workbench  # noqa: E402
 
 # Each suite writes its own report, one per simulator backend. An image with the default pages can only pass the first, an image built with
 # ADAMANT_SITE_DIR (the baifai.dev pages and documents) can only pass the second.
@@ -130,6 +132,22 @@ def check_program(root: Path, offsets: dict[str, int]) -> tuple[bytes, bytes, di
     baifai = toolchain.find("baifai", lock=lock).path
     with tempfile.TemporaryDirectory() as tmp:
         return el0_program.build(build.guest_compiler(baifai, Path(tmp)), checked_code.listing(offsets), lock, root)
+
+
+def check_tools(root: Path) -> dict[str, bytes]:
+    """The BAIFAI tools of the build, and what the image carries of them and of its sources, made once more from this checkout: {name in the build directory: bytes}."""
+    lock = toolchain.load_lock(root / "toolchain/lock.json")
+    baifai = toolchain.find("baifai", lock=lock).path
+    with tempfile.TemporaryDirectory() as tmp:
+        compile_ = build.guest_compiler(baifai, Path(tmp))
+        tool = forge.make(compile_, root)
+        box = workbench.make(compile_, build.linking_compiler(baifai, Path(tmp) / "box"), forge.module(compile_, root), root)
+        return {forge.NAME: tool, workbench.NAME: box, workbench.TOOLS: forge.tools(tool, [box]), workbench.ARCHIVE: workbench.archive(build.MODULES, root)}
+
+
+def made_again(box: bytes, sources: bytes, site: bytes) -> dict[str, str]:
+    """SHA-256 of everything that the workbench of the image makes of the sources in the image"""
+    return workbench.digests(workbench.again(box, sources, artifacts.RELEASE, site))
 
 
 def run_suites(root: Path, default_content: bool) -> None:
@@ -230,6 +248,20 @@ def _recompute(root: Path, out: Path, manifest: dict, efi: bytes) -> list[str]:
         _need((out / artifacts.TESTS / "program.img").read_bytes() == for_tests, "the program for the tests is not what its sources give")
         return record
 
+    def tools_in_the_image() -> dict:
+        """The image carries its compiler, its linker and its sources. They are those of this checkout, and they give this image."""
+        made, image = check_tools(root), (out / "adamant.bin").read_bytes()
+        for name, data in made.items():
+            _need((out / name).read_bytes() == data, f"{name} is not what the sources give")
+        box, sources = made[workbench.NAME], made[workbench.ARCHIVE]
+        _need(made[workbench.TOOLS] in image and sources in image, "the tools or the sources in the image are others")
+        again = made_again(box, sources, (out / "site.img").read_bytes())
+        _need(again.get("efi") == _sha(efi), "the tools in the image make another image of the sources in it")
+        record = {"image_sha256": _sha(box), "image_bytes": len(box), "sources_sha256": _sha(sources), "sources_bytes": len(sources), "makes_the_image_again": True}
+        _same("workbench", manifest.get("workbench"), record)
+        _same("forge", (manifest.get("forge") or {}).get("image_sha256"), _sha(made[forge.NAME]))
+        return record
+
     def cover() -> dict:
         got = coverage.compute((out / "adamant.elf").read_bytes(), (out / "adamant.bin").read_bytes(), have["module"], lean_checked=True)
         _same("coverage", manifest.get("coverage"), got)
@@ -314,6 +346,7 @@ def _recompute(root: Path, out: Path, manifest: dict, efi: bytes) -> list[str]:
     step("code", code, "module")
     step("lean", lean, "code")
     step("program", program, "sources", "code")
+    step("tools in the image", tools_in_the_image, "sources")
     step("coverage", cover, "module", "program")
     step("purity", purity, "module")
     step("content", content)

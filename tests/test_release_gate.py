@@ -277,7 +277,7 @@ class TamperedBuild(unittest.TestCase):
             raise unittest.SkipTest("target/ has no release build and disk image of these sources (tools/build.py, tools/disk.py)")
         cls._tmp = tempfile.TemporaryDirectory(dir=ROOT / "target")
         cls.root = Path(cls._tmp.name)
-        for name in ("kernel", "fs", "db", "crypto", "net", "services", "hal", "tests", "tools", "proof", "AdamantProof", "toolchain", "docs", "paper", "cloud", "wasm", "bare"):
+        for name in ("kernel", "fs", "db", "crypto", "net", "services", "hal", "tests", "tools", "proof", "AdamantProof", "toolchain", "docs", "paper", "cloud", "wasm", "bare", "box", "forge"):
             shutil.copytree(ROOT / name, cls.root / name, ignore=shutil.ignore_patterns("__pycache__", "baifai"))
         for name in ("LICENSE", "README.md", "TLDR.md", "llms-install.md", "server.json", "glama.json"):
             shutil.copy(ROOT / name, cls.root)
@@ -292,6 +292,7 @@ class TamperedBuild(unittest.TestCase):
         # The image comparison is slow; only the disk test needs the real one.
         cls.want_disk = cls.raw.read_bytes()
         cls.want_program = ((cls.out / "program.img").read_bytes(), (cls.out / artifacts.TESTS / "program.img").read_bytes(), manifest["program"])
+        cls.want_tools = {n: (cls.out / n).read_bytes() for n in ("forge.img", "box.img", "tools.img", "sources.img")}
         # Reports as the suites write them, so that this file does not depend on when the suites last ran.
         required = suite_records.load_required(cls.root)
         efi = (cls.out / "BOOTAA64.EFI").read_bytes()
@@ -308,10 +309,12 @@ class TamperedBuild(unittest.TestCase):
     def tearDownClass(cls):
         cls._tmp.cleanup()
 
-    def gate(self, real_lean: bool = False, real_disk: bool = False, real_program: bool = False) -> dict:
+    def gate(self, real_lean: bool = False, real_disk: bool = False, real_program: bool = False, real_tools: bool = False) -> dict:
         proof = {k: v for k, v in self.manifest["lean4_proof"].items() if not k.startswith("committed")}
         with mock.patch.object(release_gate, "check_lean", release_gate.check_lean if real_lean else lambda *a: (proof, self.manifest["os_invariants"])), \
              mock.patch.object(release_gate, "check_program", release_gate.check_program if real_program else lambda *a: self.want_program), \
+             mock.patch.object(release_gate, "check_tools", release_gate.check_tools if real_tools else lambda *a: self.want_tools), \
+             mock.patch.object(release_gate, "made_again", release_gate.made_again if real_tools else lambda *a: {"efi": self.manifest["pe_efi"]["efi_sha256"]}), \
              mock.patch.object(release_gate.disk, "disk_bytes", release_gate.disk.disk_bytes if real_disk else lambda *a: self.want_disk), \
              mock.patch.object(release_gate.disk, "esp_bytes", release_gate.disk.esp_bytes if real_disk else lambda efi: b""):
             return release_gate.require_verified_build(self.out, local_build=True, root=self.root)
@@ -342,7 +345,7 @@ class TamperedBuild(unittest.TestCase):
 
     def test_the_untouched_build_passes_with_lean_and_disk(self):
         try:
-            suite = self.gate(real_lean=True, real_disk=True, real_program=True)["gate"]["security_suite"]
+            suite = self.gate(real_lean=True, real_disk=True, real_program=True, real_tools=True)["gate"]["security_suite"]
             self.assertEqual(suite["backends"], sorted(suite_records.wanted_backends()))
         except release_gate.UnverifiedBuild as exc:
             if "no lean with a digest" in str(exc):
@@ -405,6 +408,19 @@ class TamperedBuild(unittest.TestCase):
         self.edited("target/adamant/tests/BOOTAA64.DEV.EFI", flip, "security suite: the image for the tests is not the one of this build")
         self.manifest_edit(lambda m: m["program"].update(proven=True), "program: program in build_manifest.json")
         self.manifest_edit(lambda m: m["test_image"].update(efi_sha256="0" * 64), "the image for the tests is not the one of this build")
+
+    def test_the_tools_and_sources_in_the_image(self):
+        flip = lambda b: b[:-9] + bytes([b[-9] ^ 1]) + b[-8:]  # noqa: E731
+        for name in ("forge.img", "box.img", "tools.img", "sources.img"):
+            self.edited(f"target/adamant/{name}", flip, f"tools in the image: {name} is not what the sources give")
+        self.manifest_edit(lambda m: m["workbench"].update(makes_the_image_again=False), "tools in the image: workbench in build_manifest.json")
+        self.manifest_edit(lambda m: m["forge"].update(image_sha256="0" * 64), "tools in the image: forge in build_manifest.json")
+        with mock.patch.object(release_gate, "made_again", lambda *a: {"efi": "0" * 64}):
+            with self.assertRaisesRegex(release_gate.UnverifiedBuild, "make another image of the sources"), \
+                 mock.patch.object(release_gate, "check_tools", lambda *a: self.want_tools), \
+                 mock.patch.object(release_gate, "check_program", lambda *a: self.want_program), \
+                 mock.patch.object(release_gate, "check_lean", lambda *a: ({k: v for k, v in self.manifest["lean4_proof"].items() if not k.startswith("committed")}, self.manifest["os_invariants"])):
+                release_gate.require_verified_build(self.out, local_build=True, root=self.root)
 
     def test_the_lean_file_is_the_one_for_these_bytes(self):
         self.edited("AdamantProof/Arm64Verified.lean", lambda b: b + b"\n", "is not the Lean proof of this image")

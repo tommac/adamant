@@ -130,161 +130,161 @@ theorem e2e_cap_egress_allowed (resume : Nat → Nat → BitVec 64) (depth : Nat
   rw [checked_program, ir_cap_egress_allowed]; rfl
 
 theorem bridge_rfork_namespace (calls : Calls) (parent_ns req_ns sandbox_worker : BitVec 64) :
-    vm calls (.ref 8) source12744 3 (fun i => [parent_ns, req_ns, sandbox_worker][i]?) = some (rfork_namespace parent_ns req_ns sandbox_worker) := by
-  run_ir [source12744, rfork_namespace]
+    vm calls (.ref 8) source12860 3 (fun i => [parent_ns, req_ns, sandbox_worker][i]?) = some (rfork_namespace parent_ns req_ns sandbox_worker) := by
+  run_ir [source12860, rfork_namespace]
 
 theorem ir_rfork_namespace (depth : Nat) (parent_ns req_ns sandbox_worker : BitVec 64) :
-    invoke expected (depth+1) 12744 [parent_ns, req_ns, sandbox_worker] = some (rfork_namespace parent_ns req_ns sandbox_worker) := by
-  rw [invoke_succ expected (depth+0) 12744 [parent_ns, req_ns, sandbox_worker] vmProc12744 rfl rfl]
+    invoke expected (depth+1) 12860 [parent_ns, req_ns, sandbox_worker] = some (rfork_namespace parent_ns req_ns sandbox_worker) := by
+  rw [invoke_succ expected (depth+0) 12860 [parent_ns, req_ns, sandbox_worker] vmProc12860 rfl rfl]
   exact bridge_rfork_namespace _ parent_ns req_ns sandbox_worker
 
 theorem e2e_rfork_namespace (resume : Nat → Nat → BitVec 64) (depth : Nat) (sp lr parent_ns req_ns sandbox_worker : BitVec 64) :
-    enter compiled resume (depth+1) sp lr 12744 [parent_ns, req_ns, sandbox_worker] = some (rfork_namespace parent_ns req_ns sandbox_worker, lr, sp) := by
+    enter compiled resume (depth+1) sp lr 12860 [parent_ns, req_ns, sandbox_worker] = some (rfork_namespace parent_ns req_ns sandbox_worker, lr, sp) := by
   rw [checked_program, ir_rfork_namespace]; rfl
 
 theorem bridge_ns_walk_decide (calls : Calls) (ns_kind op_mode caller_ns_mask has_cap_auth : BitVec 64) :
-    vm calls (.ref 26) source12888 4 (fun i => [ns_kind, op_mode, caller_ns_mask, has_cap_auth][i]?) = some (ns_walk_decide ns_kind op_mode caller_ns_mask has_cap_auth) := by
-  run_ir [source12888, ns_walk_decide, shamt_norm]
+    vm calls (.ref 26) source13004 4 (fun i => [ns_kind, op_mode, caller_ns_mask, has_cap_auth][i]?) = some (ns_walk_decide ns_kind op_mode caller_ns_mask has_cap_auth) := by
+  run_ir [source13004, ns_walk_decide, shamt_norm]
 
 theorem ir_ns_walk_decide (depth : Nat) (ns_kind op_mode caller_ns_mask has_cap_auth : BitVec 64) :
-    invoke expected (depth+1) 12888 [ns_kind, op_mode, caller_ns_mask, has_cap_auth] = some (ns_walk_decide ns_kind op_mode caller_ns_mask has_cap_auth) := by
-  rw [invoke_succ expected (depth+0) 12888 [ns_kind, op_mode, caller_ns_mask, has_cap_auth] vmProc12888 rfl rfl]
+    invoke expected (depth+1) 13004 [ns_kind, op_mode, caller_ns_mask, has_cap_auth] = some (ns_walk_decide ns_kind op_mode caller_ns_mask has_cap_auth) := by
+  rw [invoke_succ expected (depth+0) 13004 [ns_kind, op_mode, caller_ns_mask, has_cap_auth] vmProc13004 rfl rfl]
   exact bridge_ns_walk_decide _ ns_kind op_mode caller_ns_mask has_cap_auth
 
 theorem e2e_ns_walk_decide (resume : Nat → Nat → BitVec 64) (depth : Nat) (sp lr ns_kind op_mode caller_ns_mask has_cap_auth : BitVec 64) :
-    enter compiled resume (depth+1) sp lr 12888 [ns_kind, op_mode, caller_ns_mask, has_cap_auth] = some (ns_walk_decide ns_kind op_mode caller_ns_mask has_cap_auth, lr, sp) := by
+    enter compiled resume (depth+1) sp lr 13004 [ns_kind, op_mode, caller_ns_mask, has_cap_auth] = some (ns_walk_decide ns_kind op_mode caller_ns_mask has_cap_auth, lr, sp) := by
   rw [checked_program, ir_ns_walk_decide]; rfl
 
 theorem bridge_factotum_decide (calls : Calls) (factotum_op has_cap payload_bytes : BitVec 64) :
-    vm calls (.ref 22) source13660 3 (fun i => [factotum_op, has_cap, payload_bytes][i]?) = some (factotum_decide factotum_op has_cap payload_bytes) := by
-  run_ir [source13660, factotum_decide]
+    vm calls (.ref 22) source13776 3 (fun i => [factotum_op, has_cap, payload_bytes][i]?) = some (factotum_decide factotum_op has_cap payload_bytes) := by
+  run_ir [source13776, factotum_decide]
 
 theorem ir_factotum_decide (depth : Nat) (factotum_op has_cap payload_bytes : BitVec 64) :
-    invoke expected (depth+1) 13660 [factotum_op, has_cap, payload_bytes] = some (factotum_decide factotum_op has_cap payload_bytes) := by
-  rw [invoke_succ expected (depth+0) 13660 [factotum_op, has_cap, payload_bytes] vmProc13660 rfl rfl]
+    invoke expected (depth+1) 13776 [factotum_op, has_cap, payload_bytes] = some (factotum_decide factotum_op has_cap payload_bytes) := by
+  rw [invoke_succ expected (depth+0) 13776 [factotum_op, has_cap, payload_bytes] vmProc13776 rfl rfl]
   exact bridge_factotum_decide _ factotum_op has_cap payload_bytes
 
 theorem e2e_factotum_decide (resume : Nat → Nat → BitVec 64) (depth : Nat) (sp lr factotum_op has_cap payload_bytes : BitVec 64) :
-    enter compiled resume (depth+1) sp lr 13660 [factotum_op, has_cap, payload_bytes] = some (factotum_decide factotum_op has_cap payload_bytes, lr, sp) := by
+    enter compiled resume (depth+1) sp lr 13776 [factotum_op, has_cap, payload_bytes] = some (factotum_decide factotum_op has_cap payload_bytes, lr, sp) := by
   rw [checked_program, ir_factotum_decide]; rfl
 
 theorem bridge_cow_root_tag (calls : Calls) (w : BitVec 64) :
-    vm calls (.ref 16) source22812 1 (fun i => [w][i]?) = some (cow_root_tag w) := by
-  run_ir [source22812, cow_root_tag, bits64]
+    vm calls (.ref 16) source23064 1 (fun i => [w][i]?) = some (cow_root_tag w) := by
+  run_ir [source23064, cow_root_tag, bits64]
 
 theorem ir_cow_root_tag (depth : Nat) (w : BitVec 64) :
-    invoke expected (depth+1) 22812 [w] = some (cow_root_tag w) := by
-  rw [invoke_succ expected (depth+0) 22812 [w] vmProc22812 rfl rfl]
+    invoke expected (depth+1) 23064 [w] = some (cow_root_tag w) := by
+  rw [invoke_succ expected (depth+0) 23064 [w] vmProc23064 rfl rfl]
   exact bridge_cow_root_tag _ w
 
 theorem e2e_cow_root_tag (resume : Nat → Nat → BitVec 64) (depth : Nat) (sp lr w : BitVec 64) :
-    enter compiled resume (depth+1) sp lr 22812 [w] = some (cow_root_tag w, lr, sp) := by
+    enter compiled resume (depth+1) sp lr 23064 [w] = some (cow_root_tag w, lr, sp) := by
   rw [checked_program, ir_cow_root_tag]; rfl
 
 theorem bridge_cow_extent_ok (calls : Calls) (off len longest arena : BitVec 64) :
-    vm calls (.ref 24) source26040 4 (fun i => [off, len, longest, arena][i]?) = some (cow_extent_ok off len longest arena) := by
-  run_ir [source26040, cow_extent_ok]
+    vm calls (.ref 24) source26292 4 (fun i => [off, len, longest, arena][i]?) = some (cow_extent_ok off len longest arena) := by
+  run_ir [source26292, cow_extent_ok]
 
 theorem ir_cow_extent_ok (depth : Nat) (off len longest arena : BitVec 64) :
-    invoke expected (depth+1) 26040 [off, len, longest, arena] = some (cow_extent_ok off len longest arena) := by
-  rw [invoke_succ expected (depth+0) 26040 [off, len, longest, arena] vmProc26040 rfl rfl]
+    invoke expected (depth+1) 26292 [off, len, longest, arena] = some (cow_extent_ok off len longest arena) := by
+  rw [invoke_succ expected (depth+0) 26292 [off, len, longest, arena] vmProc26292 rfl rfl]
   exact bridge_cow_extent_ok _ off len longest arena
 
 theorem e2e_cow_extent_ok (resume : Nat → Nat → BitVec 64) (depth : Nat) (sp lr off len longest arena : BitVec 64) :
-    enter compiled resume (depth+1) sp lr 26040 [off, len, longest, arena] = some (cow_extent_ok off len longest arena, lr, sp) := by
+    enter compiled resume (depth+1) sp lr 26292 [off, len, longest, arena] = some (cow_extent_ok off len longest arena, lr, sp) := by
   rw [checked_program, ir_cow_extent_ok]; rfl
 
 theorem bridge_cow_pick_ring (calls : Calls) (gen_a ok_a gen_b ok_b : BitVec 64) :
-    vm calls (.ref 11) source28516 4 (fun i => [gen_a, ok_a, gen_b, ok_b][i]?) = some (cow_pick_ring gen_a ok_a gen_b ok_b) := by
-  run_ir [source28516, cow_pick_ring]
+    vm calls (.ref 11) source28768 4 (fun i => [gen_a, ok_a, gen_b, ok_b][i]?) = some (cow_pick_ring gen_a ok_a gen_b ok_b) := by
+  run_ir [source28768, cow_pick_ring]
 
 theorem ir_cow_pick_ring (depth : Nat) (gen_a ok_a gen_b ok_b : BitVec 64) :
-    invoke expected (depth+1) 28516 [gen_a, ok_a, gen_b, ok_b] = some (cow_pick_ring gen_a ok_a gen_b ok_b) := by
-  rw [invoke_succ expected (depth+0) 28516 [gen_a, ok_a, gen_b, ok_b] vmProc28516 rfl rfl]
+    invoke expected (depth+1) 28768 [gen_a, ok_a, gen_b, ok_b] = some (cow_pick_ring gen_a ok_a gen_b ok_b) := by
+  rw [invoke_succ expected (depth+0) 28768 [gen_a, ok_a, gen_b, ok_b] vmProc28768 rfl rfl]
   exact bridge_cow_pick_ring _ gen_a ok_a gen_b ok_b
 
 theorem e2e_cow_pick_ring (resume : Nat → Nat → BitVec 64) (depth : Nat) (sp lr gen_a ok_a gen_b ok_b : BitVec 64) :
-    enter compiled resume (depth+1) sp lr 28516 [gen_a, ok_a, gen_b, ok_b] = some (cow_pick_ring gen_a ok_a gen_b ok_b, lr, sp) := by
+    enter compiled resume (depth+1) sp lr 28768 [gen_a, ok_a, gen_b, ok_b] = some (cow_pick_ring gen_a ok_a gen_b ok_b, lr, sp) := by
   rw [checked_program, ir_cow_pick_ring]; rfl
 
 theorem bridge_tcp_tx_window_step (calls : Calls) (total_len sent_off in_flight peer_wnd : BitVec 64) :
-    vm calls (.ref 27) source58712 4 (fun i => [total_len, sent_off, in_flight, peer_wnd][i]?) = some (tcp_tx_window_step total_len sent_off in_flight peer_wnd) := by
-  run_ir [source58712, tcp_tx_window_step]
+    vm calls (.ref 27) source59796 4 (fun i => [total_len, sent_off, in_flight, peer_wnd][i]?) = some (tcp_tx_window_step total_len sent_off in_flight peer_wnd) := by
+  run_ir [source59796, tcp_tx_window_step]
 
 theorem ir_tcp_tx_window_step (depth : Nat) (total_len sent_off in_flight peer_wnd : BitVec 64) :
-    invoke expected (depth+1) 58712 [total_len, sent_off, in_flight, peer_wnd] = some (tcp_tx_window_step total_len sent_off in_flight peer_wnd) := by
-  rw [invoke_succ expected (depth+0) 58712 [total_len, sent_off, in_flight, peer_wnd] vmProc58712 rfl rfl]
+    invoke expected (depth+1) 59796 [total_len, sent_off, in_flight, peer_wnd] = some (tcp_tx_window_step total_len sent_off in_flight peer_wnd) := by
+  rw [invoke_succ expected (depth+0) 59796 [total_len, sent_off, in_flight, peer_wnd] vmProc59796 rfl rfl]
   exact bridge_tcp_tx_window_step _ total_len sent_off in_flight peer_wnd
 
 theorem e2e_tcp_tx_window_step (resume : Nat → Nat → BitVec 64) (depth : Nat) (sp lr total_len sent_off in_flight peer_wnd : BitVec 64) :
-    enter compiled resume (depth+1) sp lr 58712 [total_len, sent_off, in_flight, peer_wnd] = some (tcp_tx_window_step total_len sent_off in_flight peer_wnd, lr, sp) := by
+    enter compiled resume (depth+1) sp lr 59796 [total_len, sent_off, in_flight, peer_wnd] = some (tcp_tx_window_step total_len sent_off in_flight peer_wnd, lr, sp) := by
   rw [checked_program, ir_tcp_tx_window_step]; rfl
 
 theorem bridge_beacon_host_redirect (calls : Calls) (host_kind is_tls is_acme : BitVec 64) :
-    vm calls (.ref 10) source68228 3 (fun i => [host_kind, is_tls, is_acme][i]?) = some (beacon_host_redirect host_kind is_tls is_acme) := by
-  run_ir [source68228, beacon_host_redirect]
+    vm calls (.ref 10) source69312 3 (fun i => [host_kind, is_tls, is_acme][i]?) = some (beacon_host_redirect host_kind is_tls is_acme) := by
+  run_ir [source69312, beacon_host_redirect]
 
 theorem ir_beacon_host_redirect (depth : Nat) (host_kind is_tls is_acme : BitVec 64) :
-    invoke expected (depth+1) 68228 [host_kind, is_tls, is_acme] = some (beacon_host_redirect host_kind is_tls is_acme) := by
-  rw [invoke_succ expected (depth+0) 68228 [host_kind, is_tls, is_acme] vmProc68228 rfl rfl]
+    invoke expected (depth+1) 69312 [host_kind, is_tls, is_acme] = some (beacon_host_redirect host_kind is_tls is_acme) := by
+  rw [invoke_succ expected (depth+0) 69312 [host_kind, is_tls, is_acme] vmProc69312 rfl rfl]
   exact bridge_beacon_host_redirect _ host_kind is_tls is_acme
 
 theorem e2e_beacon_host_redirect (resume : Nat → Nat → BitVec 64) (depth : Nat) (sp lr host_kind is_tls is_acme : BitVec 64) :
-    enter compiled resume (depth+1) sp lr 68228 [host_kind, is_tls, is_acme] = some (beacon_host_redirect host_kind is_tls is_acme, lr, sp) := by
+    enter compiled resume (depth+1) sp lr 69312 [host_kind, is_tls, is_acme] = some (beacon_host_redirect host_kind is_tls is_acme, lr, sp) := by
   rw [checked_program, ir_beacon_host_redirect]; rfl
 
 theorem bridge_beacon_range_decide (calls : Calls) (file_len range_mode r_a r_b : BitVec 64) :
-    vm calls (.ref 75) source68440 4 (fun i => [file_len, range_mode, r_a, r_b][i]?) = some (beacon_range_decide file_len range_mode r_a r_b) := by
-  run_ir [source68440, beacon_range_decide, putbits64]
+    vm calls (.ref 75) source69524 4 (fun i => [file_len, range_mode, r_a, r_b][i]?) = some (beacon_range_decide file_len range_mode r_a r_b) := by
+  run_ir [source69524, beacon_range_decide, putbits64]
 
 theorem ir_beacon_range_decide (depth : Nat) (file_len range_mode r_a r_b : BitVec 64) :
-    invoke expected (depth+1) 68440 [file_len, range_mode, r_a, r_b] = some (beacon_range_decide file_len range_mode r_a r_b) := by
-  rw [invoke_succ expected (depth+0) 68440 [file_len, range_mode, r_a, r_b] vmProc68440 rfl rfl]
+    invoke expected (depth+1) 69524 [file_len, range_mode, r_a, r_b] = some (beacon_range_decide file_len range_mode r_a r_b) := by
+  rw [invoke_succ expected (depth+0) 69524 [file_len, range_mode, r_a, r_b] vmProc69524 rfl rfl]
   exact bridge_beacon_range_decide _ file_len range_mode r_a r_b
 
 theorem e2e_beacon_range_decide (resume : Nat → Nat → BitVec 64) (depth : Nat) (sp lr file_len range_mode r_a r_b : BitVec 64) :
-    enter compiled resume (depth+1) sp lr 68440 [file_len, range_mode, r_a, r_b] = some (beacon_range_decide file_len range_mode r_a r_b, lr, sp) := by
+    enter compiled resume (depth+1) sp lr 69524 [file_len, range_mode, r_a, r_b] = some (beacon_range_decide file_len range_mode r_a r_b, lr, sp) := by
   rw [checked_program, ir_beacon_range_decide]; rfl
 
 theorem bridge_app_admit_module (calls : Calls) (hdr_ok sig_ok proven_total has_forbidden_eff : BitVec 64) :
-    vm calls (.ref 11) source69928 4 (fun i => [hdr_ok, sig_ok, proven_total, has_forbidden_eff][i]?) = some (app_admit_module hdr_ok sig_ok proven_total has_forbidden_eff) := by
-  run_ir [source69928, app_admit_module]
+    vm calls (.ref 11) source71012 4 (fun i => [hdr_ok, sig_ok, proven_total, has_forbidden_eff][i]?) = some (app_admit_module hdr_ok sig_ok proven_total has_forbidden_eff) := by
+  run_ir [source71012, app_admit_module]
 
 theorem ir_app_admit_module (depth : Nat) (hdr_ok sig_ok proven_total has_forbidden_eff : BitVec 64) :
-    invoke expected (depth+1) 69928 [hdr_ok, sig_ok, proven_total, has_forbidden_eff] = some (app_admit_module hdr_ok sig_ok proven_total has_forbidden_eff) := by
-  rw [invoke_succ expected (depth+0) 69928 [hdr_ok, sig_ok, proven_total, has_forbidden_eff] vmProc69928 rfl rfl]
+    invoke expected (depth+1) 71012 [hdr_ok, sig_ok, proven_total, has_forbidden_eff] = some (app_admit_module hdr_ok sig_ok proven_total has_forbidden_eff) := by
+  rw [invoke_succ expected (depth+0) 71012 [hdr_ok, sig_ok, proven_total, has_forbidden_eff] vmProc71012 rfl rfl]
   exact bridge_app_admit_module _ hdr_ok sig_ok proven_total has_forbidden_eff
 
 theorem e2e_app_admit_module (resume : Nat → Nat → BitVec 64) (depth : Nat) (sp lr hdr_ok sig_ok proven_total has_forbidden_eff : BitVec 64) :
-    enter compiled resume (depth+1) sp lr 69928 [hdr_ok, sig_ok, proven_total, has_forbidden_eff] = some (app_admit_module hdr_ok sig_ok proven_total has_forbidden_eff, lr, sp) := by
+    enter compiled resume (depth+1) sp lr 71012 [hdr_ok, sig_ok, proven_total, has_forbidden_eff] = some (app_admit_module hdr_ok sig_ok proven_total has_forbidden_eff, lr, sp) := by
   rw [checked_program, ir_app_admit_module]; rfl
 
 theorem bridge_cow_root_valid (calls : Calls) (meta_w merkle_ok : BitVec 64)
-    (h_cow_root_tag : ∀ w : BitVec 64, calls 22812 [w] = some (cow_root_tag w)) :
-    vm calls (.ref 12) source23624 2 (fun i => [meta_w, merkle_ok][i]?) = some (cow_root_valid meta_w merkle_ok) := by
-  run_ir [source23624, cow_root_valid, bits64, h_cow_root_tag]
+    (h_cow_root_tag : ∀ w : BitVec 64, calls 23064 [w] = some (cow_root_tag w)) :
+    vm calls (.ref 12) source23876 2 (fun i => [meta_w, merkle_ok][i]?) = some (cow_root_valid meta_w merkle_ok) := by
+  run_ir [source23876, cow_root_valid, bits64, h_cow_root_tag]
 
 theorem ir_cow_root_valid (depth : Nat) (meta_w merkle_ok : BitVec 64) :
-    invoke expected (depth+2) 23624 [meta_w, merkle_ok] = some (cow_root_valid meta_w merkle_ok) := by
-  rw [invoke_succ expected (depth+1) 23624 [meta_w, merkle_ok] vmProc23624 rfl rfl]
+    invoke expected (depth+2) 23876 [meta_w, merkle_ok] = some (cow_root_valid meta_w merkle_ok) := by
+  rw [invoke_succ expected (depth+1) 23876 [meta_w, merkle_ok] vmProc23876 rfl rfl]
   exact bridge_cow_root_valid _ meta_w merkle_ok (ir_cow_root_tag (depth+0))
 
 theorem e2e_cow_root_valid (resume : Nat → Nat → BitVec 64) (depth : Nat) (sp lr meta_w merkle_ok : BitVec 64) :
-    enter compiled resume (depth+2) sp lr 23624 [meta_w, merkle_ok] = some (cow_root_valid meta_w merkle_ok, lr, sp) := by
+    enter compiled resume (depth+2) sp lr 23876 [meta_w, merkle_ok] = some (cow_root_valid meta_w merkle_ok, lr, sp) := by
   rw [checked_program, ir_cow_root_valid]; rfl
 
 theorem bridge_cow_recover_root (calls : Calls) (meta_a ok_a meta_b ok_b : BitVec 64)
-    (h_cow_root_valid : ∀ meta_w merkle_ok : BitVec 64, calls 23624 [meta_w, merkle_ok] = some (cow_root_valid meta_w merkle_ok)) :
-    vm calls (.ref 21) source24060 4 (fun i => [meta_a, ok_a, meta_b, ok_b][i]?) = some (cow_recover_root meta_a ok_a meta_b ok_b) := by
-  run_ir [source24060, cow_recover_root, bits64, h_cow_root_valid]
+    (h_cow_root_valid : ∀ meta_w merkle_ok : BitVec 64, calls 23876 [meta_w, merkle_ok] = some (cow_root_valid meta_w merkle_ok)) :
+    vm calls (.ref 21) source24312 4 (fun i => [meta_a, ok_a, meta_b, ok_b][i]?) = some (cow_recover_root meta_a ok_a meta_b ok_b) := by
+  run_ir [source24312, cow_recover_root, bits64, h_cow_root_valid]
 
 theorem ir_cow_recover_root (depth : Nat) (meta_a ok_a meta_b ok_b : BitVec 64) :
-    invoke expected (depth+3) 24060 [meta_a, ok_a, meta_b, ok_b] = some (cow_recover_root meta_a ok_a meta_b ok_b) := by
-  rw [invoke_succ expected (depth+2) 24060 [meta_a, ok_a, meta_b, ok_b] vmProc24060 rfl rfl]
+    invoke expected (depth+3) 24312 [meta_a, ok_a, meta_b, ok_b] = some (cow_recover_root meta_a ok_a meta_b ok_b) := by
+  rw [invoke_succ expected (depth+2) 24312 [meta_a, ok_a, meta_b, ok_b] vmProc24312 rfl rfl]
   exact bridge_cow_recover_root _ meta_a ok_a meta_b ok_b (ir_cow_root_valid (depth+0))
 
 theorem e2e_cow_recover_root (resume : Nat → Nat → BitVec 64) (depth : Nat) (sp lr meta_a ok_a meta_b ok_b : BitVec 64) :
-    enter compiled resume (depth+3) sp lr 24060 [meta_a, ok_a, meta_b, ok_b] = some (cow_recover_root meta_a ok_a meta_b ok_b, lr, sp) := by
+    enter compiled resume (depth+3) sp lr 24312 [meta_a, ok_a, meta_b, ok_b] = some (cow_recover_root meta_a ok_a meta_b ok_b, lr, sp) := by
   rw [checked_program, ir_cow_recover_root]; rfl
 
 #print axioms e2e_mmu_pte_attr
