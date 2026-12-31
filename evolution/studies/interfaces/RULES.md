@@ -14,6 +14,10 @@ while all of them are the same. Whatever is changed afterwards makes a new study
 Tasks and checks are the work of a fourth agent, who has seen no system. The author of this branch has seen neither tasks nor checks before the end, only
 their number, their families and what they need. All four are models of one provider: their blind spots may be the same.
 
+All three were tried on the same six practice tasks before this freeze, and changed after what was seen there. `adamant` was run on them three times, once before and once after
+each of two rounds of changes (18 runs), and its author knew what the other two had cost, which they did not know of each other. `conventional` had 48 practice runs, `rival` 6 that are kept.
+After the last practice round one more thing was changed in `adamant`: a goal may be a text alone. `rival`'s author once saw the output of one command of `conventional`.
+
 ## The counted runs
 
 - 12 held-out tasks, two of each family; three systems; `claude-opus-5-6` and `claude-sonnet-5-6` at effort `medium`; three independent runs of each: 216 runs.

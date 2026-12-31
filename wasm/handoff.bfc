@@ -50,6 +50,10 @@ fn goal_ok(Bytes)->B:
     (let ((t (@jstr $0 (@s "\"text\"") 2000)) (c (@arr_at $0 "checks")) (i (@arr_at $0 "inputs")) (k (@jobj $0 (@s "\"code\""))) (m (if (== (.0 k) 1) (bytes_len (.1 k)) 0)))
       (if (| (| (> (w- (bytes_len $0) m) 4096) (if (== (.0 k) 0) false (if (== (.0 k) 1) (| (! (@has_bench)) (! (@spec_ok (.1 k)))) true))) (| (!= (.0 t) 1) (| (== (bytes_len (.1 t)) 0) (| (== c -2) (== i -2))))) false
         (if (@checks_ok $0 c 0) (@inputs_ok $0 i 0 (list_new Bytes)) false))))
+; "goal" of arguments $0: an object, or a text alone, which is a goal without checks: (0 absent, 1 present, 2 neither; object)
+fn goal_arg(Bytes)->(* I Bytes):
+  (let ((p (@jpos $0 (@s "\"goal\""))) (o (@jobj $0 (@s "\"goal\""))) (e (@js $0 (if (< p 0) 0 p) 0 0 0 (list_new Bytes))))
+    (if (if (< p 0) true (!= (@at $0 p) 34)) o (tup 1 (@j (list Bytes (@s "{\"text\":") (@sl $0 p e) b"7d")))))
 fn goal_cost(Os Bytes)->Bytes:(@cost 0 (@writes $0) (bytes_len $1) 0 0 0)
 ; Goal $2 for task $1, in place of the one that it has. $3 = row
 fn goal_set(Os I Bytes I Au)->Os ? (& (@feeds $4 $1 (@lin $0)) (@pays $0 (.2 $4) (@goal_cost $0 $2))):
@@ -61,9 +65,9 @@ fn goal_first(Os I Bytes I Au)->(* Os B):(if (@goals $3 $4) (@goal_give $0 $1 $2
 fn goal_give(Os I Bytes I Au)->(* Os B) ? (@goals $3 $4):
   (if (& (@feeds $4 $1 (@lin $0)) (@pays $0 (.2 $4) (@goal_cost $0 $2))) (tup (@goal_set $0 $1 $2 $3 $4) true) (tup $0 false))
 fn no_goal(Os)->Tr:
-  (@flaw $0 400 "not_a_goal" (@s "goal") b"" b"" "after_repair" "goal is an object of at most 4096 bytes with text, and perhaps checks (up to 16 of tool, arguments, status, has, lacks, with tools that a branch can use and without commit), inputs (up to 16 of name, at, sha256, version for a record, type, unit, origin, place, class, each name once), effects, risk, evidence, and on the image code: module, must, and perhaps open, cases, hidden, steps, ms, or only module when that one was accepted before")
+  (@flaw $0 400 "not_a_goal" (@s "goal") b"" b"" "after_repair" "goal is a text of at most 2000 bytes, or an object of at most 4096 with text, and perhaps checks (up to 16 of tool, arguments, status, has, lacks, with tools that a branch can use and without commit), inputs (up to 16 of name, at, sha256, version for a record, type, unit, origin, place, class, each name once), effects, risk, evidence, and on the image code: module, must, and perhaps open, cases, hidden, steps, ms, or only module when that one was accepted before")
 fn t_goal(Os I Bytes I Au)->Tr ? (@allowed 60 $3 $4):
-  (let ((g (@jobj $2 (@s "\"goal\""))))
+  (let ((g (@goal_arg $2)))
     (if (! (@feeds $4 $1 (@lin $0))) (@no_task $0 $1)
       (if (| (!= (.0 g) 1) (! (@goal_ok (.1 g)))) (@no_goal $0)
         (let ((w (@goal_give $0 $1 (.1 g) $3 $4)) (o (.0 w)))

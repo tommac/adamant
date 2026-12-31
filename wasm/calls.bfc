@@ -88,12 +88,12 @@ fn calls_end(Dn)->Tr:
       (3 (@ok (.0 $0) (@j (list Bytes (@s "{\"ok\":true,\"done\":") k (@s ",\"answers\":[") l (@s "],\"hint\":\"Your credential ended with the last of these, or the machine goes down. Calls after it were not made\"}")))))
       (_ (tup (.0 $0) 409 (@j (list Bytes (@s "{\"ok\":false,\"done\":") k (@s ",\"answers\":[") l (@s "],\"hint\":\"The last answer is a refusal. The calls before it are done, those after it were not made\"}")))))))
 
-; Object $0 without members that are null, 0, empty or an object of such. $1 = position after '{' or ',', $2 = so far
+; Object $0 without members that are null, 0, empty, the SHA-256 of nothing or an object of such. $1 = position after '{' or ',', $2 = so far
 fn slim(Bytes I Bytes)->Bytes ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
   (let ((p (@jws $0 $1)))
     (if (!= (@at $0 p) 34) $2
       (let ((c (@jws $0 (@name_end $0 (w+ p 1)))) (a (@jws $0 (w+ c 1))) (b (@js $0 a 0 0 0 (list_new Bytes))) (x (@jws $0 b)) (t (@sl $0 a b)) (v (if (== (@at t 0) 123) (@j (list Bytes b"7b" (@slim t 1 b"") b"7d")) t))
-            (l (if (@idle v) $2 (@j (list Bytes $2 (@opt (> (bytes_len $2) 0) b"2c") (@sl $0 p a) v)))))
+            (l (if (| (@idle v) (== v (@s "\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\""))) $2 (@j (list Bytes $2 (@opt (> (bytes_len $2) 0) b"2c") (@sl $0 p a) v)))))
         (if (== (@at $0 x) 44) (@slim $0 (+ x 1) l) l))))
 fn idle(Bytes)->B:(| (| (== $0 (@s "null")) (== $0 (@s "0"))) (| (== $0 (@s "[]")) (| (== $0 (@s "{}")) (== $0 (@s "\"\"")))))
 fn slim_o(Bytes)->Bytes:(@j (list Bytes b"7b" (@slim $0 1 b"") b"7d"))

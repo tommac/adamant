@@ -307,6 +307,16 @@ def test_e15_one_module_is_checked_by_its_name():
         check(not r.get("ok") and (says is None or r["error"] == says), f"{args}: {r}")
 
 
+def test_e16_a_goal_may_be_a_text_alone():
+    m = Machine()
+    for goal, is_ in (("Say \"yes\"", {"text": "Say \"yes\""}), ({"text": "two"}, {"text": "two"})):
+        seal = m.one("factotum", op="mint_cap", ns_mask=2, rights=11, goal=goal).data["token"]
+        check(m.one("task", seal, op="resume").data["goal"]["is"] == is_ and m.mcp("do", {}, seal).data["task"]["goal"]["is"] == is_, f"{goal}")
+        check("inputs_sha256" not in m.mcp("do", {}, seal).data["task"], "the digest of no inputs")
+    for goal in ("", "x" * 2001, 7, True, [], {"text": 7}):
+        check(m.one("factotum", op="mint_cap", ns_mask=2, rights=11, goal=goal).error, f"{str(goal)[:20]}")
+
+
 def test_e13_the_short_list_says_what_the_entries_say():
     """Every argument in a tool's entry is in its lines of the short list, and the other way round."""
     import re

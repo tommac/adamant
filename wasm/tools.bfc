@@ -731,7 +731,7 @@ fn t_mint(Os Bytes I Au)->Tr ? (@makes $2 $3):
       (if (== (.0 w) 1) (@t_task $0 (.1 w) (.2 w) (.3 w) (.4 w) (.5 w) $2 $3 (.1 m) (.2 m)) (@wish_err $0 (.0 w)))))
 ; "branch" and "goal" of arguments $1: (0, or why not; whether it works in a branch; its goal or empty)
 fn wish_work(Os Bytes)->(* I B Bytes):
-  (let ((b (@jb $1 (@s "\"branch\""))) (g (@jobj $1 (@s "\"goal\""))) (has (== (.0 g) 1)))
+  (let ((b (@jb $1 (@s "\"branch\""))) (g (@goal_arg $1)) (has (== (.0 g) 1)))
     (if (if (| (== b 2) (== (.0 g) 2)) true (if has (! (@goal_ok (.1 g))) false)) (tup 1 false b"")
       (if (& (! (@keeps_orders)) (| (== b 1) has)) (tup 2 false b"")
         (if (& (== b 1) (>= (@pap_count (@paps $0) 3 0 0) 16)) (tup 3 false b"") (tup 0 (== b 1) (if has (.1 g) b""))))))
