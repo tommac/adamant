@@ -51,7 +51,7 @@ proven, and has had no independent audit:
   do not depend on the secret (`tests/security/test_crypto.py`), and
   `PSTATE.DIT` is set where the CPU has it. Public keys and signatures of the
   program at EL0, for attestations and certificate requests, are made by this
-  assembly too (call 18 of `program.S`; `tests/bare/signs.py` finds none of that
+  assembly too (call 18 of `metal/program.bfc`; `tests/bare/signs.py` finds none of that
   arithmetic in the program). The program computes HMACs, hashes and the seal of
   the credential block itself. These have no branch on a secret in their source,
   but nobody has traced that compiled code. Power, electromagnetic and

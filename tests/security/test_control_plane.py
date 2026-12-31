@@ -239,8 +239,6 @@ def test_h07_signatures_are_separated_from_tls():
 
 
 def test_h07_the_tls_key_signs_only_certificate_requests():
-    if "\ncrypto_csr_sign:" in (ROOT / "hal/arm64/uefi_entropy.S").read_text():
-        raise Skip("crypto_csr_sign is the stand-in that area C replaces")
     m = prepare()
     tls_input = b"\x20" * 64 + b"TLS 1.3, server CertificateVerify\0" + b"h" * 32
     good = bytes.fromhex(m.csr)

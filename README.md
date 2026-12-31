@@ -3,7 +3,7 @@
 > **Experimental.** Adamant OS is research software. Do not use it for production workloads or sensitive data. Interfaces and on-disk formats may change without notice.
 
 **Zero-Shell AI-Native Bare-Metal Cloud Operating System & Beacon TLS 1.3 Server**  
-*BAIFAI program and policy functions + AArch64 assembly for boot, drivers, network and TLS &bull; `0` Bytes C &bull; `0` Bytes Rust &bull; `0` Bytes Go &bull; `0` Bytes Linux*
+*BAIFAI from the first instruction to the last tool, except TLS and its cryptography, which are AArch64 assembly &bull; `0` Bytes C &bull; `0` Bytes Rust &bull; `0` Bytes Go &bull; `0` Bytes Linux*
 
 **[Published in certXiv (`certxiv:2612.00177v3`)](https://certxiv.org/abs/certxiv:2612.00177v3)** &bull; **[Zenodo Archive (`10.5281/zenodo.25667676`)](https://doi.org/10.5281/zenodo.25667676)** &bull; **[Project Page (`baifai.dev/adamant`)](https://baifai.dev/adamant/)** &bull; **[Live Graviton Node (`adamant.baifai.dev`)](https://adamant.baifai.dev/)** &bull; **[v1.2.0 Release](https://github.com/tommac/adamant/releases/tag/v1.2.0)** &bull; **[TL;DR (`TLDR.md`)](TLDR.md)** &bull; **[Architecture](docs/ARCHITECTURE.md)** &bull; **[Security & Proofs](docs/SECURITY.md)** &bull; **[AI Agent Protocol (`ACP` & `MCP`)](docs/AI_AGENT_PROTOCOL.md)** &bull; **[AWS CloudFormation](cloud/aws/marketplace/cloudformation.yaml)**
 
@@ -104,7 +104,8 @@ flowchart LR
 | [`crypto/`](crypto/) | Pure BAIFAI SHA-256, ChaCha20-Poly1305, `GF(2^255-19)` / X25519 / Ed25519 helpers, and RFC 8446 TLS 1.3 state guards |
 | [`fs/`](fs/) & [`db/`](db/) | Pure BAIFAI volume admission, choice of the ring, 8-slot snapshots, and CAS KV rules |
 | [`net/`](net/) & [`services/`](services/) | Pure BAIFAI TCP/IPv4/IPv6/ARP/DHCP/IMDSv2 classifiers, token-bucket firewall, Beacon v2 router, built-in handler VM, and 31-tool MCP/ACP control plane |
-| [`hal/arm64/`](hal/arm64/) | Bare-metal ARM64 UEFI boot handoff, 4-level MMU builder, `VBAR_EL1` & PSCI vectors, RFC 8446 TLS 1.3 runtime, AWS Nitro ENA & NVMe drivers, and the supervisor of the program (`program.S`) |
+| [`hal/arm64/`](hal/arm64/) | RFC 8446 TLS 1.3 and its cryptography in assembly, the layout of the image and the numbers of its memory (`state.inc`) |
+| [`metal/`](metal/) | The supervisor at EL1 in BAIFAI: start from UEFI, page tables, exceptions, PSCI, NVMe and ENA drivers, TCP/IP, and what runs the program and the jobs |
 | [`bare/`](bare/README.md) & [`wasm/`](wasm/README.md) | The program: storage, credentials, tasks, orders, branches, services, HTTP and MCP in BAIFAI. `wasm/` has what the image, the browser build and Parley share, `bare/` what only the image needs |
 | [`parley/`](parley/) | MCP server without a web server, in BAIFAI, with its tests; shares the storage and tool modules of [`wasm/`](wasm/) |
 | [`proof/`](proof/) | Independent AArch64 machine-code decoder (`validate.py`) and Lean 4 (`v4.37.1`) equivalence theorem generator (`prove.py`, `Arm64.lean`) |

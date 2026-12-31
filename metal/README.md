@@ -1,0 +1,31 @@
+# The supervisor at EL1
+
+Everything the image does with rights over the machine, except TLS and its cryptography, is written here in BAIFAI. `tools/metal.py` lays `target.bfc`, `steps.bfc` and `names.bfc` on BAIFAI's
+native compiler ([`bare/merge.bfc`](../bare/merge.bfc)) and compiles the other files with the result into one block of position-independent machine code, `metal.img`, and `metal.S`, which gives
+the block and what lies outside it their names. `hal/arm64/boot.S` includes both and has no instruction of its own. The image can do the same with its own sources ([`box/`](../box)).
+
+| File | What it does |
+| :--- | :--- |
+| `target.bfc` | The compiler's changes for EL1: regions of memory, fields of the state, registers of the processor, functions outside |
+| `steps.bfc` | What compiled code can't say about itself: the entry of the image, exception vectors, the way to EL0 and back, the switch of page tables, EL2 to EL1. Each instruction is made by a function that takes its registers |
+| `raw.bfc` | The operations of the machine, and the only file that works with plain addresses |
+| `uefi.bfc` | The start while the firmware is there: memory, ACPI, device tree, PCI, entropy, the sealed key and the rollback floor, the clock, the end of the firmware |
+| `boot.bfc` | The kernel's first steps: the checked code makes itself again, twice, then page tables, exceptions, EL0, devices, network |
+| `mmu.bfc`, `exc.bfc` | Page tables with W^X on every page; exceptions, console, PSCI, calls of the firmware at run time, the self-test of the barrier around EL0 |
+| `program.bfc`, `jobs.bfc` | What the program at EL0 may ask for, its time and its restarts; jobs with memory and time of their own |
+| `nvme.bfc`, `ena.bfc`, `ip.bfc`, `tcp.bfc`, `imds.bfc` | Disk, network card, ARP to TCP, DHCP and the instance metadata |
+| `main.bfc` | Timer, sleep, main loop |
+| `checked.bfc` | The policy functions of `kernel/`, `net/` and `fs/` that this code asks, and what it calls in assembly |
+| `names.bfc` | The numbers of `hal/arm64/state.inc`, made by `tools/metal.py --write` |
+
+## What is held against what
+
+- A field of the state, a region or a register that is not a number known at compile time refuses the build, and so does an access that reaches beyond its region. An offset that is only known when
+  the code runs is compared with the length of the region first; a wrong one stops the machine with its trap number.
+- `raw.*` outside `raw.bfc`, a policy function with another number of arguments, a file that is not listed and an old `names.bfc` fail `tools/metal.py --check`, which the build runs.
+- Memory of the program and of jobs is read and written with the rights of EL0, after `bf.prog_inside` has judged the address.
+- There is no heap. A function that would need one is refused.
+- A recursion that isn't in the last position uses the supervisor's stack, whose end is checked at every call.
+
+None of this machine code is proven. The decisions are: they are the functions `bf.*`, whose machine code Lean has checked against their source. That this code asks them at the right place, and that
+the block does what its source says, is what `tests/security` tests, on Apple's hypervisor and in Unicorn. It has not run on Graviton yet.

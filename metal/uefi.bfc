@@ -1,0 +1,248 @@
+; ---- the start, while the firmware is there ----
+; Only here and in metal/mmu.bfc is an address of the firmware used (fw.*). ST_ROOM is where its answers go: 0 to 7 numbers of 8 bytes; 0x40 what a PCI device says of itself;
+; 0x80 a variable, {u32 attributes, u64 length, contents}; 0xD0 a key; 0x100 a GUID; 0x120 a name; 0x200 random bytes; 0x300 a text. All of it is wiped before the kernel begins.
+fn u.at(I)->I:(@va 0 (w+ (@ST_ROOM) (shl $0 3)) 8)
+fn u.is(I)->I:(@s8 (w+ (@ST_ROOM) (shl $0 3)))
+fn u.set(I I)->I:(@p8 (w+ (@ST_ROOM) (shl $0 3)) $1)
+fn u.guid(Bytes)->I:(let ((_a (@puts 0 (+ (@ST_ROOM) 0x100) $0))) (@va 0 (+ (@ST_ROOM) 0x100) 16))
+fn u.name(Bytes)->I:(let ((a (@va 0 (+ (@ST_ROOM) 0x120) 64)) (_b (@fw.wide a (@const.at $0)))) a)
+fn u.say(I Bytes)->I:(@fw.text $0 (@va 0 (+ (@ST_ROOM) 0x300) 160) $1)
+; a function of the firmware: the pointer at $1 of the table $0, where there is a table
+fn u.fn(I I)->I:(if (== $0 0) 0 (@fw.r8 (w+ $0 $1)))
+
+; ---- the hand-over ----
+; Which one is this? The firmware leaves an identity map with the MMU on, at EL1 or EL2. Anything else is refused: without the MMU there is no W^X, no guard page and no EL0 to isolate
+; a program in. 1 (EL1), 2 (EL2) or 0
+fn boot.class()->I:
+  (let ((e (band (ushr (@mrs (@R.current)) 2) 3)))
+    (case e (1 (@bf.cpu_entry_class 1 (@mrs (@R.sctlr)) 0)) (2 (@bf.cpu_entry_class 2 (@mrs (@R.sctlr2)) (@mrs (@R.hcr2)))) (_ (@bf.cpu_entry_class e 0 0))))
+; WS_PAGES pages, below 4 GiB or else anywhere: $0 = AllocatePages, $1 = room for the answer
+fn boot.memory(I I)->I:
+  (let ((_a (@fw.w8 $1 0xFFFFFFFF)))
+    (if (== (@fw.do $0 1 1 (@WS_PAGES) $1) 0) (@fw.r8 $1) (let ((_b (@fw.w8 $1 0))) (if (== (@fw.do $0 0 1 (@WS_PAGES) $1) 0) (@fw.r8 $1) 0))))
+; metal/steps.bfc comes here from the first instruction of the image: ImageHandle, SystemTable, room for 8 + 160 bytes on the stack of the firmware. There is no STATE yet, only what x20 is
+; loaded from. It comes back with -1 when this machine can't be started.
+fn boot.start(I I I)->I:
+  (let ((b (@fw.r8 (w+ $1 0x60))))
+    (if (== (@boot.class) 0) -1
+      (let ((w (@fw.r8 (w+ b 0x100))) (_a (if (== w 0) 0 (@fw.do w 0 0 0 0)))      ; SetWatchdogTimer(0): no restart after five minutes
+            (_b (@fw.text $1 (w+ $2 8) b"5b4144414d414e542d554546495d20426f6f74696e67204164616d616e74204f5320312e32202841524d36342030422d43290d0a00")) (m (@boot.memory (@fw.r8 (w+ b 0x28)) $2)))      ; it says [ADAMANT-UEFI] Booting Adamant OS 1.2 (ARM64 0B-C)
+        (if (== m 0) -1 (@boot.on $0 $1 b (let ((_c (@fw.zeros m (@WS_ZERO_BYTES))) (_d (@base.set (w+ m (@WS_STATE_OFF))))) m))))))
+; $0 ImageHandle, $1 SystemTable, $2 BootServices, $3 = where the memory begins
+fn boot.on(I I I I)->I:
+  (let ((_a (@p8 (@ST_WS_BASE) $3)) (i (w- (band (@at._start) -4096) 4096)) (_b (@p8 (@ST_EFI_IMAGE_BASE) i)) (_c (@p8 (@ST_EFI_IMAGE_SIZE) (w- (band (w+ (@at.image_end) 4095) -4096) i)))      ; the page of the header too
+        (_d (@p4 (@ST_PSCI_USE_HVC) 1)) (_e (@p4 (@ST_SMP_CORES) 1)) (_f (@acpi.look $1)) (_g (@pci.look $2)) (_h (@out.uefi_job_memory $2)))
+    (if (== (@out.uefi_collect_entropy $1 $2) 0) -1
+      (if (! (@seal.load $1 $2)) -1
+        (let ((_i (@out.uefi_read_clock $1)) (_j (@u.say $1 b"5b4144414d414e542d554546495d2045786974426f6f745365727669636573202d3e205a65726f2d5368656c6c20426172652d4d6574616c0d0a00"))) (@boot.leave $0 $1 $2 2)))))      ; it says [ADAMANT-UEFI] ExitBootServices -> Zero-Shell Bare-Metal
+; The map of the memory, then the end of the firmware, which takes the number of that very map; a second try as UEFI asks for
+fn boot.leave(I I I I)->I ~ 0:
+  (if (== $3 0) -1
+    (let ((_a (@u.set 0 0x10000)) (_b (@u.set 1 0)) (_c (@u.set 2 0)) (_d (@u.set 3 0)) (m (@va 4 0 0x10000)))
+      (if (!= (@fw.do6 (@fw.r8 (w+ $2 0x38)) (@u.at 0) m (@u.at 1) (@u.at 2) (@u.at 3) 0) 0) (@boot.leave $0 $1 $2 (- $3 1))
+        (let ((_e (@out.uefi_capture_runtime m (@u.is 0) (@u.is 2) $1)))
+          (if (!= (@fw.do (@fw.r8 (w+ $2 0xE8)) $0 (@u.is 1) 0 0) 0) (@boot.leave $0 $1 $2 (- $3 1))
+            (@step.kernel (w+ (@s8 (@ST_WS_BASE)) (@WS_STACK_TOP)) (w+ (@s8 (@ST_WS_BASE)) (+ (@WS_STACK_BASE) 4096))))))))
+
+; ---- what the machine is made of: the console, the processors, the interrupt controller ----
+; The table of the firmware's configuration with this GUID, or 0
+fn conf.find(I I Bytes)->I ~ 0:(if (<= $1 0) 0 (if (@fw.same $0 $2) (@fw.r8 (w+ $0 16)) (@conf.find (w+ $0 24) (- $1 1) $2)))
+fn conf(I Bytes)->I:(let ((t (@fw.r8 (w+ $0 0x70)))) (if (== t 0) 0 (@conf.find t (@fw.r8 (w+ $0 0x68)) $1)))
+fn acpi.look(I)->I:
+  (let ((r (@conf $0 b"71e86888f1e4d311bc220080c73c8881")) (x (if (== r 0) 0 (@fw.r8 (w+ r 24)))) (ok (if (== x 0) false (if (== (@fw.r4 x) 0x54445358) (>= (@fw.r4 (w+ x 4)) 44) false)))      ; ACPI 2.0: RSDP, "XSDT"
+        (f (if ok (@acpi.tables (w+ x 36) (shr (- (@fw.r4 (w+ x 4)) 36) 3) 0) 0)))
+    (if (!= (@s8 (@ST_UART_BASE)) 0) 0 (let ((u (if (== f 0) 0 (@dsdt.look f)))) (@uart.is (if (!= u 0) u (@fdt.look (@conf $0 b"d521b6b19cf1a541830bd9152c69aae0")))))))      ; the device tree
+fn uart.is(I)->I:(if (== $0 0) 0 (let ((_a (@p8 (@ST_UART_BASE) $0)) (_b (@p4 (@ST_UART_KIND) 1))) (@p4 (@ST_UART_STRIDE) 1)))
+; Each table of the XSDT; the result is where the FACP is
+fn acpi.tables(I I I)->I ~ 0:
+  (if (<= $1 0) $2
+    (let ((t (@fw.r8 $0)) (k (if (== t 0) 0 (@fw.r4 t))) (_a (case k (0x50434146 (@acpi.facp t)) (0x43495041 (@acpi.madt t)) (0x52435053 (@acpi.spcr t)) (_ 0))))
+      (@acpi.tables (w+ $0 8) (- $1 1) (if (== k 0x50434146) t $2))))
+; FACP: does the machine have PSCI, and by which instruction?
+fn acpi.facp(I)->I:(if (< (@fw.r4 (w+ $0 4)) 132) 0 (let ((b (@fw.r2 (w+ $0 129)))) (if (== (band b 1) 0) 0 (@p4 (@ST_PSCI_USE_HVC) (band (shr b 1) 1)))))
+; SPCR: the console
+fn acpi.spcr(I)->I:
+  (let ((a (@fw.r8 (w+ $0 44))))
+    (if (== a 0) 0 (let ((_a (@p8 (@ST_UART_BASE) a)) (_b (@p4 (@ST_UART_KIND) (case (@fw.r1 (w+ $0 36)) ((0 1 18 19) 2) (_ 1))))) (@p4 (@ST_UART_STRIDE) (if (== (shr (@fw.r1 (w+ $0 41)) 3) 4) 4 1)))))
+; MADT: how many processors there are, and the interrupt controller
+fn acpi.madt(I)->I:(let ((l (@fw.r4 (w+ $0 4))) (n (if (< l 46) 0 (@madt.walk (w+ $0 44) (w+ $0 l) 0)))) (if (== n 0) 0 (@p4 (@ST_SMP_CORES) n)))
+fn madt.walk(I I I)->I ~ 0:
+  (if (> (w+ $0 16) $1) $2
+    (let ((k (@fw.r1 $0)) (l (@fw.r1 (w+ $0 1))))
+      (if (< l 2) $2 (let ((_a (@madt.one $0 k l)) (n (if (if (== k 11) (>= l 16) false) (band (@fw.r4 (w+ $0 12)) 1) 0))) (@madt.walk (w+ $0 l) $1 (+ $2 n))))))
+; a record, its kind and its length: the distributor, the redistributors of all processors, or a processor that has its own
+fn madt.one(I I I)->I:
+  (case $1
+    (12 (if (< $2 24) 0 (if (< (@fw.r1 (w+ $0 20)) 3) 0 (@p8 (@ST_GICD) (@fw.r8 (w+ $0 8))))))
+    (14 (if (| (< $2 16) (!= (@s8 (@ST_GICR)) 0)) 0 (let ((_a (@p8 (@ST_GICR) (@fw.r8 (w+ $0 4))))) (@p8 (+ (@ST_GICR) 8) (@fw.r4 (w+ $0 12))))))
+    (11 (if (< $2 76) 0 (if (!= (band (bxor (@fw.r8 (w+ $0 68)) (@mrs (@R.mpidr))) 0xFFFFFF) 0) 0
+          (let ((a (@fw.r8 (w+ $0 60)))) (if (== a 0) 0 (let ((_a (@p8 (@ST_GICR) a))) (@p8 (+ (@ST_GICR) 8) 0x20000)))))))
+    (_ 0))
+; Without an SPCR: the memory of the device ARMH0011 (PL011) in the DSDT, whose code is searched and not run. $0 = FACP
+fn dsdt.look(I)->I:
+  (let ((x (if (< (@fw.r4 (w+ $0 4)) 148) 0 (@fw.r8 (w+ $0 140)))) (d (if (!= x 0) x (@fw.r4 (w+ $0 40)))) (l (if (== d 0) 0 (@fw.r4 (w+ d 4))))) (if (< l 64) 0 (@dsdt.name (w+ d 36) (w+ d (- l 24)))))
+fn dsdt.name(I I)->I ~ 0:
+  (if (>= $0 $1) 0 (if (!= (@fw.r8 $0) 0x31313030484D5241) (@dsdt.name (w+ $0 1) $1) (let ((a (@dsdt.memory (w+ $0 1) $1 96))) (if (!= a 0) a (@dsdt.name (w+ $0 1) $1)))))      ; "ARMH0011"
+; Memory32Fixed or a QWord address space, within $2 bytes
+fn dsdt.memory(I I I)->I ~ 0:
+  (if (| (== $2 0) (>= $0 $1)) 0
+    (let ((k (bor (@fw.r1 $0) (shl (@fw.r2 (w+ $0 1)) 8)))) (case k (0x000986 (@fw.r4 (w+ $0 4))) (0x001787 (@fw.r4 (w+ $0 10))) (_ (@dsdt.memory (w+ $0 1) $1 (- $2 1))))))
+; Without ACPI: "pl011@" and its address in the device tree
+fn fdt.look(I)->I:
+  (if (== $0 0) 0 (if (!= (@fw.r4 $0) 0xEDFE0DD0) 0 (let ((l (@rev4 (@fw.r4 (w+ $0 4))))) (if (< l 64) 0 (@fdt.name $0 (w+ $0 (- (@least l 0x100000) 16)))))))
+fn fdt.name(I I)->I ~ 0:
+  (if (>= $0 $1) 0 (if (if (== (@fw.r4 $0) 0x31306C70) (== (@fw.r2 (w+ $0 4)) 0x4031) false) (let ((a (@fdt.hex (w+ $0 6) 0))) (if (!= a 0) a (@fdt.name (w+ $0 1) $1))) (@fdt.name (w+ $0 1) $1)))
+fn fdt.digit(I)->I:(let ((l (bor $0 32))) (if (& (>= $0 48) (<= $0 57)) (- $0 48) (if (& (>= l 97) (<= l 102)) (- l 87) -1)))
+fn fdt.hex(I I)->I ~ 0:(let ((d (@fdt.digit (@fw.r1 $0)))) (if (< d 0) $1 (@fdt.hex (w+ $0 1) (bor (shl $1 4) d))))
+
+; ---- the PCI devices: the network card and the disk ----
+fn pci.guid()->I:(@u.guid b"00b2f54cb868a54c9eecb23e3f50029a")
+; $0 = BootServices
+fn pci.look(I)->I:
+  (let ((f (@fw.r8 (w+ $0 0x138))) (_a (@u.set 0 0)) (_b (@u.set 1 0)))      ; LocateHandleBuffer
+    (if (== f 0) 0 (if (!= (@fw.do6 f 2 (@pci.guid) 0 (@u.at 0) (@u.at 1) 0) 0) 0 (@pci.each $0 (@u.is 1) (@u.is 0)))))
+fn pci.each(I I I)->I ~ 0:(if (<= $2 0) 0 (let ((_a (@pci.one $0 (@fw.r8 $1)))) (@pci.each $0 (w+ $1 8) (- $2 1))))
+; the interface $2 of the handle $1
+fn u.of(I I I)->I:(let ((_a (@u.set 2 0))) (if (!= (@fw.do (@fw.r8 (w+ $0 0x98)) $1 $2 (@u.at 2) 0) 0) 0 (@u.is 2)))
+fn pci.is(I)->I:(@s4 (w+ (+ (@ST_ROOM) 0x40) $0))
+fn pci.one(I I)->I:
+  (let ((p (@u.of $0 $1 (@pci.guid))))
+    (if (== p 0) 0 (if (!= (@fw.do6 (@fw.r8 (w+ p 0x30)) p 2 0 10 (@va 0 (+ (@ST_ROOM) 0x40) 40) 0) 0) 0      ; Pci.Read, 10 words from the first on
+      (case (@pci.is 0) ((0xEC201D0F 0xEC211D0F 0x0EC21D0F) (@pci.card p)) (_ (if (if (== (ushr (@pci.is 8) 8) 0x010802) (== (@s8 (@ST_NVME_REGS)) 0) false) (@pci.disk p) 0))))))
+fn pci.disk(I)->I:(let ((_a (@pci.on $0)) (_b (@p8 (@ST_NVME_REGS) (@pci.bar $0 0)))) (@p8 (@ST_NVME_BAR_LEN) (@u.is 4)))
+fn pci.card(I)->I:
+  (let ((_a (@pci.on $0)) (f (@fw.r8 (w+ $0 0x70))) (_b (@pci.place $0 f)) (r (@pci.bar $0 0)) (_c (if (== r 0) 0 (let ((_d (@p8 (@ST_ENA_REGS) r))) (@p8 (@ST_ENA_BAR_LEN) (@u.is 4))))) (_e (@p8 (@ST_ENA_MEM) (@pci.bar $0 2))))
+    (@p8 (@ST_ENA_MEM_LEN) (@u.is 4)))
+; Where it is on the bus, as its own registers have to be told (GetLocation)
+fn pci.place(I I)->I:
+  (if (== $1 0) 0 (if (!= (@fw.do6 $1 $0 (@u.at 4) (@u.at 5) (@u.at 6) (@u.at 7) 0) 0) 0 (@p4 (@ST_ENA_BDF) (bor (bor (shl (@u.is 5) 8) (shl (@u.is 6) 3)) (@u.is 7)))))
+; It may answer at its addresses and work with the memory: by the firmware (Attributes), and in its command register
+fn pci.on(I)->I:
+  (let ((f (@fw.r8 (w+ $0 0x78))) (_a (if (== f 0) 0 (@fw.do f $0 1 6 0))) (_b (@u.set 3 0)) (_c (@fw.do6 (@fw.r8 (w+ $0 0x30)) $0 2 4 1 (@u.at 3) 0)) (_d (@u.set 3 (bor (@u.is 3) 6))))
+    (@fw.do6 (@fw.r8 (w+ $0 0x38)) $0 2 4 1 (@u.at 3) 0))
+; The address of its BAR $1 or 0, and in number 4 the length: what the firmware says (GetBarAttributes), or what stands in its registers, without a length
+fn pci.bar(I I)->I:
+  (let ((f (@fw.r8 (w+ $0 0x80))) (_a (@u.set 4 0)) (_b (@u.set 3 0)) (s (if (== f 0) 1 (@fw.do f $0 $1 0 (@u.at 3)))) (d (if (== s 0) (@u.is 3) 0)))
+    (if (if (== d 0) false (== (@fw.r1 d) 0x8A)) (let ((l (@fw.r8 (w+ d 38))) (_c (@u.set 4 l))) (if (== l 0) 0 (@fw.r8 (w+ d 14))))
+      (let ((v (@pci.word $1))) (if (!= (band v 1) 0) 0 (bor (band v 0xFFFFFFF0) (if (== (band v 6) 4) (shl (@pci.word (+ $1 1)) 32) 0))))))
+fn pci.word(I)->I:(@l4 0 (w+ (+ (@ST_ROOM) 0x50) (shl $0 2)))
+
+; ---- entropy ----
+; Seeds the generator of hal/arm64/crypto_runtime.S from the firmware's (EFI_RNG_PROTOCOL), from the processor's (RNDRRS, RNDR), or both: 1, or 0 with a message when neither gave anything that
+; can be used, for no key may exist then. Clocks and addresses never count. $0 = SystemTable, $1 = BootServices
+; At 0x200 of ST_ROOM: which sources are good, the counter, 128 bytes of the firmware, 64 of the processor.
+fn ent.efi()->I:(@va 0 (+ (@ST_ROOM) 0x210) 128)
+fn ent.cpu()->I:(@va 0 (+ (@ST_ROOM) 0x290) 64)
+fn out.uefi_collect_entropy(I I)->I:
+  (let ((_a (@p4 (@ST_DRBG_READY) 0)) (_b (@wipe 0 (@ST_ROOM) 0x400)) (l (@fw.r8 (w+ $1 0x140))) (s (if (== l 0) 1 (@fw.do l (@u.guid b"a5bc5231deea3d43862ec01cdc291f44") 0 (@u.at 2) 0)))      ; LocateProtocol
+        (r (if (== s 0) (@u.is 2) 0)) (e (if (== r 0) false (if (@ent.draw r 8) (@ent.good (@ent.efi) (w+ (@ent.efi) 128)) false)))
+        (c (if (== (ushr (@mrs (@R.isar0)) 60) 0) false (if (@ent.words (@ent.cpu) 8) (@ent.good (@ent.cpu) (w+ (@ent.cpu) 64)) false))) (k (bor (if e 1 0) (if c 2 0)))
+        (ok (if (== k 0) (let ((_c (@u.say $0 b"5b454e54524f50595d204e6f204546495f524e4720616e64206e6f20524e44523a207265667573696e6720746f20626f6f740d0a00"))) 0) (@ent.seed k))) (_d (@wipe 0 (@ST_ROOM) 0x400)) (_e (@wipe 0 (@ST_ENTROPY_POOL) 64)) (_f (@asm.crypto_scrub_stack))) ok)      ; it says [ENTROPY] No EFI_RNG and no RNDR: refusing to boot
+; HKDF-Extract of all of it. What a source that failed gave is hashed too, but does not count.
+fn ent.seed(I)->I:
+  (let ((_a (@p8 (+ (@ST_ROOM) 0x200) $0)) (_b (@p8 (+ (@ST_ROOM) 0x208) (@now)))
+        (_c (@asm.crypto_hkdf_extract (@const.at b"4144414d414e542d454e54524f50592d455854524143542d7631000000000000") (@va 0 (+ (@ST_ROOM) 0x200) 208) 208 (@va 0 (@ST_DRBG_KEY) 32))) (_d (@p4 (@ST_ENTROPY_SRC) $0))) (let ((_e (@p4 (@ST_DRBG_READY) 1))) 1))      ; it says ADAMANT-ENTROPY-EXTRACT-v1
+; two times 64 bytes, up to $1 tries: it may not be ready yet
+fn ent.draw(I I)->B ~ 0:
+  (if (== $1 0) false (let ((f (@fw.r8 (w+ $0 8)))) (if (if (!= (@fw.do f $0 0 64 (@ent.efi)) 0) true (!= (@fw.do f $0 0 64 (w+ (@ent.efi) 64)) 0)) (@ent.draw $0 (- $1 1)) true)))
+; $1 words of the processor to address $0
+fn ent.words(I I)->B ~ 0:(if (== $1 0) true (let ((v (@chance 1024)) (_a (@fw.w8 $0 v))) (if (== v 0) false (@ent.words (w+ $0 8) (- $1 1)))))
+; Are the words from $0 to $1 all different, and none of them 0 or all ones? A working source fails this with a probability below 2^-56, one that is stuck, repeats itself or wrote nothing always does.
+fn ent.good(I I)->B ~ 0:(if (>= $0 $1) true (let ((v (@fw.r8 $0))) (if (| (== v 0) (== v -1)) false (if (@ent.again v (w+ $0 8) $1) false (@ent.good (w+ $0 8) $1)))))
+fn ent.again(I I I)->B ~ 0:(if (>= $1 $2) false (if (== (@fw.r8 $1) $0) true (@ent.again $0 (w+ $1 8) $2)))
+
+; ---- the seal ----
+; The root of the storage keys and the rollback floor are kept where the firmware keeps its variables:
+;   AdamantSeal  NV+BS     {u32 1, u32 0, 32B random}: unreadable once the firmware's boot services have ended
+;   AdamantFloor NV+BS+RT  {u64 generation, 32B MAC}: no older volume is accepted, and of this generation only the one with this MAC, because a commit that failed may have
+;                          used the number before; 0 = nothing committed yet
+fn seal.guid()->I:(@u.guid b"03004aad2720494a8003000000000003")
+fn seal.name()->Bytes:b"4164616d616e745365616c00"      ; it says AdamantSeal
+fn floor.name()->Bytes:b"4164616d616e74466c6f6f7200"      ; it says AdamantFloor
+fn var.is()->I:(@va 0 (+ (@ST_ROOM) 0x90) 48)
+; Reads the variable $1, which must have the attributes $2 and $3 bytes. 0 = read, 1 = there, but not as expected, 2 = there is none, 3 = the firmware keeps no variables, 4 = any other error. $0 = RuntimeServices
+fn var.get(I Bytes I I)->I:
+  (let ((_a (@p4 (+ (@ST_ROOM) 0x80) 0)) (_b (@p8 (+ (@ST_ROOM) 0x88) 48)) (s (@fw.do6 (@fw.r8 (w+ $0 0x48)) (@u.name $1) (@seal.guid) (@va 0 (+ (@ST_ROOM) 0x80) 8) (@va 0 (+ (@ST_ROOM) 0x88) 8) (@var.is) 0)))
+    (if (== s 0) (if (& (== (@s4 (+ (@ST_ROOM) 0x80)) $2) (== (@s8 (+ (@ST_ROOM) 0x88)) $3)) 0 1)
+      (case (bxor s (shl 1 63)) (14 2) (3 3) (5 1) (_ 4))))      ; 5: it is longer than anything written here
+fn var.set(I Bytes I I)->I:(@fw.do6 (@fw.r8 (w+ $0 0x58)) (@u.name $1) (@seal.guid) $2 $3 (@var.is) 0)
+; the key at 0x98 of ST_ROOM is the one that this machine uses
+fn root.keep()->I:(@move 0 (+ (@ST_PROGRAM) (@PRG_ROOT)) 0 (+ (@ST_ROOM) 0x98) 32)
+fn root.new()->I:(@asm.crypto_random (@va 0 (+ (@ST_ROOM) 0x98) 32) 32)
+; false = do not boot: a variable is there, but can't be trusted or read. That is never taken for a first boot, which would quietly throw the volume away and take a new owner.
+; $0 = SystemTable, $1 = BootServices
+fn seal.load(I I)->B:
+  (let ((r (@fw.r8 (w+ $0 0x58))) (no (| (== (@u.fn r 0x48) 0) (== (@u.fn r 0x58) 0))) (k (if no 3 (@var.get r (@seal.name) 3 40)))      ; NV + BS, and nothing else: with RT any later code could read the key
+        (m (case k (0 (@seal.later r)) (2 (@seal.first r)) (3 0) (_ -1)))
+        (_a (if (== m 0) (let ((_b (@root.new))) (@root.keep)) 0)) (_c (@p4 (@ST_SEAL_MODE) (if (< m 0) 0 m))) (_d (if (== m 2) (@floor.disks $1 r) 0)) (_e (@wipe 0 (@ST_ROOM) 0x400)))
+    (>= m 0))
+; A later boot: 2, or -1
+fn seal.later(I)->I:
+  (if (!= (@s8 (+ (@ST_ROOM) 0x90)) 1) -1      ; version 1, reserved 0
+    (let ((_a (@root.keep)))
+      (if (!= (@var.get $0 (@floor.name) 7 (@FLOOR_BYTES)) 0) -1      ; the floor is written before the key, so it can't be missing
+        (if (< (@s8 (+ (@ST_ROOM) 0x90)) 0) -1 (let ((_b (@floor.is))) 2)))))
+; what stands at 0x90 is the floor in force
+fn floor.is()->I:(let ((_a (@p8 (@ST_SEAL_FLOOR) (@s8 (+ (@ST_ROOM) 0x90))))) (@move 0 (@ST_FLOOR_MAC) 0 (+ (@ST_ROOM) 0x98) 32))
+; The first boot of this instance: floor 0, then the key. 1; 0 = the firmware can't keep them: keys for this boot only, and commits that say they are not durable; or -1: a floor above 0 means
+; that the key was there and is gone.
+fn seal.first(I)->I:
+  (case (@var.get $0 (@floor.name) 7 (@FLOOR_BYTES)) (2 (@seal.make $0)) (3 0) (0 (if (== (@s8 (+ (@ST_ROOM) 0x90)) 0) (@seal.make $0) -1)) (_ -1))      ; 0: the power went between the two
+fn seal.make(I)->I:
+  (let ((_a (@wipe 0 (+ (@ST_ROOM) 0x90) 48)))
+    (if (!= (@var.set $0 (@floor.name) 7 (@FLOOR_BYTES)) 0) 0
+      (let ((_b (@p8 (+ (@ST_ROOM) 0x90) 1)) (_c (@root.new)) (_d (@root.keep)))
+        (if (!= (@var.set $0 (@seal.name) 3 40) 0) 0
+          (let ((_e (@move 0 (+ (@ST_ROOM) 0xD0) 0 (+ (@ST_ROOM) 0x98) 32)))      ; only a key that reads back is one that the next boot will have
+            (if (!= (@var.get $0 (@seal.name) 3 40) 0) 0 (if (== (@asm.crypto_eq32 (@va 0 (+ (@ST_ROOM) 0xD0) 32) (@va 0 (+ (@ST_ROOM) 0x98) 32)) 0) 0 1)))))))
+; Is the page at the start of the scratch memory a head of the disk that this machine wrote, as bare/store.bfc writes them: number at 8, HMAC at 96 over what is before it and the 168 bytes from 128 on?
+; Its number with bit 62 set, as the floor has it, or 0
+fn head.is()->I:
+  (if (!= (@l8 4 0) 0x314448544E4D4441) 0      ; "ADMNTHD1"
+    (let ((k (@va 0 (+ (@ST_ROOM) 0xD0) 32)) (_a (@asm.crypto_hmac_sha256 (@va 0 (+ (@ST_PROGRAM) (@PRG_ROOT)) 32) 32 (@const.at b"4144414d414e542d4b45592d52454300") 16 k))      ; it says ADAMANT-KEY-REC
+          (_b (@puts 4 4096 b"4144414d414e542d4845414400")) (_c (@move 4 4109 4 0 96)) (_d (@move 4 4205 4 128 168)) (_e (@asm.crypto_hmac_sha256 k 32 (@va 4 4096 277) 277 k))      ; it says ADAMANT-HEAD
+          (e (@asm.crypto_eq32 k (@va 4 96 32))) (_f (@zeros8 k 32)) (n (@l8 4 8)))
+      (if (| (== e 0) (!= (ushr n 62) 0)) 0 (bor n (shl 1 62)))))
+; Firmware without SetVariable at run time leaves the floor behind the last commit. It catches up here, where the variables can still be written: the newest authentic head on any disk is one
+; that this instance completed, because its first sector, which is all that head.is needs, is written only after the rest of it and its volumes are durable (st_keep in bare/store.bfc).
+; Best effort, and it never lowers anything. $0 = BootServices, $1 = RuntimeServices. The floor seen last is at 0x90 of ST_ROOM.
+fn disk.guid()->I:(@u.guid b"215b4e965964d2118e3900a0c969723b")
+fn floor.disks(I I)->I:
+  (let ((_a (@u.set 0 0)) (_b (@u.set 1 0)) (f (@s8 (@ST_SEAL_FLOOR))) (_c (@p8 (+ (@ST_ROOM) 0x90) f)))
+    (if (!= (@fw.do6 (@fw.r8 (w+ $0 0x138)) 2 (@disk.guid) 0 (@u.at 0) (@u.at 1) 0) 0) 0
+      (let ((l (@u.is 1)) (_d (@disk.each $0 l (@u.is 0))) (_e (if (== l 0) 0 (@fw.do (@fw.r8 (w+ $0 0x48)) l 0 0 0))) (_g (@wipe 4 0 4608)))      ; FreePool; and nothing of the volume stays behind
+        (if (<= (@s8 (+ (@ST_ROOM) 0x90)) f) 0
+          (let ((_h (@floor.is))) (@p4 (@ST_FLOOR_PENDING) (if (== (@var.set $1 (@floor.name) 7 (@FLOOR_BYTES)) 0) 0 1)))))))      ; in force for this boot whether or not the firmware takes it
+fn disk.each(I I I)->I ~ 0:(if (<= $2 0) 0 (let ((_a (@disk.one (@u.of $0 (@fw.r8 $1) (@disk.guid))))) (@disk.each $0 (w+ $1 8) (- $2 1))))
+; Its Media: is there one, whole and not a part of a disk that is seen too, with blocks of 512 bytes, and is it long enough?
+fn disk.one(I)->I:
+  (let ((m (@u.fn $0 8)))
+    (if (== m 0) 0 (if (| (== (@fw.r1 (w+ m 5)) 0) (| (!= (@fw.r1 (w+ m 6)) 0) (| (!= (@fw.r4 (w+ m 12)) 512) (< (@fw.r8 (w+ m 24)) (@NVME_COW_END_LBA))))) 0
+      (let ((_a (@disk.head $0 (@fw.r4 m) (* 20480 8)))) (@disk.head $0 (@fw.r4 m) (* 28672 8))))))
+fn disk.head(I I I)->I:
+  (if (!= (@fw.do6 (@fw.r8 (w+ $0 24)) $0 $1 $2 4096 (@va 4 0 4096) 0) 0) 0      ; ReadBlocks
+    (let ((n (@head.is))) (if (<= n (@s8 (+ (@ST_ROOM) 0x90))) 0 (let ((_a (@p8 (+ (@ST_ROOM) 0x90) n))) (@move 0 (+ (@ST_ROOM) 0x98) 4 96 32)))))
+; After a durable commit or the recovery of a volume, while the kernel runs: no older one is acceptable from now on. $0 = the 40 bytes of the variable. Without variables at run time the next
+; boot does it instead (floor.disks), and ST_FLOOR_PENDING says so.
+fn floor.raise(I)->I:
+  (if (== (@s4 (@ST_SEAL_MODE)) 0) 0
+    (let ((new (> (@img.8 $0) (@s8 (@ST_SEAL_FLOOR)))) (_a (if new (@img.in 0 (+ (@ST_ROOM) 0x90) $0 (@FLOOR_BYTES)) (@floor.now))))
+      (if (if new false (== (@s4 (@ST_FLOOR_PENDING)) 0)) 0      ; already there
+        (let ((s (@out.uefi_rt_set_variable (@u.name (@floor.name)) (@seal.guid) 7 (@FLOOR_BYTES) (@var.is))) (_b (@p4 (@ST_FLOOR_PENDING) (if (== s 0) 0 1)))) (if (== s 0) (@floor.is) 0)))))
+; the firmware still holds an older value: never write less than the floor in force
+fn floor.now()->I:(let ((_a (@p8 (+ (@ST_ROOM) 0x90) (@s8 (@ST_SEAL_FLOOR))))) (@move 0 (+ (@ST_ROOM) 0x98) 0 (@ST_FLOOR_MAC) 32))
+
+; ---- the clock, and memory for jobs ----
+; The clock of the firmware, or 0: $0 = SystemTable
+fn out.uefi_read_clock(I)->I:
+  (let ((_a (@ps8 (@PRG_UNIX_MS) 0)) (_b (@wipe 0 (@ST_ROOM) 16)) (r (@fw.r8 (w+ $0 0x58))) (f (if (== r 0) 0 (@fw.r8 (w+ r 0x18)))))      ; RuntimeServices->GetTime
+    (if (== f 0) 0 (if (!= (@fw.do f (@va 0 (@ST_ROOM) 16) 0 0 0) 0) 0
+      (let ((n (@now)) (_c (@ps8 (@PRG_UNIX_MS) (w* (@bf.efi_unix (@s8 (@ST_ROOM)) (shr (shl (@s2 (w+ (@ST_ROOM) 12)) 48) 48)) 1000)))) (@ps8 (+ (@PRG_UNIX_MS) 8) n)))))      ; and the counter then, see prog_init
+; Memory for jobs: the largest of 1024, 512, 256 and 128 MiB that there is, and what it takes to start at 2 MiB. $0 = AllocatePages, pages
+fn job.memory(I I)->I ~ 0:
+  (if (< $1 0x8000) 0
+    (let ((_a (@p8 (@ST_ROOM) 0)))
+      (if (!= (@fw.do $0 0 2 (w+ $1 512) (@va 0 (@ST_ROOM) 8)) 0) (@job.memory $0 (ushr $1 1))
+        (let ((m (- (@JOB_BLOCK) 1)) (_b (@js8 (@JOB_BASE) (band (w+ (@s8 (@ST_ROOM)) m) (bxor -1 m))))) (@js8 (@JOB_ARENA_BYTES) (w- (shl $1 12) (@JOB_ARENA_OFF)))))))
+; if there is a timer that can end a slice: $0 = BootServices
+fn out.uefi_job_memory(I)->I:(if (== (@s8 (@ST_GICR)) 0) 0 (@job.memory (@fw.r8 (w+ $0 0x28)) 0x40000))

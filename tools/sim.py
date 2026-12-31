@@ -52,6 +52,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "target/adamant"
 
 ERET = struct.pack("<I", 0xD69F03E0)
+HALT = struct.pack("<II", 0xD503207F, 0x17FFFFFF)            # wfi, and back to it
 EFI_LOAD_BASE = 0x40000000
 UEFI_MEM_BASE = 0x30000000
 UEFI_MEM_SIZE = 0x00100000
@@ -527,7 +528,7 @@ class AdamantGravitonSimulator:
         else:
             cpu.set_sysreg("SCTLR_EL1", 0x30D0180D if self.mmu_on else 0x30D00800)
             text = range(0x1000, len(self.efi_bytes) - 3, 4)
-            cpu.watch([EFI_LOAD_BASE + o for o in text if self.efi_bytes[o : o + 4] == ERET], EFI_LOAD_BASE + self.syms["cpu_halt"])
+            cpu.watch([EFI_LOAD_BASE + o for o in text if self.efi_bytes[o : o + 4] == ERET], [EFI_LOAD_BASE + o for o in text if self.efi_bytes[o : o + 8] == HALT])
         cpu.hook_add(UC_HOOK_CODE, self._on_uefi_call, begin=UEFI_MEM_BASE, end=UEFI_MEM_BASE + 0x200)
         cpu.hook_add(UC_HOOK_CODE, self._on_uefi_call, begin=RT_CODE, end=RT_CODE + 0xFF)
         cpu.hook_add(UC_HOOK_MEM_READ, self._on_uart_read, begin=UART_MMIO, end=UART_MMIO + 0xFFF)
@@ -680,7 +681,7 @@ class AdamantGravitonSimulator:
         cpu, sy = self.cpu, self.syms
         at = self.state_at + sy["ST_JOB"]
         root, base, arena = (struct.unpack("<Q", cpu.mem_read(at + sy[n], 8))[0] for n in ("PRG_TTBR", "JOB_BASE", "JOB_ARENA_BYTES"))
-        require((base != 0) == (self.jobs >= 128 and self.gic != "none") and (root != 0) == (base != 0), "there is memory for jobs without tables for it, or none although the firmware has some")
+        require((base != 0) == (self.jobs >= 128 and self.backend == "hvf" and self.gic != "none") and (root != 0) == (base != 0), "there is memory for jobs without tables for it, or none although the firmware has some")
         rx, rw, no = UC_PROT_READ | UC_PROT_EXEC, UC_PROT_READ | UC_PROT_WRITE, 0
         span = lambda a, n, el1, el0: {p: (el1, el0) for p in range(a, a + n, 4096)}  # noqa: E731
         image, ws = EFI_LOAD_BASE, WS_ALLOC_BASE

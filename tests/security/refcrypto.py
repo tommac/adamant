@@ -209,7 +209,7 @@ def der_sig(r: int, s: int) -> bytes:
 
 
 def signed(what: int, data: bytes) -> bytes:
-    """What the supervisor's call 18 gives for these bytes (hal/arm64/program.S, prog_op_sign)."""
+    """What the supervisor's call 18 gives for these bytes (metal/program.bfc, pr.sign)."""
     if what == 0:
         return _ed_enc(_ed_mul(int.from_bytes(data[:32], "little"), _ED_B))
     if what == 1:

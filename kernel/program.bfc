@@ -1,6 +1,6 @@
 ; ============================================================================
 ; Adamant OS — the program at EL0 and the kernel that serves its calls.
-; hal/arm64/program.S does what these functions decide.
+; metal/program.bfc does what these functions decide.
 ; ============================================================================
 
 ; Why the program stopped: $0 = ESR_EL1.EC, 64 = interrupt, $1 = SVC immediate.

@@ -505,7 +505,7 @@ fn draft_publish(Os I I Au)->(* Os I Bytes) ? (& (@commits $2 $3) (& (@publishes
 
 ; --- commit ----------------------------------------------------------------------------
 ; Volume $1 is on the disk as bank $2 and runs: no older one is accepted from now on, and of its own generation no other,
-; because a commit that failed may have used the number before. (storage_raise_floor)
+; because a commit that failed may have used the number before. (floor.raise in metal/uefi.bfc)
 fn on_disk(Os Bytes I)->Os:
   (let ((gen (@ld64 $1 24))) (@refusals_save (@wb (@w (@w (@wdisk $0 (w- $2 1) $1) 96 $2) 296 gen) 1552 (@sl $1 224 256)) gen))
 ; Make $1, a volume in parts, the running one: (state, 1), or (state as it was, 0), also when the caller cannot pay for it (lacked). $4 = what stands before its certificates

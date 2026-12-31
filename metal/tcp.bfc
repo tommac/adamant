@@ -198,10 +198,10 @@ fn tcp.sealed(I I I)->I:
 ; Port 80: $2 bytes more of the request in the buffer of connection $1, which has room for 131056
 fn tcp.plain(I I I)->I:
   (let ((b (@b.rx $1)) (had (@f4 $0 (@TCS_RX_LEN))) (all (+ had $2)) (fits (<= all 131056)) (n (if fits all 131057)) (_a (@g4 $0 (@TCS_RX_LEN) n)) (_b (if fits (let ((_b1 (@move 5 (w+ b had) 2 (@s4 (@ST_SEG_DATA)) $2))) (@w1 5 (w+ b n) 0)) 0)))
-    (if (== (@asm.http_check_complete (@b.addr b) n) 0) (@tcp.wants $0)
-      (let ((_c (@g4 $0 (@TCS_RX_LEN) 0)) (p (@b.plain)) (r (@low (@asm.beacon_handle_http (@b.addr b) n (@b.addr p) 0))) (m (if (> r (@HTTP_RESP_MAX)) 0 r)) (to (@tx.room $1 m)))
+    (if (== (@out.http_check_complete (@b.addr b) n) 0) (@tcp.wants $0)
+      (let ((_c (@g4 $0 (@TCS_RX_LEN) 0)) (p (@b.plain)) (r (@low (@out.beacon_handle_http (@b.addr b) n (@b.addr p) 0))) (m (if (> r (@HTTP_RESP_MAX)) 0 r)) (to (@tx.room $1 m)))
         (if (!= to 0) (let ((_d (@move 5 (@b.of to) 5 p m))) (@tcp.queue $0 to m 1))
-          (let ((k (@low (@asm.http_say_busy (@b.addr p)))) (own (@b.tx $1)) (_e (@move 5 own 5 p k))) (@tcp.queue $0 (@b.addr own) k 1))))))
+          (let ((k (@low (@out.http_say_busy (@b.addr p)))) (own (@b.tx $1)) (_e (@move 5 own 5 p k))) (@tcp.queue $0 (@b.addr own) k 1))))))
 fn tcp.data(I)->I:
   (let ((l (@s4 (@ST_SEG_LEN))) (_a (@g4 $0 (@TCS_RCV_NXT) (w+ (@f4 $0 (@TCS_RCV_NXT)) (w+ l (@seg.fin))))) (i (@t.nr $0))) (if (== (@f1 $0 (@TCS_IS_TLS)) 0) (@tcp.plain $0 i l) (@tcp.sealed $0 i l)))
 ; A segment of a connection. The state of its slot decides, and nothing is written before the decision.

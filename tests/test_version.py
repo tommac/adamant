@@ -16,7 +16,7 @@ SHORT = VERSION.rsplit(".", 1)[0]
 # "Adamant OS 1.1", "Adamant-OS/1.1", "ADAMANT-OS/1.1", and the version field that follows the name in a JSON text.
 STATED = re.compile(r"adamant[- ]os[ /-](\d+(?:\.\d+)+)|adamant[- ]os(?:-beacon)?\\*\",\s*\\*\"version\\*\":\s*\\*\"(\d+(?:\.\d+)+)", re.I)
 PLACES = (
-    "hal/arm64/boot.S", "bare/text.bfc", "tools/default_fs.py", "tools/build.py", "tools/adamantctl.py",
+    "metal/uefi.bfc", "metal/boot.bfc", "bare/text.bfc", "tools/default_fs.py", "tools/build.py", "tools/adamantctl.py",
     "bare/machine.bfc", "wasm/ui.bfc", "wasm/tab.bfc", "wasm/text.bfc", "wasm/site.bfc", "cloud/aws/deploy_ec2.py", "cloud/aws/marketplace/publish.py",
     "cloud/aws/marketplace/cloudformation.yaml", "README.md", "TLDR.md", "docs/ARCHITECTURE.md", "docs/SECURITY.md", "docs/AI_AGENT_PROTOCOL.md",
 )
@@ -26,23 +26,19 @@ def stated(text: str) -> list[str]:
     return [a or b for a, b in STATED.findall(text)]
 
 
-def utf16_source(text: str) -> str:
-    """The UEFI console takes UTF-16. In assembly such a text is a list of characters: .short 'A','d',..."""
-    return "".join("".join(re.findall(r"'(.)'", line)) for line in text.splitlines() if line.lstrip().startswith(".short '"))
-
-
-def utf16_image(raw: bytes) -> str:
-    return "\n".join(m.group().decode("utf-16le") for m in re.finditer(rb"(?:[\x20-\x7e]\0){6,}", raw))
+def texts(source: str) -> str:
+    """The bytes written as b"hex" in a BAIFAI source: how metal/ has its texts."""
+    return "\n".join(bytes.fromhex(m).decode("latin-1") for m in re.findall(r'\bb"((?:[0-9a-f]{2})+)"', source))
 
 
 class Version(unittest.TestCase):
     def test_all_places_agree(self) -> None:
         for rel in PLACES:
-            # The first lines of an assembly file are a comment on where the file came from.
-            lines = [line for line in (ROOT / rel).read_text(encoding="utf-8").splitlines() if not line.startswith("//")]
-            found = stated("\n".join(lines))
-            if rel.endswith(".S"):
-                found += stated(utf16_source("\n".join(lines)))
+            text = (ROOT / rel).read_text(encoding="utf-8")
+            found = stated(text)
+            if rel.startswith("metal/"):            # what it says itself, and not only the comment beside it
+                self.assertTrue(stated(texts(text)), f"{rel} does not say a version any more")
+                found += stated(texts(text))
             self.assertTrue(found, f"{rel} does not state a version any more")
             self.assertEqual(sorted(set(found) - {VERSION, SHORT}), [], rel)
 
@@ -53,9 +49,10 @@ class Version(unittest.TestCase):
             self.skipTest("nothing built here yet")
         # The image also carries its own sources, whose first lines are such comments: // in assembly, ; in BAIFAI.
         text = "\n".join(line for line in efi.decode("latin-1").split("\n") if not line.startswith(("//", "; ")))
-        for found, least in ((stated(text), 6), (stated(utf16_image(efi)), 1)):
-            self.assertGreaterEqual(len(found), least)
-            self.assertEqual(sorted(set(found) - {VERSION, SHORT}), [])
+        found = stated(text)
+        self.assertGreaterEqual(len(found), 6)
+        self.assertEqual(sorted(set(found) - {VERSION, SHORT}), [])
+        self.assertTrue(f"[ADAMANT-UEFI] Booting Adamant OS {SHORT} ".encode() in efi)      # to the console of the firmware, as 16-bit characters
 
     def test_the_records_about_the_release_name_it(self) -> None:
         self.assertEqual(json.loads((ROOT / "server.json").read_text())["version"], VERSION)
@@ -65,8 +62,7 @@ class Version(unittest.TestCase):
         forms = 'ADAMANT-OS/1.0 ARM64', 'Adamant OS 1.0 &mdash;', '"Adamant-OS-1.0-experimental"', '(Adamant-OS/1.0; BAIFAI', '{\\"os\\":\\"Adamant-OS\\",\\"version\\":\\"1.0\\"', '"os": "Adamant OS",\n  "version": "1.0"', '"name":"adamant-os-beacon","version":"1.0"'
         for form in forms:
             self.assertEqual(stated(form), ["1.0"], form)
-        self.assertEqual(stated(utf16_source("  .short 'A','d','a','m','a','n','t',' '\n  .short 'O','S',' ','1','.','0',13,10,0")), ["1.0"])
-        self.assertEqual(stated(utf16_image(b"\1" + "Adamant OS 1.0 (".encode("utf-16le"))), ["1.0"])
+        self.assertEqual(stated(texts('fn a()->Bytes:b"4164616d616e74204f5320312e3000"')), ["1.0"])
 
 
 if __name__ == "__main__":

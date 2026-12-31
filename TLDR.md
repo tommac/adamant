@@ -4,7 +4,7 @@
 
 **Repository:** [https://github.com/tommac/adamant](https://github.com/tommac/adamant) · **Project Page:** [https://baifai.dev/adamant/](https://baifai.dev/adamant/) · **Live Graviton Node:** [https://adamant.baifai.dev/](https://adamant.baifai.dev/)
 
-**Adamant OS** is a bare-metal ARM64 cloud operating system and Native TLS 1.3 web/database/agent server (**Beacon**) built *by AI, for AI* in BAIFAI, with handwritten AArch64 assembly for boot, drivers, network and TLS (**`0` bytes C, `0` bytes Rust, `0` bytes Go, `0` bytes Linux**).
+**Adamant OS** is a bare-metal ARM64 cloud operating system and Native TLS 1.3 web/database/agent server (**Beacon**) built *by AI, for AI* in BAIFAI, with handwritten AArch64 assembly for TLS and its cryptography only (**`0` bytes C, `0` bytes Rust, `0` bytes Go, `0` bytes Linux**).
 
 ## How It Works in 30 Seconds
 

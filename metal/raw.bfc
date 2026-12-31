@@ -49,6 +49,22 @@ fn raw.hvc(I I I I)->I:(w+ (w* $0 (w* $1 (w* $2 $3))) 9044)
 fn raw.smc(I I I I)->I:(w+ (w* $0 (w* $1 (w* $2 $3))) 9045)
 ; calls the function at address $0
 fn raw.fw(I I I I I I I I I)->I:(w+ (w* $0 (w* $1 (w* $2 (w* $3 (w* $4 (w* $5 (w* $6 (w* $7 $8)))))))) 9046)
+; a random number of the processor (0 = RNDRRS, 1 = RNDR), or 0 when it has none at the moment
+fn raw.rndr(I)->I:(w+ $0 9047)
+; memory with the rights that EL0 has there: 8 bytes, 1 byte
+fn raw.ldu8(I)->I:(w+ $0 9048)
+fn raw.ldu1(I)->I:(w+ $0 9049)
+fn raw.stu8(I I)->I:(w+ (w* $0 $1) 9050)
+fn raw.stu1(I I)->I:(w+ (w* $0 $1) 9051)
+; Steps: instructions that metal/steps.bfc makes
+fn step.eret(I)->I:(w+ $0 9060)
+fn step.fw(I I I I I I)->I:(w+ (w* $0 (w* $1 (w* $2 (w* $3 (w* $4 $5))))) 9061)
+fn step.back(I)->I:(w+ $0 9062)
+fn step.kernel(I I)->I:(w+ (w* $0 $1) 9063)
+fn step.mmu(I I I I)->I:(w+ (w* $0 (w* $1 (w* $2 $3))) 9064)
+fn step.down()->I:9065
+fn step.stubs()->I:9066
+fn step.halt()->I:9067
 ; the registers, by their place in metal/target.bfc
 fn R.cntvct()->I:0
 fn R.cntfrq()->I:1
@@ -68,6 +84,17 @@ fn R.spsr()->I:14
 fn R.sp0()->I:15
 fn R.mmfr0()->I:16
 fn R.isar0()->I:17
+fn R.ctr()->I:18
+fn R.tcr()->I:19
+fn R.mair()->I:20
+fn R.midr()->I:21
+fn R.dfr0()->I:22
+fn R.hcr2()->I:23
+fn R.sctlr2()->I:24
+fn R.pmcr()->I:25
+fn R.sre2()->I:26
+fn R.tpidr()->I:27
+fn R.vbar()->I:28
 fn W.civac()->I:0
 fn W.vctl()->I:1
 fn W.vcval()->I:2
@@ -78,12 +105,51 @@ fn W.icctl()->I:6
 fn W.igrpen1()->I:7
 fn W.sre()->I:8
 fn W.cpacr()->I:9
+fn W.tpidr()->I:10
+fn W.tpidr0()->I:11
+fn W.tpidrro()->I:12
+fn W.vbar()->I:13
+fn W.cntkctl()->I:14
+fn W.mdscr()->I:15
+fn W.osdlr()->I:16
+fn W.oslar()->I:17
+fn W.cvau()->I:18
+fn W.ttbr0()->I:19
+fn W.hcr2()->I:20
+fn W.vpidr()->I:21
+fn W.vmpidr()->I:22
+fn W.cntvoff()->I:23
+fn W.sre2()->I:24
+fn W.ichhcr()->I:25
+fn W.hstr()->I:26
+fn W.vttbr()->I:27
+fn W.mdcr()->I:28
+fn W.hfgrtr()->I:29
+fn W.hfgwtr()->I:30
+fn W.hfgitr()->I:31
+fn W.hdfgrtr()->I:32
+fn W.hdfgwtr()->I:33
+fn W.vbar2()->I:34
+fn W.cptr()->I:35
+fn W.cnthctl()->I:36
+fn W.mair()->I:37
+fn W.tcr()->I:38
+fn W.ttbr1()->I:39
+fn W.sctlr()->I:40
+fn W.mair12()->I:41
+fn W.tcr12()->I:42
+fn W.ttbr012()->I:43
+fn W.ttbr112()->I:44
+fn W.sctlr12()->I:45
+fn W.sctlr2()->I:46
 fn trap(I)->I:(let ((_a (@p8 0x3E70 $0))) (@raw.brk 256))
 
 ; ---- memory ----
 ; $4 bytes to region $0 at $1 from region $2 at $3 | $2 zero bytes, 8 at a time | the bytes $2 | are they there?
 fn move(I I I I I)->I:(@raw.copy (@va $0 $1 $4) (@va $2 $3 $4) $4)
 fn zeros8(I I)->I ~ 0:(if (<= $1 0) 0 (let ((_a (@raw.st8 $0 0))) (@zeros8 (w+ $0 8) (w- $1 8))))
+; $1 bytes at address $0 to zero, however many
+fn zeros1(I I)->I ~ 0:(if (== (band $1 7) 0) (@zeros8 $0 $1) (let ((_a (@raw.st1 $0 0))) (@zeros1 (w+ $0 1) (w- $1 1))))
 ; $2 bytes to address $0 from address $1, 8 at a time and in order, as memory of a device needs it
 fn words(I I I)->I ~ 0:(if (<= $2 0) 0 (let ((_a (@raw.st8 $0 (@raw.ld8 $1)))) (@words (w+ $0 8) (w+ $1 8) (w- $2 8))))
 fn wipe(I I I)->I:(@zeros8 (@va $0 $1 $2) $2)
@@ -103,7 +169,8 @@ fn h4(I I)->I:(@rev4 (@l4 $0 $1))
 fn u2(I I I)->I:(@w2 $0 $1 (@rev2 $2))
 fn u4(I I I)->I:(@w4 $0 $1 (@rev4 $2))
 ; a text that ends with a zero, to the console
-fn say(Bytes)->I:(@asm.uart_puts (@raw.at $0))
+fn con.text(I)->I ~ 0:(let ((c (@raw.ld1 $0))) (if (== c 0) 0 (let ((_a (@con.put c))) (@con.text (w+ $0 1)))))
+fn say(Bytes)->I:(@con.text (@raw.at $0))
 ; 4096 bytes to region $0 at $1 from address $2, and to address $2 from there. The address comes from whoever asks for the page to be read or written, never from data.
 fn page.in(I I I)->I:(@raw.copy (@va $0 $1 4096) $2 4096)
 fn page.out(I I I)->I:(@raw.copy $2 (@va $0 $1 4096) 4096)
@@ -114,9 +181,69 @@ fn crc(I I I)->I:(let ((p (@va $0 $1 $2))) (bxor (@crc.bytes p (w+ p $2) 0xFFFFF
 ; address of region $0 at $1 for a device: physical and virtual addresses are the same
 fn dma(I I I)->I:(@va $0 $1 $2)
 
+; ---- memory that the firmware owns or describes: only metal/mmu.bfc and metal/uefi.bfc use it, before the page tables are the kernel's own ----
+fn fw.r8(I)->I:(@raw.ld8 $0)
+fn fw.r4(I)->I:(@raw.ld4 $0)
+fn fw.r2(I)->I:(@raw.ld2 $0)
+fn fw.r1(I)->I:(@raw.ld1 $0)
+fn fw.w8(I I)->I:(@raw.st8 $0 $1)
+fn fw.same(I Bytes)->B:(== (@raw.cmp $0 (@raw.at $1) (bytes_len $1)) 0)
+; $1 zero bytes, a multiple of 64, from address $0 on: memory that the firmware just gave
+fn fw.zeros(I I)->I ~ 0:
+  (if (<= $1 0) 0
+    (let ((_a (@raw.st8 $0 0)) (_b (@raw.st8 (w+ $0 8) 0)) (_c (@raw.st8 (w+ $0 16) 0)) (_d (@raw.st8 (w+ $0 24) 0)) (_e (@raw.st8 (w+ $0 32) 0)) (_f (@raw.st8 (w+ $0 40) 0)) (_g (@raw.st8 (w+ $0 48) 0)) (_h (@raw.st8 (w+ $0 56) 0)))
+      (@fw.zeros (w+ $0 64) (w- $1 64))))
+; its functions: address, arguments
+fn fw.do(I I I I I)->I:(@raw.fw $0 $1 $2 $3 $4 0 0 0 0)
+fn fw.do6(I I I I I I I)->I:(@raw.fw $0 $1 $2 $3 $4 $5 $6 0 0)
+; the text at address $1, which ends with a zero, to address $0 as 16-bit characters | the text $2 to its console, by way of address $1. $0 = SystemTable
+fn fw.wide(I I)->I ~ 0:(let ((c (@raw.ld1 $1)) (_a (@raw.st2 $0 c))) (if (== c 0) 0 (@fw.wide (w+ $0 2) (w+ $1 1))))
+fn fw.text(I I Bytes)->I:(let ((o (@raw.ld8 (w+ $0 0x40))) (f (if (== o 0) 0 (@raw.ld8 (w+ o 8))))) (if (== f 0) 0 (let ((_a (@fw.wide $1 (@raw.at $2)))) (@fw.do f o $1 0 0))))
+; STATE is at $0 from now on
+fn base.set(I)->I:(@raw.setbase $0)
+; a random number of the processor, or 0 when $0 tries gave none. RNDRRS seeds the processor's own generator first.
+fn chance(I)->I ~ 0:(if (== $0 0) 0 (let ((a (@raw.rndr 0)) (b (if (== a 0) (@raw.rndr 1) a))) (if (!= b 0) b (let ((_a (@cpu 5))) (@chance (- $0 1))))))
+; every line of the cache in $2 bytes from address $1 on goes to memory. Its length is $0
+fn lines(I I I)->I ~ 0:(if (>= $1 $2) 0 (let ((_a (@msr (@W.civac) $1))) (@lines $0 (w+ $1 $0) $2)))
+fn clean(I I)->I:(let ((l (shl 4 (band (ushr (@mrs (@R.ctr)) 16) 15))) (_a (@lines l (band $0 (w- 0 l)) (w+ $0 $1)))) (@cpu 0))
+
 ; ---- time ----
 fn now()->I:(@mrs (@R.cntvct))
 ; $0 ticks at $1 units per second
 fn ticks(I I)->I:(/ (w* (@s8 0x28) $0) $1)
 fn before(I)->B:(< (w- (@now) $0) 0)
 fn wait1(I)->I ~ 0:(if (@before $0) (@wait1 $0) 0)
+
+; ---- the machine under this one, and what the image has ----
+fn call.hvc(I)->I:(@raw.hvc $0 0 0 0)
+fn call.smc(I)->I:(@raw.smc $0 0 0 0)
+; 4 bytes at an address that at.X gave
+fn img.4(I)->I:(@raw.ld4 $0)
+fn img.8(I)->I:(@raw.ld8 $0)
+; do $3 bytes of region $0 at $1 stand at address $2?
+fn img.same(I I I I)->B:(== (@raw.cmp (@va $0 $1 $3) $2 $3) 0)
+; the address of a constant
+fn const.at(Bytes)->I:(@raw.at $0)
+fn stubs.put()->I:(@raw.copy (@va 6 0 (@EL0_STUBS_BYTES)) (@step.stubs) (@EL0_STUBS_BYTES))
+; $3 bytes to region $0 at $1 from address $2, which at.X gave
+fn img.in(I I I I)->I:(@raw.copy (@va $0 $1 $3) $2 $3)
+
+; ---- memory of the program and of a job ----
+; It is read and written with the rights that EL0 has there, so a mistake here could not reach the supervisor's own for it either. Whoever calls these has asked bf.prog_inside about the address at EL0;
+; the other one is from va or at.X.
+fn user.r8(I)->I:(@raw.ldu8 $0)
+fn user.r1(I)->I:(@raw.ldu1 $0)
+fn user.w8(I I)->I:(@raw.stu8 $0 $1)
+fn user.zero(I I)->I ~ 0:(if (<= $1 0) 0 (let ((_a (@raw.stu8 $0 0))) (@user.zero (w+ $0 8) (w- $1 8))))
+; $1 bytes, a multiple of 64
+fn user.zeros(I I)->I ~ 0:
+  (if (<= $1 0) 0
+    (let ((_a (@raw.stu8 $0 0)) (_b (@raw.stu8 (w+ $0 8) 0)) (_c (@raw.stu8 (w+ $0 16) 0)) (_d (@raw.stu8 (w+ $0 24) 0)) (_e (@raw.stu8 (w+ $0 32) 0)) (_f (@raw.stu8 (w+ $0 40) 0)) (_g (@raw.stu8 (w+ $0 48) 0)) (_h (@raw.stu8 (w+ $0 56) 0)))
+      (@user.zeros (w+ $0 64) (w- $1 64))))
+; $2 bytes to theirs at $0 from ours at $1 | to ours at $0 from theirs at $1 | are ours at $0 and theirs at $1 the same?
+fn user.put1(I I I)->I ~ 0:(if (<= $2 0) 0 (let ((_a (@raw.stu1 $0 (@raw.ld1 $1)))) (@user.put1 (w+ $0 1) (w+ $1 1) (w- $2 1))))
+fn user.put(I I I)->I ~ 0:(if (< $2 8) (@user.put1 $0 $1 $2) (let ((_a (@raw.stu8 $0 (@raw.ld8 $1)))) (@user.put (w+ $0 8) (w+ $1 8) (w- $2 8))))
+fn user.get1(I I I)->I ~ 0:(if (<= $2 0) 0 (let ((_a (@raw.st1 $0 (@raw.ldu1 $1)))) (@user.get1 (w+ $0 1) (w+ $1 1) (w- $2 1))))
+fn user.get(I I I)->I ~ 0:(if (< $2 8) (@user.get1 $0 $1 $2) (let ((_a (@raw.st8 $0 (@raw.ldu8 $1)))) (@user.get (w+ $0 8) (w+ $1 8) (w- $2 8))))
+fn user.same1(I I I)->B ~ 0:(if (<= $2 0) true (if (!= (@raw.ld1 $0) (@raw.ldu1 $1)) false (@user.same1 (w+ $0 1) (w+ $1 1) (w- $2 1))))
+fn user.same(I I I)->B ~ 0:(if (< $2 8) (@user.same1 $0 $1 $2) (if (!= (@raw.ld8 $0) (@raw.ldu8 $1)) false (@user.same (w+ $0 8) (w+ $1 8) (w- $2 8))))

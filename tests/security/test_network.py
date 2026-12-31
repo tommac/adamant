@@ -673,9 +673,10 @@ def test_m02_a_counter_without_a_frequency_still_has_deadlines():
     m = Machine(boot=False)
 
     def unset(sim):
-        at = m.efi.find(struct.pack("<I", 0xD53BE009))      # mrs x9, cntfrq_el0
-        check(at >= 0 and at % 4 == 0 and m.efi.count(struct.pack("<I", 0xD53BE009)) == 1, "the kernel reads the frequency elsewhere")
-        sim.cpu.mem_write(sim_module.EFI_LOAD_BASE + at, struct.pack("<I", 0xD2800009))     # mov x9, #0
+        word = lambda at: struct.unpack_from("<I", m.efi, at)[0]  # noqa: E731
+        there = [at for at in range(m.syms["metal_blob"], m.syms["metal_table"], 4) if word(at) & ~31 == 0xD53BE000]      # mrs x?, cntfrq_el0
+        check(len(there) == 1, "the kernel reads the frequency elsewhere")
+        sim.cpu.mem_write(sim_module.EFI_LOAD_BASE + there[0], struct.pack("<I", 0xD2800000 | word(there[0]) & 31))     # mov x?, #0
 
     m.boot(unset)
     check(m.state("ST_TIMER_HZ", 8) > 0, "the kernel has no clock")

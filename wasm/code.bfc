@@ -1,6 +1,6 @@
 ; ============================================================================
 ; BAIFAI on the machine (adamant_code): find and read declarations, hold a module against its requirement, run an accepted one, make the image
-; again. ../box does the work, in a job with memory and time of its own (../hal/arm64/jobs.S). Here is what may be asked, who pays, and which
+; again. ../box does the work, in a job with memory and time of its own (../metal/jobs.bfc). Here is what may be asked, who pays, and which
 ; answers count.
 ;
 ; An answer is filed under the digest of all it depends on: this program, the task at the root, the time it may take, and each byte that goes

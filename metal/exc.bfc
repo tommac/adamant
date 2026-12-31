@@ -1,0 +1,91 @@
+; ---- the console: a PL011, or an NS16550 whose registers stand 1 or 4 bytes apart ----
+; has it room for one more character? It waits for that, but not for ever. rounds, is it an NS16550, are its registers 4 bytes apart
+fn con.room(I B B)->I ~ 0:
+  (let ((v (if $1 (if $2 (@l4 21 20) (@l1 21 5)) (@l4 21 0x18)))) (if (if (== (!= (band v 32) 0) $1) true (== $0 0)) 0 (@con.room (- $0 1) $1 $2)))
+fn con.put(I)->I:
+  (if (== (@s8 (@ST_UART_BASE)) 0) 0
+    (let ((k (== (@s4 (@ST_UART_KIND)) 2)) (w (== (@s4 (@ST_UART_STRIDE)) 4)) (_a (@con.room 4096 k w)) (_b (if (if k (! w) false) (@w1 21 0 $0) (@w4 21 0 (band $0 255))))) (@cpu 0)))
+; a number of 0 or more | the lower $1 digits of a number to the base 16 | an address, its highest byte first
+fn con.dec(I)->I ~ 0:(let ((q (/ $0 10)) (_a (if (> q 0) (@con.dec q) 0))) (@con.put (w+ 48 (w- $0 (w* q 10)))))
+fn con.hex(I I)->I ~ 0:(if (== $1 0) 0 (let ((d (band (ushr $0 (w- (shl $1 2) 4)) 15)) (_a (@con.put (w+ d (if (< d 10) 48 87))))) (@con.hex $0 (- $1 1))))
+fn con.ip(I)->I:
+  (let ((_a (@con.dec (band (ushr $0 24) 255))) (_b (@con.put 46)) (_c (@con.dec (band (ushr $0 16) 255))) (_d (@con.put 46)) (_e (@con.dec (band (ushr $0 8) 255))) (_f (@con.put 46))) (@con.dec (band $0 255)))
+fn con.mac(I)->I ~ 0:(let ((_a (@con.hex (@l1 0 (w+ (@ST_OUR_MAC_BYTES) $0)) 2))) (if (>= $0 5) 0 (let ((_b (@con.put 58))) (@con.mac (+ $0 1)))))
+fn out.uart_puts(I)->I:(@con.text $0)
+fn out.uart_putc(I)->I:(@con.put $0)
+fn out.uart_put_dec(I)->I:(@con.dec (band $0 0xFFFFFFFF))
+fn out.uart_put_ipv4(I)->I:(@con.ip $0)
+fn out.uart_put_mac()->I:(@con.mac 0)
+
+; ---- exceptions: what they mean, and the end ----
+; A vector (metal/steps.bfc) starts from what EL0 can't change: the stack of EL1, or another one if EL1 itself failed, and TPIDR_EL1. bf.exc_classify decides. Interrupts are masked
+; everywhere but where the program or a job runs.
+fn exc.class()->I:(band (ushr (@mrs (@R.esr)) 26) 63)
+fn exc.note()->I:(let ((_a (@p8 (@CPU_ESR) (@mrs (@R.esr)))) (_b (@p8 (@CPU_FAR) (@mrs (@R.far))))) (@p8 (@CPU_ELR) (@mrs (@R.elr))))
+; Translate with the page tables $0 from now on. Both, the supervisor's and a job's, have the supervisor's code, stack and state at the same places.
+fn tables(I)->I:(let ((_a (@msr (@W.ttbr0) $0)) (_b (@cpu 1)) (_c (@cpu 9)) (_d (@cpu 10))) (@cpu 1))
+; The supervisor itself failed. It says where and stops: nothing that ran afterwards could be trusted. A job's tables have no console.
+fn panic()->I:
+  (let ((_a (@p4 (@CPU_MODE) (@CPU_M_PANIC))) (t (@s8 (@CPU_TTBR))) (_b (if (== t 0) 0 (@tables t))) (_c (@exc.note)) (_d (@say b"0d0a5b50414e49435d206573723d00")) (_e (@con.hex (@s8 (@CPU_ESR)) 16))      ; it says [PANIC] esr=
+        (_f (@say b"20656c723d00")) (_g (@con.hex (@s8 (@CPU_ELR)) 16)) (_h (@say b"206661723d00")) (_i (@con.hex (@s8 (@CPU_FAR)) 16)) (_j (@say b"0d0a00")))      ; elr= | far=
+    (@step.halt))
+; From EL1, $0 = 0: a fault, 1: an interrupt or an error of the machine. Only a fault while the firmware runs is survived, once: its call ends with EFI_DEVICE_ERROR.
+fn exc.el1(I)->I:
+  (let ((m (@s4 (@CPU_MODE))))
+    (if (== m (@CPU_M_PANIC)) (@step.halt)
+      (if (!= (@bf.exc_classify (if (== $0 0) (@exc.class) 64) 0 0 m) 4) (@panic)
+        (let ((_a (@exc.note)) (_b (@p4 (@ST_RT_READY) 0)) (_c (@say b"5b5741524e5d20746865206669726d77617265207661726961626c652073657276696365206661756c74656420616e64206973206f666620756e74696c20746865206e65787420626f6f740d0a00"))) (@step.back (bor (shl 1 63) 7))))))      ; it says [WARN] the firmware variable service faulted and is off until the next boot
+fn out.cpu_halt()->I:(@step.halt)
+; Registers of EL1 that do not depend on the page tables: no counter and no timer at EL0, floating point at EL1 only, and the lock open that single steps need open.
+fn cpu.vectors()->I:(w+ (@at.metal_blob) 0x800)
+fn out.cpu_init_el1()->I:
+  (let ((_a (@p4 (@CPU_MODE) 0)) (_b (@msr (@W.tpidr) (@va 0 0 8))) (_c (@msr (@W.tpidr0) 0)) (_d (@msr (@W.tpidrro) 0)) (_e (@msr (@W.vbar) (@cpu.vectors))) (_f (@msr (@W.cpacr) (shl 1 20)))
+        (_g (@msr (@W.cntkctl) 0)) (_h (@msr (@W.mdscr) 0)) (_i (@msr (@W.osdlr) 0)) (_j (@msr (@W.oslar) 0)))
+    (@cpu 1))
+; 1 when the vectors and the pointer to STATE are in place on this processor
+fn out.exceptions_init()->I:
+  (let ((r (if (& (== (@mrs (@R.vbar)) (@cpu.vectors)) (== (@mrs (@R.tpidr)) (@va 0 0 8))) 1 0)) (_a (@p4 (@ST_VBAR_ACTIVE) r))) r)
+; PSCI: 2 = off, 3 = again from the start
+fn out.psci_power_call(I)->I:
+  (let ((f (@bf.psci_fn_id $0))) (if (== f 0) 0 (let ((_a (@cpu 0)) (_b (@cpu 1))) (if (!= (@s4 (@ST_PSCI_USE_HVC)) 0) (@call.hvc f) (@call.smc f)))))
+; The firmware's SetVariable while the machine runs: name, GUID, attributes, size, data. Its EFI status; EFI_UNSUPPORTED once the service is off.
+fn out.uefi_rt_set_variable(I I I I I)->I:
+  (if (== (@s4 (@ST_RT_READY)) 0) (bor (shl 1 63) 3)
+    (let ((_a (@p4 (@CPU_MODE) (@CPU_M_FIRMWARE))) (r (@step.fw (@s8 (@ST_RT_SETVAR)) $0 $1 (band $2 0xFFFFFFFF) $3 $4)) (_b (@p4 (@CPU_MODE) 0))) r))
+
+; ---- the test of the barriers around EL0 ----
+; Code at EL0, one instruction at a time, each counted: the program and every job run there only if this processor has been seen to stop what it has to stop.
+; The pages of its code, before the tables make them read-only: the pieces of metal/steps.bfc, and behind them the checked code once more, which the program calls. 0 = it does not fit.
+fn out.el0_prepare_code()->I:
+  (let ((n (w- (@at.kernel_end) (@at.kernel_begin))))
+    (if (> n (@WS_EL0_CHECKED_BYTES)) 0 (let ((_a (@move 6 (- (@WS_EL0_CHECKED_OFF) (@WS_EL0_CODE_OFF)) 7 (- (@WS_STAGE2_OFF) (@WS_STAGE1_OFF)) n)) (_b (@stubs.put))) 1)))
+fn wk(I)->I:(w+ (@ST_WORKER) $0)
+; Runs until it is done (0), did something it may not (1) or used up its instructions (2)
+fn el0.run()->I ~ 0:
+  (let ((i (@step.eret (@va 0 (@ST_WORKER) (@PRG_LIMIT)))) (k (@bf.exc_classify (if (== i 1) 64 (@exc.class)) (bxor i 1) (band (@mrs (@R.esr)) 0xFFFF) (@CPU_M_WORKER))))
+    (case k
+      (3 (let ((n (@s8 (@CPU_STEPS))) (_a (@p8 (@CPU_STEPS) (w+ n 1))))
+           (if (!= (@bf.sched_should_preempt n (@EL0_FUEL) 1) 0) 2 (let ((_b (@p8 (@wk (@PRG_PSTATE)) (bor (@s8 (@wk (@PRG_PSTATE))) (shl 1 21))))) (@el0.run)))))      ; SS: it stops again after the next one
+      (1 (let ((_a (@p8 (@ST_SVC_CALLS) (w+ (@s8 (@ST_SVC_CALLS)) 1)))) 0))
+      (2 (let ((_a (@exc.note)) (_b (@p8 (@ST_FAULT_ISOLATIONS) (w+ (@s8 (@ST_FAULT_ISOLATIONS)) 1)))) 1))
+      (_ (@panic))))
+; Three arguments, and where in the code pages it starts. The first result of what ran, if it came to its end; CPU_EL0_STATUS says whether it did. Its stack holds nothing of the run before.
+fn out.el0_enter(I I I I)->I:
+  (let ((c (@va 6 0 (@WS_EL0_CODE_BYTES))) (s (@va 6 (- (@WS_EL0_STACK_OFF) (@WS_EL0_CODE_OFF)) (@WS_EL0_STACK_BYTES))) (_a (@p8 (@CPU_STEPS) 0)) (_b (@user.zero s (@WS_EL0_STACK_BYTES))) (_c (@wipe 0 (@ST_WORKER) (@PRG_LIMIT)))
+        (_d (@p8 (@wk 0) $0)) (_e (@p8 (@wk 8) $1)) (_f (@p8 (@wk 16) $2)) (_g (@p8 (@wk 240) c)) (_h (@p8 (@wk (@PRG_SP)) (w+ s (@WS_EL0_STACK_BYTES)))) (_i (@p8 (@wk (@PRG_PC)) (w+ c $3)))
+        (_j (@p8 (@wk (@PRG_PSTATE)) 0x2003C0)) (_k (@msr (@W.mdscr) 1)) (_l (@p4 (@CPU_MODE) (@CPU_M_WORKER))) (_m (@cpu 1)) (r (@el0.run)) (_n (@msr (@W.mdscr) 0)) (_o (@cpu 1)) (_p (@p4 (@CPU_MODE) 0))
+        (_q (@asm.crypto_dit_on)) (_r (@p4 (@CPU_EL0_STATUS) r)))      ; PSTATE.DIT came back from EL0 clear
+    (if (== r 0) (@s8 (@wk 0)) 0))
+; where it starts, the place in the workspace that it is given, how it has to end: 0 = it did
+fn el0.try(I I I)->I:(let ((_a (@out.el0_enter (w+ (@s8 (@ST_WS_BASE)) $1) 0 0 $0))) (if (== (@s4 (@CPU_EL0_STATUS)) $2) 0 1))
+fn el0.case(I)->I:
+  (case $0
+    (0 (@el0.try (@EL0_STUB_LOAD) (@WS_EL0_GUARD_LO) 1)) (1 (@el0.try (@EL0_STUB_LOAD) (@WS_STATE_OFF) 1)) (2 (@el0.try (@EL0_STUB_LOAD) (@WS_STAGE2_OFF) 1)) (3 (@el0.try (@EL0_STUB_LOAD) (@WS_EL0_STACK_OFF) 0))
+    (4 (@el0.try (@EL0_STUB_STORE) (@WS_EL0_CODE_OFF) 1)) (5 (@el0.try (@EL0_STUB_STORE) (@WS_TCP_RX_OFF) 1)) (6 (@el0.try (@EL0_STUB_SYSREG) 0 1)) (7 (@el0.try (@EL0_STUB_FP) 0 1)) (_ (@el0.try (@EL0_STUB_SPIN) 0 2)))
+fn el0.cases(I I)->I ~ 0:(if (> $0 8) $1 (@el0.cases (+ $0 1) (bor $1 (shl (@el0.case $0) $0))))
+; 1 when EL0 is a boundary on this processor: no register that was not given has a value, instructions are counted exactly, an endless loop ends, and memory, registers of the system and
+; floating point outside fault. Counting comes first: the endless case would never end without it.
+fn out.el0_self_test()->I:
+  (let ((_a (@p4 (@CPU_EL0_READY) 0)) (x (@out.el0_enter 0 0 0 (@EL0_STUB_REGS))) (f (if (& (== x 0) (& (== (@s8 (@CPU_STEPS)) (@EL0_STUB_REGS_COUNT)) (== (@s4 (@CPU_EL0_STATUS)) 0))) (@el0.cases 0 0) 0xFFFFFFFF))
+        (_b (@p4 (@CPU_EL0_TEST) f)) (_c (@p8 (@ST_FAULT_ISOLATIONS) 0)) (_d (@p8 (@ST_SVC_CALLS) 0)) (r (if (== f 0) 1 0)) (_e (@p4 (@CPU_EL0_READY) r)))      ; the counters report real services only
+    r)

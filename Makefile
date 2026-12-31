@@ -154,9 +154,10 @@ $(BOX)/merge.bf: bare/merge.bfc $(PARLEY_GUEST)
 $(BOX)/forge.bf: $(BARE)/forge.img
 	mkdir -p $(BOX)
 	cp $(BARE)/forge.bf $@
-$(BOX)/metalc.bf: $(BARE)/merge toolchain/native.bfc metal/target.bfc
+$(BOX)/metalc.bf: $(BARE)/merge toolchain/native.bfc metal/target.bfc metal/steps.bfc metal/names.bfc
 	mkdir -p $(BOX)
-	$(BARE)/merge toolchain/native.bfc metal/target.bfc $(BOX)/metalc.new
+	{ cat metal/target.bfc; echo; cat metal/steps.bfc; echo; cat metal/names.bfc; } > $(BOX)/metalc.over
+	$(BARE)/merge toolchain/native.bfc $(BOX)/metalc.over $(BOX)/metalc.new && rm $(BOX)/metalc.over
 	sed '1,/^!bf2 native/s/^!bf2 native/!bf2 metalc/' $(BOX)/metalc.new > $(BOX)/metalc.bfc && rm $(BOX)/metalc.new
 	$(call BARE_GUEST,$(BOX)/metalc.bfc,$@)
 $(BOX)/bf2p.bf: $(BOX)/compact.bf

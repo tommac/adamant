@@ -149,8 +149,8 @@ fn a_seen(S)->S:(str_concat "global " $0)
 fn a_glob(As I [Tk] S)->As:(let ((n (@a_name (@a_tk $2 $1)))) (if (== n "") $0 (@a_def $0 (@a_seen n) $3 (tup 0 0))))
 fn a_locals([Tk] Tk {I I})->[Tk]:(list_push $0 (@a_local $2 $1))
 ; The sections in the order of the image; the first $1 of them are code.
-fn a_secs()->[S]:(list S ".text.boot" ".text.vectors" ".text.kernel" ".rodata.ops" ".rodata.boot" ".rodata.tools" ".rodata.site" ".rodata.program" ".rodata.jobs")
-fn a_code()->I:3
+fn a_secs()->[S]:(list S ".text.boot" ".text.kernel" ".rodata.ops" ".rodata.boot" ".rodata.tools" ".rodata.site" ".rodata.program" ".rodata.jobs")
+fn a_code()->I:2
 fn a_find(I S I S)->I:(if (== $1 $3) $2 $0)
 fn a_enter(As Sm)->As:
   (let ((n (@a_name (@a_tk (.1 $1) 1))) (l (@a_secs)) (k (fold (range 0 (list_len l)) -1 @a_which l n))) (if (< k 0) (@a_err $0 (.0 $1) (str_concat "the image has no section " n)) (@a_sec $0 k)))

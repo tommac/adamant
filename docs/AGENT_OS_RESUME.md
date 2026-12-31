@@ -13,7 +13,7 @@
 | 08 Budgets | Seals, writes, bytes, orders, amount and compute, checked before the effect, conserved over a tree of tasks | [`kernel/tasks.bfc`](../kernel/tasks.bfc) |
 | 09 Trials | What a text was made from, what is stale, results of modules in force | [`wasm/papers.bfc`](../wasm/papers.bfc), [`wasm/code.bfc`](../wasm/code.bfc) |
 | 10 Native development | Write, check, prove, run and publish BAIFAI on the machine; rebuild the image from the sources in it | [`box/`](../box), [`wasm/code.bfc`](../wasm/code.bfc) |
-| 11 All BAIFAI | HTTP, MCP, credentials, drafts, services and storage are BAIFAI at EL0. Drivers, TCP, TLS with its cryptography, page tables, exceptions and firmware calls are assembly | [`bare/`](../bare), [`hal/arm64/`](../hal/arm64) |
+| 11 All BAIFAI | HTTP, MCP, credentials, drafts, services and storage are BAIFAI at EL0; start-up, page tables, exceptions, firmware calls, drivers, TCP/IP and the supervision of program and jobs are BAIFAI at EL1. TLS with its cryptography is assembly until somebody outside has assessed a replacement | [`bare/`](../bare), [`metal/`](../metal/README.md), [`hal/arm64/`](../hal/arm64) |
 | 12 Toolchain | Compiler of the kernel, assembler, linker, EFI and disk writer in BAIFAI. clang, lld and the Python tools only check them, byte for byte | [`forge/`](../forge) |
 | 13, 14 Several machines | Tasks move between machines as signed texts that a courier carries; repeated and lost texts do no harm | [`kernel/nodes.bfc`](../kernel/nodes.bfc), [`wasm/nodes.bfc`](../wasm/nodes.bfc) |
 | 15 Demonstrations | A shop that four agents change; an order that a power cut interrupts | `tests/security/test_stories.py` |

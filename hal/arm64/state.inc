@@ -55,7 +55,7 @@
 .equ NVME_SNAP0_LBA,        0x40000         // 8 * 8 MiB CoW Snapshot Banks on NVMe (LBA 0x40000..0x60000)
 .equ NVME_COW_END_LBA,      0x60000         // first block after them: the driver writes nowhere outside A..end
 .equ NVME_CMD_MS,           5000            // one command
-.equ NVME_MMIO_BYTES,       0x10000         // how much of the BAR mmu.S maps
+.equ NVME_MMIO_BYTES,       0x10000         // how much of the BAR is mapped
 
 // CoW volume, format 2 (each bank is 6 MiB = 0x600000). tools/cow_format.py is the same layout in Python.
 //   0x000000 .. 0x0000FF : superblock (COWH_*), authenticated by an HMAC-SHA-256 over its first 224 bytes
@@ -150,7 +150,7 @@
 .equ ENA_TX_STREAM,         12              // a TCP response leaves two TX buffers for everything else
 .equ ENA_RX_BUF_LEN,        1600
 .equ ENA_REGS_END,          0x6C            // the control registers end here, doorbells lie above
-.equ ENA_REGS_SPAN,         0x10000         // what mmu.S maps of the register BAR
+.equ ENA_REGS_SPAN,         0x10000         // what is mapped of the register BAR
 .equ ENA_MEM_SPAN,          0x100000        // ... of the memory BAR
 .equ ENA_LLQ_BYTES,         4096            // 32 entries of 128 bytes
 
@@ -400,6 +400,7 @@
 .equ ST_NVME_LAYOUT,        0x3C50          // u32 1 once the partition table is ours: nothing is written before
 .equ ST_FLOOR_PENDING,      0x3C54          // u32 1 while the firmware's rollback floor is behind the last commit
 .equ ST_SNAP_LOADED,        0x3C58          // u32 snapshot banks in memory that have been verified
+.equ FLOOR_BYTES,           40
 .equ ST_FLOOR_MAC,          0x3C60          // 32B COWH_MAC of the volume of generation ST_SEAL_FLOOR
 .equ ST_SVC_PRIV,           0x3D00          // 256B caller of the last request, as tests/security/program.py shows it
 .equ SVP_CLASS,             0x3D00          // u32 caller of this request: 0 nobody 1 owner 2 seal 3 bootstrap token
@@ -417,7 +418,7 @@
 .equ SEAL_PATH_MAX,         48
 .equ SVP_PEERS,             0x3D40          // 8 * 16B: peer IPv4, failed attempts left, seconds of uptime, 0
 .equ SVP_HEAD,              0x3DC0          // 64B parsed HTTP head (HD_*)
-.equ ST_CPU_PRIV,           0x3E00          // 512B mmu.S, exceptions_psci.S, el0.S
+.equ ST_CPU_PRIV,           0x3E00          // 512B metal/exc.bfc, metal/mmu.bfc
 // This CPU. TPIDR_EL1 holds the STATE address while the kernel runs, so an exception never has to trust a register.
 .equ CPU_X20,               ST_CPU_PRIV + 0x00      // u64 Gen2 code delta
 .equ CPU_MODE,              ST_CPU_PRIV + 0x08      // u32 CPU_M_*: what is running, decides who owns an exception
@@ -429,7 +430,7 @@
 .equ CPU_ESR,               ST_CPU_PRIV + 0x28      // u64 last fault: syndrome, address, instruction
 .equ CPU_FAR,               ST_CPU_PRIV + 0x30
 .equ CPU_ELR,               ST_CPU_PRIV + 0x38
-.equ CPU_EL0_HANDLER,       ST_CPU_PRIV + 0x40      // u64 offset of the handler code in the EL0 code pages, 0 = none
+.equ CPU_EL0_STATUS,        ST_CPU_PRIV + 0x40      // u32 how the last el0_enter ended: 0 = done, 1 = a fault, 2 = too many instructions
 .equ CPU_RT_COUNT,          ST_CPU_PRIV + 0x48      // u32 entries in ST_RT_REGIONS
 .equ CPU_CTX,               ST_CPU_PRIV + 0x50      // u64 registers of the program that runs at EL0: ST_PROGRAM or ST_JOB
 .equ CPU_TTBR,              ST_CPU_PRIV + 0x58      // u64 the kernel's page tables, which are the program's too
@@ -440,13 +441,24 @@
 .equ CPU_M_PANIC,           3
 .equ CPU_M_PROGRAM,         4
 .equ EL0_FUEL,              1024                    // instructions one handler run may retire
+.equ ST_ROOM,               0x7100          // 1 KiB: what the start asks the firmware for
+.equ ST_WORKER,             0x7800          // 0x560 bytes: the registers of the code that el0_enter runs, as at ST_PROGRAM
+// That code, as metal/steps.bfc makes it: where each piece stands in the EL0 code pages, and the instructions of the last one
+.equ EL0_STUB_LOAD,         8
+.equ EL0_STUB_STORE,        16
+.equ EL0_STUB_SYSREG,       24
+.equ EL0_STUB_FP,           32
+.equ EL0_STUB_SPIN,         40
+.equ EL0_STUB_REGS,         44
+.equ EL0_STUB_REGS_COUNT,   34
+.equ EL0_STUBS_BYTES,       180
 .equ ST_RT_REGIONS,         0xE000          // 256 * {u64 base | region kind, u64 pages}: firmware runtime memory
 .equ RT_REGIONS_MAX,        256
 .equ ST_EXC_STACK_TOP,      0x10000         // 4 KiB stack for exceptions taken in EL1, whose own stack may be the problem
 
 .equ ST_ENA_ANSWER,         0x7000          // 64B answer of the network card's last command
 .equ ST_CRYPTO_PRIV,        0x4000          // 2048B crypto_runtime.S, uefi_entropy.S
-// The program at EL0 and what it asked for (program.S), 0x560 bytes at 0x6000
+// The program at EL0 and what it asked for (metal/program.bfc), 0x560 bytes at 0x6000
 .equ ST_PROGRAM,            0x6000
 .equ PRG_X,                 0x000           // 31 * u64 its registers while the kernel runs
 .equ PRG_SP,                0x0F8
@@ -483,9 +495,10 @@
 .equ PRG_GRACE,             0x57C           // u32 times that it may still go on for a millisecond, because the collector is at the state
 .equ PRG_STOPS,             0x580           // u32 messages that took too long
 .equ PRG_TTBR,              0x588           // u64 page tables that it runs under, 0 = the kernel's
+.equ PRG_STAYS,             0x594           // u32 1 = the last answer says that its connection stays open, which PRG_KEEP allowed
 .equ PRG_KEEP,              0x590           // u32 flags of the last request that it got; bit 4 = its connection may stay open
 
-// A job (jobs.S): the same fields for its registers and its time, and these. 0x5E0 bytes
+// A job (metal/jobs.bfc): the same fields for its registers and its time, and these. 0x5E0 bytes
 .equ ST_JOB,                0x6800
 .equ JOB_STATE,             0x590           // u32 0 = there is none, 1 = it runs, 2 = it has ended
 .equ JOB_WHY,               0x594           // u32 0 = with an answer, 1..64 = with that trap, 65 = its time was over, 66 = it did something it may not

@@ -6,12 +6,14 @@
 ; functions outside, x25 = end of the stack. x19-x24 and all lower ones are free, so whoever is called from outside saves them (`start`).
 ; Memory is reached through regions only. A region has a place and a length that stand in `area`; an offset that is a number is checked here, any other
 ; when the instruction runs (trap 12). A number that has to be known here and is not (a field of STATE, a region, a register of the processor) refuses the program.
-; Names: out.X can be called from outside as X. asm.X is X outside, bf.X the checked policy function X: their bodies in the module are never used.
+; Names: out.X can be called from outside as X. asm.X is X outside, bf.X the checked policy function X, at.X the address of X outside, and step.X the instructions that
+; metal/steps.bfc makes: the bodies of these in the module are never used.
 
 
 fn raws()->[S]:
   (list S "s8" "s4" "s2" "s1" "raw.brk" "p8" "p4" "p2" "p1" "l8" "l4" "l2" "l1" "w8" "w4" "w2" "w1" "va" "raw.base" "raw.setbase" "raw.ld8" "raw.ld4" "raw.ld2" "raw.ld1" "raw.st8" "raw.st4" "raw.st2" "raw.st1"
-    "raw.copy" "raw.cmp" "raw.at" "rev8" "rev4" "rev2" "clz" "ctz" "cpu" "mrs" "msr" "raw.hvc" "raw.smc" "raw.fw" "raw.setsl")
+    "raw.copy" "raw.cmp" "raw.at" "rev8" "rev4" "rev2" "clz" "ctz" "cpu" "mrs" "msr" "raw.hvc" "raw.smc" "raw.fw" "raw.setsl"
+    "raw.rndr" "raw.ldu8" "raw.ldu1" "raw.stu8" "raw.stu1")
 ; raw.* number $3, in the order of `raws`, with operands $4; $5 is the type it was declared with. Operation 300 + its number, unless the backend has one
 fn raw(FS Cx FE I [V] I)->FS:
   (case $3
@@ -22,7 +24,7 @@ fn raw(FS Cx FE I [V] I)->FS:
     (29 (@jp $0 212 0 0 $4 2))
     (31 (@jp $0 218 0 0 $4 2))
     (35 (@jp $0 217 0 0 $4 2))
-    ((4 5 6 7 8 13 14 15 16 24 25 26 27 36 38) (@nil (@jt $0 (+ 300 $3) 0 0 $4 0) 2))
+    ((4 5 6 7 8 13 14 15 16 24 25 26 27 36 38 46 47) (@nil (@jt $0 (+ 300 $3) 0 0 $4 0) 2))
     (_ (@jp $0 (+ 300 $3) 0 0 $4 2)))
 fn jp(FS I I I [V] I)->FS:
   (let ((v0 (@a $4 0)) (v1 (@a $4 1)) (a (.1 v0)) (b (.1 v1)))
@@ -85,15 +87,8 @@ fn unfit(S I)->S:
       (6 " builds a tuple, a list, an option or another value that needs a heap, and the supervisor has none")
       (7 " names a field, a region or a register with something that is not a number known here, or reaches beyond it")
       (_ " is too long: a jump inside it would pass more than 1 MiB of instructions"))))
-; $0 code from here to the constants, $1 .. $3 not used, $4 functions that can be called from outside. The first instruction is where they all enter, with their number in
-; x17: x19 = STATE is outside what x28 is here. Behind it the table of them.
-; The end of the stack is known only for the supervisor's own (WS_STACK_BASE and 8 KiB); on any other, as that of the firmware, it is 0 and never reached.
-fn start(I I I I [I])->[I]:
-  (let ((c (list I 0xA9BA7BFD 0x910003FD 0xA90153F3 0xA9025BF5 0xA90363F7 0xA9046BF9 0xA90573FB 0xAA1303FC 0xD1430389 0x910003F9 0xCB09032A 0xF141015F 0x91400929 0x9A9F3139))
-        (at (list_len c)) (t (+ at 12)))
-    (fold $4
-      (@ws c (list I (@adr 27 (- $0 (* 4 at))) (@adr 26 (- (+ $0 $1) (* 4 (+ at 1)))) (@adr 16 (* 4 (- t (+ at 2)))) 0x8B110A10 0xD63F0200
-        0xA94573FB 0xA9446BF9 0xA94363F7 0xA9425BF5 0xA94153F3 0xA8C67BFD 0xD65F03C0)) @door))
+; How the block begins: metal/steps.bfc.
+fn start(I I I I [I])->[I]:(@begin $0 $1 $4)
 fn cli_main([S])->(* I [FW] Bytes Bytes) eff(fs.read):
   (if (!= (list_len $0) 3) (@failed "usage: native MODULE.bf OUT")
     (match (@load (get_or $0 1 "")) ((e) (@failed e))
@@ -107,14 +102,25 @@ fn named1(S S {S I} I)->S:
 fn area(I)->(* I I I):
   (case $0
     (0 (tup 0 0 0x10000)) (1 (tup 0 0x10000 0x10000)) (2 (tup 0 0x20000 0x20000)) (3 (tup 0 0x40000 0x100000)) (4 (tup 0 0x180000 0xC0000)) (5 (tup 0 0x240000 0x2100000))
+    (6 (tup 0 0x141000 0x3E000)) (7 (tup 0 -0x80000 0x80000)) (8 (tup 1 0x6DB8 0x2000000)) (9 (tup 0 0x2640000 0x5800000)) (21 (tup 1 8 0x1000))
     (16 (tup 1 0x20 0x10000)) (17 (tup 1 0x10 0x10000)) (18 (tup 1 0x18 0x100000)) (19 (tup 1 0x3B80 0x10000)) (20 (tup 2 0x3B88 0x3B90))
     (_ (tup 0 0 0)))
 ; instructions without an operand
 fn plain()->[I]:
   (list I 0xD5033F9F 0xD5033FDF 0xD5033BBF 0xD5033ABF 0xD50339BF 0xD503203F 0xD503205F 0xD503207F 0xD503209F 0xD508871F 0xD503379F 0xD508751F 0xD5033B9F)
-; registers that can be read (cntvct cntfrq isr iar1 sre pfr0 mmfr1 mpidr current sctlr ttbr0 esr far elr spsr sp0 mmfr0 isar0), and written (civac vctl vcval eoir1 pmr bpr1 icctl igrpen1 sre cpacr), with x0 in place of the operand
-fn sysr()->[I]:(list I 0xD53BE040 0xD53BE000 0xD538C100 0xD538CC00 0xD538CCA0 0xD5380400 0xD5380720 0xD53800A0 0xD5384240 0xD5381000 0xD5382000 0xD5385200 0xD5386000 0xD5384020 0xD5384000 0xD5384100 0xD5380700 0xD5380600)
-fn sysw()->[I]:(list I 0xD50B7E20 0xD51BE320 0xD51BE340 0xD518CC20 0xD5184600 0xD518CC60 0xD518CC80 0xD518CCE0 0xD518CCA0 0xD5181040)
+; Registers that can be read, and written: with x0 in place of the operand, in the order of R.* and W.* in metal/raw.bfc. The last ones of each are made from their five numbers.
+fn sysr()->[I]:
+  (fold (list [I] (list I 3 3 0 0 1) (list I 3 0 2 0 2) (list I 3 0 10 2 0) (list I 3 0 0 0 0) (list I 3 0 0 5 0) (list I 3 4 1 1 0) (list I 3 4 1 0 0) (list I 3 3 9 12 0) (list I 3 4 12 9 5)
+              (list I 3 0 13 0 4) (list I 3 0 12 0 0))
+    (list I 0xD53BE040 0xD53BE000 0xD538C100 0xD538CC00 0xD538CCA0 0xD5380400 0xD5380720 0xD53800A0 0xD5384240 0xD5381000 0xD5382000 0xD5385200 0xD5386000 0xD5384020 0xD5384000 0xD5384100 0xD5380700 0xD5380600)
+    @five 0xD5200000)
+fn sysw()->[I]:
+  (fold (list [I] (list I 3 0 13 0 4) (list I 3 3 13 0 2) (list I 3 3 13 0 3) (list I 3 0 12 0 0) (list I 3 0 14 1 0) (list I 2 0 0 2 2) (list I 2 0 1 3 4) (list I 2 0 1 0 4) (list I 1 3 7 11 1) (list I 3 0 2 0 0)
+              (list I 3 4 1 1 0) (list I 3 4 0 0 0) (list I 3 4 0 0 5) (list I 3 4 14 0 3) (list I 3 4 12 9 5) (list I 3 4 12 11 0) (list I 3 4 1 1 3) (list I 3 4 2 1 0) (list I 3 4 1 1 1)
+              (list I 3 4 1 1 4) (list I 3 4 1 1 5) (list I 3 4 1 1 6) (list I 3 4 3 1 4) (list I 3 4 3 1 5) (list I 3 4 12 0 0) (list I 3 4 1 1 2) (list I 3 4 14 1 0)
+              (list I 3 0 10 2 0) (list I 3 0 2 0 2) (list I 3 0 2 0 1) (list I 3 0 1 0 0) (list I 3 5 10 2 0) (list I 3 5 2 0 2) (list I 3 5 2 0 0) (list I 3 5 2 0 1) (list I 3 5 1 0 0) (list I 3 4 1 0 0))
+    (list I 0xD50B7E20 0xD51BE320 0xD51BE340 0xD518CC20 0xD5184600 0xD518CC60 0xD518CC80 0xD518CCE0 0xD518CCA0 0xD5181040) @five 0xD5000000)
+fn five([I] [I] I)->[I]:(@w $0 (bor $2 (shl (@i.sys (@n $1 0) (@n $1 1) (@n $1 2) (@n $1 3) (@n $1 4)) 5)))
 ; Both operands known: so is the result, when it is small enough that no other rule of the operation matters.
 fn little(V)->B:(& (== (.0 $0) 3) (& (> (.1 $0) -0x40000000) (< (.1 $0) 0x40000000)))
 fn away(J)->B:(case (.1 $0) ((96 339 340 341) true) (_ false))
@@ -201,7 +207,13 @@ fn oper1([I] I X [J])->[I]:
         (38 (let ((i (@pick2 (@sysw) v0)) (q (@a v 1))) (if (< i 0) (@w $0 -7) (@w (@ld x $0 q 16) (bor i (@rg x q 16))))))
         ((39 40) (@left x (@w (@move x $0 v (list I 0 1 2 3)) (if (== k 39) 0xD4000002 0xD4000003)) d))
         (41 (@left x (@w (@lf x (@move x $0 v (list I -1 0 1 2 3 4 5 6 7)) v0 16) 0xD63F0200) d))
+        (43 (let ((t (@dr x d))) (if (| (!= (.0 v0) 3) (> (band (.1 v0) -2) 0)) (@w $0 -7) (@sd x (@w (@w $0 (@i.mrs t (@i.sys 3 3 2 4 (- 1 (.1 v0))))) (bor 0x9A9F1000 (bor (shl t 5) t))) d))))
+        (44 (@any3 x $0 j 0 0xF8400800)) (45 (@any3 x $0 j 0 0x38400800)) (46 (@any3 x $0 j 1 0xF8000800)) (47 (@any3 x $0 j 1 0x38000800))
         (_ (@imm $0 0 (@bug k))))))
+; the same as `any2` with the rights that EL0 has: $4 is the instruction
+fn any3(X [I] J I I)->[I]:
+  (let ((p (@a (.4 $2) 0)) (q (@a (.4 $2) 1)) (d (.0 $2)) (t (if (== $3 0) (@dr $0 d) (if (@zero q) 31 (@rg $0 q 17)))) (c (@ld $0 $1 p 16)) (e (@w (if (== t 17) (@ld $0 c q 17) c) (bor $4 (bor (shl (@rg $0 p 16) 5) t)))))
+    (if (== $3 0) (@sd $0 e d) e))
 ; ---- as a tool of the build (tools/metal.py, box/make.bfc): the module `metal` in; the length of the block, the block, and the text with its names out ----
 fn kernel_mode(Bytes)->(+ S (* Bytes S)):(match (@decode $0) ((e) (err e)) ((m) (@build3 m)))
 fn serve_init()->I:0
@@ -211,11 +223,13 @@ fn num8(I)->Bytes:(u8_list_to_bytes (fold (range 0 8) (list I) @num8b $0))
 fn num8b([I] I I)->[I]:(list_push $0 (band (ushr $2 (* 8 $1)) 255))
 ; ---- functions outside, and those that can be called from there ----
 fn starts(Bytes S)->B:(== (@slice $0 0 (str_len $1)) (str_to_bytes $1))
+; 0 = a function of the module, 1 = asm.X, 2 = bf.X, 3 = at.X, 4 = step.X
+fn sort(Bytes)->I:(if (@starts $0 "asm.") 1 (if (@starts $0 "bf.") 2 (if (@starts $0 "at.") 3 (if (@starts $0 "step.") 4 0))))
 fn abroad({S I} (* Bytes Bytes) S {Bytes I})->{S I}:
-  (if (& (! (@starts (.0 $1) "asm.")) (! (@starts (.0 $1) "bf."))) $0
-    (let ((n (get_or $0 "#" 0))) (map_put (map_put $0 "#" (+ n 1)) (str_concat "#" (i64_to_str (get_or $3 (.1 $1) -1))) n)))
+  (let ((k (@sort (.0 $1))) (n (get_or $0 "#" 0)) (key (str_concat "#" (i64_to_str (get_or $3 (.1 $1) -1)))))
+    (case k (0 $0) (4 (map_put $0 key (+ 10000 (fold (range 0 (list_len (@steps))) -1 @same (@steps) (@text (.0 $1)))))) (_ (map_put (map_put $0 "#" (+ n 1)) key n))))
 fn picked([S] (* Bytes Bytes) S)->[S]:(if (@starts (.0 $1) $2) (list_push $0 (@text (.0 $1))) $0)
-fn abroads([S] (* Bytes Bytes))->[S]:(if (| (@starts (.0 $1) "asm.") (@starts (.0 $1) "bf.")) (list_push $0 (@text (.0 $1))) $0)
+fn abroads([S] (* Bytes Bytes))->[S]:(case (@sort (.0 $1)) ((0 4) $0) (_ (list_push $0 (@text (.0 $1)))))
 fn rest(S I)->S:(@text (@slice (str_to_bytes $0) $1 (str_len $0)))
 fn func2(FS Cx I)->(* FS F):
   (if (< (@outside $1 $2) 0) (@func $0 $1 $2)
@@ -223,25 +237,30 @@ fn func2(FS Cx I)->(* FS F):
 ; Function $1: its own code, or for one outside x19 = STATE, x20 = where the checked code is and on to its place in the table. Then the labels that every function has.
 fn emit2((* [I] Bytes) F EN)->(* [I] Bytes):
   (let ((p (@outside (.3 $2) (.0 $1))))
-    (if (< p 0) (@emit $0 $1 $2)
-      (tup (fold (range 0 14) (@ws (.0 $0) (list I -1 0xAA1C03F3 0xF95F0394 (bor 0x91000350 (shl (* 4 p) 10)) 0xD61F0200)) @mark1) (.1 $0))))
+    (if (< p 0) (@emit $0 $1 $2) (if (>= p 10000) (tup (fold (range 0 14) (@ws (.0 $0) (@step (- p 10000) (@labof (@rt (.3 $2) "kernel.main") (.1 $2)))) @mark1) (.1 $0))
+      (tup (fold (range 0 14) (@ws (.0 $0) (list I -1 0xAA1C03F3 0xF95F0394 (bor 0x91000350 (shl (* 4 p) 10)) 0xD61F0200)) @mark1) (.1 $0)))))
 fn mark1([I] I)->[I]:(@w $0 -1)
 fn doorway(S I [S])->S:(str_concat $0 (str_concat (@rest (get_or $2 $1 "") 4) (str_concat ":\n    mov  w17, #" (str_concat (i64_to_str $1) "\n    b    metal_blob\n"))))
-fn away1(S S)->S:(str_concat $0 (str_concat "    b    " (str_concat (if (== (@slice (str_to_bytes $1) 0 3) b"62662e") (str_concat "metal_" (@rest $1 3)) (@rest $1 4)) "\n")))
+fn away1(S S)->S:
+  (str_concat $0 (str_concat "    b    " (str_concat (case (@sort (str_to_bytes $1)) (1 (@rest $1 4)) (2 (str_concat "metal_" (@rest $1 3))) (_ (str_concat "metal_at_" (@rest $1 3)))) "\n")))
 fn away2(S S)->S:
-  (if (== (@slice (str_to_bytes $1) 0 3) b"62662e")
-    (let ((n (@rest $1 3))) (str_concat $0 (str_concat "metal_" (str_concat n (str_concat ":\n    adrp x12, bf_" (str_concat n (str_concat "\n    add  x12, x12, :lo12:bf_" (str_concat n "\n    add  x12, x12, x20\n    br   x12\n"))))))))
-    $0)
+  (let ((n (@rest $1 3)))
+    (case (@sort (str_to_bytes $1))
+      (2 (str_concat $0 (str_concat "metal_" (str_concat n (str_concat ":\n    adrp x12, bf_" (str_concat n (str_concat "\n    add  x12, x12, :lo12:bf_" (str_concat n "\n    add  x12, x12, x20\n    br   x12\n"))))))))
+      (3 (str_concat $0 (str_concat "metal_at_" (str_concat n (str_concat ":\n    adrp x0, " (str_concat n (str_concat "\n    add  x0, x0, :lo12:" (str_concat n "\n    ret\n"))))))))
+      (_ $0)))
 fn listing([S] [S])->S:
-  (str_concat (fold (range 0 (list_len $0)) "// Made by metal/target.bfc. The supervisor's code in BAIFAI, and the names that it and the rest have for each other.\nmetal_begin:\n" @doorway $0)
+  (str_concat (fold (range 0 (list_len $0)) "// Made by metal/target.bfc. The supervisor's code in BAIFAI, and the names that it and the rest have for each other.\nmetal_begin:\n_start:\n    b    metal_blob + 0x1900\n" @doorway $0)
     (str_concat (fold $1 "" @away2) (str_concat (fold $1 ".balign 4096\nmetal_blob:\n    .incbin \"metal.img\"\nmetal_table:\n" @away1) "metal_end:\n")))
+fn ws2([S] [S])->[S]:(fold $1 $0 @one3)
+fn one3([S] S)->[S]:(list_push $0 $1)
 fn build3(Mod)->(+ S (* Bytes S)):
   (let ((z (list I)) (fs0 (tup (list Ty) (map_new Ty I) z (list V) (list J))) (fs1 (.0 (fold (list Ty (tup 0 z) (tup 1 z) (tup 2 z) (tup 3 z) (tup 4 z)) (tup fs0 z) @num))) (t1 (fold (.0 $0) (tup fs1 z) @num))
         (d2 (fold (.1 $0) (tup z b"") @lay)) (d3 (fold (.2 $0) (tup z (.1 d2)) @lay)) (is (.0 (fold (.3 $0) (tup (map_new Bytes I) 0) @index))) (names (fold (.4 $0) (map_new S I) @alias "" is))
         (outs (fold (.4 $0) (list S) @picked "out.")) (ins (fold (.4 $0) (list S) @abroads))
         (cx (tup (.3 $0) 0 (list M (@mod0) (tup (.1 t1) (.0 d2) (.0 d3) is (fold (.4 $0) (map_new Bytes I) @rawno (@raws)))) (fold (.4 $0) names @abroad "" is) 0))
-        (r (@reach (.0 t1) cx (fold (map (list_push outs "trap") @rtn cx) (tup z (map_new I B)) @visit) 0 (list F))) (fns (.1 r)) (tys (.0 (.0 r)))
-        (en (fold fns (tup (map_new I I) 0) @enter)) (ent (.0 en)) (tl (@labof (@rt cx "trap") ent)) (ls (map (map outs @rtn cx) @labof ent))
+        (r (@reach (.0 t1) cx (fold (map (@ws2 outs (list S "kernel.main" "exc.el1" "boot.start" "trap")) @rtn cx) (tup z (map_new I B)) @visit) 0 (list F))) (fns (.1 r)) (tys (.0 (.0 r)))
+        (en (fold fns (tup (map_new I I) 0) @enter)) (ent (.0 en)) (tl (@labof (@rt cx "trap") ent)) (ls (map (map (@ws2 outs (list S "exc.el1" "boot.start")) @rtn cx) @labof ent))
         (e (fold fns (tup z (.1 d3)) @emit2 (tup tys ent (list I tl tl tl tl tl tl tl tl) cx))) (data (@zeros (.1 e) (band (- 0 (bytes_len (.1 e))) 15)))
         (len (.1 (fold (.0 e) (tup z (list_len (@start 0 0 0 0 ls))) @pos))) (size (@up (* 4 len) 16)) (all (@ws (@start size (bytes_len data) 0 0 ls) (.0 e))) (lb (.0 (fold all (tup z 0) @pos)))
         (fx (fold all (tup b"" 0 0) @fix lb)) (code (.0 fx)))

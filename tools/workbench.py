@@ -1,7 +1,7 @@
 """BAIFAI's own tools in the image, and what the image was made of.
 
 box/main.bfc, box/make.bfc and box/find.bfc are one program: BAIFAI's compiler, frontend, prover and interpreters (toolchain/baifai, as they are in the release that
-toolchain/lock.json names), its native compiler, and the image maker of forge/. The kernel runs it as a job (hal/arm64/jobs.S). On an image's own sources it makes
+toolchain/lock.json names), its native compiler, and the image maker of forge/. The kernel runs it as a job (metal/jobs.bfc). On an image's own sources it makes
 that image again. tools/build.py has it do that, and compares every byte with what the build has made.
 """
 from __future__ import annotations
@@ -17,7 +17,7 @@ ROOT = el0.ROOT
 BAIFAI = tuple(f"toolchain/baifai/{n}" for n in ("compact.bfc", "bf2p.bfc", "verifier.bfc", "vm_host.bfc", "compiler.bf2.json"))
 LINKS = {"compact": (), "vm_host": (), "bf2p": ("compact",), "verifier": ("vm_host",)}     # in this order; each needs what stands behind it
 SOURCES = ("box/main.bfc", "box/make.bfc", "box/find.bfc")
-FROM = ("toolchain/native.bfc", "toolchain/native_rt.bfc", "bare/merge.bfc", "bare/target.bfc", "bare/rt.bfc", metal.TARGET, *BAIFAI)
+FROM = ("toolchain/native.bfc", "toolchain/native_rt.bfc", "bare/merge.bfc", "bare/target.bfc", "bare/rt.bfc", *(p for p in metal.TARGET if p not in metal.SOURCES), *BAIFAI)
 NAME, TOOLS, ARCHIVE = "box.img", "tools.img", "sources.img"      # in a build directory
 
 

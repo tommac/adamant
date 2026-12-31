@@ -1,9 +1,9 @@
 # The program of the ARM64 image
 
 The same BAIFAI sources as in Parley and the browser build (`kernel/`, `wasm/`) become one position-independent ARM64 file, which `tools/build.py` puts into
-the image. The supervisor at EL1 ([`hal/arm64/program.S`](../hal/arm64/program.S)) enters it at its first byte, at EL0, gives it a fixed range of memory and
+the image. The supervisor at EL1 ([`metal/program.bfc`](../metal/program.bfc)) enters it at its first byte, at EL0, gives it a fixed range of memory and
 hands over one message at a time. The program has storage, credentials, tasks, branches, orders, drafts, services, HTTP and MCP. Drivers, TCP, TLS and page
-tables are the supervisor's, which is assembly.
+tables are the supervisor's ([`metal/`](../metal/README.md) in BAIFAI, TLS in assembly).
 
 | Part | Compiled by | Evidence |
 | :--- | :--- | :--- |

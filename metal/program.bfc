@@ -1,0 +1,240 @@
+; ---- the program at EL0 and its supervisor ----
+; Storage, credentials, tasks, services, HTTP and MCP are one BAIFAI program (bare/), linked into this image and mapped at its place: read-only, executable at EL0 only. It has an arena, a
+; stack and one instruction to ask with, SVC #0x80. The calls are listed in bare/rt.bfc, the messages in bare/machine.bfc.
+; No address that comes from it is used without bf.prog_inside, and then with its own rights (user.*).
+; Fields of ST_PROGRAM: 8 bytes, 4 bytes, read and written
+fn pg8(I)->I:(@s8 (w+ (@ST_PROGRAM) $0))
+fn pg4(I)->I:(@s4 (w+ (@ST_PROGRAM) $0))
+fn ps8(I I)->I:(@p8 (w+ (@ST_PROGRAM) $0) $1)
+fn ps4(I I)->I:(@p4 (w+ (@ST_PROGRAM) $0) $1)
+fn least(I I)->I:(if (< $0 $1) $0 $1)
+
+; ---- time ----
+; ticks in microseconds | since the start of the kernel | milliseconds since 1970, 0 = the firmware had no clock
+fn us(I)->I:(let ((h (@s8 (@ST_TIMER_HZ))) (s (/ $0 h))) (w+ (w* s 1000000) (/ (w* (w- $0 (w* s h)) 1000000) h)))
+fn out.prog_uptime_us()->I:(@us (w- (@now) (@s8 (@ST_BOOT_TICKS))))
+fn wall.ms()->I:(let ((b (@pg8 (@PRG_UNIX_MS)))) (if (== b 0) 0 (w+ b (/ (@out.prog_uptime_us) 1000))))
+
+; ---- its memory ----
+; are the $1 bytes at $0 in its arena | in its arena or its image?
+fn pr.arena(I I)->B:(!= (@bf.prog_inside $0 $1 (@pg8 (@PRG_ARENA)) (@WS_ARENA_BYTES)) 0)
+fn pr.shown(I I)->B:(let ((b (@at.program_begin))) (if (!= (@bf.prog_inside $0 $1 b (w- (@at.program_end) b)) 0) true (@pr.arena $0 $1)))
+; one of its own words at the start of its arena (rt.bfc)
+fn pr.word(I)->I:(@user.r8 (@va 9 $0 8))
+; $1 bytes at $0 to the console: a line ends with CR LF there, and no other control character passes
+fn pr.print(I I)->I ~ 0:
+  (if (<= $1 0) 0 (let ((c (@user.r1 $0)) (_a (if (== c 10) (@say b"0d0a00") (if (< c 32) 0 (@con.put c))))) (@pr.print (w+ $0 1) (w- $1 1))))      ; 
+
+; ---- to EL0 and back ----
+; Runs what has its registers at $0 of STATE, ST_PROGRAM or ST_JOB, until something happens: bf.prog_event. Only the time at EL0 counts.
+fn ctx.run(I)->I:
+  (let ((t (!= (@s4 (@ST_TIMER_IRQ)) 0)) (u (w+ (@now) (@l8 0 (w+ $0 (@PRG_LEFT))))) (_a (if t (let ((_x (@msr (@W.vcval) u))) (@msr (@W.vctl) 1)) 0)) (_b (@p4 (@CPU_MODE) (@CPU_M_PROGRAM))) (pt (@l8 0 (w+ $0 (@PRG_TTBR))))
+        (_c (if (== pt 0) 0 (@tables pt))) (i (@step.eret (@va 0 $0 (@PRG_LIMIT)))) (_d (if (== pt 0) 0 (@tables (@s8 (@CPU_TTBR))))) (_e (@p4 (@CPU_MODE) 0))
+        (_f (if t (let ((_x (@msr (@W.vctl) 0)) (l (w- u (@now)))) (@w8 0 (w+ $0 (@PRG_LEFT)) (if (< l 0) 0 l))) 0)) (_g (@exc.note)) (_h (@asm.crypto_dit_on)))
+    (@bf.prog_event (if (== i 1) 64 (band (ushr (@s8 (@CPU_ESR)) 26) 63)) (band (@s8 (@CPU_ESR)) 0xFFFF)))
+; Its registers as at the start: x0 arena, x1 its length, x2 length of the stack, x3 why it starts (0 = the first time, else the trap that ended what ran before), x4 the checked code that it calls
+fn pr.reset(I)->I:
+  (let ((_a (@wipe 0 (@ST_PROGRAM) (@PRG_REGS_BYTES))) (_b (@wipe 0 (+ (@ST_PROGRAM) (@PRG_V)) 512)) (_c (@ps8 0 (@pg8 (@PRG_ARENA)))) (_d (@ps8 8 (@WS_ARENA_BYTES))) (_e (@ps8 16 (@WS_PRG_STACK_BYTES))) (_f (@ps8 24 (band $0 0xFFFFFFFF)))
+        (_g (@ps8 32 (@va 6 (- (@WS_EL0_CHECKED_OFF) (@WS_EL0_CODE_OFF)) 8))) (_h (@ps8 (@PRG_SP) (@pg8 (@PRG_TOP)))) (_i (@ps8 (@PRG_PC) (@at.program_begin))))
+    (@ps8 (@PRG_PSTATE) (@pg8 (@PRG_START_STATE))))
+; After el0_self_test: memory, clock, the timer, whether there can be jobs, and floating point at EL0, which that test wants refused
+fn out.prog_init()->I:
+  (let ((w (@s8 (@ST_WS_BASE))) (_a (@ps8 (@PRG_ARENA) (@va 9 0 (@WS_ARENA_BYTES)))) (_b (@ps8 (@PRG_TOP) (w+ w (+ (@WS_PRG_STACK_OFF) (@WS_PRG_STACK_BYTES))))) (m (@pg8 (@PRG_UNIX_MS))) (h (@s8 (@ST_TIMER_HZ)))
+        (_c (if (== m 0) 0 (@ps8 (@PRG_UNIX_MS) (w+ m (/ (w* (w- (@s8 (@ST_BOOT_TICKS)) (@pg8 (+ (@PRG_UNIX_MS) 8))) 1000) h)))))      ; the counter ran on until the kernel started
+        (t (!= (@out.timer_init) 0)) (_d (@js4 (@JOB_READY) (if (if t (!= (@jg8 (@JOB_BASE)) 0) false) 1 0))) (_e (if t 0 (@say b"5b5741524e5d207468652074696d65722063616e6e6f7420696e746572727570743a2061206d657373616765206d61792074616b6520616e792074696d650d0a00")))      ; it says [WARN] the timer cannot interrupt: a message may take any time
+        (_f (@ps8 (@PRG_LIMIT) (w* h 10)))      ; seconds of its own time for one message
+        (_g (@ps8 (@PRG_START_STATE) (bor (if t 0x340 0x3C0) (bor (if (== (band (@mrs (@R.mmfr1)) 0xF00000) 0) 0 (shl 1 22)) (if (== (band (ushr (@mrs (@R.pfr0)) 48) 15) 0) 0 (shl 1 24))))))      ; EL0, only the timer may interrupt; PAN and DIT
+        (_h (@msr (@W.cpacr) (shl 3 20))))
+    (@cpu 1))
+
+; ---- its calls ----
+fn pr.dma()->I:(@va 1 (@NVME_DMA_OFF) 4096)
+; One page of the disk: 1 = write, 2 = read, 3 = is it the same, first block, address, bytes, tries. A read that failed says nothing about the disk: it is asked once more. What is missing
+; in the last page is zero.
+fn pr.page(I I I I I)->B ~ 0:
+  (if (== (@s4 (@ST_NVME_READY)) 0) false
+    (if (== $0 1) (let ((_a (@user.get (@pr.dma) $2 $3)) (_b (@zeros1 (w+ (@pr.dma) $3) (w- 4096 $3)))) (== (@out.nvme_page_io 1 $1) 0))
+      (if (!= (@out.nvme_page_io 2 $1) 0) (if (== $4 0) false (@pr.page $0 $1 $2 $3 (- $4 1)))
+        (if (== $0 3) (@user.same (@pr.dma) $2 $3) (let ((_a (@user.put $2 (@pr.dma) $3))) true)))))
+fn pr.pages(I I I I)->I ~ 0:
+  (if (== $3 0) 0 (let ((n (@least $3 4096))) (if (@pr.page $0 $1 $2 n 1) (@pr.pages $0 (w+ $1 8) (w+ $2 n) (w- $3 n)) -5)))
+; the same, its block of 4096 bytes, address, bytes. A driver that an earlier failure stopped is asked once whether it works again.
+fn pr.disk(I I I I)->I:
+  (let ((l (@bf.prog_lba $1 $3)))
+    (if (< l 0) -14 (if (! (if (== $0 2) (@pr.arena $2 $3) (@pr.shown $2 $3))) -14
+      (if (== $3 0) 0 (let ((_a (if (== (@s4 (@ST_NVME_READY)) 0) (@out.nvme_init) 0))) (@pr.pages $0 l $2 $3))))))
+; from block 65536 on it reads the volume that this image was built with
+fn pr.site(I I I)->I:
+  (let ((b (@at.default_cow_begin)) (o (@bf.prog_site $0 $2 (w- (@at.default_cow_end) b))))
+    (if (< o 0) -14 (if (! (@pr.arena $1 $2)) -14 (let ((_a (@user.put $1 (w+ b o) $2))) 0))))
+; the message, head first, to address, length
+fn pr.take(I I)->I:
+  (let ((h (@pg8 (@PRG_HEAD_LEN))) (b (@pg8 (@PRG_BODY_LEN))))
+    (if (!= $1 (w+ h b)) -14 (if (! (@pr.arena $0 $1)) -14 (let ((_a (@user.put $0 (@va 0 (+ (@ST_PROGRAM) (@PRG_HEAD)) h) h)) (_b (@user.put (w+ $0 h) (@pg8 (@PRG_BODY)) b))) 0))))
+fn pr.log(I I)->I:
+  (let ((n (if (| (< $1 0) (> $1 4096)) 4096 $1)))
+    (if (! (@pr.shown $0 n)) -14 (let ((_a (@say b"5b50524f4752414d5d2000")) (_b (@pr.print $0 n)) (_c (@say b"0d0a00"))) 0)))      ; it says [PROGRAM]
+; random bytes, 32 at a time, to address, length
+fn pr.random(I I)->I ~ 0:
+  (if (== $1 0) 0
+    (let ((n (@least $1 32)) (s (@va 0 (+ (@ST_PROGRAM) (@PRG_SECRET)) 32)) (_a (@asm.crypto_random s 32)) (_b (@user.put $0 s n)) (_c (@zeros8 s 32))) (@pr.random (w+ $0 n) (w- $1 n))))
+; Number and HMAC of the newest head. A new disk is one no longer: a program that starts again finds a head there.
+fn pr.floor(I I)->I:
+  (if (!= $1 (@FLOOR_BYTES)) -14 (if (! (@pr.shown $0 $1)) -14
+    (let ((s (@va 0 (+ (@ST_PROGRAM) (@PRG_SECRET)) (@FLOOR_BYTES))) (_a (@user.get s $0 (@FLOOR_BYTES))) (_b (@floor.raise s)) (_c (if (== (@pg4 (@PRG_DISK)) 2) (@ps4 (@PRG_DISK) 1) 0))) 0)))
+; Public keys and signatures with a key that the program sends along: what, address, length, room for 72 bytes. Its result is the length of theirs. 0 = scalar (32) -> point of Ed25519 (32),
+; 1 = expanded Ed25519 key (64), public key (32), message -> signature (64), 2 = P-256 key (32) -> public key (65), 3 = P-256 key (32), message -> signature of RFC 6979 (DER, up to 72).
+; They are here because their time must not depend on the key: a compiler promises nothing about that.
+fn pr.sign(I I I I)->I:
+  (if (| (< $0 0) (| (> $0 3) (| (< $2 (if (== $0 1) 96 32)) (> $2 0x10000)))) -14 (if (! (@pr.shown $1 $2)) -14 (if (! (@pr.arena $3 72)) -14
+    (let ((r (@va 4 0 (w+ $2 128))) (m (w+ r 128)) (_a (@user.get m $1 $2))
+          (n (case $0 (0 (let ((_x (@asm.ed25519_scalarbase r m))) 32)) (1 (let ((_x (@asm.crypto_ed25519_sign m (w+ m 64) (w+ m 96) (w- $2 96) r))) 64)) (2 (if (== (band (@asm.crypto_p256_pubkey m r) 0xFFFFFFFF) 0) 0 65))
+               (_ (band (@asm.ecdsa_p256_sign m (w+ m 32) (w- $2 32) r 0 0) 0xFFFFFFFF))))
+          (_b (@user.put $3 r n)) (_c (@zeros1 r (w+ $2 128))))
+      n))))
+; Call $0 with the arguments $1, $2, $3: what it returns. -38 = there is no such call, -14 = it is refused, -5 = the disk failed. 1, 10, 11 and 14 are not here: they do more than return.
+fn pr.call(I I I I)->I:
+  (case $0
+    (2 (@pr.take $1 $2))
+    (3 (if (! (@pr.shown $1 $2)) -14 (let ((_a (@ps8 (@PRG_ANSWER) $1)) (_b (@ps8 (@PRG_ANSWER_LEN) $2)) (_c (@ps4 (@PRG_DONE) 1))) 0)))      ; the answer stays where it is until the next message
+    (4 (@pr.log $1 $2))
+    (5 (let ((m (@wall.ms))) (if (!= m 0) m (/ (@out.prog_uptime_us) 1000))))
+    (6 (if (| (< $2 0) (> $2 4096)) -14 (if (! (@pr.arena $1 $2)) -14 (@pr.random $1 $2))))
+    (7 (if (< $1 65536) (@pr.disk 2 $1 $2 $3) (@pr.site $1 $2 $3)))
+    (8 (@pr.disk 1 $1 $2 $3))
+    (9 (if (== (@out.nvme_flush) 0) 0 -5))
+    (12 (let ((_a (@ps4 (@PRG_DONE) 2))) 0))      ; the message that was taken gets no other answer
+    (13 (/ (@NVME_COW_END_LBA) 8))
+    (15 -2)      ; nothing is set for it
+    (16 (@pr.floor $1 $2))
+    (17 (@pr.disk 3 $1 $2 $3))
+    (18 (@pr.sign $1 $2 $3 (@pg8 24)))
+    (19 (@jb.start $1 $2 $3 (@pg8 24)))
+    (20 (@jb.look $1 $2 $3))
+    (21 (@jb.take $1 $2 $3))
+    (22 (@jb.end))
+    (_ -38))
+; The time for this message is over, or the interrupt came too late to be one. Its collector keeps in its arena what it is at (216 and 224): the one moment when its state is in two places.
+; That one it may end. False: it has to be started again.
+fn pr.late()->B:
+  (let ((_a (@out.timer_taken)) (c (if (== (@pr.word 216) 1) 1 (if (== (@pr.word 224) 1) 1 0))))
+    (case (@bf.prog_overtime (@pg8 (@PRG_LEFT)) c (@pg4 (@PRG_OVER)) (@pg4 (@PRG_GRACE)))
+      (0 true)
+      (1 (let ((_b (@ps4 (@PRG_GRACE) (w- (@pg4 (@PRG_GRACE)) 1))) (_c (@ps8 (@PRG_LEFT) (ushr (@s8 (@ST_TIMER_HZ)) 10)))) true))
+      (2 (let ((_b (@ps4 (@PRG_STOPS) (w+ (@pg4 (@PRG_STOPS)) 1))) (_c (@ps4 (@PRG_OVER) 1)) (_d (@ps8 (@PRG_LEFT) (@pg8 (@PRG_LIMIT)))) (_e (@say b"5b50524f4752414d5d2061206d65737361676520746f6f6b20746f6f206c6f6e670d0a00"))      ; it says [PROGRAM] a message took too long
+               (_f (@user.w8 (@va 9 208 8) (@pg8 216))) (_g (@pr.reset 65)))      ; where its heap ends (x27), which it writes itself when it traps
+           true))
+      (_ false)))
+fn pr.trapped(I)->B:
+  (let ((_a (@ps4 (@PRG_TRAPS) (w+ (@pg4 (@PRG_TRAPS)) 1))) (_b (@say b"5b50524f4752414d5d20747261702000")) (_c (@con.dec (band $0 0xFFFFFFFF))) (_d (@say b"0d0a00")))      ; it says [PROGRAM] trap
+    (if (== (band $0 0xFFFFFFFF) 0) false (let ((_e (@pr.reset $0))) true)))
+fn pr.fault()->I:
+  (let ((_a (@say b"5b50524f4752414d5d2073746f707065643a206573723d00")) (_b (@con.hex (@s8 (@CPU_ESR)) 16)) (_c (@say b"2061743d00")) (_d (@con.hex (w- (@s8 (@CPU_ELR)) (@at.program_begin)) 16)) (_e (@say b"20616464726573733d00")) (_f (@con.hex (@s8 (@CPU_FAR)) 16)))      ; it says [PROGRAM] stopped: esr= | at= | address=
+    (@say b"0d0a00"))      ; 
+fn pr.gone()->I:(let ((_a (@ps4 (@PRG_READY) 0)) (_b (@ps4 (@PRG_LOST) (w+ (@pg4 (@PRG_LOST)) 1)))) 2)
+; Runs it until it waits for a message: 1 = the message was answered, 0 = it gets no answer, 2 = the program is gone and has to be started again
+fn pr.run()->I ~ 0:
+  (case (@ctx.run (@ST_PROGRAM))
+    (3 (if (@pr.late) (@pr.run) (@pr.gone)))
+    (1 (let ((_a (@ps8 (@PRG_PSTATE) (band (@pg8 (@PRG_PSTATE)) (bxor -1 (shl 1 29)))))      ; carry set would say that the call failed; here the sign of x0 says it
+             (n (@pg8 128)))
+         (case n
+           (1 (if (!= (@pg4 (@PRG_DONE)) 0) (band (@pg4 (@PRG_DONE)) 1) (let ((_b (@ps8 0 (w+ (@pg8 (@PRG_HEAD_LEN)) (@pg8 (@PRG_BODY_LEN)))))) (@pr.run))))
+           (10 (if (@pr.trapped (@pg8 0)) (@pr.run) (@pr.gone)))
+           ((11 14) (@pr.gone))
+           (_ (let ((_b (@ps8 0 (@pr.call n (@pg8 0) (@pg8 8) (@pg8 16))))) (@pr.run))))))
+    (_ (let ((_a (@pr.fault))) (@pr.gone))))
+
+; ---- messages ----
+; a new message: how many times its limit it may take
+fn pr.fresh(I)->I:(let ((_a (@ps8 (@PRG_LEFT) (w* (@pg8 (@PRG_LIMIT)) $0))) (_b (@ps4 (@PRG_OVER) 0))) (@ps4 (@PRG_GRACE) 2048))
+; Hands over the message whose head is in PRG_HEAD, with $1 bytes at $0 behind it. When it starts it reads its whole disk, and gets more time.
+fn out.prog_ask(I I)->I:
+  (let ((_a (@ps8 (@PRG_ANSWER_LEN) 0)))
+    (if (| (== (@s4 (@CPU_EL0_READY)) 0) (== (@pg4 (@PRG_READY)) 0)) 2
+      (let ((_b (@ps8 (@PRG_BODY) $0)) (_c (@ps8 (@PRG_BODY_LEN) $1)) (_d (@ps4 (@PRG_DONE) 0)) (_e (@ps8 0 (w+ (@pg8 (@PRG_HEAD_LEN)) $1))) (_f (@pr.fresh (if (== (@s1 (+ (@ST_PROGRAM) (@PRG_HEAD))) 66) 12 1)))) (@pr.run))))
+fn hd(I)->I:(+ (+ (@ST_PROGRAM) (@PRG_HEAD)) $0)
+fn pr.kind(I I)->I:(let ((_a (@p1 (@hd 0) $0))) (@ps8 (@PRG_HEAD_LEN) $1))
+; What the disk is, for the program, and the limits that hold until it says something else. A command that failed says nothing about the disk: if the controller works, it is looked at once more.
+fn out.prog_storage()->I:
+  (let ((_a (@p4 (@ST_FW_SYN_TOKENS) (@FW_SYN_CAP_DEFAULT))) (_b (@p4 (@ST_FW_SYN_CAP) (@FW_SYN_CAP_DEFAULT))) (s (@s4 (@ST_NVME_STATE))) (p (@bf.cow_boot_plan (@s4 (@ST_SEAL_MODE)) (if (> s 2) 1 s) (@s8 (@ST_SEAL_FLOOR))))      ; 3 (did not stop) is as unusable as 1
+        (l (if (| (== p 0) (!= (ushr p 8) 0)) 0 (let ((x (@out.storage_check_layout))) (if (if (== x (@STR_IO_ERROR)) (!= (@s4 (@ST_NVME_READY)) 0) false) (@out.storage_check_layout) x)))))
+    (@ps4 (@PRG_DISK) (@bf.prog_disk p l)))
+; The 64 bytes in front of an answer that has them: what the drivers do from now on. They stay in PRG_FACTS.
+fn fact(I)->I:(@s8 (+ (+ (@ST_PROGRAM) (@PRG_FACTS)) (* 8 $0)))
+fn pr.facts()->I:
+  (let ((_a (@user.get (@va 0 (+ (@ST_PROGRAM) (@PRG_FACTS)) 64) (@pg8 (@PRG_ANSWER)) 64)) (f (shl 1 60)) (_b (@p8 (@ST_OS_WORD) (bor (band (@s8 (@ST_OS_WORD)) (bxor -1 f)) (band (@fact 0) f))))      ; the firewall is on
+        (_c (if (== (@fact 1) 0) 0 (@p4 (@ST_PENDING_POWER_OP) (@fact 1)))) (_d (@p4 (@ST_FW_DENY_IP) (@fact 2))) (_e (@p4 (@ST_FW_DENY_MASK) (@fact 3))))
+    (@p4 (@ST_FW_SYN_CAP) (@fact 4)))
+; Asks for the TLS key and the certificates, and uses them from the next handshake on. The answer: 64 bytes as with every request, key (32), number of certificates (4), 1 = they are the
+; owner's (4), length of the list (8), the list
+fn pr.taken(I I)->B:
+  (let ((s (@va 0 (+ (@ST_PROGRAM) (@PRG_SECRET)) 48)) (_a (@user.get s (w+ $0 64) 48)) (n (@pg8 (+ (@PRG_SECRET) 40))))
+    (if (| (!= n $1) (> n (@COW_TLS_MAX_LIST))) false
+      (let ((k (@va 0 (@ST_TLS_P256_PRIV) 32)) (_b (@move 0 (@ST_TLS_P256_PRIV) 0 (+ (@ST_PROGRAM) (@PRG_SECRET)) 32)))
+        (if (== (band (@asm.crypto_p256_pubkey k (@va 0 (@ST_TLS_P256_PUB) 65)) 0xFFFFFFFF) 0) false
+          (if (== n 0) (let ((_c (@asm.crypto_p256_build_selfsigned_cert))) true)
+            (let ((_c (@user.get (@va 0 (@ST_TLS_CERT_LIST) n) (w+ $0 112) n)) (_d (@p4 (@ST_TLS_CERT_COUNT) (@pg4 (+ (@PRG_SECRET) 32)))) (_e (@p4 (@ST_TLS_CERT_CUSTOM) (@pg4 (+ (@PRG_SECRET) 36)))) (_f (@p4 (@ST_TLS_CERT_LIST_LEN) n)) (_g (@p4 (@ST_TLS_CERT_ALG) 0)))
+              true))))))
+fn pr.identity()->B:
+  (let ((_a (@pr.kind 84 1)))
+    (if (!= (@out.prog_ask 0 0) 1) false
+      (let ((n (@pg8 (@PRG_ANSWER_LEN)))) (if (< n 112) false (let ((_b (@pr.facts)) (r (@pr.taken (@pg8 (@PRG_ANSWER)) (w- n 112))) (_c (@wipe 0 (+ (@ST_PROGRAM) (@PRG_SECRET)) 48))) r)))))
+; Starts it, with all that it has to know: uptime, clock, 48 random bytes, which image this is, what the disk is, the root key, the floor and its MAC, the id of the instance.
+; It has it as soon as it asks for it, and nothing of it stays here.
+fn pr.begin()->B:
+  (let ((_a (@pr.reset 0)) (_b (@pr.fresh 1)) (_c (@ps4 (@PRG_DONE) 1)))
+    (if (!= (@pr.run) 1) false
+      (let ((_d (@ps4 (@PRG_READY) 1)) (l (@s4 (@ST_IID_LEN))) (_e (@pr.kind 66 (w+ l 170))) (_f (@p8 (@hd 1) (@out.prog_uptime_us))) (_g (@p8 (@hd 9) (@wall.ms))) (_h (@asm.crypto_random (@va 0 (@hd 17) 32) 32)) (_i (@asm.crypto_random (@va 0 (@hd 33) 32) 32))
+            (_j (@move 0 (@hd 65) 0 (@ST_IMAGE_SHA256) 32)) (_k (@p1 (@hd 97) (@pg4 (@PRG_DISK)))) (_l (@move 0 (@hd 98) 0 (+ (@ST_PROGRAM) (@PRG_ROOT)) 32)) (_m (@p8 (@hd 130) (@s8 (@ST_SEAL_FLOOR)))) (_n (@move 0 (@hd 138) 0 (@ST_FLOOR_MAC) 32))
+            (_o (@ps4 (@PRG_IID_SENT) l)) (_p (@move 0 (@hd 170) 0 (@ST_IID_STR) l)) (r (@out.prog_ask 0 0)) (_q (@wipe 0 (@hd 0) (@PRG_HEAD_BYTES))))
+        (if (!= r 1) false (let ((_r (@pr.print (@pg8 (@PRG_ANSWER)) (@pg8 (@PRG_ANSWER_LEN))))) (@pr.identity))))))
+; 1 = it runs. Every barrier around EL0 was seen to hold, or nothing runs there; nobody waits for the rest of a request that the last run has seen.
+fn out.prog_boot()->I:
+  (let ((_a (@ps4 (@PRG_READY) 0)))
+    (if (if (== (@s4 (@CPU_EL0_READY)) 0) false (let ((_b (@wipe 0 (+ (@ST_PROGRAM) (@PRG_NEED)) (* 4 (@TCP_MAX_SLOTS))))) (@pr.begin))) 1
+      (let ((_c (@ps4 (@PRG_READY) 0)) (_d (@say b"5b50524f4752414d5d20646f6573206e6f742073746172740d0a00"))) 0)))      ; it says [PROGRAM] does not start
+; the id of the instance came after the program had started
+fn out.prog_tell_id()->I:
+  (let ((l (@s4 (@ST_IID_LEN))))
+    (if (== (@pg4 (@PRG_IID_SENT)) l) 0 (let ((_a (@ps4 (@PRG_IID_SENT) l)) (_b (@pr.kind 73 1))) (@out.prog_ask (@va 0 (@ST_IID_STR) l) l))))
+; Other connections that have stayed open, and those of the same source << 32: slot, itself, what was counted
+fn pr.kept(I I I)->I ~ 0:
+  (if (>= $0 (@TCP_MAX_SLOTS)) $2
+    (let ((t (@t.at $0))) (@pr.kept (+ $0 1) $1 (if (| (== $0 $1) (| (!= (@f4 t (@TCS_STATE)) 2) (== (@l1 0 (w+ (ushr t 1) (@TCX_KEPT))) 0))) $2 (w+ $2 (if (== (@f4 t (@TCS_PEER_IP)) (@f4 (@t.at $1) (@TCS_PEER_IP))) (+ (shl 1 32) 1) 1))))))
+; Can the request received so far be answered: its place in the receive buffers, its bytes? 1 = it was, and beacon_handle_http has the answer; 0 = the program wants more of it
+fn pr.request(I I)->I:
+  (let ((s (ushr $0 17)) (nd (+ (+ (@ST_PROGRAM) (@PRG_NEED)) (shl s 2))) (t (@t.at s)) (tls (!= (@f1 t (@TCS_IS_TLS)) 0)))
+    (if (< $1 (@l4 0 nd)) 0
+      (let ((_a (@w4 0 nd 0)) (f (bor (if tls 7 6) (if (== (@s4 (@ST_FLOOR_PENDING)) 0) 0 8)))      ; more can come; facts follow; the floor is behind
+            (c (if tls (@pr.kept 0 s 0) 0)) (k (bor f (if tls (shl (band (@bf.tcp_keep (band c 0xFFFFFFFF) (@l1 0 (w+ (ushr t 1) (@TCX_KEPT))) (ushr c 32)) 0xFFFFFFFF) 4) 0))) (_b (@ps4 (@PRG_KEEP) k)) (_c (@pr.kind 72 78))
+            (_d (@p1 (@hd 1) k)) (_e (@p8 (@hd 2) (@out.prog_uptime_us))) (_f (@p4 (@hd 10) (@f4 t (@TCS_PEER_IP)))) (_g (@p8 (@hd 14) (@s4 (@ST_MMU_PTE_CHECKED)))) (_h (@p8 (@hd 22) (@s4 (@ST_SMP_CORES)))) (_i (@p8 (@hd 30) (@s8 (@ST_TLS_HANDSHAKES))))
+            (_j (@p8 (@hd 38) (@s8 (@ST_TLS_RECORDS_RX)))) (_k (@p8 (@hd 46) (@s8 (@ST_TLS_RECORDS_TX)))) (_l (@p8 (@hd 54) (@s8 (@ST_FW_DROPS))))
+            (_m (@p4 (@hd 62) (w+ (@pg4 (@PRG_LOST)) (@pg4 (@PRG_STOPS))))) (_n (@p4 (@hd 66) (if (== (@s4 (@ST_TIMER_IRQ)) 0) 0 (/ (@pg8 (@PRG_LIMIT)) (@s8 (@ST_TIMER_HZ))))))      ; seconds that a message may take, 0 = there is no limit
+            (_o (@p8 (@hd 70) (@s8 (@ST_IPV6_PKTS)))) (r (@out.prog_ask (@va 5 $0 $1) $1)) (l (@pg8 (@PRG_ANSWER_LEN))))
+        (if (if (== r 1) (> l 64) false) 1
+          (let ((_p (@ps8 (@PRG_ANSWER_LEN) 0)))
+            (if (if (== r 1) (== l 64) false)      ; no more than the facts: it wants the rest of the request
+              (let ((_q (@pr.facts)) (w (@fact 6)) (m (if (| (< w 0) (> w 0x20000)) 0x20000 w)) (_r (@w4 0 nd (@least 0x20000 (if (< m (+ $1 1)) (+ $1 1) m))))) 0)
+              (if (!= (@pg4 (@PRG_READY)) 0) 1 (let ((_q (@say b"5b50524f4752414d5d2073746172747320616761696e2066726f6d20697473206469736b0d0a00")) (_r (@out.prog_boot)) (_s (@ps8 (@PRG_ANSWER_LEN) 0))) 1))))))))      ; it says [PROGRAM] starts again from its disk
+fn out.http_check_complete(I I)->I:(@pr.request (@b.of $0) (band $1 0xFFFFFFFF))
+; The answer when no buffer for a long one is free, to $0: its bytes
+fn say.busy()->Bytes:b"485454502f312e3120353033205365727669636520556e617661696c61626c650d0a436f6e74656e742d547970653a206170706c69636174696f6e2f6a736f6e0d0a436f6e74656e742d4c656e6774683a203135370d0a43616368652d436f6e74726f6c3a206e6f2d73746f72650d0a52657472792d41667465723a20310d0a436f6e6e656374696f6e3a20636c6f73650d0a0d0a7b226f6b223a66616c73652c226572726f72223a22746f6f5f6d616e795f6c6f6e675f616e7377657273222c2268696e74223a225468652063616c6c2077617320646f6e652c2062757420736978206f746865727320617265207374696c6c206665746368696e67206c6f6e6720616e73776572732e205265616420616761696e20696e2061206d6f6d656e742e222c22737461747573223a3530337d"      ; HTTP/1.1 503 Service UnavailableContent-Type: application/jsonContent-Length: 157Cache-Control: no-storeRetry-After: 1Connection: close{"ok":false,"error":"too_many_long_answers","hint":"The call was done, but six others are still fetching long answers. Read again in a moment.","status":503}
+fn say.sorry()->Bytes:b"485454502f312e312035303020496e7465726e616c20536572766572204572726f720d0a436f6e74656e742d547970653a206170706c69636174696f6e2f6a736f6e0d0a436f6e74656e742d4c656e6774683a203137310d0a43616368652d436f6e74726f6c3a206e6f2d73746f72650d0a436f6e6e656374696f6e3a20636c6f73650d0a0d0a7b226f6b223a66616c73652c226572726f72223a22726571756573745f73746f70706564222c2268696e74223a22546865206d616368696e652068616420746f2073746f7020746869732063616c6c2e205768617420697420686164206e6f74206d6164652064757261626c6520697320756e646f6e652e2052656164207768617420796f75206e65656420746f206b6e6f77206265666f726520796f752061736b20616761696e2e227d"      ; HTTP/1.1 500 Internal Server ErrorContent-Type: application/jsonContent-Length: 171Cache-Control: no-storeConnection: close{"ok":false,"error":"request_stopped","hint":"The machine had to stop this call. What it had not made durable is undone. Read what you need to know before you ask again."}
+fn out.http_say_busy(I)->I:(let ((_a (@puts 5 (@b.of $0) (@say.busy)))) (bytes_len (@say.busy)))
+; The answer that http_check_complete got, to $2, and what it says to the drivers. Its bytes; more than HTTP_RESP_MAX = nothing was copied. A request that was stopped gets a fixed answer.
+; PRG_STAYS = 1: the answer says that the connection stays open, which http_check_complete allowed.
+fn out.beacon_handle_http(I I I I)->I:
+  (let ((l (@pg8 (@PRG_ANSWER_LEN))) (_a (@ps4 (@PRG_STAYS) 0)))
+    (if (== l 0) (let ((_b (@puts 5 (@b.of $2) (@say.sorry)))) (bytes_len (@say.sorry)))
+      (let ((_b (@pr.facts)) (n (w- l 64)) (_c (@ps4 (@PRG_STAYS) (if (== (@fact 7) 1) (band (ushr (@pg4 (@PRG_KEEP)) 4) 1) 0))) (_d (if (> n (@HTTP_RESP_MAX)) 0 (@user.get (@va 5 (@b.of $2) n) (w+ (@pg8 (@PRG_ANSWER)) 64) n))) (_e (@ps8 (@PRG_ANSWER_LEN) 0))
+            (_f (if (== (@fact 5) 0) false (@pr.identity))))
+        n)))
+
+; ---- which image this is ----
+; SHA-256 of the $1 bytes at $0, which end behind the program, to $2. The kernel reads what EL0 can read only as EL0 does.
+fn sha.pages(I I I)->I ~ 0:
+  (if (>= $1 $2) $1 (let ((p (@va 4 0 4096)) (_a (@user.get p $1 4096)) (_b (@asm.sha256_update $0 p 4096))) (@sha.pages $0 (w+ $1 4096) $2)))
+fn out.prog_image_sha256(I I I)->I:
+  (let ((c (@va 4 4096 256)) (b (@at.program_begin)) (_a (@asm.sha256_init c)) (_b (@asm.sha256_update c $0 (w- b $0))) (e (@sha.pages c b (@at.program_end))) (n (w- (w+ $0 $1) e)) (_c (if (== n 0) 0 (@asm.sha256_update c e n))))
+    (@asm.sha256_final c $2))

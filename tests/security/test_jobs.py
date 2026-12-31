@@ -1,4 +1,4 @@
-"""Jobs (hal/arm64/jobs.S): a second program at EL0 gets a task, a part of the memory and of the time, and nothing else, whatever it does.
+"""Jobs (metal/jobs.bfc): a second program at EL0 gets a task, a part of the memory and of the time, and nothing else, whatever it does.
 
 The hostile job is tests/bare/probe.S, which only the image for tests has, as the last of its programs. The simulator checks the page tables of every machine
 that starts (tools/sim.py, _enforce_job_tables); here the processor has to refuse what they refuse.

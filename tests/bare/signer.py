@@ -1,4 +1,4 @@
-"""tools/machine.py with the supervisor's call 18, which makes public keys and signatures (hal/arm64/program.S). Here the Python reference makes them."""
+"""tools/machine.py with the supervisor's call 18, which makes public keys and signatures (metal/program.bfc). Here the Python reference makes them."""
 from __future__ import annotations
 
 import sys

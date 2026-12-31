@@ -126,8 +126,8 @@ class Bare:
         """A read-only argument; its canaries are checked by nobody."""
         return Buf(self, len(data), data, align).addr if data else self.brk
 
-    def firmware(self, rng) -> dict[int, int]:
-        """x23 and x24 for uefi_collect_entropy. rng(n) gives n bytes or an EFI status; rng None = no RNG protocol.
+    def firmware(self, rng) -> tuple[int, int]:
+        """SystemTable and BootServices for uefi_collect_entropy. rng(n) gives n bytes or an EFI status; rng None = no RNG protocol.
         Console text ends up in self.console."""
         self.console = ""
         table = HEAP + HEAP_SIZE - 0x1000
@@ -165,7 +165,7 @@ class Bare:
         for addr in (locate, get_rng, output):
             self.uc.mem_write(addr, struct.pack("<I", 0xD65F03C0))
             self.uc.hook_add(UC_HOOK_CODE, trap, begin=addr, end=addr)
-        return {23: system, 24: boot}
+        return system, boot
 
     def written(self, name: str, *args: int) -> list[tuple[int, int]]:
         """Merged address ranges written during one call."""
@@ -191,11 +191,10 @@ class Bare:
     def reset(self) -> None:
         self.brk = HEAP + 0x1000
 
-    def call(self, name: str, *args: int, limit: int = 400_000_000, regs: dict[int, int] | None = None) -> int:
+    def call(self, name: str, *args: int, limit: int = 400_000_000) -> int:
         """x0 after calling `name`. Every callee-saved register starts as a known value and must come back unchanged."""
         uc = self.uc
         want = {i: 0xDEAD0000_00000000 | i for i in range(31)}
-        want.update(regs or {})
         for i in range(31):
             uc.reg_write(self.xreg(i), want[i])
         for i, a in enumerate(args):

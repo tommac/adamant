@@ -1,0 +1,44 @@
+; ---- the kernel from its first step on ----
+; metal/uefi.bfc has ended the firmware, and metal/steps.bfc masked every exception and took the kernel's own stack. Nothing here ever returns.
+; What it can't start without:
+fn need(B Bytes)->I:(if $0 0 (let ((_a (@say $1))) (@step.halt)))
+; a stage of the start is done: stage, its bits, did it work?
+fn stage(I I I)->I:(@p8 (@ST_OS_WORD) (@bf.os_boot_advance (@s8 (@ST_OS_WORD)) $0 $1 $2))
+fn line()->I:(@say b"0d0a00")      ; it says 
+; The image has the checked code as records that this very code turns into instructions (kernel/emit): first the one that Lean has checked does it, then the one that it made. Both have to be
+; what stands in the image, byte for byte; the second one runs from here on. $0 = the next byte, $1 = bytes, $2 = where it goes in region 7
+fn gen.make(I I I)->B ~ 0:
+  (if (>= $0 $1) true (let ((w (band (@bf.emit (@img.4 (w+ (@at.ops_begin) $0)) (shr $0 2)) 0xFFFFFFFF)) (_a (@w4 7 (w+ $2 $0) w))) (if (== w 0) false (@gen.make (w+ $0 4) $1 $2))))
+fn gen.lines(I I)->I ~ 0:(if (<= $1 0) 0 (let ((_a (@msr (@W.cvau) $0))) (@gen.lines (w+ $0 64) (- $1 64))))
+fn generation(I)->I:
+  (let ((n (w- (@at.kernel_end) (@at.kernel_begin))) (ok (@gen.make 0 n $0)) (_a (@cpu 0)) (_b (@need (if ok (@img.same 7 $0 (@at.kernel_begin) n) false) b"4600")) (p (@va 7 $0 n))      ; it says F
+        (_c (@gen.lines p n)) (_d (@cpu 0)) (_e (@cpu 11)) (_f (@cpu 0)) (_g (@cpu 1))) (@p8 (@CPU_X20) (w- p (@at.kernel_begin))))
+; The generated code is written and then executed under the firmware's map: WXN, bit 19, has to be off until the kernel's own is in place. HVC would come back to its own EL2.
+fn class.open(I)->I:
+  (let ((_a (if (== $0 2) (let ((_b (@msr (@W.sctlr2) (band (@mrs (@R.sctlr2)) -0x80001)))) (@p4 (@ST_PSCI_USE_HVC) 0)) (@msr (@W.sctlr) (band (@mrs (@R.sctlr)) -0x80001))))) (@cpu 1))
+fn kernel.main()->I:
+  (let ((_a (@wipe 0 (@ST_ROOM) 0x400)) (c (@boot.class)) (_b (@p4 (@CPU_ENTRY_CLASS) c)) (_c (@need (!= c 0) b"5b4641494c5d206669726d7761726520646964206e6f742068616e64206f76657220617420454c31206f7220454c32207769746820746865204d4d55206f6e3b206e6f74207374617274696e670d0a00")) (_d (@class.open c))      ; it says [FAIL] firmware did not hand over at EL1 or EL2 with the MMU on; not starting
+        (hz (@mrs (@R.cntfrq))) (_e (@p8 (@ST_TIMER_HZ) (if (== hz 0) 1000000000 hz))) (_f (@p8 (@ST_BOOT_TICKS) (@now)))      ; the firmware did not set it: 1 GHz as from Armv8.6 on; on a slower counter every wait is longer
+        (_g (@generation 0)) (_h (@generation 0x40000)) (_i (@p8 (@ST_OS_WORD) (bor (band (@bf.os_initial) -0xF0000001) (shl (@least (@s4 (@ST_SMP_CORES)) 15) 28)))))
+    (@kernel.walls c))
+; Page tables, W^X and EL1. The vectors go in first where they can, so a mistake here is reported. Then the vectors, and the barrier around EL0 that they enforce.
+fn no.tables()->Bytes:b"5b4641494c5d2074686520575e582070616765207461626c657320617265206e6f7420696e20666f7263653b206e6f74207374617274696e670d0a00"      ; it says [FAIL] the W^X page tables are not in force; not starting
+fn kernel.walls(I)->I:
+  (let ((_a (@need (!= (@out.el0_prepare_code) 0) b"5b4641494c5d2074686520736572766963652068616e646c657220636f64652063616e6e6f74206265206d6f76656420746f20454c303b206e6f74207374617274696e670d0a00")) (_b (if (== $0 1) (@out.cpu_init_el1) 0))      ; it says [FAIL] the service handler code cannot be moved to EL0; not starting
+        (_c (@need (!= (@out.mmu_init_strict_wx) 0) (@no.tables))) (_d (@stage 1 2 1)) (_e (@need (!= (@out.exceptions_init) 0) (@no.tables))) (_f (@out.el0_self_test)) (_g (@out.prog_init)) (_h (@stage 2 4 1))
+        (k (@asm.crypto_boot_init)) (_i (@need (!= k 0) b"4600")) (_j (@stage 6 96 k)))      ; it says F
+    (@kernel.disk))
+; The console says what runs. Which image this is: SHA-256 of all its loaded bytes, `payload_sha256` in proof/build_record.json. It has no relocations, so what is in memory is what was built.
+; Every volume it writes carries this value under the MAC, and the program names it on the console.
+fn kernel.disk()->I:
+  (let ((_a (@say b"4144414d414e542d4f532f312e322041524d3634205a45524f2d5348454c4c0d0a535b424f4f545d2047454e313d4f4b2047454e323d524f2b58204d4d555f57583d312043525950544f5f504f53543d4f4b20464143544f54554d3d454432353531392028304220432c2030422052757374290d0a00")) (i (@at._start))      ; it says ADAMANT-OS/1.2 ARM64 ZERO-SHELLS[BOOT] GEN1=OK GEN2=RO+X MMU_WX=1 CRYPTO_POST=OK FACTOTUM=ED25519 (0B C, 0B Rust)
+        (_b (@out.prog_image_sha256 i (w- (@at.image_data_end) i) (@va 0 (@ST_IMAGE_SHA256) 32)))
+        (_c (if (== (@s4 (@CPU_EL0_READY)) 0) (@say b"5b5741524e5d20454c302069736f6c6174696f6e206661696c6564206974732073656c662d746573743a206465706c6f7965642073657276696365732077696c6c206e6f742072756e0d0a00") 0)) (_d (@stage 4 8 (@out.nvme_init)))      ; it says [WARN] EL0 isolation failed its self-test: deployed services will not run
+        (_e (@say b"77785f707465733d00")) (_f (@con.dec (@s4 (@ST_MMU_PTE_CHECKED)))) (_g (@line)) (_h (@out.prog_storage)) (_i (@out.prog_boot)) (e (@out.ena_init)) (_j (@stage 5 16 e)) (_k (if (== e 0) 0 (@kernel.net)))      ; it says wx_ptes=
+        (_l (@say b"5b504f5254414c5d204c49564520544c5331333d3a34343320485454503d3a3830204143503d2f5f616370204d43503d2f6d6370205348454c4c3d4e4f4e450d0a00")))      ; it says [PORTAL] LIVE TLS13=:443 HTTP=:80 ACP=/_acp MCP=/mcp SHELL=NONE
+    (@out.os_main_loop))
+fn kernel.net()->I:
+  (let ((_a (@say b"5b454e415d206d61633d00")) (_b (@con.mac 0)) (_c (@line)) (_d (@out.net_boot_bringup)) (_e (@out.prog_tell_id)) (_f (@say b"5b4e45545d20697076343d00")) (_g (@con.ip (@s4 (@ST_OUR_IP)))) (_h (@say b"2067773d00")) (_i (@con.ip (@s4 (@ST_GW_IP))))      ; it says [ENA] mac= | [NET] ipv4= | gw=
+        (_j (@say b"206969643d00")) (_k (@con.text (@va 0 (@ST_IID_STR) 1))) (_l (@line)))      ; it says iid=
+    (if (!= (@s4 (@ST_OUR_IP)) 0) 0      ; no address: what became of the frames that arrived?
+      (let ((_m (@say b"5b4e45545d206e6f20616464726573733a206672616d65733d00")) (_n (@con.dec (@s8 (@ST_RX_PKTS)))) (_o (@say b"20726566757365643d00")) (_p (@con.dec (@s4 (@ST_ENA_RX_DROPS)))) (_q (@say b"206261645f636865636b73756d3d00")) (_r (@con.dec (@s4 (@ST_L4_CSUM_BAD))))) (@line))))      ; it says [NET] no address: frames= | refused= | bad_checksum=

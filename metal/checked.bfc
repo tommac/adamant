@@ -53,10 +53,55 @@ fn asm.crypto_random(I I)->I:(w+ (w* (w+ (w* 8142 31) $0) 31) $1)
 fn asm.tls13_session_reset(I)->I:(w+ (w* 8143 31) $0)
 fn asm.tls13_goodbye(I I I I)->I:(w+ (w* (w+ (w* (w+ (w* (w+ (w* 8144 31) $0) 31) $1) 31) $2) 31) $3)
 fn asm.tls13_on_tcp_data(I I I I)->I:(w+ (w* (w+ (w* (w+ (w* (w+ (w* 8145 31) $0) 31) $1) 31) $2) 31) $3)
-fn asm.http_check_complete(I I)->I:(w+ (w* (w+ (w* 8146 31) $0) 31) $1)
-fn asm.beacon_handle_http(I I I I)->I:(w+ (w* (w+ (w* (w+ (w* (w+ (w* 8147 31) $0) 31) $1) 31) $2) 31) $3)
-fn asm.http_say_busy(I)->I:(w+ (w* 8148 31) $0)
-fn asm.prog_tell_id()->I:8149
-fn asm.uart_puts(I)->I:(w+ (w* 8150 31) $0)
-fn asm.psci_power_call(I)->I:(w+ (w* 8151 31) $0)
-fn asm.job_slice()->I:8152
+fn bf.mmu_wx_valid(I)->I:(w+ (w* 8152 31) $0)
+fn bf.mmu_pte_attr(I)->I:(w+ (w* 8153 31) $0)
+fn bf.mmu_active_ok(I I I I)->I:(w+ (w* (w+ (w* (w+ (w* (w+ (w* 8154 31) $0) 31) $1) 31) $2) 31) $3)
+fn bf.fw_region_kind(I I)->I:(w+ (w* (w+ (w* 8155 31) $0) 31) $1)
+fn at.metal_blob()->I:8158
+fn at.program_begin()->I:8159
+fn at.program_end()->I:8160
+fn at.sources_after()->I:8161
+fn bf.psci_fn_id(I)->I:(w+ (w* 8200 31) $0)
+fn bf.exc_classify(I I I I)->I:(w+ (w* (w+ (w* (w+ (w* (w+ (w* 8201 31) $0) 31) $1) 31) $2) 31) $3)
+fn bf.sched_should_preempt(I I I)->I:(w+ (w* (w+ (w* (w+ (w* 8202 31) $0) 31) $1) 31) $2)
+fn bf.prog_event(I I)->I:(w+ (w* (w+ (w* 8203 31) $0) 31) $1)
+fn bf.prog_overtime(I I I I)->I:(w+ (w* (w+ (w* (w+ (w* (w+ (w* 8204 31) $0) 31) $1) 31) $2) 31) $3)
+fn bf.prog_inside(I I I I)->I:(w+ (w* (w+ (w* (w+ (w* (w+ (w* 8205 31) $0) 31) $1) 31) $2) 31) $3)
+fn bf.prog_lba(I I)->I:(w+ (w* (w+ (w* 8206 31) $0) 31) $1)
+fn bf.prog_site(I I I)->I:(w+ (w* (w+ (w* (w+ (w* 8207 31) $0) 31) $1) 31) $2)
+fn bf.prog_disk(I I)->I:(w+ (w* (w+ (w* 8208 31) $0) 31) $1)
+fn bf.job_event(I I)->I:(w+ (w* (w+ (w* 8209 31) $0) 31) $1)
+fn bf.job_admit(I I I I)->I:(w+ (w* (w+ (w* (w+ (w* (w+ (w* 8210 31) $0) 31) $1) 31) $2) 31) $3)
+fn bf.efi_unix(I I)->I:(w+ (w* (w+ (w* 8211 31) $0) 31) $1)
+fn bf.cow_boot_plan(I I I)->I:(w+ (w* (w+ (w* (w+ (w* 8212 31) $0) 31) $1) 31) $2)
+fn bf.tcp_keep(I I I)->I:(w+ (w* (w+ (w* (w+ (w* 8213 31) $0) 31) $1) 31) $2)
+fn asm.crypto_dit_on()->I:8214
+fn asm.ed25519_scalarbase(I I)->I:(w+ (w* (w+ (w* 8216 31) $0) 31) $1)
+fn asm.crypto_ed25519_sign(I I I I I)->I:(w+ (w* (w+ (w* (w+ (w* (w+ (w* (w+ (w* 8217 31) $0) 31) $1) 31) $2) 31) $3) 31) $4)
+fn asm.crypto_p256_pubkey(I I)->I:(w+ (w* (w+ (w* 8218 31) $0) 31) $1)
+fn asm.ecdsa_p256_sign(I I I I I I)->I:(w+ (w* (w+ (w* (w+ (w* (w+ (w* (w+ (w* (w+ (w* 8219 31) $0) 31) $1) 31) $2) 31) $3) 31) $4) 31) $5)
+fn asm.crypto_p256_build_selfsigned_cert()->I:8220
+fn asm.sha256_init(I)->I:(w+ (w* 8221 31) $0)
+fn asm.sha256_update(I I I)->I:(w+ (w* (w+ (w* (w+ (w* 8222 31) $0) 31) $1) 31) $2)
+fn asm.sha256_final(I I)->I:(w+ (w* (w+ (w* 8223 31) $0) 31) $1)
+fn at.kernel_begin()->I:8224
+fn at.kernel_end()->I:8225
+fn at.default_cow_begin()->I:8226
+fn at.default_cow_end()->I:8227
+fn at.jobs_begin()->I:8228
+fn at.jobs_end()->I:8229
+fn at.sources_begin()->I:8230
+fn at.sources_end()->I:8231
+fn at.job_tools()->I:8232
+fn at._start()->I:8233
+fn at.image_data_end()->I:8234
+fn bf.cpu_entry_class(I I I)->I:(w+ (w* (w+ (w* (w+ (w* 8301 31) $0) 31) $1) 31) $2)
+fn bf.emit(I I)->I:(w+ (w* (w+ (w* 8302 31) $0) 31) $1)
+fn bf.os_initial()->I:8303
+fn asm.crypto_boot_init()->I:8304
+fn asm.crypto_scrub_stack()->I:8305
+fn asm.crypto_hkdf_extract(I I I I)->I:(w+ (w* (w+ (w* (w+ (w* (w+ (w* 8306 31) $0) 31) $1) 31) $2) 31) $3)
+fn asm.crypto_hmac_sha256(I I I I I)->I:(w+ (w* (w+ (w* (w+ (w* (w+ (w* (w+ (w* 8307 31) $0) 31) $1) 31) $2) 31) $3) 31) $4)
+fn asm.crypto_eq32(I I)->I:(w+ (w* (w+ (w* 8308 31) $0) 31) $1)
+fn at.ops_begin()->I:8309
+fn at.image_end()->I:8310

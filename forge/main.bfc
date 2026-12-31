@@ -22,7 +22,7 @@ fn m_rest([S] I [S])->[S]:(list_push $0 (get_or $2 $1 ""))
 ; For tests: the word of each instruction alone, or -1
 fn m_one(Bytes Sm)->Bytes:
   (let ((o (@e_ops (map_new S (* I I)) (.1 $1) 1 (list_new Op)))) (bytes_concat $0 (str_to_bytes (str_concat (i64_to_str (if (!= (.1 o) "") -1 (@e_ins (@a_name (@a_tk (.1 $1) 0)) (.0 o) 4096))) "\n"))))
-; The programs that run as jobs (../hal/arm64/jobs.S): "ADMJ", how many, place and length of each, filled up to a page; then each from a page of its own on
+; The programs that run as jobs (../metal/jobs.bfc): "ADMJ", how many, place and length of each, filled up to a page; then each from a page of its own on
 fn m_page(Bytes)->Bytes:(bytes_concat $0 (fold (range 0 (band (- 0 (bytes_len $0)) 4095)) b"" @m_zero))
 fn m_zero(Bytes I)->Bytes:(bytes_concat $0 b"00")
 type Tl = (* Bytes Bytes)

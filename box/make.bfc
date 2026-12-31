@@ -69,7 +69,7 @@ fn mk_tools(Mk)->(+ S Mk):
         (r (@merge (@x_f $0 "toolchain/native_rt.bfc") (@x_f $0 "bare/rt.bfc"))?) (m5 (@mk_try "native_rt.bf" (@mk_compile m4 "native_rt.bf" r))?)
         (n (@merge (@x_f $0 "toolchain/native.bfc") (@x_f $0 "bare/target.bfc"))?) (g (@merge n (fold (@mk_all $0 "forge ") b"" @mk_join $0))?)
         (m6 (@mk_try "forge.bf" (@mk_compile m5 "forge.bf" (@mk_named g (str_to_bytes "!bf2 native") (str_to_bytes "!bf2 forge") 0)))?)
-        (q (@merge (@x_f $0 "toolchain/native.bfc") (@x_f $0 "metal/target.bfc"))?)
+        (q (@merge (@x_f $0 "toolchain/native.bfc") (@x_join (list Bytes (@x_f $0 "metal/target.bfc") b"0a" (@x_f $0 "metal/steps.bfc") b"0a" (@x_f $0 "metal/names.bfc"))))?)
         (ma (@mk_try "metalc.bf" (@mk_compile m6 "metalc.bf" (@mk_named q (str_to_bytes "!bf2 native") (str_to_bytes "!bf2 metalc") 0)))?)
         (m7 (@mk_try "box.bf" (@mk_compile ma "box.bf" (fold (@mk_all $0 "box ") b"" @mk_join $0)))?)
         (m8 (@mk_try "box.img" (@mk_native m7 "box.img" "box.bf" "fs.read" b""))?))

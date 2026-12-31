@@ -53,7 +53,7 @@ fn imds.done()->I:
       (let ((_a (@p4 (@ST_IID_LEN) n)) (_b (@w1 0 (w+ (@ST_IID_STR) n) 0)) (_c (@move 0 (@ST_IID_STR) 0 (@ST_IMDS_BUF) n)) (_d (@imds.forget)) (_e (@live 1)))
         (if (== (@s4 (@ST_IMDS_SETTLED)) 0) (@p4 (@ST_IMDS_SETTLED) 1)
           ; the [NET] line of this start was printed without it
-          (let ((_f (@asm.prog_tell_id)) (_g (@say b"5b4e45545d206969643d00")) (_h (@asm.uart_puts (@va 0 (@ST_IID_STR) 1)))) (@say b"0d0a00"))))
+          (let ((_f (@out.prog_tell_id)) (_g (@say b"5b4e45545d206969643d00")) (_h (@con.text (@va 0 (@ST_IID_STR) 1)))) (@say b"0d0a00"))))
       (let ((_i (@p4 (@ST_IMDS_TOK_LEN) n)) (_j (@move 0 (@ST_IMDS_TOK_STR) 0 (@ST_IMDS_BUF) n))) (if (== (@s4 (@ST_IMDS_TRIES)) 0) (@imds.failed 3) (@imds.open 2)))))
 ; The next step if one is due; it never waits. It is asked during the start and later by net.timers: the service can refuse or fail while a machine starts, so it is asked until
 ; the id is known or ST_IMDS_TRIES connections are used up.

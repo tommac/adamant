@@ -1,7 +1,7 @@
 !bf2 box
 ; ============================================================================
 ; The workbench of the machine: BAIFAI's own compiler, prover and interpreters, linked into a program without an operating system. The supervisor
-; runs it as a job (../hal/arm64/jobs.S): one task in, one answer out, fixed memory and time, and nothing else within reach.
+; runs it as a job (../metal/jobs.bfc): one task in, one answer out, fixed memory and time, and nothing else within reach.
 ;
 ; Task and answer are files, one after another: length of the name (4 bytes, low first), name, length of the content, content. The file "!" says what to do.
 ; An answer starts with a zero byte, or with 1 and the reason, as JSON.

@@ -7,10 +7,10 @@
 ;   10 trap, what the collector did: ends this run, the image is entered again with that number   11 the state is lost: entered again with 0
 ;   12 trap: the message that was taken gets no other answer   13 -> blocks of the disk   14 status: the program has ended
 ;   16 address, length: the rollback floor, which the supervisor keeps apart from the disk   17 block, address, length: is this what the disk has there?
-;   19 number of a program, address and length of its task, seconds | what stands before it << 32: starts it as a job (hal/arm64/jobs.S)   20 address, 64, us: what
+;   19 number of a program, address and length of its task, seconds | what stands before it << 32: starts it as a job (metal/jobs.bfc)   20 address, 64, us: what
 ;   the job is at, once it has ended or after that time
 ;   21 address, length, from where: that part of its answer   22 ends it
-;   18 what, address, length, address -> length of a public key or a signature that is made in constant time (hal/arm64/program.S, prog_op_sign)
+;   18 what, address, length, address -> length of a public key or a signature that is made in constant time (metal/program.bfc, pr.sign)
 ;   15 address and length of a name, address and room for its value -> length of the value: what the supervisor says about this run, as "@env:" elsewhere
 ; A block has 4096 bytes; a length that isn't divisible by that is filled up with zeros when it is written.
 ;

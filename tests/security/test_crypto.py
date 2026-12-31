@@ -462,8 +462,7 @@ def test_m11_symmetric_primitives_and_tag_checks_are_constant_time():
 def collect(rng, rndr=None) -> tuple[int, Bare]:
     b = Bare(seed=None, rndr=rndr)
     b.poke("ST_ENTROPY_POOL", b"\xcc" * 64)
-    regs = b.firmware(rng)
-    return b.call("uefi_collect_entropy", regs=regs), b
+    return b.call("uefi_collect_entropy", *b.firmware(rng)), b
 
 
 def counting(seed: int):

@@ -1,0 +1,146 @@
+; What compiled code can't say about itself, for metal/target.bfc: how the block begins, the exception vectors, and the few sequences of instructions that change the stack, the level or
+; the page tables under the code that runs. Each instruction is made by a function that takes its registers and its offset. No list of numbers is copied from elsewhere.
+; Registers: 28 = STATE, 27 = constants, 26 = table of the functions outside, 25 = end of the stack (see target.bfc). 31 is the zero register or, in a sum, the stack pointer.
+
+; ---- instructions ----
+; address of a pair of 64-bit registers: base $2, offset $3 (a multiple of 8, -512 .. 504)
+fn i.pair(I I I I I)->I:(bor $4 (bor (shl (band (shr $3 3) 127) 15) (bor (shl $1 10) (bor (shl $2 5) $0))))
+fn i.stp(I I I I)->I:(@i.pair $0 $1 $2 $3 0xA9000000)
+fn i.ldp(I I I I)->I:(@i.pair $0 $1 $2 $3 0xA9400000)
+; the base goes down by $3 first | goes up by $3 afterwards
+fn i.push(I I I I)->I:(@i.pair $0 $1 $2 (- 0 $3) 0xA9800000)
+fn i.pop(I I I I)->I:(@i.pair $0 $1 $2 $3 0xA8C00000)
+; a pair of 128-bit registers, offset a multiple of 16
+fn i.stq(I I I I)->I:(@i.pair $0 $1 $2 (shr $3 1) 0xAD000000)
+fn i.ldq(I I I I)->I:(@i.pair $0 $1 $2 (shr $3 1) 0xAD400000)
+; one register: register, base, offset
+fn i.str(I I I)->I:(bor 0xF9000000 (bor (shl (shr $2 3) 10) (bor (shl $1 5) $0)))
+fn i.ldr(I I I)->I:(bor 0xF9400000 (bor (shl (shr $2 3) 10) (bor (shl $1 5) $0)))
+fn i.strw(I I I)->I:(bor 0xB9000000 (bor (shl (shr $2 2) 10) (bor (shl $1 5) $0)))
+fn i.ldrw(I I I)->I:(bor 0xB9400000 (bor (shl (shr $2 2) 10) (bor (shl $1 5) $0)))
+; register $0 = register $1 + $2, + $2 pages, - $2; either may be the stack pointer
+fn i.add(I I I)->I:(bor 0x91000000 (bor (shl $2 10) (bor (shl $1 5) $0)))
+fn i.addp(I I I)->I:(bor 0x91400000 (bor (shl $2 10) (bor (shl $1 5) $0)))
+fn i.subp(I I I)->I:(bor 0xD1400000 (bor (shl $2 10) (bor (shl $1 5) $0)))
+fn i.sub(I I I)->I:(bor 0xD1000000 (bor (shl $2 10) (bor (shl $1 5) $0)))
+fn i.mov(I I)->I:(bor 0xAA0003E0 (bor (shl $1 16) $0))
+fn i.set(I I)->I:(bor 0xD2800000 (bor (shl $1 5) $0))
+; register $0 without bit $1: AND with ones that are turned until the zero stands there
+fn i.clear(I I)->I:(bor 0x9240F800 (bor (shl (band (- 63 $1) 63) 16) (bor (shl $0 5) $0)))
+fn i.blr(I)->I:(bor 0xD63F0000 (shl $0 5))
+fn i.b(I)->I:(bor 0x14000000 (band $0 0x3FFFFFF))
+fn i.ret()->I:0xD65F03C0
+fn i.eret()->I:0xD69F03E0
+fn i.isb()->I:0xD5033FDF
+fn i.dsbn()->I:0xD503379F
+fn i.wfe()->I:0xD503205F
+fn i.wfi()->I:0xD503207F
+fn i.icall()->I:0xD508751F
+fn i.tlb1()->I:0xD508871F
+; every translation of EL1, seen from EL2 | all exceptions off
+fn i.tlbe1()->I:0xD50C879F
+fn i.mask()->I:0xD5034FDF
+; a register of the processor by its five numbers: into register $5, and from it
+fn i.sys(I I I I I)->I:(bor (shl $0 14) (bor (shl $1 11) (bor (shl $2 7) (bor (shl $3 3) $4))))
+fn i.mrs(I I)->I:(bor 0xD5200000 (bor (shl $1 5) $0))
+fn i.msr(I I)->I:(bor 0xD5000000 (bor (shl $0 5) $1))
+fn s.tpidr()->I:(@i.sys 3 0 13 0 4)
+fn s.tpidr0()->I:(@i.sys 3 3 13 0 2)
+fn s.tpidrro()->I:(@i.sys 3 3 13 0 3)
+fn s.sp0()->I:(@i.sys 3 0 4 1 0)
+fn s.elr()->I:(@i.sys 3 0 4 0 1)
+fn s.spsr()->I:(@i.sys 3 0 4 0 0)
+fn s.fpcr()->I:(@i.sys 3 3 4 4 0)
+fn s.fpsr()->I:(@i.sys 3 3 4 4 1)
+fn s.sctlr()->I:(@i.sys 3 0 1 0 0)
+fn s.mair()->I:(@i.sys 3 0 10 2 0)
+fn s.tcr()->I:(@i.sys 3 0 2 0 2)
+fn s.ttbr0()->I:(@i.sys 3 0 2 0 0)
+fn s.ttbr1()->I:(@i.sys 3 0 2 0 1)
+fn s.sp1()->I:(@i.sys 3 4 4 1 0)
+fn s.elr2()->I:(@i.sys 3 4 4 0 1)
+fn s.spsr2()->I:(@i.sys 3 4 4 0 0)
+
+; ---- the block ----
+; $0 code from here to the constants, $1 bytes of the constants, $2 functions that can be called from outside, and last the one that takes exceptions of EL1 and the one that starts.
+; The first instruction is where they all enter, with their number in x17: x19 = STATE is outside what x28 is here. Behind it the table of them; at 0x800 the vectors of EL1, at
+; 0x1000 those of EL2, at 0x1800 what the vectors go on with, and at 0x1900 the entry of the image.
+; The end of the stack is known only for the supervisor's own (WS_STACK_BASE and 8 KiB); on any other, as that of the firmware, it is 0 and never reached.
+fn begin(I I [I])->[I]:
+  (let ((c (list I (@i.push 29 30 31 96) (@i.add 29 31 0) (@i.stp 19 20 31 16) (@i.stp 21 22 31 32) (@i.stp 23 24 31 48) (@i.stp 25 26 31 64) (@i.stp 27 28 31 80) (@i.mov 28 19)
+          0xD1430389 0x910003F9 0xCB09032A 0xF141015F 0x91400929 0x9A9F3139))      ; x9 = x28 - WS_STATE_OFF; x25 = x9 + 0x2000 when sp - x9 is below WS_STACK_TOP, else 0
+        (at (list_len c)) (t (+ at 12))
+        (h (fold $2
+          (@ws c (list I (@adr 27 (- $0 (* 4 at))) (@adr 26 (- (+ $0 $1) (* 4 (+ at 1)))) (@adr 16 (* 4 (- t (+ at 2)))) 0x8B110A10 (@i.blr 16)      ; x16 + 4 * x17
+            (@i.ldp 27 28 31 80) (@i.ldp 25 26 31 64) (@i.ldp 23 24 31 48) (@i.ldp 21 22 31 32) (@i.ldp 19 20 31 16) (@i.pop 29 30 31 96) (@i.ret))) @door))
+        (v (fold (range 0 16) (fold (range 0 (- 512 (list_len h))) h @v.nought) @v.slot)) (w (fold (range 0 16) v @v.slot2)) (l (@ws w (@v.leave))) (n (list_len l))
+        (x (@ws l (list I (@i.mrs 28 (@s.tpidr)) (@i.addp 9 28 (shr (@ST_EXC_STACK_TOP) 12)) (@i.add 31 9 0) (@i.sub 25 9 0xA00)
+      (@adr 27 (- $0 (* 4 (+ n 4)))) (@adr 26 (- (+ $0 $1) (* 4 (+ n 5)))) (@lab 0x14000000 (@n $2 (- (list_len $2) 2)))))))
+    (@v.entry (fold (range 0 (- 0x640 (list_len x))) x @v.nought) $0 $1 (@n $2 (- (list_len $2) 1))))
+; The firmware calls the image here: x0 = ImageHandle, x1 = SystemTable. There is no STATE yet, so x28 is where the one field of it that a call needs (CPU_X20, 0) is on the stack of the
+; firmware, and x2 is room behind it. The stack has no known end. What comes back, comes back to the firmware.
+fn v.entry([I] I I I)->[I]:
+  (let ((r (@ws $0 (list I (@i.push 29 30 31 96) (@i.add 29 31 0) (@i.stp 19 20 31 16) (@i.stp 21 22 31 32) (@i.stp 23 24 31 48) (@i.stp 25 26 31 64) (@i.stp 27 28 31 80)
+        (@i.sub 31 31 224) (@i.stp 31 31 31 0) (@i.add 2 31 16) (@i.sub 28 31 (band (@CPU_X20) 4095)) (@i.subp 28 28 (shr (@CPU_X20) 12)) (@i.set 25 0)))) (n (list_len r)))
+    (@ws r (list I (@adr 27 (- $1 (* 4 n))) (@adr 26 (- (+ $1 $2) (* 4 (+ n 1)))) (@lab 0x94000000 $3)
+      (@i.add 31 31 224) (@i.ldp 27 28 31 80) (@i.ldp 25 26 31 64) (@i.ldp 23 24 31 48) (@i.ldp 21 22 31 32) (@i.ldp 19 20 31 16) (@i.pop 29 30 31 96) (@i.ret))))
+fn v.nought([I] I)->[I]:(@w $0 0)
+; the words $1, and zeros up to 32 of them
+fn v.slotted([I] [I])->[I]:(fold (range 0 (- 32 (list_len $1))) (@ws $0 $1) @v.nought)
+; Vector $1 of EL1: 0 and 4 are a fault of the supervisor itself, 8 is a call or a fault at EL0, 9 an interrupt there. No other one is expected.
+; The stack of the supervisor may be what is broken, so another one is taken before anything is stored.
+fn v.slot([I] I)->[I]:
+  (@v.slotted $0 (case $1 ((8 9) (@v.el0 (- $1 8) (+ (list_len $0) 23))) (_ (list I (@i.set 0 (if (== (band $1 11) 0) 0 1)) (@i.b (- (+ 1536 (list_len (@v.leave))) (+ (list_len $0) 1)))))))
+; EL2 is left once and never entered again.
+fn v.slot2([I] I)->[I]:(@v.slotted $0 (list I (@i.wfe) (@i.b -1)))
+
+; ---- to EL0 and back ----
+; What has to survive a call of compiled code: x25 to x30. It stays on the stack while something else runs, and CPU_SAVED_SP says where.
+fn v.keep()->[I]:(list I (@i.push 29 30 31 48) (@i.stp 25 26 31 16) (@i.stp 27 28 31 32) (@i.add 9 31 0) (@i.str 9 28 (@CPU_SAVED_SP)))
+fn v.back()->[I]:(list I (@i.ldr 9 28 (@CPU_SAVED_SP)) (@i.add 31 9 0) (@i.ldp 27 28 31 32) (@i.ldp 25 26 31 16) (@i.pop 29 30 31 48) (@i.ret))
+fn v.st([I] I)->[I]:(@w $0 (@i.stp (* 2 $1) (+ (* 2 $1) 1) 30 (* 16 $1)))
+fn v.ld([I] I)->[I]:(@w $0 (@i.ldp (* 2 $1) (+ (* 2 $1) 1) 30 (* 16 $1)))
+fn v.stq([I] I)->[I]:(@w $0 (@i.stq (* 2 $1) (+ (* 2 $1) 1) 9 (* 32 $1)))
+fn v.ldq([I] I)->[I]:(@w $0 (@i.ldq (* 2 $1) (+ (* 2 $1) 1) 9 (* 32 $1)))
+; An exception of EL0, kind $0: every register goes to the place that CPU_CTX names. $1 is where the last of these instructions stands.
+fn v.el0(I I)->[I]:
+  (@ws (fold (range 0 14) (list I (@i.push 29 30 31 16) (@i.mrs 30 (@s.tpidr)) (@i.ldr 30 30 (@CPU_CTX))) @v.st)
+    (list I (@i.str 28 30 224) (@i.pop 0 1 31 16) (@i.stp 0 1 30 232) (@i.mrs 28 (@s.tpidr)) (@i.set 0 $0) (@i.b (- 1536 (- $1 1)))))
+; and then what isn't a general register. It goes on behind the call of step.eret, with the kind.
+fn v.leave()->[I]:
+  (@ws (fold (range 0 16) (list I (@i.mrs 9 (@s.sp0)) (@i.str 9 30 (@PRG_SP)) (@i.mrs 9 (@s.elr)) (@i.mrs 10 (@s.spsr)) (@i.stp 9 10 30 (@PRG_PC)) (@i.mrs 9 (@s.fpcr)) (@i.mrs 10 (@s.fpsr))
+    (@i.strw 9 30 (@PRG_FPCR)) (@i.strw 10 30 (+ (@PRG_FPCR) 4)) (@i.add 9 30 (@PRG_V))) @v.stq) (@v.back))
+
+; ---- steps: functions of metal/ whose code stands here. They begin with the label that every function has ----
+fn steps()->[S]:(list S "step.eret" "step.fw" "step.back" "step.kernel" "step.mmu" "step.down" "step.stubs" "step.halt")
+; $1 = where kernel.main begins
+fn step(I I)->[I]:
+  (case $0
+    ; Runs at EL0 what the registers at address x0 say (PRG_*), until an exception: 0 = a call or a fault, 1 = an interrupt.
+    (0 (@ws (fold (range 0 15) (@ws (fold (range 0 16) (@ws (@ws (list I -1) (@v.keep)) (list I (@i.str 0 28 (@CPU_CTX)) (@i.mov 30 0) (@i.add 9 30 (@PRG_V)))) @v.ldq)
+         (list I (@i.ldrw 9 30 (@PRG_FPCR)) (@i.ldrw 10 30 (+ (@PRG_FPCR) 4)) (@i.msr (@s.fpcr) 9) (@i.msr (@s.fpsr) 10) (@i.ldr 9 30 (@PRG_SP)) (@i.msr (@s.sp0) 9)
+           (@i.ldp 9 10 30 (@PRG_PC)) (@i.msr (@s.elr) 9) (@i.msr (@s.spsr) 10))) @v.ld) (list I (@i.ldr 30 30 240) (@i.eret) (@i.dsbn) (@i.isb))))
+    ; Calls the firmware's function at x0 with five arguments. step.back ends the call too, from an exception.
+    (1 (@ws (@ws (@ws (list I -1) (@v.keep)) (list I (@i.mov 16 0) (@i.mov 0 1) (@i.mov 1 2) (@i.mov 2 3) (@i.mov 3 4) (@i.mov 4 5) (@i.blr 16) (@i.mask) (@i.mrs 28 (@s.tpidr)))) (@v.back)))
+    ; Goes on behind the step.eret or step.fw that was left last, with the value x0.
+    (2 (@ws (list I -1 (@i.mrs 28 (@s.tpidr))) (@v.back)))
+    ; The supervisor's own stack, its top and where it may end: from here on kernel.main runs, and nothing before it is ever returned to.
+    (3 (list I -1 (@i.mask) (@i.add 31 0 0) (@i.mov 25 1) (@i.set 29 0) (@i.set 30 0) (@lab 0x14000000 $1)))
+    ; New page tables at EL1: tables, MAIR, TCR, SCTLR. The old and the new ones describe the same memory with different sizes and types, so nothing may be translated between them:
+    ; the MMU goes off, and no data is touched until it is on again.
+    (4 (list I -1 (@i.mrs 9 (@s.sctlr)) (@i.clear 9 0) (@i.clear 9 2) (@i.msr (@s.sctlr) 9) (@i.isb) (@i.msr (@s.mair) 1) (@i.msr (@s.tcr) 2) (@i.msr (@s.ttbr0) 0) (@i.msr (@s.ttbr1) 31) (@i.isb)
+         (@i.tlb1) (@i.icall) (@i.dsbn) (@i.isb) (@i.msr (@s.sctlr) 3) (@i.isb) (@i.ret)))
+    ; From EL2 to EL1, on the same stack, with everything masked and with what the registers of EL1 say by now.
+    (5 (list I -1 (@i.isb) (@i.tlbe1) (@i.icall) (@i.dsbn) (@i.isb) (@i.add 9 31 0) (@i.msr (@s.sp1) 9) (@i.msr (@s.elr2) 30) (@i.set 9 0x3C5) (@i.msr (@s.spsr2) 9) (@i.eret)))
+    ; The code that the self-test runs at EL0. The call gives its place; what stands there is never run at EL1.
+    (6 (@ws (list I -1 (@adr 0 8) (@i.ret)) (@stubs)))
+    ; The end: nothing wakes this processor again.
+    (_ (list I -1 (@i.wfi) (@i.b -1))))
+; What a barrier around EL0 has to stop, each piece at its place EL0_STUB_*. The first one is where they all return to: SVC #0, which means done.
+fn i.svc(I)->I:(bor 0xD4000001 (shl $0 5))
+fn i.or(I I)->I:(bor 0xAA000000 (bor (shl $1 16) (bor (shl $0 5) $0)))
+fn i.fromd(I I)->I:(bor 0x9E660000 (bor (shl $1 5) $0))
+fn v.or([I] I)->[I]:(@w $0 (@i.or 0 (+ $1 1)))
+fn stubs()->[I]:
+  (@ws (fold (range 0 29) (list I (@i.svc 0) (@i.b -1) (@i.ldr 0 0 0) (@i.ret) (@i.str 0 0 0) (@i.ret) (@i.mrs 0 (@s.sctlr)) (@i.ret) (@i.fromd 0 0) (@i.ret) (@i.b 0)) @v.or)      ; the last one: is there anything in a register?
+    (list I (@i.mrs 1 (@s.tpidr0)) (@i.or 0 1) (@i.mrs 1 (@s.tpidrro)) (@i.or 0 1) (@i.ret)))

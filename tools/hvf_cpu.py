@@ -226,6 +226,9 @@ class HvfCpu:
         if insn == 0xD65F03C0:                       # ret
             r[33] = r[30]
             return
+        if insn & 0xFC000000 == 0x14000000:           # b: the first instruction of the image
+            r[33] = addr + 4 * ((insn & 0x1FFFFFF) - (insn & 0x2000000))
+            return
         if insn & 0xFFC00000 == 0xF9400000:           # ldr xt, [xn, #imm]
             base = r[(insn >> 5) & 31]
             r[insn & 31] = struct.unpack("<Q", self.mem_read(base + ((insn >> 10) & 0xFFF) * 8, 8))[0]

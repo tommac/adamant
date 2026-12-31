@@ -6,7 +6,7 @@ WS = WS_ALLOC_BASE
 
 
 def stub(m: Machine, name: str) -> int:
-    return m.syms[name] - m.syms["el0_stubs"]
+    return EQU[name.upper()]
 
 
 def el0(m: Machine, name: str, arg: int = 0) -> tuple[int, int]:
@@ -16,7 +16,7 @@ def el0(m: Machine, name: str, arg: int = 0) -> tuple[int, int]:
     x0 = m.sim.call("el0_enter", arg, 0, 0, stub(m, name))
     if PROGRAM:
         m.sim.cpu.set_sysreg("CPACR_EL1", 3 << 20)
-    return x0, m.sim.call_x1
+    return x0, m.state("CPU_EL0_STATUS")
 
 
 def tables(m: Machine) -> dict[int, int]:

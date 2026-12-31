@@ -1,0 +1,110 @@
+; ---- page tables, and the switch to them ----
+; Four levels, pages of 4 KiB, every address stands for itself. bf.mmu_wx_valid has to allow a descriptor before it is stored. What can't be mapped, installed or read back stops the
+; start: the kernel never runs without W^X. Region 3 is the 256 pages for tables; a table goes by the address of its first byte.
+fn pt.at(I)->I:(w- $0 (@va 3 0 0))
+; a table of zeros, 0 = they are used up
+fn pt.new()->I:
+  (let ((n (@s4 (@ST_PT_NEXT_PAGE))))
+    (if (>= n 256) 0 (let ((_a (@p4 (@ST_PT_NEXT_PAGE) (w+ n 1))) (_b (@wipe 3 (shl n 12) 4096))) (@va 3 (shl n 12) 4096))))
+; the table that the entry at $0 of the region names, made if there is none: its place there, or -1
+fn pt.next(I)->I:
+  (let ((d (@l8 3 $0)))
+    (if (!= d 0) (@pt.at (band d 0xFFFFFFFFF000)) (let ((t (@pt.new))) (if (== t 0) -1 (let ((_a (@w8 3 $0 (bor t 3)))) (@pt.at t))))))
+; where the entry for address $1 stands, in the tables under the one at $0, down to the level whose entries are 1 << $3 bytes
+fn pt.walk(I I I I)->I ~ 0:
+  (let ((e (w+ $0 (shl (band (ushr $1 $2) 511) 3)))) (if (<= $2 $3) e (let ((t (@pt.next e))) (if (< t 0) -1 (@pt.walk t $1 (- $2 9) $3)))))
+; the descriptor $2 for address $1 at level $3. 0 = something else stands there, or no table is left
+fn pt.put(I I I I)->I:
+  (let ((e (@pt.walk (@pt.at $0) $1 39 $3)))
+    (if (< e 0) 0 (let ((o (@l8 3 e))) (if (== o 0) (let ((_a (@w8 3 e $2)) (_b (@p4 (@ST_MMU_PTE_CHECKED) (w+ (@s4 (@ST_MMU_PTE_CHECKED)) 1)))) 1) (if (== o $2) 1 0)))))
+; one page: tables, address, attributes
+fn out.mmu_map_page_4k(I I I)->I:
+  (let ((d (bor $1 $2))) (if (| (!= (ushr $1 48) 0) (== $2 0)) 0 (if (== (@bf.mmu_wx_valid d) 0) 0 (@pt.put $0 $1 d 12))))
+fn pt.pages(I I I I)->I ~ 0:(if (>= $1 $2) 1 (if (== (@out.mmu_map_page_4k $0 $1 $3) 0) 0 (@pt.pages $0 (w+ $1 4096) $2 $3)))
+; the $2 bytes from address $1 on, as memory of kind $3
+fn out.mmu_map_range_checked(I I I I)->I:
+  (let ((e (w+ $1 $2)))
+    (if (| (<= $2 0) (| (< $1 0) (| (< e 0) (> e 0x7FFFFFFFFFFFF000)))) 0 (@pt.pages $0 (band $1 -4096) (band (w+ e 4095) -4096) (@bf.mmu_pte_attr $3))))
+; Registers of a device: address (0 = there is no device), length (0 = the firmware did not say), the most that is used. Without a length nothing is mapped: ena_init, the
+; low-latency queue and nvme_init look at the length before they touch it, and do without the device.
+fn pt.bar(I I I I)->I:(if (| (== $1 0) (== $2 0)) 1 (@out.mmu_map_range_checked $0 $1 (if (| (< $2 0) (> $2 $3)) $3 $2) 4))
+; a part of the workspace: tables, where it starts and ends there, kind
+fn pt.part(I I I I)->I:(@out.mmu_map_range_checked $0 (w+ (@s8 (@ST_WS_BASE)) $1) (w- $2 $1) $3)
+; What is not named here stays unmapped: the guard below the kernel's stack, the first generation of the checked code, and what is around the memory of EL0.
+fn pt.workspace(I)->B:
+  (if (== (@pt.part $0 (@WS_STACK_BASE) (@WS_STACK_TOP) 3) 0) false (if (== (@pt.part $0 (@WS_STAGE2_OFF) (@WS_STATE_OFF) 1) 0) false (if (== (@pt.part $0 (@WS_STATE_OFF) (@WS_NVME_OFF) 3) 0) false
+  (if (== (@pt.part $0 (@WS_NVME_OFF) (@WS_PTABLES_OFF) 7) 0) false (if (== (@pt.part $0 (@WS_PTABLES_OFF) (@WS_EL0_GUARD_LO) 2) 0) false
+  (if (== (@pt.part $0 (@WS_EL0_CODE_OFF) (+ (@WS_EL0_CODE_OFF) (@WS_EL0_CODE_BYTES)) 5) 0) false (if (== (@pt.part $0 (@WS_EL0_STACK_OFF) (+ (@WS_EL0_STACK_OFF) (@WS_EL0_STACK_BYTES)) 6) 0) false
+  (if (== (@pt.part $0 (@WS_EL0_CHECKED_OFF) (+ (@WS_EL0_CHECKED_OFF) (@WS_EL0_CHECKED_BYTES)) 5) 0) false (if (== (@pt.part $0 (@WS_POST_GUARD_OFF) (@WS_KERNEL_END) 3) 0) false
+  (if (== (@pt.part $0 (@WS_PRG_STACK_OFF) (+ (@WS_PRG_STACK_OFF) (@WS_PRG_STACK_BYTES)) 6) 0) false (== (@pt.part $0 (@WS_ARENA_OFF) (+ (@WS_ARENA_OFF) (@WS_ARENA_BYTES)) 6) 1)))))))))))
+; the image: the kernel's part, the program (EL0 reads and executes it, EL1 executes nothing of it), and what stands behind the sources, which are mapped with the jobs
+fn pt.image(I)->B:
+  (let ((b (@s8 (@ST_EFI_IMAGE_BASE))) (p (@at.program_begin)) (q (@at.program_end)) (r (@at.sources_after)) (z (w- (w+ b (@s8 (@ST_EFI_IMAGE_SIZE))) r)))
+    (if (== (@out.mmu_map_range_checked $0 b (w- p b) 1) 0) false (if (== (@out.mmu_map_range_checked $0 p (w- q p) 5) 0) false (if (== z 0) true (== (@out.mmu_map_range_checked $0 r z 1) 1)))))
+fn pt.devices(I)->B:
+  (if (== (@pt.bar $0 (@s8 (@ST_UART_BASE)) 0x1000 0x1000) 0) false (if (== (@pt.bar $0 (@s8 (@ST_NVME_REGS)) (@s8 (@ST_NVME_BAR_LEN)) 0x10000) 0) false
+  (if (== (@pt.bar $0 (@s8 (@ST_ENA_REGS)) (@s8 (@ST_ENA_BAR_LEN)) 0x10000) 0) false (if (== (@pt.bar $0 (@s8 (@ST_ENA_MEM)) (@s8 (@ST_ENA_MEM_LEN)) 0x100000) 0) false
+  (if (== (@pt.bar $0 (@s8 (@ST_GICD)) 0x10000 0x10000) 0) false (== (@pt.bar $0 (@s8 (@ST_GICR)) (@s8 (w+ (@ST_GICR) 8)) (@GICR_RANGE_MAX)) 1))))))
+; What the processor is told. MAIR: 0 = device, 1 = normal memory, 2 = normal and not cached, which is shared with devices. TCR: 48 bits, 4 KiB, walks through the cache, no walks
+; through TTBR1. SCTLR: M, C, I, SA, WXN and the bits that are always one; whatever EL0 could be allowed stays trapped.
+fn el1.mair()->I:0x44FF00
+fn el1.tcr()->I:(let ((r (band (@mrs (@R.mmfr0)) 15))) (bor 0x80803510 (shl (if (< r 5) r 5) 32)))
+fn el1.sctlr()->I:0x30D8180D
+; Leaves EL2 for good. With HCR_EL2.E2H set, which can't be cleared on some processors, the registers of EL1 have other names (EL12), and CPTR_EL2 and CNTHCTL_EL2 another layout.
+fn el2.leave(I)->I:
+  (let ((_a (@msr (@W.hcr2) (bor (band (@mrs (@R.hcr2)) (shl 1 34)) (bor (shl 1 31) (shl 3 40))))) (_b (@cpu 1))      ; EL1 is AArch64, pointer authentication does not trap
+        (_c (@msr (@W.vpidr) (@mrs (@R.midr)))) (_d (@msr (@W.vmpidr) (@mrs (@R.mpidr)))) (_e (@msr (@W.cntvoff) 0))
+        (_f (if (== (band (@mrs (@R.pfr0)) 0xF000000) 0) 0      ; EL1 has the registers of its interrupt controller, and none of them is virtual
+              (let ((_a (@msr (@W.sre2) (bor (@mrs (@R.sre2)) 15))) (_b (@cpu 1))) (@msr (@W.ichhcr) 0))))
+        (_g (@msr (@W.hstr) 0)) (_h (@msr (@W.vttbr) 0)) (v (band (ushr (@mrs (@R.dfr0)) 8) 15))
+        (_i (@msr (@W.mdcr) (if (| (== v 0) (== v 15)) 0 (band (ushr (@mrs (@R.pmcr)) 11) 31))))      ; all event counters
+        (_j (if (== (band (ushr (@mrs (@R.mmfr0)) 56) 15) 0) 0      ; no fine-grained traps
+              (let ((_a (@msr (@W.hfgrtr) 0)) (_b (@msr (@W.hfgwtr) 0)) (_c (@msr (@W.hfgitr) 0)) (_d (@msr (@W.hdfgrtr) 0))) (@msr (@W.hdfgwtr) 0))))
+        (_k (@msr (@W.vbar2) (w+ (@at.metal_blob) 0x1000))))
+    (if (== (band (@mrs (@R.hcr2)) (shl 1 34)) 0)
+      (let ((_a (@msr (@W.cptr) 0x33FF)) (_b (@msr (@W.cnthctl) 3)) (_c (@msr (@W.mair) (@el1.mair))) (_d (@msr (@W.tcr) (@el1.tcr))) (_e (@msr (@W.ttbr0) $0)) (_f (@msr (@W.ttbr1) 0)) (_g (@msr (@W.sctlr) (@el1.sctlr))))
+        (@step.down))
+      (let ((_a (@msr (@W.cptr) (shl 3 20))) (_b (@msr (@W.cnthctl) (shl 3 10))) (_c (@msr (@W.mair12) (@el1.mair))) (_d (@msr (@W.tcr12) (@el1.tcr))) (_e (@msr (@W.ttbr012) $0)) (_f (@msr (@W.ttbr112) 0)) (_g (@msr (@W.sctlr12) (@el1.sctlr))))
+        (@step.down))))
+; Makes the tables, installs them, goes on at EL1 and looks at what the processor holds. 1 only if all of it worked. It is entered at EL1 or EL2 with the firmware's MMU on.
+fn out.mmu_init_strict_wx()->I:
+  (let ((_a (@p4 (@ST_MMU_WX_ACTIVE) 0)) (_b (@p4 (@ST_PT_NEXT_PAGE) 0)) (_c (@p4 (@ST_MMU_PTE_CHECKED) 0)) (t (@pt.new)) (_d (@p8 (@CPU_TTBR) t)))
+    (if (== t 0) 0 (if (! (@pt.image t)) 0 (if (! (@pt.workspace t)) 0 (if (! (@pt.devices t)) 0 (if (== (@jb.tables t) 0) 0
+      (let ((_e (@p4 (@ST_RT_READY) (@rt.map t)))      ; last: if the firmware's memory does not fit, only its variables are lost
+            ; what was written so far has to be visible to walks, to instruction fetches and to devices, whatever type of memory it is from now on
+            (_f (@clean (@s8 (@ST_WS_BASE)) (@WS_ZERO_BYTES))) (_g (@clean (@s8 (@ST_EFI_IMAGE_BASE)) (@s8 (@ST_EFI_IMAGE_SIZE))))
+            (_h (if (== (@s4 (@CPU_ENTRY_CLASS)) 2) (@el2.leave t) (@step.mmu t (@el1.mair) (@el1.tcr) (@el1.sctlr)))) (_i (@out.cpu_init_el1))
+            (ok (@bf.mmu_active_ok (@mrs (@R.sctlr)) (bxor (@mrs (@R.ttbr0)) t) (bxor (@mrs (@R.tcr)) (@el1.tcr)) (bxor (@mrs (@R.mair)) (@el1.mair)))) (r (if (== (@mrs (@R.current)) 4) (band ok 0xFFFFFFFF) 0)) (_j (@p4 (@ST_MMU_WX_ACTIVE) r)))
+        r)))))))
+
+; ---- the firmware's memory that outlives it: code and data of its services ----
+; The regions that rt.capture found, in the tables $0. 1 = the variables can be written while the machine runs
+fn rt.map1(I I I)->I ~ 0:
+  (if (== $1 0) $2
+    (let ((at (w+ (@ST_RT_REGIONS) (shl (w- (@s4 (@CPU_RT_COUNT)) $1) 4))) (d (@l8 0 at)) (k (band d 7)) (b (band d -8)) (n (shl (@l8 0 (w+ at 8)) 12)) (w (@s8 (@ST_WS_BASE))))
+      (if (& (< b (w+ w (@WS_BYTES))) (> (w+ b n) w)) 0      ; never inside the workspace, whose unmapped pages are guards
+        (if (== (@out.mmu_map_range_checked $0 b n k) 0) 0
+          (let ((s (w- (@s8 (@ST_RT_SETVAR)) b))) (@rt.map1 $0 (- $1 1) (if (& (== k 1) (& (>= s 0) (< s n))) 1 $2)))))))      ; its own address is in memory that can be executed
+fn rt.map(I)->I:(@rt.map1 $0 (@s4 (@CPU_RT_COUNT)) 0)
+; keeps the EFI memory descriptor at $0. 0 = it may not be mapped, or the list is full
+fn rt.add(I)->I:
+  (let ((k (@bf.fw_region_kind (@fw.r4 $0) (@fw.r8 (w+ $0 32)))) (b (@fw.r8 (w+ $0 8))) (n (@fw.r8 (w+ $0 24))) (c (@s4 (@CPU_RT_COUNT))))
+    (if (| (== k 0) (| (!= (band b 4095) 0) (| (== n 0) (| (!= (ushr n 36) 0) (>= c (@RT_REGIONS_MAX)))))) 0
+      (let ((at (w+ (@ST_RT_REGIONS) (shl c 4))) (_a (@w8 0 at (bor b k))) (_b (@w8 0 (w+ at 8) n)) (_c (@p4 (@CPU_RT_COUNT) (w+ c 1)))) 1)))
+fn rt.is(I)->B:(let ((t (@fw.r4 $0))) (| (== t 5) (== t 6)))
+; The memory map: place, end, size of a descriptor, pages of code and data so far. How many pages they have, or -1. Regions of devices are kept at once.
+fn rt.count(I I I I)->I ~ 0:
+  (if (> (w+ $0 $2) $1) $3
+    (if (>= (@fw.r8 (w+ $0 32)) 0) (@rt.count (w+ $0 $2) $1 $2 $3)
+      (if (@rt.is $0) (@rt.count (w+ $0 $2) $1 $2 (w+ $3 (@fw.r8 (w+ $0 24)))) (if (== (@rt.add $0) 0) -1 (@rt.count (w+ $0 $2) $1 $2 $3)))))
+; one table of the firmware's: how many are left, place of the list, its name in two halves. 0 = it has none
+fn fw.table(I I I I)->I ~ 0:(if (== $0 0) 0 (if (& (== (@fw.r8 $1) $2) (== (@fw.r8 (w+ $1 8)) $3)) (@fw.r8 (w+ $1 16)) (@fw.table (- $0 1) (w+ $1 24) $2 $3)))
+; The table of attributes: place, how many are left, size of one, pages that are still to come
+fn rt.parts(I I I I)->B ~ 0:(if (== $1 0) (== $3 0) (if (! (@rt.is $0)) false (if (== (@rt.add $0) 0) false (@rt.parts (w+ $0 $2) (- $1 1) $2 (w- $3 (@fw.r8 (w+ $0 24)))))))
+; Between GetMemoryMap and ExitBootServices: the map, its size, the size of a descriptor, the system table. The map names the regions; only the table of attributes says which part
+; is code and which is data. Without it, or if the two disagree on how much there is, nothing is kept and the kernel runs without the variables. The firmware sees no change.
+fn out.uefi_capture_runtime(I I I I)->I:
+  (let ((_a (@p4 (@CPU_RT_COUNT) 0)) (_b (@p8 (@ST_RT_SETVAR) 0)) (n (if (< $2 40) -1 (@rt.count $0 (w+ $0 $1) $2 0)))
+        (t (if (< n 0) 0 (@fw.table (@fw.r8 (w+ $3 0x68)) (@fw.r8 (w+ $3 0x70)) 0x469F26EBDCFA911D 0x201246DCB73820A2)))      ; dcfa911d-26eb-469f-a220-38b7dc461220
+        (ok (if (== t 0) false (let ((z (@fw.r4 (w+ t 8)))) (if (< z 40) false (@rt.parts (w+ t 16) (@fw.r4 (w+ t 4)) z n)))) ) (r (if ok (@fw.r8 (w+ $3 0x58)) 0)))
+    (if (== r 0) (@p4 (@CPU_RT_COUNT) 0) (@p8 (@ST_RT_SETVAR) (@fw.r8 (w+ r 0x58)))))

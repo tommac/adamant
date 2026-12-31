@@ -3113,3 +3113,147 @@ tbl_x509_p256_tbs_tmpl:
     .byte 0x04,0x7f,0x00,0x00,0x01
 
 .section .text.boot,"ax"
+
+// --- the generator that every key, nonce and token comes from. metal/uefi.bfc seeds it while the firmware is there. ---
+.equ ENT_RNDR_TRIES,        1024            // attempts per RNDR word
+
+// Fill x0[0..x1) with random bytes. Clobbers x0-x17.
+// ChaCha20 with fast key erasure: the first 32 bytes of each keystream replace the key before any output leaves, so
+// memory read later says nothing about earlier output. Each call also mixes in RNDR where the CPU has it. Without a
+// seed the machine stops: there is no predictable fallback.
+crypto_random:
+    sub  sp, sp, #160
+    stp  x29, x30, [sp, #0]
+    stp  x22, x23, [sp, #16]
+    str  x24, [sp, #32]
+    // [sp + 40 .. 51] zero nonce, [sp + 64 .. 127] keystream block or RNDR words, [sp + 128 .. 159] this call's key
+    ldr  w9, [x19, #ST_DRBG_READY]
+    cmp  w9, #1
+    b.ne crypto_random_halt
+    mov  x22, x0
+    mov  x23, x1
+
+    add  x0, sp, #64
+    mov  x1, #32
+    bl   ent_rndr
+    cbz  w0, 1f
+    add  x0, sp, #64
+    mov  x1, #32
+    bl   crypto_random_mix
+
+1:  mov  x1, #ST_DRBG_KEY
+    add  x1, x19, x1
+    ldp  x9, x10, [x1, #0]
+    stp  x9, x10, [sp, #128]
+    ldp  x9, x10, [x1, #16]
+    stp  x9, x10, [sp, #144]
+    stp  xzr, xzr, [sp, #40]
+    mov  w24, #0
+    bl   random_block
+    mov  x9, #ST_DRBG_KEY
+    add  x9, x19, x9
+    ldp  x10, x11, [sp, #64]
+    stp  x10, x11, [x9, #0]
+    ldp  x10, x11, [sp, #80]
+    stp  x10, x11, [x9, #16]
+    add  x1, sp, #96            // the block's other half is output
+    mov  x2, #32
+2:  cmp  x23, x2
+    csel x2, x23, x2, lo
+    mov  x0, x22
+    add  x22, x22, x2
+    sub  x23, x23, x2
+    bl   mem_copy_bytes
+    cbz  x23, 3f
+    add  w24, w24, #1
+    bl   random_block
+    add  x1, sp, #64
+    mov  x2, #64
+    b    2b
+
+3:  add  x0, sp, #64
+    mov  x1, #96
+    bl   mem_zero_bytes
+    ldr  x24, [sp, #32]
+    ldp  x22, x23, [sp, #16]
+    ldp  x29, x30, [sp, #0]
+    add  sp, sp, #160
+    b    crypto_scrub_stack
+
+random_block:                   // on crypto_random's frame: keystream block w24
+    add  x0, sp, #128
+    mov  w1, w24
+    add  x2, sp, #40
+    add  x3, sp, #64
+    b    crypto_chacha20_block
+
+// Mix x0[0..x1) into the generator: key = HMAC(key, data). Never lowers what the key already holds.
+crypto_random_mix:
+    mov  x3, x1
+    mov  x2, x0
+    mov  x0, #ST_DRBG_KEY
+    add  x0, x19, x0
+    mov  x1, #32
+    mov  x4, x0
+    b    crypto_hmac_sha256
+
+crypto_random_halt:
+    addr x0, str_ent_halt
+    bl   uart_puts
+    b    cpu_halt
+
+// A 32-byte secret for one purpose: x0 = label, x1 = label length, x2 = out32. out = HMAC(fresh 32 random bytes, label)
+crypto_random_key:
+    sub  sp, sp, #80
+    stp  x29, x30, [sp, #0]
+    stp  x22, x23, [sp, #16]
+    str  x24, [sp, #32]
+    mov  x22, x0
+    mov  x23, x1
+    mov  x24, x2
+    add  x0, sp, #48
+    mov  x1, #32
+    bl   crypto_random
+    add  x0, sp, #48
+    mov  x1, #32
+    mov  x2, x22
+    mov  x3, x23
+    mov  x4, x24
+    bl   crypto_hmac_sha256
+    stp  xzr, xzr, [sp, #48]
+    stp  xzr, xzr, [sp, #64]
+    ldr  x24, [sp, #32]
+    ldp  x22, x23, [sp, #16]
+    ldp  x29, x30, [sp, #0]
+    add  sp, sp, #80
+    b    crypto_scrub_stack
+
+// Fill x0[0..x1) (a multiple of 8) from RNDRRS, falling back to RNDR per word.
+// Returns w0 = 1, or 0 when the CPU has no such instructions or they keep failing.
+ent_rndr:
+    mrs  x9, id_aa64isar0_el1
+    lsr  x9, x9, #60
+    cbz  x9, 8f
+1:  cbz  x1, 7f
+    mov  w10, #ENT_RNDR_TRIES
+2:  .inst 0xd53b242b            // mrs x11, RNDRRS; Z is set when no number was available
+    b.ne 3f
+    .inst 0xd53b240b            // mrs x11, RNDR
+    b.ne 3f
+    yield
+    subs w10, w10, #1
+    b.ne 2b
+    b    8f
+3:  str  x11, [x0], #8
+    sub  x1, x1, #8
+    b    1b
+7:  mov  x11, #0
+    mov  w0, #1
+    ret
+8:  mov  w0, #0
+    ret
+
+.section .rodata.boot,"a"
+str_ent_halt:
+    .asciz "[ENTROPY] generator used before it was seeded: halted\r\n"
+.section .text.boot,"ax"

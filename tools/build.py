@@ -85,7 +85,7 @@ MODULES = [
 REQUIRED_TESTS = "tests/required_tests.json"
 # Everything besides the site content that decides what the image is.
 GENERATORS = (
-    "tools/build.py", "tools/forge.py", *forge.SOURCES, "tools/metal.py", metal.TARGET, *metal.SOURCES, "tools/workbench.py", *workbench.SOURCES, *workbench.BAIFAI, "tools/backend.py", "tools/default_fs.py", "tools/pe_efi.py", "tools/site_files.py", "wasm/sync_text.py",
+    "tools/build.py", "tools/forge.py", *forge.SOURCES, "tools/metal.py", *(p for p in metal.TARGET if p not in metal.SOURCES), *metal.SOURCES, "tools/workbench.py", *workbench.SOURCES, *workbench.BAIFAI, "tools/backend.py", "tools/default_fs.py", "tools/pe_efi.py", "tools/site_files.py", "wasm/sync_text.py",
     "tools/artifacts.py", "tools/toolchain.py", "tools/safe_run.py", "toolchain/lock.json", "toolchain/rebuilt.bf",
 )
 # What a build and the checks after it write. Removed first, so that no old result stands beside a new image.

@@ -124,11 +124,12 @@ class UnicornCpu:
     def set_sysreg(self, name: str, value: int) -> None:
         self.regs[name] = value
 
-    def watch(self, erets: list[int], halt: int) -> None:
+    def watch(self, erets: list[int], halts: list[int]) -> None:
         """The instructions that end a run of plain EL1 code."""
         for a in erets:
             self.uc.hook_add(UC_HOOK_CODE, self._stop_with, ("eret",), a, a)
-        self.uc.hook_add(UC_HOOK_CODE, self._stop_with, ("halt",), halt, halt)
+        for a in halts:
+            self.uc.hook_add(UC_HOOK_CODE, self._stop_with, ("halt",), a, a)
 
     # --- system registers
     def _stop_with(self, uc, addr, size, event) -> None:

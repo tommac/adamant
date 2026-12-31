@@ -47,7 +47,7 @@ fn out.idle_sleep(I)->B:
 ; An agent asked for a restart or an end: once the answer has left
 fn power()->I:
   (let ((p (@s4 (@ST_PENDING_POWER_OP))))
-    (if (== p 0) 0 (let ((_a (@p4 (@ST_PENDING_POWER_OP) 0)) (_b (@out.delay_us 5000)) (_c (@tx.reaped))) (@asm.psci_power_call p))))
+    (if (== p 0) 0 (let ((_a (@p4 (@ST_PENDING_POWER_OP) 0)) (_b (@out.delay_us 5000)) (_c (@tx.reaped))) (@out.psci_power_call p))))
 ; the packet $0, when it is its turn
 fn turn(I)->I:
   (let ((w (@s8 (@ST_OS_WORD))) (c (band (ushr w 16) 15)))
@@ -55,7 +55,7 @@ fn turn(I)->I:
 ; rounds with nothing to do, packets, when there last was something to do. A job gets a slice when no packet waits, and after 64 packets even if there is always one more.
 fn round(I I I)->I ~ 0:
   (let ((_a (@tx.reaped)) (_b (@power)) (f (@out.ena_poll_rx)))
-    (if (!= f 0) (let ((n (@now)) (p (w+ $1 1)) (_c (if (== (band p 63) 0) (@asm.job_slice) 0)) (_d (@turn f)) (_e (@rx.refill))) (@round $0 p n))
-      (if (!= (@asm.job_slice) 0) (let ((n (@now)) (_f (@out.tcp_periodic_tick)) (_g (@out.idle_sleep n))) (@round $0 $1 n))
+    (if (!= f 0) (let ((n (@now)) (p (w+ $1 1)) (_c (if (== (band p 63) 0) (@jb.slice) 0)) (_d (@turn f)) (_e (@rx.refill))) (@round $0 p n))
+      (if (!= (@jb.slice) 0) (let ((n (@now)) (_f (@out.tcp_periodic_tick)) (_g (@out.idle_sleep n))) (@round $0 $1 n))
         (let ((c (w+ $0 1)) (_h (if (== (band c 63) 0) (@out.tcp_periodic_tick) 0)) (_i (@out.delay_us 20)) (_j (if (@out.idle_sleep $2) (@out.tcp_periodic_tick) 0))) (@round c $1 $2)))))      ; after a sleep rounds are rare
 fn out.os_main_loop()->I:(@round 0 0 (@now))

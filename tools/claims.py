@@ -98,9 +98,9 @@ def coverage_text(r: dict) -> str:
         f"Of the {v['executable_bytes']} executable bytes in the image, {v['code_bytes']} ({v['proven_percent']}) are BAIFAI functions whose machine code "
         f"Lean has checked against their source. Another {v['program_bytes']} bytes are the program that runs without rights at EL0: storage, credentials, tasks, "
         f"services, HTTP and MCP, written in BAIFAI and compiled by BAIFAI's native compiler. Its machine code is tested, not proven. It calls "
-        f"{v['functions_called_by_program']} of the checked functions instead of having copies of its own. {v['supervisor_bytes']} bytes are the supervisor's drivers for disk and network "
-        f"card, its ARP, IP and TCP, its clock and its main loop, written in BAIFAI too and compiled by the same compiler; they are tested, not proven. The last {v['assembly_bytes']} bytes are "
-        f"handwritten assembly: start-up, exceptions, page tables, TLS with its cryptography, and what runs the program and the jobs. They are tested, not proven. All of these together can reach "
+        f"{v['functions_called_by_program']} of the checked functions instead of having copies of its own. {v['supervisor_bytes']} bytes are the supervisor's: start-up, page tables, "
+        f"exceptions, the drivers for disk and network card, ARP, IP and TCP, the clock, and what runs the program and the jobs, written in BAIFAI too and compiled by the same compiler; they are "
+        f"tested, not proven. The last {v['assembly_bytes']} bytes are handwritten assembly: TLS and its cryptography. They are tested, not proven. All of these together can reach "
         f"{v['functions_reachable']} of the {v['functions']} functions. A theorem about a function says nothing about the code "
         f"that calls it. The build writes these numbers to `{RECORD}`; `tools/release_gate.py` recomputes them.\n"
     )

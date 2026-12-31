@@ -1412,6 +1412,8 @@ tls13_on_tcp_data:
     mov  w3, #1                 // is_tls = 1 (sets HSTS header!)
     bl   beacon_handle_http
     mov  w23, w0
+    staddr x9, (ST_PROGRAM + PRG_STAYS)
+    ldr  w1, [x9]
     ldr  w9, [x26, #TLSS_FLAGS]
     tst  w9, #4                 // the client has said goodbye behind its request
     csel w1, w1, wzr, eq
