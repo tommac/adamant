@@ -266,8 +266,8 @@ fn q_find(Os Bytes Bytes)->Cq:
       (tup 200 (@j (list Bytes (@f1 "!" $2) (.1 a) (@code_srcs $0 (== sys 1) 0 b""))) 10000 (if (== sys 1) 1 0) $2)))
 ; op check: does "source", or the file in /code/, do what "code" asks for, or the goal of the caller? $0 = the machine, $1 = what the caller sees
 fn q_check(Os Os Bytes Au)->Cq:
-  (let ((c (@jobj $2 (@s "\"code\""))) (g (@spec_of (@goal_of $0 (.2 $3)))) (a (if (== (.0 c) 1) (.1 c) g)) (n (@spec_name a)) (sp (if (@spec_whole a) a (@spec_for $0 (.2 $3) n))) (x (@jstr $2 (@s "\"source\"") 65536))
-        (src (if (== (.0 x) 1) (.1 x) (@code_mine $1 (@code_path n ".bfc")))) (bad (if (== (.0 c) 1) (! (@spec_ok (.1 c))) false)))
+  (let ((c (@jobj $2 (@s "\"code\""))) (g (@spec_of (@goal_of $0 (.2 $3)))) (m (@jstr $2 (@s "\"module\"") 32)) (a (if (== (.0 c) 1) (.1 c) (if (| (!= (.0 m) 1) (== (.1 m) (@spec_name g))) g b""))) (n (if (== (.0 m) 1) (.1 m) (@spec_name a))) (sp (if (@spec_whole a) a (@spec_for $0 (.2 $3) n))) (x (@jstr $2 (@s "\"source\"") 65536))
+        (src (if (== (.0 x) 1) (.1 x) (@code_mine $1 (@code_path n ".bfc")))) (bad (| (if (== (.0 c) 1) (| (! (@spec_ok (.1 c))) (!= n (@spec_name (.1 c)))) false) (if (== (.0 m) 1) (! (@mod_ok n)) (== (.0 m) 2)))))
     (if (| bad (| (== (.0 c) 2) (== (.0 x) 2))) (@cq_no 400)
       (if (| (== (bytes_len sp) 0) (== (bytes_len src) 0)) (@cq_no 404) (tup 200 (@check_task $0 $1 (@code_good $0 $1 $3) sp src true) (@spec_ms sp) 0 (bytes_concat (@s "check ") n)))))
 ; The modules that the branch of the caller has changed and that passed, name and bytes by turns
@@ -307,13 +307,15 @@ fn made_said(Bytes)->Bytes:
   (@j (list Bytes (@s "{\"ok\":true,\"same_as_running\":") (@tf (if (== (@made_sha $0 (@s "image") 0) (@made_sha $0 (@s "running") 0)) 1 0)) (@s ",\"made\":{") (@digests_l $0 0 b"") (@s "}}")))
 
 ; op publish: the source of a module, given or drafted, goes into force together with what the workbench has compiled from it, in one commit with the other drafts of the
-; caller. It has to meet the requirement on record, or that of the caller's goal, and so do the modules that link it. The caller has to be able to write each file and to commit.
+; caller. It has to meet the requirement on record, or that of the caller's goal, and so do the modules that link it. The caller has to be able to write the source and to commit;
+; what follows from it the machine writes, as when a branch is adopted.
 fn t_publish(Os Bytes Au)->Tr:
   (let ((n (@jstr $1 (@s "\"module\"") 32)) (x (@jstr $1 (@s "\"source\"") 65536)) (z (@az $0 8 $2)) (y (@az (.0 z) 11 $2)))
     (if (| (!= (.0 n) 1) (| (! (@mod_ok (.1 n))) (== (.0 x) 2))) (@args $0)
+      (if (! (if (@reaches $2 1 (@code_path (.1 n) ".bfc")) (@writes_to $0 $2 1 (@code_path (.1 n) ".bfc")) false)) (@bad (.0 z) (@t_err_write $0))
       (if (@br_is $0 (.2 $2)) (@flaw $0 409 "in_a_branch" (@named_task (.2 $2)) b"" b"" "never" "A branch publishes nothing by itself. Put the source into it, let adamant_task op check say that it passes, and whoever made your seal adopts it")
         (if (!= (.1 z) 200) z (if (!= (.1 y) 200) y
-          (let ((d (if (== (.0 x) 1) (@pub_put (.0 y) (@code_path (.1 n) ".bfc") (.1 x) $2) (tup (.0 y) 200 b"" 0)))) (if (@is2xx (.1 d)) (@pub_walk (.0 y) (.0 d) (.1 n) $2) (@bad (.0 d) (.2 d)))))))))
+          (let ((d (if (== (.0 x) 1) (@pub_put (.0 y) (@code_path (.1 n) ".bfc") (.1 x) $2) (tup (.0 y) 200 b"" 0)))) (if (@is2xx (.1 d)) (@pub_walk (.0 y) (.0 d) (.1 n) $2) (@bad (.0 d) (.2 d))))))))))
 fn pub_put(Os Bytes Bytes Au)->Vr ? (== (@may 8 $3) 200):(@op_put $0 $1 $2 "code:publish" (tup 0 0) 8 $3)
 ; The machine $0 as it is when the drafts of caller $1 are published, for looking at its files. No state that goes on
 fn pub_view(Os Au)->Os:(if (== (bytes_len (.2 $0)) 0) $0 (@wlive $0 (@vp_join (@dr_apply (@sl (.1 $0) 0 61696) (.1 $0) (.2 $0) (.2 $1)))))
@@ -328,16 +330,16 @@ fn pub_walk(Os Os Bytes Au)->Tr ? (& (== (@may 8 $3) 200) (== (@may 11 $3) 200))
       (if (== (.0 (@pub_state $1 $2 $3)) 1) (@pub_do $0 $1 $2 $3)
         (tup $0 409 (@j (list Bytes (@s "{\"ok\":false,\"error\":\"checks_failed\",\"modules\":[") (.1 c) (@s "],\"hint\":\"Nothing was published or drafted\",\"status\":409}")))))))
 fn pub_do(Os Os Bytes Au)->Tr ? (& (& (== (@may 8 $3) 200) (== (@may 11 $3) 200)) (== (.0 (@pub_state $1 $2 $3)) 1)):
-  (let ((c (@pub_state $1 $2 $3)) (p (@pub_mods $1 (.2 c) 0 $3)))
-    (if (!= (.1 p) 200) (tup (@audit $0 "code:publish" (.1 p)) (.1 p) (.2 p))
-      (let ((u (@uncommitted (.0 p) (.2 $3) $3)) (t (@publish (.0 p) "code:publish" (.2 $3) 11 $3)))
-        (if (!= (.1 t) 200) (tup (@audit $0 "code:publish" (.1 t)) (.1 t) (.2 t))
-          (@pub_end (.0 t) (@code_recs $0 (.1 (@pub_view $1 $3)) (.2 $3) (.2 c) 0 (.2 $3) b"")
-            (@j (list Bytes (@s "{\"ok\":true,\"modules\":[") (.1 c) (@s "],\"generation\":") (@dec (@r (.0 t) 288)) u (@t_tlsc_ok3))))))))
-; The compiled modules $1, name and bytes by turns, as drafts of the caller. $2 = next
-fn pub_mods(Os [Bytes] I Au)->Tr ? (== (@may 8 $3) 200) ~ (clamp (- (list_len $1) $2) 0 4611686018427387904):
-  (if (>= $2 (list_len $1)) (tup $0 200 b"")
-    (let ((d (@pub_put $0 (@code_path (@nth $1 $2) ".bf") (@nth $1 (+ $2 1)) $3))) (if (@is2xx (.1 d)) (@pub_mods (.0 d) $1 (+ $2 2) $3) (tup (.0 d) (.1 d) (.2 d)))))
+  (let ((c (@pub_state $1 $2 $3)) (v (@its_put (.1 $1) (@code_items (.2 c) 0 b"") 0 -1)) (u (@uncommitted $1 (.2 $3) $3)))
+    (if (@pub_mine $1 (.2 c) 0 (.2 $3)) (@flaw $0 409 "compiled_file_drafted" (@s "/code/") b"" b"" "after_repair" "You have a draft of a file that the machine compiles itself, /code/<module>.bf. Nothing was published. adamant_rollback with its path drops it")
+      (if (== (bytes_len v) 0) (@bad $0 (@t_err_quota))
+        (let ((t (@publish (@wlive $1 v) "code:publish" (.2 $3) 11 $3)))
+          (if (!= (.1 t) 200) (tup (@audit $0 "code:publish" (.1 t)) (.1 t) (.2 t))
+            (@pub_end (.0 t) (@code_recs $0 (.1 (@pub_view $1 $3)) (.2 $3) (.2 c) 0 (.2 $3) b"")
+              (@j (list Bytes (@s "{\"ok\":true,\"modules\":[") (.1 c) (@s "],\"generation\":") (@dec (@r (.0 t) 288)) u (@t_tlsc_ok3)))))))))
+; Has principal $3 a draft of the compiled file of one of the modules $1, name and bytes by turns? $2 = next
+fn pub_mine(Os [Bytes] I I)->B ~ (clamp (- (list_len $1) $2) 0 4611686018427387904):
+  (if (>= $2 (list_len $1)) false (if (>= (@draft $0 $3 (@code_path (@nth $1 $2) ".bf")) 0) true (@pub_mine $0 $1 (+ $2 2) $3)))
 ; It is committed: from now on these are the accepted modules. $1 = the records about them
 fn pub_end(Os Bytes Bytes)->Tr:(let ((o (@wpaps $0 (@pap_fewer (@accs_put (@paps $0) $1 0))))) (@ok o (bytes_concat $2 (@done o true))))
 ; Tool 61. $2 = row
@@ -350,6 +352,6 @@ fn t_code(Os Bytes I Au)->Tr ? (@allowed 61 $2 $3):
               (q (if (| (== m (@s "find")) (== m (@s "show"))) (@q_find w $1 m) (if (== m (@s "check")) (@q_check $0 w $1 $3) (if (== m (@s "run")) (@q_run $0 w $1 $3) (if (== m (@s "rebuild")) (@q_make w $1) (@cq_no 400)))))))
           (case (.0 q)
             (400 (@args $0))
-            (404 (@flaw $0 404 (if (== m (@s "run")) "not_accepted" "nothing_to_check") (@s "module") b"" b"" "after_repair" "run takes a module that was accepted, or one of your branch that passed op check of adamant_task. check needs a requirement (code, or that of your goal) and a source (source, or the file /code/<module>.bfc)"))
+            (404 (@flaw $0 404 (if (== m (@s "run")) "not_accepted" "nothing_to_check") (@s "module") b"" b"" "after_repair" "run takes a module that was accepted, or one of your branch that passed op check of adamant_task. check needs a module with a requirement (the one on record, that of your goal, or code) and a source (source, your draft, or the file /code/<module>.bfc)"))
             (_ (let ((a (@job_ask $0 (@root_of $0 (.2 $3)) (.1 q) (.2 q) (.3 q) (.4 q) $3)))
                  (if (== (.1 a) 3) (@ok (.0 a) (@code_said m (.2 a))) (@job_wait (.0 a) (.1 a)))))))))))

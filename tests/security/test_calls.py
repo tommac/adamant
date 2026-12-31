@@ -258,9 +258,21 @@ def test_e12_publish_needs_what_its_steps_need():
         digest = m.digest()
         r = m.code("publish", seal, module="allocate", source=better)
         check(not r.get("ok") and m.digest() == digest, f"{ns} {rights}: {r}")
+    for where in ("/web/code/basket.bfc", "/web/code/allocate.bf"):
+        other = m.ask("factotum", op="mint_cap", rights=11, ns_mask=1, write=where)["token"]
+        r = m.code("publish", other, module="allocate", source=better)
+        check(not r.get("ok") and m.ask("get_file", path="/code/allocate.bfc")["content"] == box.GOOD, f"a seal that can't write the source: {r}")
+        check(not m.code("publish", other, module="allocate").get("ok"), "the same without a source of its own")
+    # Who may write and publish the source needs no more: what follows from it the machine writes. Its compiled file can't come from a draft.
+    path = m.ask("factotum", op="mint_cap", rights=11, ns_mask=1, write="/web/code/allocate.bf*")["token"]
+    m.ask("put_file", path, path="/web/code/allocate.bf", content="mine")
+    r = m.code("publish", path, module="allocate", source=better)
+    check(r["error"] == "compiled_file_drafted" and m.code("run", module="allocate", arguments=[10, 4, 3])["result"] == 4, f"a compiled file of somebody's own: {r}")
+    m.ask("rollback", path)
     path = m.ask("factotum", op="mint_cap", rights=11, path="/web/code/allocate.bfc")["token"]
     r = m.code("publish", path, module="allocate", source=better)
-    check(not r.get("ok") and m.ask("get_file", path="/code/allocate.bfc")["content"] == box.GOOD, f"a seal that can't write the module: {r}")
+    check(r.get("ok") and r["files"] == ["/code/allocate.bfc"] and m.code("run", module="allocate", arguments=[10, 4, 3])["result"] == 4, f"a seal for the source: {r}")
+    check(m.code("publish", module="allocate", source=box.GOOD).get("ok"), "back again")
     lead = m.ask("factotum", op="mint_cap", ns_mask=1, rights=11, budget={"steps": 60000, "writes": 0, "bytes": 9})["token"]
     r = m.code("publish", lead, module="allocate", source=better)
     check(not r.get("ok") and m.ask("get_file", path="/code/allocate.bfc")["content"] == box.GOOD and m.code("run", module="allocate", arguments=[10, 4, 3])["result"] == 4, f"a task that can't pay: {r}")
@@ -269,6 +281,30 @@ def test_e12_publish_needs_what_its_steps_need():
     check(r.get("ok"), f"READ, WRITE and COMMIT on /web are enough: {r}")
     drafts = m.ask("list_files", source="staged")
     check(not drafts.get("files") and not drafts.get("drafts"), f"drafts were left over: {drafts}")
+
+
+def test_e14_a_file_has_the_name_that_the_namespace_gives_it():
+    m = Machine()
+    r = m.do(call("put_file", path="/web/a/x.txt", content="one two"), call("edit_file", path="/web/a/x.txt", old="one", new="1"), call("get_file", path="/a/x.txt", source="staged"), call("commit"), call("get_file", path="/web/a/x.txt"),
+             call("list_files", prefix="/web/a/"), call("search", text="two", prefix="/web/a/"), call("ns_walk", path="/web/a/x.txt"), call("delete_file", path="/web/a/x.txt"), call("rollback", path="/web/a/x.txt"))
+    check(not r.error, f"{r.data}")
+    a = r.data["answers"]
+    check(a[2]["content"] == a[4]["content"] == "1 two" and a[3]["files"] == ["/a/x.txt"] and a[5]["files"][0]["path"] == "/a/x.txt" and a[6]["count"] == 1, f"{a}")
+    seal = m.one("factotum", op="mint_cap", rights=11, ns_mask=1, write="/web/a/").data["token"]
+    check(not m.one("put_file", seal, path="/web/a/y.txt", content="y", commit=True).error and m.one("put_file", seal, path="/web/b.txt", content="y").error and m.one("put_file", seal, path="/web/web/a/y.txt", content="y").error, "a limit")
+    check(m.http("GET", "/a/y.txt")[2] == b"y", "the published page")
+
+
+def test_e15_one_module_is_checked_by_its_name():
+    m = Bench()
+    m.accept(ALLOCATE, box.GOOD)
+    check(m.code("check", module="allocate")["passed"], "the published source against the requirement on record")
+    m.ask("put_file", path="/code/allocate.bfc", content=box.GOOD.replace("(if (<= $1 (@free $0 $2)) $1 0)", "$1"))
+    check(m.code("check", module="allocate")["passed"] is False, "the draft")
+    check(m.code("check", module="allocate", source=box.GOOD)["passed"] and m.code("check", module="allocate", code=ALLOCATE)["passed"] is False, "a source, a requirement")
+    for args, says in (({"module": "none"}, "nothing_to_check"), ({"module": "../x"}, None), ({"module": 7}, None), ({"module": "basket", "code": ALLOCATE}, None), ({}, "nothing_to_check")):
+        r = m.code("check", **args)
+        check(not r.get("ok") and (says is None or r["error"] == says), f"{args}: {r}")
 
 
 def test_e13_the_short_list_says_what_the_entries_say():

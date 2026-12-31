@@ -15,7 +15,7 @@ from harness import check
 from sim import verify_ed25519_openssl
 from test_code import ALLOCATE, OWNER, Machine
 
-SLOW = {"module": "slow", "open": [], "cases": [], "must": "!bf2 slow\nfn slow(I)->I ! (>= $ret 0):(band (fold (range 0 (clamp $0 0 100000000)) 0 @step) 1023)\nfn step(I I)->I:(band (w+ $0 $1) 1023)\n"}
+SLOW = {"module": "slow", "open": [], "cases": [], "must": "!bf2 slow\nfn slow(I)->I ! (>= $ret 0):(band (fold (range 0 (clamp $0 0 100000)) 0 @thousand) 1023)\nfn thousand(I I)->I:(band (w+ $1 (fold (range 0 1000) $0 @step)) 1023)\nfn step(I I)->I:(band (w+ $0 $1) 1023)\n"}
 DATA = ["/kv/stock/*", "/web/code/*", "arguments"]
 COUNT: list = []
 
@@ -258,7 +258,7 @@ def test_n07_taken_back():
     def left() -> int:
         return n.lead.mcp("status", {}, seal).data["you"]["left"]["steps"]
     start = left()
-    r = n.place(100000000, module="slow", steps=100000000, ms=20000, token=seal)
+    r = n.place(100000, module="slow", steps=100000000, ms=20000, token=seal)
     check(start - left() == 21000, f"a piece is not paid for in full before it goes: {start - left()}")
     item = r["carry"][0]
     check(n.carry(item, wait=False)["state"] == "working", "it does not start")
@@ -276,10 +276,10 @@ def test_n07_taken_back():
         n.carry(off["reply"])
     check(start - left() == said["ms"], "it came back more than once")
     # the machine is free again, at once
-    r = n.place(1000, module="slow", token=seal)
+    r = n.place(1, module="slow", token=seal)
     check(n.round(r["carry"][0])["state"] in ("received", "done") and n.settle(r["number"])["state"] == "done", "the machine does not work any more")
     # the text that takes a piece back comes first
-    r = n.place(2000, module="slow", token=seal)
+    r = n.place(2, module="slow", token=seal)
     n.carry(n.lead.ask("node", seal, op="cancel", number=r["number"])["carry"][0])
     check("taken_back" in n.carry(r["carry"][0])["reply"]["text"], "work that was taken back before it came is done")
     check(node.ask("status")["os"], "the machine is gone")

@@ -14,7 +14,7 @@
 ;   15 address and length of a name, address and room for its value -> length of the value: what the supervisor says about this run, as "@env:" elsewhere
 ; A block has 4096 bytes; a length that isn't divisible by that is filled up with zeros when it is written.
 ;
-; Memory: 4 MiB for numbers and constants; an area for big byte strings, 5/8 of the rest or, from 256 MiB on, 1/8; two halves of the heap, 5/16 of what then is left each;
+; Memory: 4 MiB for numbers and constants; an area for big byte strings, 5/8 of the rest or, from 112 MiB on (jobs), 1/8; two halves of the heap, 5/16 of what then is left each;
 ; and the collector's table. The size of all of it is what the supervisor gives and never changes. A byte string from 64 KiB on (a volume, a message) stays where it is:
 ; a collection copies the small things, and of the big ones it only finds out which are still needed. When there isn't enough of it for a message that hasn't written the disk, the program takes that message once more, from the state before it,
 ; and collects much more often: what one function makes between two looks counts less then. A program that needs more gets E_HEAP_LIMIT; its state is that before the
@@ -160,7 +160,7 @@ fn wipe(I I)->I ~ 0:
           (_g (@raw.st8 (wadd $0 48) 0)) (_h (@raw.st8 (wadd $0 56) 0))) (@wipe (wadd $0 64) $1)))
 ; The first start. These three have a value among their arguments, because a collection may start below them: the backend asks for that. None of them holds an address then.
 fn first(Bytes)->I:
-  (let ((r (wsub (@g 32) 0x400000)) (b (band (if (< (@g 32) 0x10000000) (wmul (ushr r 3) 5) (ushr r 3)) -65536)) (z (band (wmul (ushr (wsub r b) 4) 5) -4096)) (_a (@wipe (@G 128) (@G 2048))) (_b (@sg 64 0))
+  (let ((r (wsub (@g 32) 0x400000)) (b (band (if (< (@g 32) 0x7000000) (wmul (ushr r 3) 5) (ushr r 3)) -65536)) (z (band (wmul (ushr (wsub r b) 4) 5) -4096)) (_a (@wipe (@G 128) (@G 2048))) (_b (@sg 64 0))
         (_h (@sg 280 (@G (band (wsub (@g 32) b) -65536)))) (n (@min 4096 (wsub (ushr b 16) 1))) (_j (@sg 288 n)) (_k (@sg 304 n)) (_l (@wipe (@g 280) (wadd (@g 280) 65536)))
         (_c (@sg 200 z)) (_d (@sg 0 (@half 0))) (_e (@raw.sethp (@half 0)))
         (_f (@sg 120 (wadd (@half 0) z))) (_g (@raw.setlim (wadd (@half 0) (@soon 0)))) (_i (@raw.init)))

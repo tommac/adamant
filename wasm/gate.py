@@ -120,7 +120,6 @@ ACTIONS = {
     "pub_put": ["(== (@may 8 $3) 200)"],
     "pub_walk": ["(== (@may 8 $3) 200)", "(== (@may 11 $3) 200)"],
     "pub_do": ["(== (@may 8 $3) 200)", "(== (@may 11 $3) 200)", "(== (.0 (@pub_state $1 $2 $3)) 1)"],
-    "pub_mods": ["(== (@may 8 $3) 200)"],
     # Other machines. Nothing goes to one without the operator's word for it and for all that is in it, and before it is paid for. Only a text that an admitted
     # machine signed does anything, and only what its place in the rules allows. A value counts once the workbench here has found that it keeps the promise.
     "t_node": ["(== (@may $2 $3) 200)"],
@@ -226,7 +225,7 @@ ONLY = {
     "new_drafts": {"draft_store", "rec_stage", "undraft"},
     "undraft": {"draft_drop", "draft_publish"},
     "dr_apply": {"draft_publish", "br_settle", "pub_view"},
-    "wlive": {"commit_bank", "reserved", "kv_tx", "svc_deploy", "svc_probe", "live64", "snap_create", "recover", "aud_ring", "br_view", "br_copy", "br_settle", "adopt_put",
+    "wlive": {"commit_bank", "reserved", "kv_tx", "svc_deploy", "svc_probe", "live64", "snap_create", "recover", "aud_ring", "br_view", "br_copy", "br_settle", "adopt_put", "pub_do",
               "look_task",                 # which gives no state away, only the text of a question
               "pub_view"},                 # nor does this: it is for reading files only
     "live64": {"svc_run", "svc_keep"},

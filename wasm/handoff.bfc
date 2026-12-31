@@ -316,7 +316,7 @@ fn resume_branch(Os I)->(* Bytes I):
 ; What to do next, most pressing first. $0 = orders with an unknown end, $1 = see resume_branch, $2 = pinned inputs changed, $3 = evidence changed
 fn resume_next(B I B B)->Bytes:
   (@from (@j (list Bytes (@todo $0 "adamant_factotum" "order or receipt" "unknown_order") (@todo (== $1 3) "adamant_task" "drop" "conflict") (@todo (| (== $1 2) (== $1 3)) "adamant_task" "rebase" "base_moved")
-    (@todo $2 "adamant_kv_get or adamant_get_file" "" "input_changed") (@todo $3 "adamant_kv_get or adamant_get_file" "" "evidence_changed") (@todo (== $1 4) "adamant_task" "check" "goal") (@todo true "adamant_task" "checkpoint" "before_you_stop"))) 1)
+    (@todo $2 "adamant_kv_get or adamant_get_file" "" "input_changed") (@todo $3 "adamant_kv_get or adamant_get_file" "" "evidence_changed") (@todo (== $1 4) "adamant_task" "check" "goal") (@todo true "adamant_task" "checkpoint" "if_you_stop_early"))) 1)
 
 ; --- adamant_task ----------------------------------------------------------------------------------------------
 ; Tool 60: what a task does about itself and about those made from it. $2 = row

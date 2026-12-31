@@ -219,10 +219,10 @@ fn wk_carries(Os I B I Bytes I Au I)->Bytes ? (@allowed 62 $5 $6) ~ (clamp $7 0 
     (if (| (<= $7 0) (>= $3 (bytes_len p))) $4
       (@wk_carries $0 $1 $2 (@pap_end p $3) (if (if (& (== (@ld64 p (w+ $3 16)) 8) (== (@wk_num p $3 4) $1)) (== (@wk_state p $3) 1) false) (@j (list Bytes $4 (@opt (> (bytes_len $4) 0) b"2c") (@wk_carry $0 p $3 $2 $5 $6))) $4) $5 $6 (- $7 1))))
 ; "where": any, here, away or the name of a machine; "copies": 1 or 2, the first answer counts; "ms", "steps"; "ttl_s"; "again": number of a piece of one's own that got no answer
-type Wh = (* I Bytes I I I I I B)
+type Wh = (* I Bytes I I I I I I)
 fn place_args(Bytes)->Wh:
   (let ((w (@jstr $0 (@s "\"where\"") 24)) (c (@jn $0 (@s "\"copies\"") 1 2)) (ms (@jn $0 (@s "\"ms\"") 2000 60000)) (st (@jn $0 (@s "\"steps\"") 20000000 100000000)) (l (@jn $0 (@t_jkey_ttl) 600 86400)) (g (@jn $0 (@s "\"again\"") 0 2147483647)) (y (@jb $0 (@s "\"payload\""))))
-    (tup (if (| (== (.0 w) 2) (| (| (< c 1) (< ms 1)) (| (| (< st 1) (< l 1)) (| (< g 0) (== y 2))))) 0 1) (if (== (.0 w) 1) (.1 w) (@s "any")) c ms st l g (== y 1)))
+    (tup (if (| (== (.0 w) 2) (| (| (< c 1) (< ms 1)) (| (| (< st 1) (< l 1)) (| (< g 0) (== y 2))))) 0 1) (if (== (.0 w) 1) (.1 w) (@s "any")) c ms st l g y))
 ; "op":"place" with module, function and arguments
 fn t_spread(Os Bytes I Au)->Tr ? (@allowed 62 $2 $3):
   (let ((h (@place_args $1)) (n (@jstr $1 (@s "\"module\"") 32)) (f (@jstr $1 (@s "\"function\"") 64)) (fn_ (if (== (.0 f) 1) (.1 f) (.1 n))))
@@ -257,9 +257,10 @@ fn wk_out(Os Pc Wh I I I Au)->Tr ? (@allowed 62 $5 $6):
       (if (== (.2 $2) 1) (@wk_gone o n (.7 $2) $5 $6)
         (let ((k (@wk_pick o (.6 $1) (.5 $1) (@wk_took (@paps o) (.1 $1) (.2 $1) (.6 $1) 0) true (@wk_sha (@paps o) (@wk_at (@paps o) n 0) 0) 0 (tup -2 -1))))
           (if (< (.0 k) 0) (@wk_gone o n (.7 $2) $5 $6) (let ((y (@wk_send o $1 (.0 k) 0 1 n (.1 k) $5 $6))) (@wk_gone (.0 y) n (.7 $2) $5 $6)))))))
-fn wk_gone(Os I B I Au)->Tr ? (@allowed 62 $3 $4):
+fn wk_gone(Os I I I Au)->Tr ? (@allowed 62 $3 $4):
   (let ((p (@paps $0)))
-    (@ok $0 (@j (list Bytes (@s "{\"ok\":true,") (@wk_json $0 p (@wk_at p $1 0)) (@s ",\"carry\":[") (@wk_carries $0 $1 $2 0 b"" $3 $4 4096) (@s "],\"hint\":\"Take each text with its signature to that machine: adamant_node op carry there, and bring what it answers under reply back here the same way. If it misses something, op outbox with payload true has it\"}")))))
+    (if (< $2 0) (@ok $0 (@j (list Bytes (@s "{\"ok\":true,") (@wk_brief p (@wk_at p $1 0)) (@s ",\"expected_ms\":") (@dec (@wk_num p (@wk_at p $1 0) 1)) (@s "}"))))
+    (@ok $0 (@j (list Bytes (@s "{\"ok\":true,") (@wk_json $0 p (@wk_at p $1 0)) (@s ",\"carry\":[") (@wk_carries $0 $1 (== $2 1) 0 b"" $3 $4 4096) (@s "],\"hint\":\"Take each text with its signature to that machine: adamant_node op carry there, and bring what it answers under reply back here the same way. If it misses something, op outbox with payload true has it\"}"))))))
 ; Numbers as in wk_give; the fourth of the result is the number of the piece
 fn wk_send(Os Pc I I I I I I Au)->Vr ? (@allowed 62 $7 $8):
   (let ((v (@nd_takes $0 $2 (.6 $1) (.5 $1))) (c (@wk_cost $0 (.6 $1) (.3 $1))))
@@ -432,19 +433,30 @@ fn t_carry(Os Bytes I Au)->Tr ? (@allowed 62 $2 $3):
             (if (== k (@s "cancel")) (@t_stop $0 t at g $2 $3)
               (if (!= (@nd_hex t "to") (@nd_me $0)) (@wk_bad $0 421)
                 (if (== k (@s "answer")) (@t_answer $0 t at g $2 $3) (if (== k (@s "message")) (@t_letter $0 t at g $2 $3) (if (== k (@s "receipt")) (@t_heard $0 t at g $2 $3) (@args $0)))))))))))
-; "op":"work": the pieces of the caller and of the tasks made from it, or one of them
+; What a caller has to know of the piece at $1 of papers $0
+fn wk_brief(Bytes I)->Bytes:
+  (let ((st (@wk_state $0 $1)) (a (@wk_file $0 $1 "arguments")) (why (@wk_file $0 $1 "why")) (m (@wk_file $0 $1 "module")) (f (@wk_file $0 $1 "function")))
+    (@j (list Bytes (@s "\"number\":") (@dec (@pap_num $0 $1 0)) (@s ",\"state\":\"") (@s (@wk_word st)) (@s "\",\"where\":\"") (@esc (@wk_file $0 $1 "node")) (@s "\",\"function\":\"") (@esc m) (@opt (!= m f) (bytes_concat b"2e" (@esc f))) b"22"
+      (@opt (<= (bytes_len a) 200) (bytes_concat (@s ",\"arguments\":") a)) (@opt (== st 3) (bytes_concat (@s ",\"result\":") (@wk_file $0 $1 "value"))) (@opt (> (bytes_len why) 0) (bytes_concat (@s ",\"why\":") why)))))
+; Is one of these still out, without being too late?
+fn wk_still(Os Au I)->B ~ (clamp (- (bytes_len (.11 $0)) $2) 0 4611686018427387904):
+  (let ((p (@paps $0)))
+    (if (>= $2 (bytes_len p)) false
+      (if (if (if (== (@ld64 p (w+ $2 16)) 8) (@tends_too $0 (@ld64 p (w+ $2 8)) $1) false) (& (== (@wk_state p $2) 1) (< (@nd_now $0) (@pap_num p $2 2))) false) true (@wk_still $0 $1 (@pap_end p $2)))))
+; "op":"work": the pieces of the caller and of the tasks made from it, or one of them. With wait it says "working" while one of them is still out.
 fn t_pieces(Os Bytes I Au)->Tr ? (@allowed 62 $2 $3):
-  (let ((n (@ju $1 (@s "\"number\"") 16)) (o (@wk_looks $0 0 32)) (at (@wk_at (@paps o) (.1 n) 0)))
-    (if (== (.0 n) 2) (@args $0)
-      (if (== (.0 n) 0) (@ok o (@j (list Bytes (@s "{\"ok\":true,\"unix_time\":") (@dec (@nd_now o)) (@s ",\"pieces\":[") (@pieces_l o $3 0 b"") (@s "]}"))))
+  (let ((n (@ju $1 (@s "\"number\"") 16)) (w (@jb $1 (@s "\"wait\""))) (fl (@jb $1 (@s "\"full\""))) (o (@wk_looks $0 0 32)) (at (@wk_at (@paps o) (.1 n) 0)))
+    (if (| (== (.0 n) 2) (| (== w 2) (== fl 2))) (@args $0)
+      (if (if (== w 1) (@wk_still o $3 0) false) (@ok (@wants_job o) (@s "{\"ok\":true,\"state\":\"working\",\"ask_again_ms\":500,\"hint\":\"Some pieces are still out. Send the same call again, or without wait to see how far they are\"}"))
+      (if (== (.0 n) 0) (@ok o (@j (list Bytes (@s "{\"ok\":true,\"unix_time\":") (@dec (@nd_now o)) (@s ",\"pieces\":[") (@pieces_l o $3 0 b"" (== fl 1)) (@s "]}"))))
         (if (if (< at 0) true (! (@tends_too o (@ld64 (@paps o) (w+ at 8)) $3))) (@nd_no o 404 "no_such_piece" (@dec (.1 n)) "op work without a number lists those of your task")
-          (@ok o (@j (list Bytes (@s "{\"ok\":true,") (@wk_json o (@paps o) at) (@s "}"))))))))
+          (@ok o (@j (list Bytes (@s "{\"ok\":true,") (@wk_json o (@paps o) at) (@s "}")))))))))
 ; The owner works on what is the owner's too.
 fn tends_too(Os I Au)->B:(if (< $1 16) (== (.2 $2) 1) (@tends $0 $1 $2))
-fn pieces_l(Os Au I Bytes)->Bytes ~ (clamp (- (bytes_len (.11 $0)) $2) 0 4611686018427387904):
+fn pieces_l(Os Au I Bytes B)->Bytes ~ (clamp (- (bytes_len (.11 $0)) $2) 0 4611686018427387904):
   (let ((p (@paps $0)))
     (if (>= $2 (bytes_len p)) $3
-      (@pieces_l $0 $1 (@pap_end p $2) (if (if (== (@ld64 p (w+ $2 16)) 8) (@tends_too $0 (@ld64 p (w+ $2 8)) $1) false) (@j (list Bytes $3 (@opt (> (bytes_len $3) 0) b"2c") (@s "{") (@wk_json $0 p $2) (@s "}"))) $3))))
+      (@pieces_l $0 $1 (@pap_end p $2) (if (if (== (@ld64 p (w+ $2 16)) 8) (@tends_too $0 (@ld64 p (w+ $2 8)) $1) false) (@j (list Bytes $3 (@opt (> (bytes_len $3) 0) b"2c") (@s "{") (if $4 (@wk_json $0 p $2) (@wk_brief p $2)) (@s "}"))) $3) $4)))
 ; "op":"cancel"
 fn t_cancel(Os Bytes I Au)->Tr ? (@allowed 62 $2 $3):
   (let ((n (@ju $1 (@s "\"number\"") 16)) (p (@paps $0)) (at (@wk_at p (.1 n) 0)))

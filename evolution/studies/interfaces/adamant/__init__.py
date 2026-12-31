@@ -154,13 +154,12 @@ class System:
         return (
             "You work on a machine through one tool, adamant_do. Its description has a line for every call that you can make. Put all calls that you can decide now into one message; they are "
             "made in their order. Begin with adamant_do without calls: it shows your task, the files with short texts, and the records.\n"
-            "Published texts are files: /web/x.html is the file /x.html, /code/x.bfc the file /code/x.bfc. Published values are records.\n"
-            "What you write is your draft until commit, which publishes files and records together or not at all, and refuses when somebody else has published one of them since. So a second "
-            "message is often: the writes, commit, a look at what is published now, and task checkpoint if somebody may go on with your work.\n"
-            "A module of BAIFAI: code check says what fails; code publish checks it again and puts source and compiled module in force.\n"
+            "What you write is your draft until commit, which publishes files and records together or not at all, and refuses when somebody else has published one of them since. Often the second "
+            "message is already the last: all writes and commit.\n"
+            "A module of BAIFAI: edit the file, then code publish in the same message. It compiles, proves and tests your draft against the module's requirement, and puts it in force if it passes.\n"
             "Buy with factotum order. The same id never orders twice. The order is carried to the supplier for you; orders with unknown true shows those that nobody has an answer to.\n"
             "A part of your access for a helper: factotum mint_cap; the token in its answer is their access.\n"
-            "Slow functions of accepted modules: node place once for each, all in one message, then node work. Texts between machines are carried for you, so leave out payload and carry.")
+            "Slow functions of accepted modules: node place once for each and then node work with wait, all in one message. The texts between machines are carried for you.")
 
     def end(self, name: str) -> None:
         self.must(self.lead.ask("factotum", op="revoke_cap", principal=self.agents[name]["number"]))

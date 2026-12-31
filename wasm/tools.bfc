@@ -237,6 +237,8 @@ fn op_del(Os Bytes S (* I I) I Au)->Vr ? (@drafts 1 $4 $5):
 fn op_rollback(Os S I (* I Bytes) I Au)->Vr ? (& (@allowed 12 $4 $5) (@owns $2 $5)):
   (let ((d (@draft_drop $0 $2 $3 $4 $5)) (o (if (== (.0 $3) 0) (@audit (.0 d) $1 200) (@audit_on (.0 d) $1 (.1 $3) (.0 $3) 200))))
     (tup o 200 (@j (list Bytes (@t_rollback_ok) (@dec (.1 d)) (@s "}"))) (.1 d)))
+; The file that argument $1 names. /web/a.txt, as the namespace, the limits of a seal and references write it, is /a.txt.
+fn path_arg(Bytes Bytes)->(* I Bytes):(let ((p (@jstr $0 $1 140))) (if (@has (.1 p) 0 (@s "/web/")) (tup (.0 p) (@from (.1 p) 4)) p))
 ; "principal": whose drafts, those of caller $1 when it is absent: (2 = malformed, principal). (arg_principal)
 fn whose(Bytes Au)->(* I I):(let ((p (@ju $0 (@t_jkey_principal) 11))) (tup (.0 p) (if (== (.0 p) 1) (.1 p) (.2 $1))))
 ; adamant_commit and adamant_rollback with the arguments $1. $2 = event.
@@ -245,7 +247,7 @@ fn commit_args(Os Bytes S I Au)->Tr ? (@allowed 11 $3 $4):
     (if (== (.0 w) 2) (tup $0 400 (@t_err_bad_args))
       (let ((z (@az_if $0 55 (!= (.1 w) (.2 $4)) $4))) (if (!= (.1 z) 200) z (@op_commit (.0 z) $2 (.1 w) $3 $4)))))
 fn rollback_args(Os Bytes S I Au)->Tr ? (@allowed 12 $3 $4):
-  (let ((p (@jstr $1 (@t_jkey_path) 140)) (k (@jstr $1 (@t_jkey_key) 64)) (w (@whose $1 $4)) (one (if (== (.0 k) 1) (tup 2 (.1 k)) p)))
+  (let ((p (@path_arg $1 (@t_jkey_path))) (k (@jstr $1 (@t_jkey_key) 64)) (w (@whose $1 $4)) (one (if (== (.0 k) 1) (tup 2 (.1 k)) p)))
     (if (| (| (== (.0 p) 2) (== (.0 w) 2)) (| (== (.0 k) 2) (& (== (.0 p) 1) (== (.0 k) 1)))) (tup $0 400 (@t_err_bad_args))
       (let ((z (@az_if $0 55 (!= (.1 w) (.2 $4)) $4)))
         (if (!= (.1 z) 200) z
@@ -462,7 +464,7 @@ fn source_arg(Bytes)->I:
     (if (| (== (.0 c) 0) (== (.1 c) (@t_val_live))) 0 (if (== (.1 c) (@t_val_staged)) 1 2)))
 ; With prefix only paths that start like it; with texts also the text of each file up to that size, for all files together sixteen times as much.
 fn t_list(Os Bytes)->Tr:
-  (let ((p (@jstr $1 (@t_jkey_prefix) 140)) (n (@jn $1 (@s "\"texts\"") 0 16384)) (all (& (== (.0 p) 0) (== n 0))))
+  (let ((p (@path_arg $1 (@t_jkey_prefix))) (n (@jn $1 (@s "\"texts\"") 0 16384)) (all (& (== (.0 p) 0) (== n 0))))
     (if (| (== (.0 p) 2) (< n 0)) (@args $0)
       (case (@source_arg $1) (0 (@ok $0 (if all (@files_json $0) (@files_some $0 (.1 p) n)))) (1 (if all (@ok $0 (@drafts_l $0 0 0 (@t_dr_open))) (@args $0))) (_ (@args $0)))))
 fn files_some(Os Bytes I)->Bytes:
@@ -478,7 +480,7 @@ fn some_l(Os I Bytes I I I Bytes)->(* Bytes I) ~ (clamp (- 128 $1) 0 128):
               (@opt t (bytes_concat (@s "\",\"text\":\"") (@esc d))) (@t_cat_item_p4))))))))
 ; "principal" is whose draft it is; without it a staged file is the caller's draft, or else the live file.
 fn t_get(Os Bytes)->Tr:
-  (let ((p (@jstr $1 (@t_jkey_path) 140)) (path (.1 p)) (src (@source_arg $1)) (w (@ju $1 (@t_jkey_principal) 11)))
+  (let ((p (@path_arg $1 (@t_jkey_path))) (path (.1 p)) (src (@source_arg $1)) (w (@ju $1 (@t_jkey_principal) 11)))
     (if (| (| (!= (.0 p) 1) (== src 2)) (| (== (.0 w) 2) (& (== src 0) (== (.0 w) 1)))) (@args $0)
       (if (! (@covers $0 1 path)) (@missing $0)
         (if (== src 0) (@one_file $0 (.1 $0) (@ino_find (.1 $0) path) path)
@@ -528,7 +530,7 @@ fn search_l(Os I Bytes Bytes Bytes I I Hits)->Hits ~ (clamp (- 128 $6) 0 128):
             (t (if (if is (@covers $0 1 n) false) (@rec_data v o) b"")))
         (@search_l $0 $1 $2 $3 $4 $5 (+ $6 1) (if (| (== (bytes_len t) 0) (! (@text_ok t 0))) $7 (@hits t $3 $4 0 1 n $7))))))
 fn t_search(Os Bytes)->Tr:
-  (let ((src (@source_arg $1)) (p (@jstr $1 (@t_jkey_prefix) 140)) (x (@jstr $1 (@t_jkey_text) 128)) (t (.1 x)))
+  (let ((src (@source_arg $1)) (p (@path_arg $1 (@t_jkey_prefix))) (x (@jstr $1 (@t_jkey_text) 128)) (t (.1 x)))
     (if (| (| (== src 2) (== (.0 p) 2)) (| (!= (.0 x) 1) (== (bytes_len t) 0))) (@args $0)
       (let ((tab (@kmp_table t)) (h (@search_l $0 0 (.1 p) t tab src 0 (tup (@pile) 0 false)))
             (g (if (== src 1) (@search_l $0 1 (.1 p) t tab 1 0 h) h)))
@@ -536,14 +538,14 @@ fn t_search(Os Bytes)->Tr:
 ; File $2 of volume $1, when the caller may see it.
 fn vol_file(Os Bytes Bytes)->Tr:(if (@covers $0 1 $2) (@one_file $0 $1 (@ino_find $1 $2) $2) (@missing $0))
 fn t_put(Os Bytes B I Au)->Tr ? (& (@allowed 8 $3 $4) (== (@may_if 32 $2 $4) 200)):
-  (let ((g (@etag_arg $1)) (p (@jstr $1 (@t_jkey_path) 140)) (c (@jstr $1 (@t_jkey_content) 192512)))
+  (let ((g (@etag_arg $1)) (p (@path_arg $1 (@t_jkey_path))) (c (@jstr $1 (@t_jkey_content) 192512)))
     (if (| (== (.0 g) 2) (| (!= (.0 p) 1) (!= (.0 c) 1))) (@args $0)
       (let ((f (@op_put $0 (.1 p) (.1 c) "mcp:adamant_put_file" g $3 $4)))
         (if (! (@is2xx (.1 f))) (@bad (.0 f) (.2 f))
           (@finished (@op_flag (.0 f) $2 "mcp:adamant_put_file" $4) $2
             (@j (list Bytes (@t_put_ok_p1) (@dec (bytes_len (.1 c))) (@t_put_ok_p2) (@hex64 (.3 f)) (@t_put_ok_p3))))))))
 fn t_del(Os Bytes B I Au)->Tr ? (& (@allowed 9 $3 $4) (== (@may_if 32 $2 $4) 200)):
-  (let ((g (@etag_arg $1)) (p (@jstr $1 (@t_jkey_path) 140)))
+  (let ((g (@etag_arg $1)) (p (@path_arg $1 (@t_jkey_path))))
     (if (| (== (.0 g) 2) (!= (.0 p) 1)) (@args $0)
       (let ((d (@op_del $0 (.1 p) "mcp:adamant_delete_file" g $3 $4)))
         (if (!= (.1 d) 200) (@bad (.0 d) (.2 d)) (@finished (@op_flag (.0 d) $2 "mcp:adamant_delete_file" $4) $2 (@t_del_ok2))))))
@@ -560,7 +562,7 @@ type Ed = (* I Bytes Bytes (* I I) Bytes I I)
 fn no_edit(Bytes)->Ed:(tup 400 $0 b"" (tup 0 0) b"" 0 0)
 ; "path", "old", "new", optional "all" and "if_etag". The file is read only when the seal of caller $2 covers it.
 fn edit_args(Os Bytes Au)->Ed:
-  (let ((g (@etag_arg $1)) (p (@jstr $1 (@t_jkey_path) 140)) (a (@jstr $1 (@t_jkey_old) 94208)) (b (@jstr $1 (@t_jkey_new) 94208))
+  (let ((g (@etag_arg $1)) (p (@path_arg $1 (@t_jkey_path))) (a (@jstr $1 (@t_jkey_old) 94208)) (b (@jstr $1 (@t_jkey_new) 94208))
         (al (@jb $1 (@t_jkey_all))) (path (.1 p)))
     (if (| (| (== (.0 g) 2) (!= (.0 p) 1)) (| (| (!= (.0 a) 1) (== (bytes_len (.1 a)) 0)) (| (!= (.0 b) 1) (== al 2)))) (@no_edit (@t_err_bad_args))
       (let ((v (if (@reaches $2 1 path) (@draft_view $0 path) (tup b"" -1))))
