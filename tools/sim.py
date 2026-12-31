@@ -277,6 +277,7 @@ class AdamantGravitonSimulator:
         self.ready_reached = False
         self.client_rx_frames: list[bytes] = []
         self.psci_calls: list[int] = []
+        self.other_calls: list[int] = []            # what else the hypervisor was asked for
         self.mmu_enforced = False
         self.saw_poll_since_step = False
 
@@ -371,6 +372,8 @@ class AdamantGravitonSimulator:
         cpu.mmio_map(ENA_MEM, 0x100000)
 
         cpu.mem_write(EFI_LOAD_BASE, self.efi_bytes)
+        for at in range(JOBS_BASE, JOBS_BASE + ((self.jobs + 4) << 20) if self.jobs else 0, 1 << 20):      # nobody has cleared memory that the firmware gives
+            cpu.mem_write(at, b"\xa5" * 4096)
 
         if self.corrupt == "opcode":
             cpu.mem_write(EFI_LOAD_BASE + self.syms["ops_begin"], b"\x00\x00\x00\x00")
@@ -621,6 +624,8 @@ class AdamantGravitonSimulator:
         if fn_id in (0x84000008, 0x84000009):
             self.psci_calls.append(fn_id)
             cpu.emu_stop()
+        elif fn_id >> 31 & 1:
+            self.other_calls.append(fn_id)
 
     def enforce_4level_mmu_tables(self) -> dict:
         """Check what the CPU translates with: the image's own tables, W^X, and the exact pages EL0 may touch."""

@@ -8,7 +8,8 @@ metal/target.bfc and metal/steps.bfc are laid on BAIFAI's native compiler (bare/
 out. It gives the block, metal.img, and metal.S, in which the block and what it calls outside have their names.
 
 Rules: only metal/raw.bfc works with plain addresses (raw.*). Every other module names a region and an offset, which the compiler or the running code holds against the
-region's length. metal/checked.bfc declares the policy functions with as many arguments as they have. Nothing here proves the machine code: the tests run it.
+region's length. The firmware's own tables (fw.*) are read by metal/uefi.bfc and metal/mmu.bfc alone, and memory of EL0 (user.*) is touched where the program and the jobs are
+served, after bf.prog_inside has judged the address. metal/checked.bfc declares the policy functions with as many arguments as they have. Nothing here proves the machine code: the tests run it.
 """
 from __future__ import annotations
 
@@ -23,6 +24,7 @@ ROOT = el0.ROOT
 NAMES, CHECKED, RAW = "metal/names.bfc", "metal/checked.bfc", "metal/raw.bfc"
 TARGET = ("metal/target.bfc", "metal/steps.bfc", NAMES)      # laid on the compiler, one behind the other
 SOURCES = (RAW, NAMES, *(f"metal/{n}.bfc" for n in ("mmu", "nvme", "ena", "ip", "tcp", "imds", "exc", "program", "jobs", "uefi", "boot", "main")), CHECKED)
+ONLY = {"raw.": (), "fw.": ("metal/mmu.bfc", "metal/uefi.bfc"), "user.": ("metal/exc.bfc", "metal/program.bfc", "metal/jobs.bfc")}      # who may use what metal/raw.bfc declares under such a name
 FILES = ("metal.S", "metal.img")      # in a build directory
 
 
@@ -54,9 +56,11 @@ def wrong(modules: list[str], root: Path = ROOT) -> list[str]:
     out = [] if (root / NAMES).read_text() == names(root) else [f"{NAMES} differs from hal/arm64/state.inc: tools/metal.py --write"]
     there = {p.relative_to(root).as_posix() for p in (root / "metal").glob("*.bfc")}
     out += [f"{s} is not in tools/metal.py" for s in sorted(there - {*TARGET, *SOURCES})]
+    held = {n for n in _arguments((root / RAW).read_text()) if n.startswith(tuple(ONLY))} | set(re.findall(r"@(raw\.\w+)", (root / RAW).read_text()))
     for s in SOURCES:
         if s != RAW:
-            out += [f"{s}:{i}: raw.* belongs in {RAW}" for i, line in enumerate((root / s).read_text().splitlines(), 1) if "@raw." in line.split(";")[0]]
+            out += [f"{s}:{i}: {n} belongs in {', '.join((RAW, *may))}" for i, line in enumerate((root / s).read_text().splitlines(), 1) for n in re.findall(r"@([\w.]+)", line.split(";")[0])
+                    if n in held or n.startswith("raw.") for prefix, may in ONLY.items() if n.startswith(prefix) and s not in may]
     have: dict[str, int] = {}
     for m in modules:
         have |= _arguments((root / m).read_text())

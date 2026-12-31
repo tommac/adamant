@@ -3,6 +3,7 @@
 `_start` runs until the model refuses ExitBootServices for the second time. Then the image gives up and returns, and what it found is still in its memory."""
 from __future__ import annotations
 
+import hashlib
 import struct
 import uuid
 
@@ -46,7 +47,7 @@ def gicr(base: int, length: int) -> bytes:
 
 
 class Uefi(Bare):
-    def __init__(self, tables: list[bytes] | None = None, dtb: bytes | None = None, devices: tuple = (), refuse: int = 0, sctlr: int = 0x30D0180D):
+    def __init__(self, tables: list[bytes] | None = None, dtb: bytes | None = None, devices: tuple = (), refuse: int = 0, sctlr: int = 0x30D0180D, variables: dict | None = None):
         super().__init__(seed=None)
         self.log: list[tuple] = []
         self.top = FIRMWARE
@@ -70,9 +71,14 @@ class Uefi(Bare):
         services = self.put(bytes(0x180))
         for at, f in boot.items():
             self.quad(services + at, self.function(f))
+        self.variables, runtime = variables or {}, 0
+        if variables is not None:
+            runtime = self.put(bytes(0x88))
+            for at, f in ((0x48, self.variable), (0x58, lambda *_: ERR | 8)):
+                self.quad(runtime + at, self.function(f))
         console = self.put(bytes(8) + struct.pack("<Q", self.function(self.say)))
         self.text = ""
-        self.system = self.put(bytes(0x40) + struct.pack("<QQQQQQQ", console, 0, 0, 0, services, len(config), self.put(b"".join(config)) if config else 0))
+        self.system = self.put(bytes(0x40) + struct.pack("<QQQQQQQ", console, 0, 0, runtime, services, len(config), self.put(b"".join(config)) if config else 0))
         self.random_bytes = __import__("random").Random(1).randbytes
 
     # --- the model
@@ -107,9 +113,7 @@ class Uefi(Bare):
         self.uc.mem_write(buf, self.random_bytes(n))
 
     def say(self, _p, at, *_):
-        while (c := struct.unpack("<H", self.uc.mem_read(at, 2))[0]):
-            self.text += chr(c)
-            at += 2
+        self.text += self.wide(at)
 
     def watchdog(self, *x):
         self.log.append(("watchdog", *x[:4]))
@@ -130,6 +134,23 @@ class Uefi(Bare):
             return ERR | 14
         self.quad(count, len(there))
         self.quad(buffer, self.put(b"".join(struct.pack("<Q", h) for h in there)))
+
+    def variable(self, name, _guid, attributes, size, out, *_):
+        attr, data = self.variables.get(self.wide(name), (0, None))
+        if data is None:
+            return ERR | 14
+        room = struct.unpack("<Q", self.uc.mem_read(size, 8))[0]
+        self.quad(size, len(data))
+        if room < len(data):
+            return ERR | 5
+        self.uc.mem_write(attributes, struct.pack("<I", attr))
+        self.uc.mem_write(out, data)
+
+    def wide(self, at: int) -> str:
+        text = ""
+        while c := struct.unpack("<H", self.uc.mem_read(at, 2))[0]:
+            text, at = text + chr(c), at + 2
+        return text
 
     def handle(self, h, _g, out, *_):
         self.quad(out, self.handles[h])
@@ -235,3 +256,34 @@ def test_h12_memory_and_the_end_of_the_firmware():
     check(m.log == [("watchdog", 0, 0, 0, 0), *ask] and "ExitBootServices" not in m.text, "it went on without memory")
     m = Uefi([], sctlr=0x30D00800).start()
     check(not m.log and not m.text, "without the MMU it still called the firmware")
+
+
+def test_h07_a_start_that_ends_leaves_no_key():
+    """The sealed key is for this image alone: whoever is started after it, by the same firmware, finds the memory as it was left."""
+    key = hashlib.sha256(b"a key that is nowhere else").digest()
+    for what, floor in (("no floor", None), ("a floor that can't be", struct.pack("<Q", 1 << 63) + bytes(32)), ("the firmware does not end", bytes(40))):
+        m = Uefi([], variables={"AdamantSeal": (3, struct.pack("<Q", 1) + key), "AdamantFloor": (7, floor)}).start()
+        check(("ExitBootServices" in m.text) == (what == "the firmware does not end"), f"{what}: {m.text}")
+        for name, at in (("root key", EQU["ST_PROGRAM"] + EQU["PRG_ROOT"]), ("generator key", EQU["ST_DRBG_KEY"])):
+            check(not any(m.uc.mem_read(WS2 + EQU["WS_STATE_OFF"] + at, 32)), f"{what}: the {name} is still there")
+        left = [hex(a) for a, b, _ in m.uc.mem_regions() for i in range(0, 32, 8) if key[i : i + 8] in m.uc.mem_read(a, b - a + 1)]
+        check(not left, f"{what}: parts of the key are left in the memory at {left}")
+
+
+def test_h11_no_counter_of_the_processor_for_el0():
+    """cpu_init_el1 closes the counters that a processor has, by what its ID registers say, and leaves registers alone that it doesn't have."""
+    dfr0, pfr0, pmuserenr, amuserenr = 0xD5380500, 0xD5380400, 0xD51B9E00, 0xD51BD260
+    for pmu, amu in ((0, 0), (1, 0), (6, 1), (15, 2), (8, 0)):
+        m = Uefi([])
+        closed = []
+        lo, hi = m.syms["metal_blob"], m.syms["metal_table"]
+        for off in range(lo, hi, 4):
+            word = struct.unpack_from("<I", m.efi, off)[0]
+            at = EFI_LOAD_BASE + off
+            if word & ~31 in (dfr0, pfr0):
+                m.trap(at, lambda *_, v=pmu << 8 if word & ~31 == dfr0 else amu << 44: v, word & 31, at + 4)
+            elif word & ~31 in (pmuserenr, amuserenr):
+                m.trap(at, lambda *x, w=word: closed.append(("PMU" if w & ~31 == pmuserenr else "AMU", x[w & 31] if w & 31 < 8 else 0)), 31, at + 4)
+        m.call("cpu_init_el1")
+        want = [("PMU", 0)] * (pmu in range(1, 8)) + [("AMU", 0)] * (amu > 0)
+        check(closed == want, f"PMUVer {pmu}, AMU {amu}: {closed}")

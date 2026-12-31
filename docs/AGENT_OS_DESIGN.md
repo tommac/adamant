@@ -192,7 +192,8 @@ that the caller may make.
 find, propose, check, run, adopt. Only the ARM64 image has the workbench that does the work ([`box/`](../box)): BAIFAI's own compiler, prover and interpreter, as a job.
 
 - **A job sees nothing but its question.** It runs at EL0 in memory of its own that is cleared before each one, with no disk, network, clock or random numbers, and
-  is stopped after its time. What it answers is checked by whoever asked for it, not believed.
+  is stopped after its time. What it answers is checked by whoever asked for it, not believed. Of the random numbers one thing is a promise of BAIFAI's compiler and not of the kernel: a processor
+  with `RNDR` gives them to EL0, and EL1 can't refuse that. The compiler has no such instruction, and no other machine code gets into a job.
 - **A module** is `/code/<name>.bfc` and what was compiled from it, `/code/<name>.bf`. A requirement is the member `code` of a goal: the module with the contracts that it must
   keep, which of its functions are open, cases, cases that only the maker knows, and most steps. The task writes the open bodies and whatever functions of its own it needs.
 - **A check** compiles the source with the pinned compiler, compares every declaration that the requirement has, types spelled out, asks the prover about all of it, runs the

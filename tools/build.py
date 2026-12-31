@@ -104,9 +104,12 @@ def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+HOSTILE_JOB = "tests/bare/probe.S"      # a job that tries what a job may not: the last program of the image for tests, and in no other
+
+
 def input_digests(root: Path = ROOT) -> dict[str, str]:
     """Digest of every file that decides the image, by its path in the checkout."""
-    names = {*MODULES, *GENERATORS, *el0_program.INPUTS}
+    names = {*MODULES, *GENERATORS, *el0_program.INPUTS, HOSTILE_JOB}
     for pattern in ("hal/arm64/*", "tests/*_tests.bfc", "proof/*.py", "proof/*.lean", "AdamantProof/OSInvariants.lean"):
         names |= {p.relative_to(root).as_posix() for p in root.glob(pattern) if p.is_file() and not p.name.startswith(".")}
     return {name: sha256((root / name).read_bytes()) for name in sorted(names)}
@@ -331,7 +334,8 @@ def build_all(skip_lean: bool = False, update_proof: bool = False, unpinned_tool
     code, linked, vma = validate.linked_text(elf, image)
     validation = validate.validate(module, code, linked)
 
-    test_image = image_for_tests(tools, tool, kernel_asm, out, tests_image, parts, site_dir, code)
+    hostile, _ = forge.link(tool, {"probe.S": (ROOT / HOSTILE_JOB).read_bytes()}, ("probe.S",))
+    test_image = image_for_tests(tools, tool, kernel_asm, out, tests_image, {**parts, workbench.TOOLS: forge.tools(tool, [box, hostile])}, site_dir, code)
 
     # The theorems. The committed AdamantProof/ copies are what readers check, so they must be this build's.
     lean_text = prove.generated_text(module, code, linked)

@@ -179,13 +179,13 @@ class BuildChoices(unittest.TestCase):
 
     def test_every_input_of_the_image_is_listed(self):
         listed = set(build.input_digests())
-        for path in [*build.MODULES, *build.el0_program.SOURCES, *build.el0_program.TOOLCHAIN, *build.el0_program.OVERLAYS, "hal/arm64/boot.S", "hal/arm64/layout.ld", "hal/arm64/state.inc", "tools/default_fs.py", "toolchain/lock.json", "AdamantProof/OSInvariants.lean"]:
+        for path in [*build.MODULES, *build.el0_program.SOURCES, *build.el0_program.TOOLCHAIN, *build.el0_program.OVERLAYS, *[p.relative_to(ROOT).as_posix() for p in sorted((ROOT / "metal").glob("*.bfc"))], "hal/arm64/boot.S", "hal/arm64/layout.ld", "hal/arm64/state.inc", "tools/default_fs.py", "toolchain/lock.json", "AdamantProof/OSInvariants.lean"]:
             self.assertIn(path, listed)
         for path in sorted((ROOT / "hal/arm64").iterdir()):
             self.assertIn(path.relative_to(ROOT).as_posix(), listed)
             # Taken in whole are the program, the site, the workbench and its sources, which each build makes from listed files (tools/build.py).
             taken = [line.strip() for line in path.read_bytes().splitlines() if b".incbin" in line]
-            made = {"program.S": ["program.img"], "default_site.S": ["site.img"], "jobs.S": ["tools.img", "sources.img"]}.get(path.name, [])
+            made = {"boot.S": ["program.img", "tools.img", "sources.img"], "default_site.S": ["site.img"]}.get(path.name, [])
             self.assertEqual(taken, [f'.incbin "{n}"'.encode() for n in made], "a file the list would not know")
 
 

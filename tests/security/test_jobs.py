@@ -117,6 +117,7 @@ def test_j04_the_time_of_a_job_ends_and_the_network_is_served_meanwhile():
 
 def test_j05_nothing_of_a_job_is_left_for_the_next():
     m = Machine()
+    check(m.probe(SCAN) == (0, 0), "the first job finds what the firmware left in the memory")
     for how, seconds in ((FILL, 20), (STACK, 20)):
         m.probe(how, 0x5A5A5A5A5A5A5A5A, seconds=seconds)
         why, got = m.probe(SCAN)

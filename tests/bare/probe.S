@@ -1,5 +1,5 @@
 // A job that tries what a job may not (tests/security/test_jobs.py). Its task is a number and two operands, 8 bytes each; its answer what it got.
-// x19 = its arena, x20 = the bytes of that. It stands only in the image for tests.
+// x19 = its arena, x20 = the bytes of that. It stands only in the image for tests (tools/build.py).
 .section .text.boot,"ax"
 .global _start
 _start:
@@ -13,6 +13,9 @@ _start:
     orr  x21, x21, x9
     fmov x9, d31
     orr  x21, x21, x9
+    mrs  x9, tpidr_el0          // a register that EL0 has to itself: nothing in it, and something for the next one to find
+    orr  x21, x21, x9
+    msr  tpidr_el0, x0
     mov  x16, #1
     svc  #0x80
     mov  x1, x0

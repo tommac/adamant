@@ -26,10 +26,11 @@ fn pr.print(I I)->I ~ 0:
   (if (<= $1 0) 0 (let ((c (@user.r1 $0)) (_a (if (== c 10) (@say b"0d0a00") (if (< c 32) 0 (@con.put c))))) (@pr.print (w+ $0 1) (w- $1 1))))      ; 
 
 ; ---- to EL0 and back ----
-; Runs what has its registers at $0 of STATE, ST_PROGRAM or ST_JOB, until something happens: bf.prog_event. Only the time at EL0 counts.
+; Runs what has its registers at $0 of STATE, ST_PROGRAM or ST_JOB, until something happens: bf.prog_event. Only the time at EL0 counts. TPIDR_EL0 starts at 0 each time: it is not among
+; the registers that are kept, and must not carry a word from one to the other.
 fn ctx.run(I)->I:
   (let ((t (!= (@s4 (@ST_TIMER_IRQ)) 0)) (u (w+ (@now) (@l8 0 (w+ $0 (@PRG_LEFT))))) (_a (if t (let ((_x (@msr (@W.vcval) u))) (@msr (@W.vctl) 1)) 0)) (_b (@p4 (@CPU_MODE) (@CPU_M_PROGRAM))) (pt (@l8 0 (w+ $0 (@PRG_TTBR))))
-        (_c (if (== pt 0) 0 (@tables pt))) (i (@step.eret (@va 0 $0 (@PRG_LIMIT)))) (_d (if (== pt 0) 0 (@tables (@s8 (@CPU_TTBR))))) (_e (@p4 (@CPU_MODE) 0))
+        (_c (if (== pt 0) 0 (@tables pt))) (_t (@msr (@W.tpidr0) 0)) (i (@step.eret (@va 0 $0 (@PRG_LIMIT)))) (_d (if (== pt 0) 0 (@tables (@s8 (@CPU_TTBR))))) (_e (@p4 (@CPU_MODE) 0))
         (_f (if t (let ((_x (@msr (@W.vctl) 0)) (l (w- u (@now)))) (@w8 0 (w+ $0 (@PRG_LEFT)) (if (< l 0) 0 l))) 0)) (_g (@exc.note)) (_h (@asm.crypto_dit_on)))
     (@bf.prog_event (if (== i 1) 64 (band (ushr (@s8 (@CPU_ESR)) 26) 63)) (band (@s8 (@CPU_ESR)) 0xFFFF)))
 ; Its registers as at the start: x0 arena, x1 its length, x2 length of the stack, x3 why it starts (0 = the first time, else the trap that ended what ran before), x4 the checked code that it calls

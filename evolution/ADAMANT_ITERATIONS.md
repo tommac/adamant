@@ -73,6 +73,28 @@ from the pinned BAIFAI compiler (`toolchain/rebuilt.bf`, whose SHA-256 is in
 | 35 | `BFC-BACKEND-OPERATIONS-087` | A backend can be extended by typed operations without replacing its functions | Unsigned proposal. Observed: about 60 operations came in by replacing functions of the backend; 47 bodies that mean nothing had to differ |
 | 35 | `BFC-RAW-WORD-INVARIANT-088` | A condition between words of raw memory that holds at every write is stated in the source | Unsigned proposal. Observed: the collector could be stopped between two words that belong together |
 | 35 | `BFC-DERIVED-CONVENTION-089` | What a function called from outside may change is part of its interface | Unsigned proposal. Observed: fourteen tests failed on registers that nobody had promised |
+| 36 | `BFC-MACHINE-STEP-090` | Instructions as typed steps of a processor's state, with what they need before and leave behind | Unsigned proposal. Observed: the entry, the vectors and the way to EL0 are lists of instruction words that only tests check |
+| 36 | `BFC-TWIN-RUN-091` | Two programs are run against one model and their effects and final states compared | Unsigned proposal. Observed: only a harness outside the language showed that the new start does what the old one did, on 500 models of the firmware |
+| 36 | `BFC-BRACKET-APPLY-092` | A mistake with exactly one repair is repaired, and the reply says so | Unsigned proposal. Observed: 68 functions with one bracket too many, each with one repair that the compiler already named |
+| 36 | `BFC-CASE-REST-093` | A `case` over numbers can bind what no key matched | Unsigned proposal. Observed: a value read from a device has to be named before it can be matched |
+| 36 | `BFC-BACKEND-SPANS-094` | An error of the backend has a place in the source | Unsigned proposal. Observed: a refused function had a name but no line, and no name of its own when another has the same body |
+
+## Iteration 36: the first instruction and the last
+
+- **The start from UEFI, page tables, exceptions, PSCI, the barrier around EL0 and what runs the program and the jobs are BAIFAI too** (`metal/`). `boot.S` has no instruction any more and only names what lies where. `hal/arm64` keeps TLS and its
+  cryptography, 5,895 lines, until somebody outside has assessed a replacement; the plan asks for that before anything of it changes.
+- **What compiled code can't say** (vectors, the way to EL0 and back, the switch of page tables, EL2 to EL1) is made by functions that take registers and return instruction words (`metal/steps.bfc`), 157 lines. That is assembly in another notation, and it is counted here so that nobody takes it for more.
+- **Held against the old one:** the old and the new start ran on 500 random models of the firmware with the same seeds. The same calls in the same order and the same state at the end, except for 7 models where the new one finds a console that the old one missed. On the last 100 of them the memory was searched
+  for copies of the root key, the generator's key and the key for sealed records too: both leave the same ones. `tests/security/test_start.py` keeps the forms of ACPI, device tree and PCI that matter.
+- **A review by an agent that had not written the code** compared the old and the new one line by line and found nothing that had become weaker, and five gaps that both had. All five are closed, and each has a test that fails on the image before:
+  the first job after a start ran in memory that nobody had cleared; a start that ends early left the root key and the generator's key in memory for whatever the firmware starts next; `TPIDR_EL0` carried 64 bits from one job to the next; the program at EL0 could ask the firmware for
+  functions of PSCI other than off and restart; and the counters of the performance and activity monitors were left to EL0 as the reset leaves them. What stays: a processor with `FEAT_RNG` gives random numbers to EL0, and EL1 can't refuse them. BAIFAI's compiler has no such instruction, and no other
+  machine code gets into a job. The second and the fifth are in released versions too.
+- **The image for tests had no hostile job** when `tools/build.py` made it; only a private script did. The jobs' tests would have failed on the next release build. Now the build links `tests/bare/probe.S` into that image and into no other.
+- **Two tests of memory didn't fit the program any more.** With 48 MiB nothing runs out, because the volume is full first; the test uses 32 MiB now and gets 12 calls that end. And the count of what is alive after 10,000 calls was read with other drafts each time. Read after a commit, it is the same
+  number of bytes at every tenth of 100,000 calls.
+- **What was not a fault:** ten tests of jobs failed on Unicorn, because the simulator expected memory for jobs on a machine without an interrupt controller. One test looked for an instruction in a register that the compiler no longer uses.
+- **Limits.** Tested, not proven. Nothing of it has run on Graviton.
 
 ## Iteration 35: the supervisor in BAIFAI
 

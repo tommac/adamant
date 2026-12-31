@@ -36,11 +36,13 @@ fn exc.el1(I)->I:
       (if (!= (@bf.exc_classify (if (== $0 0) (@exc.class) 64) 0 0 m) 4) (@panic)
         (let ((_a (@exc.note)) (_b (@p4 (@ST_RT_READY) 0)) (_c (@say b"5b5741524e5d20746865206669726d77617265207661726961626c652073657276696365206661756c74656420616e64206973206f666620756e74696c20746865206e65787420626f6f740d0a00"))) (@step.back (bor (shl 1 63) 7))))))      ; it says [WARN] the firmware variable service faulted and is off until the next boot
 fn out.cpu_halt()->I:(@step.halt)
-; Registers of EL1 that do not depend on the page tables: no counter and no timer at EL0, floating point at EL1 only, and the lock open that single steps need open.
+; Registers of EL1 that do not depend on the page tables: no counter and no timer at EL0, floating point at EL1 only, and the lock open that single steps need open. The counters of the
+; performance and the activity monitors are closed where the processor says that it has them, because their registers hold anything after a reset. EL1 can't close RNDR to EL0.
 fn cpu.vectors()->I:(w+ (@at.metal_blob) 0x800)
 fn out.cpu_init_el1()->I:
   (let ((_a (@p4 (@CPU_MODE) 0)) (_b (@msr (@W.tpidr) (@va 0 0 8))) (_c (@msr (@W.tpidr0) 0)) (_d (@msr (@W.tpidrro) 0)) (_e (@msr (@W.vbar) (@cpu.vectors))) (_f (@msr (@W.cpacr) (shl 1 20)))
-        (_g (@msr (@W.cntkctl) 0)) (_h (@msr (@W.mdscr) 0)) (_i (@msr (@W.osdlr) 0)) (_j (@msr (@W.oslar) 0)))
+        (_g (@msr (@W.cntkctl) 0)) (_h (@msr (@W.mdscr) 0)) (_i (@msr (@W.osdlr) 0)) (_j (@msr (@W.oslar) 0)) (p (band (ushr (@mrs (@R.dfr0)) 8) 15)) (_k (if (if (== p 0) false (< p 8)) (@msr (@W.pmuser) 0) 0))      ; from 8 on it isn't the one that the architecture describes
+        (_l (if (== (band (ushr (@mrs (@R.pfr0)) 44) 15) 0) 0 (@msr (@W.amuser) 0))))
     (@cpu 1))
 ; 1 when the vectors and the pointer to STATE are in place on this processor
 fn out.exceptions_init()->I:

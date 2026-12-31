@@ -24,7 +24,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 SUITES = ("test_authz_matrix", "test_control_plane", "test_credentials", "test_drafts", "test_services", "test_http", "test_integration", "test_regressions", "test_storage", "test_crypto", "test_act")
 OTHER_SUITES = {
-    "test_arch": "exception levels, page tables and image layout of the ARM64 build",
+    "test_arch": "exception levels, page tables and image layout of the ARM64 build", "test_start": "UEFI, ACPI, device tree and PCI: a tab has no firmware",
     "test_client": "tools/adamant_client.py talks TLS to a simulated network card",
     "test_network": "Ethernet, ARP, TCP",
     "test_tls": "TLS records and handshake; in a tab the browser or the relay ends TLS",

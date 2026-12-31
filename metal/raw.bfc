@@ -142,6 +142,8 @@ fn W.ttbr012()->I:43
 fn W.ttbr112()->I:44
 fn W.sctlr12()->I:45
 fn W.sctlr2()->I:46
+fn W.pmuser()->I:47
+fn W.amuser()->I:48
 fn trap(I)->I:(let ((_a (@p8 0x3E70 $0))) (@raw.brk 256))
 
 ; ---- memory ----

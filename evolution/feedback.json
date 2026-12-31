@@ -770,6 +770,51 @@
       "observation": "Assembly calls compiled code and is called by it. Fourteen tests failed at first, because a harness, a stub or a handler expected a register that compiled code uses for its own values, or the flags of a comparison that was interrupted. None of it was a mistake in a function; none was named by a tool.",
       "proposal": "The compiler writes, for every function that can be called from outside, what it takes, returns and changes, in a form that an assembler macro and a test harness read. A caller that needs more is an error of the build.",
       "acceptance_test": "A stub that keeps a value in a register that the callee changes doesn't build, and the reply names both."
+    },
+    {
+      "iteration": 36,
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "id": "BFC-MACHINE-STEP-090",
+      "observation": "The entry from UEFI, the exception vectors, the way to EL0 and back, the switch of page tables and the change from EL2 to EL1 can't be said as functions of values: they replace the stack, the registers or the meaning of addresses while they run. metal/steps.bfc makes them from functions that take registers and return instruction words, 157 lines. Nothing checks that such a list keeps what the code around it relies on; only tests do.",
+      "proposal": "`(step name (needs ..) (changes ..) instr..)` over a small model of the processor: exception level, stack pointer, translation root, masks. The compiler refuses an instruction whose register was changed before, a return to EL0 with registers of the kernel in it, and a switch of translation without its barriers.",
+      "acceptance_test": "A copy of the return to EL0 that leaves out one register is refused with its name. A copy of the switch of page tables without the barrier after it is refused. The unchanged steps make the same bytes as today."
+    },
+    {
+      "iteration": 36,
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "id": "BFC-TWIN-RUN-091",
+      "observation": "The start of the image was rewritten from 1,122 + 281 + 426 lines of assembly. What showed that the new one does the same was a harness outside the language: 500 random models of the firmware, each run through both images, with every call, its arguments and the state at the end compared. It found no difference in 493; in 7 the new one finds a console that the old one missed. The ordinary tests boot one model.",
+      "proposal": "`baifai twin OLD NEW --model M --seeds N`: both run against a module that answers their effects from a seed; the reply is the first effect or field that differs, with the smallest seed that shows it. Where both are pure the prover tries equality first.",
+      "acceptance_test": "Two versions of a parser that differ for one malformed table are told apart, and the reply names the table. Two equal ones end with the number of effects that were compared."
+    },
+    {
+      "iteration": 36,
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "id": "BFC-BRACKET-APPLY-092",
+      "observation": "68 of the functions of this port had one closing bracket too many at their end. The compiler named the place and the one repair every time, and a script outside it made the change from the text of the message, which failed twice: once on a shortened message and once on two equal lines.",
+      "proposal": "`baifai fix FILE` applies every repair that the compiler itself calls the only one, compiles again, and answers with the changes and the new digest. It never touches a contract, a type or a test.",
+      "acceptance_test": "A file with twelve surplus brackets compiles after one call. A file whose bracket can close in two places comes back unchanged with both places."
+    },
+    {
+      "iteration": 36,
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "id": "BFC-CASE-REST-093",
+      "observation": "`(case x (1 a) (2 b) (_ c))` needs `x` once more in `c`, so an expression with a read of a device in it has to be bound by a `let` first. In code that dispatches on what the hardware says this is every second function.",
+      "proposal": "`(case e (1 a) (other c))` binds the value under a name in the last arm, as a match on a sum does.",
+      "acceptance_test": "A dispatch on a register reads it once in the machine code, with no `let` in the source."
+    },
+    {
+      "iteration": 36,
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "id": "BFC-BACKEND-SPANS-094",
+      "observation": "The backend refuses a function that needs a heap or an offset outside its region. It names the function by the first of its keys, with a number when several functions share one body, and has no line. An override of the backend was needed only to learn which function it meant.",
+      "proposal": "Declarations keep the span of each node beside their identity, outside what is hashed, and every refusal of a backend carries the span and all names of the function.",
+      "acceptance_test": "An offset beyond its region is refused with file, line and expression, also in a function that shares its body with another."
     }
   ],
   "baifai_evolution_receipt_id": "8c5474942e0c8eaf73aba38ead1445227b0b9bd18dc1212affa79a3071519fab",

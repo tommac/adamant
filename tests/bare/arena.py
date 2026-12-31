@@ -38,8 +38,9 @@ def sizes(image: bytes) -> None:
 
 
 def exhaust(image: bytes) -> None:
-    """Calls that need more than there is, again and again: each ends by itself, and what was there before it is there after it, committed or not."""
-    m = Arena(image, Disk(), size=48 * MB)
+    """Calls that need more than there is, again and again: each ends by itself, and what was there before it is there after it, committed or not.
+    32 MiB, because with 36 and more the volume is full before the memory is, and nothing ends."""
+    m = Arena(image, Disk(), size=32 * MB)
     assert data(m.ask(call("kv_put", key="kept", value="committed", commit=True)))["durable"]
     assert data(m.ask(call("put_file", path="/draft", content="not committed")))["ok"]
     assert data(m.ask(call("kv_put", key="loose", value="not committed either")))["ok"]
@@ -72,27 +73,29 @@ def exhaust(image: bytes) -> None:
 
 
 def calls(image: bytes) -> None:
-    """N calls of every kind, and what is alive at each tenth."""
+    """N calls of every kind, and what is alive at each tenth. It is read after a commit and a collection, so that the same number of drafts is there every time. The log and the
+    history have a fixed length, and are filled first."""
     n = int(sys.argv[3]) if len(sys.argv) > 3 else 10000
     m = Arena(image, Disk(), size=64 * MB)
     m.ask(call("put_file", path="/p", content="page 0", commit=True))
-    t, alive, last = time.time(), [], 0
+    t, alive, filled = time.time(), [], 7000
     kinds = (lambda i: call("kv_put", key="k%d" % (i % 40), value=str(i)), lambda i: call("kv_get", key="k%d" % (i % 40)), lambda i: call("list_files"), lambda i: call("status"),
              lambda i: call("get_file", path="/p"), lambda i: call("put_file", path="/p", content="page %d" % i), lambda i: b'{"jsonrpc":"2.0","id":1,"method":"tools/list"}',
              lambda i: b"{ broken", lambda i: call("search", text="page"), lambda i: call("commit") if i % 20 == 9 else call("kv_scan", prefix="k1"))
-    for i in range(n):
+    for i in range(filled + n):
         a = m.ask(kinds[i % 10](i))
         assert a, (i, m.traps)
-        if (i + 1) % (n // 10) == 0:
+        if i + 1 >= filled and (i + 1 - filled) % (n // 10) == 0:
+            m.ask(call("commit"))
             g = m.number(240)
             while m.number(240) == g:        # up to the next collection
                 m.ask(kinds[3](i))
             alive.append(m.number(232))
             print(f"{i + 1} calls: {alive[-1]} bytes alive, {m.number(240)} collections, {time.time() - t:.0f} s", flush=True)
     assert not m.traps and m.lost == 0
-    spread = max(alive[2:]) - min(alive[2:])
-    print(f"alive after calls {3 * n // 10} to {n}: {min(alive[2:])} to {max(alive[2:])} bytes")
-    assert spread < 65536, "memory grows"
+    alive = alive[1:]                        # the first reading leaves 6 KB behind, once
+    print(f"alive during {n} calls after the first {filled}: {min(alive)} to {max(alive)} bytes")
+    assert max(alive) - min(alive) < 1024, "memory grows"
 
 
 def late(image: bytes) -> None:

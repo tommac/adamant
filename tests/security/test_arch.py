@@ -42,6 +42,16 @@ def test_h12_a_handover_without_the_mmu_is_refused():
         check(m.sim.cpu.reg_read(UC_ARM64_REG_X0) == 0xFFFFFFFFFFFFFFFF, "the firmware was not told that the image failed")
 
 
+def test_h11_the_program_asks_the_firmware_for_an_end_or_a_restart_and_nothing_else():
+    """The word comes from EL0. PSCI has more: one of its functions starts a processor at an address."""
+    m = Machine()
+    for word in (1, 4, 5, 0xFFFFFFFF):
+        m.poke_state("ST_PENDING_POWER_OP", struct.pack("<I", word))
+        m.sim.run_for(0.02)
+        check(m.state("ST_PENDING_POWER_OP") == 0 and not m.sim.psci_calls + m.sim.other_calls, f"{word:#x}: {m.sim.psci_calls} {[hex(x) for x in m.sim.other_calls]}")
+    check(m.http("GET", "/health")[0] in (200, 404), "the machine does not answer")
+
+
 def test_h12_an_el2_handover_ends_at_el1_on_our_own_tables():
     if pick_backend() != "hvf":
         raise Skip("EL2 needs the hvf backend")

@@ -44,10 +44,10 @@ fn out.idle_sleep(I)->B:
   (if (== (@s4 (@ST_TIMER_IRQ)) 0) false
     (let ((h (@s8 (@ST_TIMER_HZ))) (d (w- (@now) $0)) (u (@bf.idle_us (/ (if (< d 0) 0 d) (/ h 1000)))))
       (if (== u 0) false (let ((_a (@tm.at (w+ (@now) (/ (w* u h) 1000000)))) (_b (@cpu 0)) (_c (@cpu 7)) (_d (@out.timer_taken))) true))))
-; An agent asked for a restart or an end: once the answer has left
+; An agent asked for a restart (3) or an end (2): once the answer has left. The program can ask the firmware for nothing else.
 fn power()->I:
   (let ((p (@s4 (@ST_PENDING_POWER_OP))))
-    (if (== p 0) 0 (let ((_a (@p4 (@ST_PENDING_POWER_OP) 0)) (_b (@out.delay_us 5000)) (_c (@tx.reaped))) (@out.psci_power_call p))))
+    (if (== p 0) 0 (let ((_a (@p4 (@ST_PENDING_POWER_OP) 0)) (_b (@out.delay_us 5000)) (_c (@tx.reaped))) (if (== (band p -2) 2) (@out.psci_power_call p) 0))))
 ; the packet $0, when it is its turn
 fn turn(I)->I:
   (let ((w (@s8 (@ST_OS_WORD))) (c (band (ushr w 16) 15)))

@@ -40,13 +40,14 @@ fn jb.reset(I)->I:
         (_g (@js8 (@PRG_SP) (w+ m (+ (@JOB_STACK_OFF) (@JOB_STACK_BYTES))))) (_h (@js8 (@PRG_PC) (w+ t (@img.4 (w+ t (w+ 8 (shl $0 3))))))))
     (@js8 (@PRG_PSTATE) (@pg8 (@PRG_START_STATE))))
 ; Number of the program, address and length of its task, seconds that it may compute | what stands before the task << 32: 1 = the sources that are in the image, 2 = the image as it runs
+; The first job clears its memory too, which came from the firmware as it was
 fn jb.start(I I I I)->I:
   (let ((w (ushr $3 32)) (s (band $3 0xFFFFFFFF)))
     (if (> w 3) -14 (if (! (@pr.shown $1 $2)) -14
       (let ((sb (@at.sources_begin)) (sn (w- (@at.sources_end) sb)) (n (w+ $2 (w+ (if (== (band w 1) 0) 0 sn) (if (== (band w 2) 0) 0 (w+ (w- (@at.image_data_end) (@at._start)) 15))))))
         (if (== (@bf.job_admit (@jg4 (@JOB_STATE)) $0 (if (== (@jg4 (@JOB_READY)) 0) 0 (@img.4 (w+ (@at.job_tools) 4))) n) 0) -16 (if (| (< s 1) (> s 3600)) -14
           (let ((a (if (== (band w 1) 0) 0 (@jb.copy 0 sb sn))) (b (if (== (band w 2) 0) a (@jb.running a))) (_a (@user.get (@va 8 b $2) $1 $2)) (_b (@js8 (@JOB_LEN) (w+ b $2))) (_c (@js8 (@PRG_LIMIT) (w* (@s8 (@ST_TIMER_HZ)) s))) (_d (@js8 (@JOB_USED) 0))
-                (_e (@js4 (@JOB_WHY) 0)) (_f (@js4 (@JOB_TAKEN) 0)) (_g (@js4 (@JOB_TOOL) $0)) (_h (@js4 (@JOB_STARTS) (w+ (@jg4 (@JOB_STARTS)) 1))) (_i (@jb.reset $0)) (_j (@js4 (@JOB_STATE) 1)))
+                (_e (@js4 (@JOB_WHY) 0)) (_z (if (== (@jg4 (@JOB_STARTS)) 0) (@jb.dirty) 0)) (_f (@js4 (@JOB_TAKEN) 0)) (_g (@js4 (@JOB_TOOL) $0)) (_h (@js4 (@JOB_STARTS) (w+ (@jg4 (@JOB_STARTS)) 1))) (_i (@jb.reset $0)) (_j (@js4 (@JOB_STATE) 1)))
             0)))))))
 ; It runs on here until it ends or the time $0 comes, which another packet that waits makes $1 at most
 fn jb.wait(I I)->I ~ 0:

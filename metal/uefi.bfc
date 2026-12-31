@@ -27,7 +27,9 @@ fn boot.start(I I I)->I:
     (if (== (@boot.class) 0) -1
       (let ((w (@fw.r8 (w+ b 0x100))) (_a (if (== w 0) 0 (@fw.do w 0 0 0 0)))      ; SetWatchdogTimer(0): no restart after five minutes
             (_b (@fw.text $1 (w+ $2 8) b"5b4144414d414e542d554546495d20426f6f74696e67204164616d616e74204f5320312e32202841524d36342030422d43290d0a00")) (m (@boot.memory (@fw.r8 (w+ b 0x28)) $2)))      ; it says [ADAMANT-UEFI] Booting Adamant OS 1.2 (ARM64 0B-C)
-        (if (== m 0) -1 (@boot.on $0 $1 b (let ((_c (@fw.zeros m (@WS_ZERO_BYTES))) (_d (@base.set (w+ m (@WS_STATE_OFF))))) m))))))
+        (if (== m 0) -1 (@boot.over (@boot.on $0 $1 b (let ((_c (@fw.zeros m (@WS_ZERO_BYTES))) (_d (@base.set (w+ m (@WS_STATE_OFF))))) m)))))))
+; Nothing came of it, and the firmware goes on with something else: no key stays behind
+fn boot.over(I)->I:(let ((_a (@wipe 0 (+ (@ST_PROGRAM) (@PRG_ROOT)) 32)) (_b (@wipe 0 (@ST_DRBG_KEY) 32))) $0)
 ; $0 ImageHandle, $1 SystemTable, $2 BootServices, $3 = where the memory begins
 fn boot.on(I I I I)->I:
   (let ((_a (@p8 (@ST_WS_BASE) $3)) (i (w- (band (@at._start) -4096) 4096)) (_b (@p8 (@ST_EFI_IMAGE_BASE) i)) (_c (@p8 (@ST_EFI_IMAGE_SIZE) (w- (band (w+ (@at.image_end) 4095) -4096) i)))      ; the page of the header too

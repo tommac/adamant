@@ -121,7 +121,8 @@ fn sysw()->[I]:
               (list I 3 0 13 0 4) (list I 3 3 13 0 2) (list I 3 3 13 0 3) (list I 3 0 12 0 0) (list I 3 0 14 1 0) (list I 2 0 0 2 2) (list I 2 0 1 3 4) (list I 2 0 1 0 4) (list I 1 3 7 11 1) (list I 3 0 2 0 0)
               (list I 3 4 1 1 0) (list I 3 4 0 0 0) (list I 3 4 0 0 5) (list I 3 4 14 0 3) (list I 3 4 12 9 5) (list I 3 4 12 11 0) (list I 3 4 1 1 3) (list I 3 4 2 1 0) (list I 3 4 1 1 1)
               (list I 3 4 1 1 4) (list I 3 4 1 1 5) (list I 3 4 1 1 6) (list I 3 4 3 1 4) (list I 3 4 3 1 5) (list I 3 4 12 0 0) (list I 3 4 1 1 2) (list I 3 4 14 1 0)
-              (list I 3 0 10 2 0) (list I 3 0 2 0 2) (list I 3 0 2 0 1) (list I 3 0 1 0 0) (list I 3 5 10 2 0) (list I 3 5 2 0 2) (list I 3 5 2 0 0) (list I 3 5 2 0 1) (list I 3 5 1 0 0) (list I 3 4 1 0 0))
+              (list I 3 0 10 2 0) (list I 3 0 2 0 2) (list I 3 0 2 0 1) (list I 3 0 1 0 0) (list I 3 5 10 2 0) (list I 3 5 2 0 2) (list I 3 5 2 0 0) (list I 3 5 2 0 1) (list I 3 5 1 0 0) (list I 3 4 1 0 0)
+              (list I 3 3 9 14 0) (list I 3 3 13 2 3))
     (list I) @five 0xD5000000)
 fn five([I] [I] I)->[I]:(@w $0 (bor $2 (shl (@i.sys (@n $1 0) (@n $1 1) (@n $1 2) (@n $1 3) (@n $1 4)) 5)))
 ; Both operands known: so is the result, when it is small enough that no other rule of the operation matters.
