@@ -1,62 +1,55 @@
 # Work record: the plan of 30 December 2026
 
-*Working file of the branch `agent-os` (from `origin/main` `f47e395`, with `task-lineage` merged). Tom gave the plan
-`Adamant-OS-Plan-2026-12-30.pdf` to implement in full, in BAIFAI. It lifts the pause of step A2. Nothing here is pushed, released or live.*
+*Working file of the branch `agent-os`. It says what the engineering plan asks for, where each part is, and what is open. History with numbers: iterations 27 to 34 in
+[`evolution/ADAMANT_ITERATIONS.md`](../evolution/ADAMANT_ITERATIONS.md). Nothing of this branch is released or runs on a public machine.*
 
-## Order
+## The plan, section by section
 
-0 baseline and merge · 1 identity (section 19) · 2 effects: budgets, conditions, orders, branches, handoff (sections 5 to 9), both stories of
-section 15 on Parley · 3 the same on ARM64, with the native byte backend `BFC-NATIVE-BYTES-019` (section 11) · 4 native development, compiler
-isolation, tools in BAIFAI (sections 10, 12) · 5 three nodes, placement (sections 13, 14) · evidence (sections 16, 17, 20).
+| Section | What there is | Where |
+|---|---|---|
+| 05 Handoff | A task keeps goal, conditions, budget, drafts, orders and history when its agent, model or key is replaced | [`wasm/handoff.bfc`](../wasm/handoff.bfc), [`wasm/lineage.bfc`](../wasm/lineage.bfc) |
+| 06 Operations | Numbered, repeatable changes; acts that are done as a whole or not at all; orders with a receipt or an unknown end | [`wasm/act.bfc`](../wasm/act.bfc), [`wasm/orders.bfc`](../wasm/orders.bfc) |
+| 07 Bindings | Branches: a private copy of files and records that is adopted against the version it was checked at | [`wasm/branches.bfc`](../wasm/branches.bfc) |
+| 08 Budgets | Seals, writes, bytes, orders, amount and compute, checked before the effect, conserved over a tree of tasks | [`kernel/tasks.bfc`](../kernel/tasks.bfc) |
+| 09 Trials | What a text was made from, what is stale, results of modules in force | [`wasm/papers.bfc`](../wasm/papers.bfc), [`wasm/code.bfc`](../wasm/code.bfc) |
+| 10 Native development | Write, check, prove, run and publish BAIFAI on the machine; rebuild the image from the sources in it | [`box/`](../box), [`wasm/code.bfc`](../wasm/code.bfc) |
+| 11 All BAIFAI | HTTP, MCP, credentials, drafts, services and storage are BAIFAI at EL0. Drivers, TCP, TLS with its cryptography, page tables, exceptions and firmware calls are assembly | [`bare/`](../bare), [`hal/arm64/`](../hal/arm64) |
+| 12 Toolchain | Compiler of the kernel, assembler, linker, EFI and disk writer in BAIFAI. clang, lld and the Python tools only check them, byte for byte | [`forge/`](../forge) |
+| 13, 14 Several machines | Tasks move between machines as signed texts that a courier carries; repeated and lost texts do no harm | [`kernel/nodes.bfc`](../kernel/nodes.bfc), [`wasm/nodes.bfc`](../wasm/nodes.bfc) |
+| 15 Demonstrations | A shop that four agents change; an order that a power cut interrupts | `tests/security/test_stories.py` |
+| 16 Experiments | Two rounds with held-out tasks, planted faults, six controlled experiments | [`evolution/studies/interfaces/`](../evolution/studies/interfaces) |
+| 17 Targets | Speed, memory, idle time | [`tests/measure/`](../tests/measure) |
+| 19, 20 Record | One JSON object for one state of the repository | `tests/measure/record.py`, [`evolution/evidence/`](../evolution/evidence) |
 
-Needs Tom's own yes when it is reached: money (AWS), a release, publishing, live machines. Needs time or outsiders: 30 days unattended, an
-outside review of the cryptography.
+## What stays open
 
-## Rows of the table of tasks (640 bytes, 64 places = 40,960), as built
+- Thirty days without anybody touching the machine: needs the thirty days.
+- An assessment of the cryptography by somebody outside. Until then it stays assembly.
+- Graviton: every number here comes from emulation or from a virtual machine on a desktop processor. A run costs money and is the operator's decision, as is release 1.3.
+- 64 records and 128 files for a machine. In both rounds of the study two of twelve tasks had larger worlds. It needs another format of the volume, new proofs for its rules and a way to take old volumes along.
+- 64 MiB at rest: 127 are reserved. A full volume of 6 MiB is held in several copies while it is replaced.
+- A number for each version of a file instead of a 64-bit value of its text: see `smallest_counterexample_left` in [`statement.json`](../evolution/evidence/statement.json).
+- One processor runs everything. "Several cores" in section 14 has no implementation.
 
-| Offset | Field |
-|---:|---|
-| 0 number, 8 maker, 16 root, 24 word, 32 expiry, 40 depth, 48 made at, 56 path (8 + 48), 112 live | as before |
-| 120 | assignment: the number of the seal that acts as this task now. A handoff gives the task a new seal and number; the old one is not found any more |
-| 128 | chain of its own journal (32) |
-| 160 / 208 / 256 / 304 | six numbers each: left, spent, held, given. Order: seals, writes, bytes, orders, amount, steps. -1 = no limit |
-| 352 | `write`: path below which it may write (8 + 48) |
-| 408 | `order`: path of the recipients (8 + 48), 464 largest amount, 472 unit (8) |
-| 480 | `for` (8 + 48) |
-| 536 | generation of the assignment, from 1 |
-| 544 | 1 = works in a branch, 552 SHA-256 of its goal (32), then zero (24) |
-| 608 | MAC of the row (32); zero = to be worked out |
+## The parts of the program
 
-- **Balance:** for a root and a dimension, the sum of left, spent and held over its live tasks is what it was given (`given` of the root).
-  Ending a task moves its left, spent and held to the nearest live maker, so the sum stays. What an ended task held belongs to that maker.
-- `jot` charges: the entry, the charge and the change become durable in one step. `commit_bank`, `reserve` and `task_add` have "can pay" as a
-  precondition, and what calls them asks first and answers `budget_spent`.
-- The seal's number is looked up as an assignment and becomes the task's number, so drafts, journal and budget stay with the task.
+The state is one value; giving back the old one undoes everything. The head of each file in [`wasm/`](../wasm) says which fields it owns: the table of tasks in `lineage.bfc` (760 bytes a task), orders in
+`orders.bfc` (512), the journal in `journal.bfc`, papers in `papers.bfc`. A request goes through `http.bfc`, `calls.bfc` (looks a call up, decides, charges, does it) and, for look, do and run, `act.bfc`.
+Every step that needs a right names it as a precondition; [`wasm/gate.py`](../wasm/gate.py) has the list and lets BAIFAI prove it at every call.
 
-## Orders (512 bytes, 64 places, after a counter of 8 bytes), as built
+## Building and testing
 
-[`wasm/orders.bfc`](../wasm/orders.bfc) has the fields at its head. An order ends by a receipt or by the owner's word, and keeps its place while its task lives.
-Its text is what the machine signs; `ord_msg` and `rcpt_msg` put a purpose in front, so that no other signature of the machine passes as one.
+`BAIFAI_ROOT` is a checkout of BAIFAI 2.2.0 with its tools built, `BAIFAI_BIN` its `target/release/baifai`, `PYTHON` a Python 3.10 or newer with `unicorn`.
 
-## Record of Parley, as built
+| Command | What it does |
+|---|---|
+| `tools/build.py`, `tools/disk.py` | release build with all proofs, disk image. 14 GiB of memory, 5 to 10 minutes |
+| `tests/security/run.py --backend hvf` or `unicorn` | the suite against a booted image |
+| `make tasks` | proves `kernel/tasks.bfc` and `kernel/nodes.bfc` for every input |
+| `make parley-check` | the same program as a local process |
+| `make bare-check` | runtime, assembler and tools against independent ones |
+| `wasm/gate.py`, `wasm/tests/authorization.py` | no effect without its decision, and breaking a decision is noticed |
+| `wasm/build.py`, `wasm/check.py` | the version for a browser against the image |
+| `tools/release_gate.py` | everything that a release needs, checked once more from the files |
 
-Head: sizes of table, journal, orders and papers, and the name of the record with the disk image, then its MAC, then the four parts. `keep` writes one record
-per request; the head names the old image when only the head has changed.
-
-## Building
-
-`B=~/code/adamant-1.2.0-authorization/target/baifai-main` (pinned BAIFAI `7f9f62c`): `make tasks|parley|parley-check BAIFAI_ROOT=$B`. For
-`wasm/gate.py`, `wasm/build.py`, `wasm/tests/authorization.py`: `BAIFAI_ROOT=$B BAIFAI_BIN=$B/target/release/baifai`.
-
-The security suites need Python 3.10 or newer with `unicorn`: `PYTHON=~/code/adamant/target/venv/bin/python`.
-
-## State, 30 December 2026
-
-- **Identity, budgets, write paths, orders, trials, adoption, handoff and both demonstrations: done for Parley.** The browser build has all of it but orders and branches,
-  which it refuses. Iterations 27 to 29 in `evolution/ADAMANT_ITERATIONS.md` have the numbers.
-- **The program of the image: done, iteration 30.** `bare/` compiles the same sources for ARM64 without an operating system: storage, credentials, tasks, orders,
-  HTTP and MCP in one file of 669,504 bytes that runs at EL0. `make bare` builds it, `make bare-check` runs all its checks (`BARE_CPU=hvf` on this Mac's processor).
-- **Next:** a supervisor at EL1 in the image that boots. It keeps drivers, TCP, TLS and page tables, and answers the program's calls (`bare/rt.bfc` lists them).
-  Then `services_http_mcp.S`, `auth.S`, `drafts.S`, `svc_runtime.S` and the volumes in `nvme_cow.S` can go.
-- `parley/breaks.py BAIFAI_ROOT [part of a name]` breaks the code on purpose and expects `parley-check` to notice (an hour or more for all).
-- `target/speed/` (not in git) has the harnesses: `speed4.py` compares builds, `mcp.py` drives Parley.
+No source may change while one of these runs. The browser version refuses orders, branches and compute.

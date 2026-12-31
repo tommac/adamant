@@ -209,11 +209,13 @@ fn ago(Os I)->Bytes:
 fn deed(Bytes)->Bytes:
   (let ((a (@s "mcp:adamant_commit: ")) (b (@s "mcp:adamant_do: ")) (c (@s "mcp:adamant_")))
     (if (@has $0 0 a) (bytes_concat (@s "published ") (@from $0 (bytes_len a))) (if (@has $0 0 b) (bytes_concat (@s "published ") (@from $0 (bytes_len b))) (if (@has $0 0 c) (@from $0 (bytes_len c)) $0))))
-; Entries of the journal that the caller may see, the newest first, at most $2. $1 = behind the one to look at. What the workbench writes about its time is left out
+; What the machine writes about time of the workbench, tasks and numbers for versions, and not about what somebody did
+fn own_books(Bytes)->B:(if (@has $0 0 (@s "code:publish")) false (| (@has $0 0 (@s "kv:reserve")) (| (@has $0 0 (@s "code:")) (@has $0 0 (@s "task:")))))
+; Entries of the journal that the caller may see, the newest first, at most $2. $1 = behind the one to look at. The machine's own books are left out
 fn past(Lk I I)->Lk ~ (clamp $1 0 4611686018427387904):
   (let ((o (.0 $0)) (g (.9 o)) (a (- $1 176)) (by (@ld64 g (w+ a 16))) (d (@sl g (w+ a 96) (w+ (w+ a 96) (@ld32 g (w+ a 44))))))
     (if (| (< a 72) (<= $2 0)) $0
-      (if (if (| (@has d 0 (@s "code:")) (@has d 0 (@s "task:"))) true (! (| (@jrn_seen g (@lin o) a (@i_am o) 0) (@about_it g a (@i_am o))))) (@past $0 a $2)
+      (if (if (@own_books d) true (! (| (@jrn_seen g (@lin o) a (@i_am o) 0) (@about_it g a (@i_am o))))) (@past $0 a $2)
         (@past (@lk_say $0 (@j (list Bytes (@ago o (@ld64 g (w+ a 8))) (@opt (!= by (@i_am o)) (@j (list Bytes (@s ", ") (if (== by 1) (@s "the owner") (bytes_concat (@s "seal ") (@dec by)))))) (@s ": ") (@esc (@deed d))))) a (- $2 1)))))
 ; Helpers that the caller has made, the live ones. $1 = next row
 fn kids(Lk I)->Lk ~ (clamp (- (bytes_len (@lin (.0 $0))) $1) 0 4611686018427387904):
@@ -472,7 +474,7 @@ fn refusal(Os Ac)->Os:(if (== (.3 $1) 0) $0 (let ((t (@called $0 (.3 $1) (.4 $1)
 fn act_store(Os Os [Bytes] B Au)->Tr:
   (if (if (@br_is $0 (.2 $4)) true (== (.0 (@kr_sum (.2 $1) (.2 $4) -1 0 (@files_own $1 (.2 $4)) 0)) 0)) (tup $1 200 b"")
     (if (if (> (list_len $2) 0) (@has_bench) false)
-      (if (== (@may 8 $4) 200) (if (== (@may 11 $4) 200) (@pub_walk $0 $1 $2 $3 "mcp:adamant_do" $4) (tup $0 403 (@s "You may write drafts, and somebody else publishes them"))) (tup $0 403 (@t_err_write $0)))
+      (if (== (@may 8 $4) 200) (if (== (@may 11 $4) 200) (if (@may_mods $0 $4 $2 0) (@pub_walk $0 $1 $2 $3 "mcp:adamant_do" $4) (tup $0 403 (@t_err_write $0))) (tup $0 403 (@s "You may write drafts, and somebody else publishes them"))) (tup $0 403 (@t_err_write $0)))
       (@called $1 11 (@s "{}"))))
 fn saw_all(Os Os [Bytes] I Au)->Os ~ (clamp (- (list_len $2) $3) 0 4611686018427387904):(if (>= $3 (list_len $2)) $0 (let ((n (@nth $2 $3))) (@saw_all (@saw $0 n (@ver_now $1 n $4)) $1 $2 (+ $3 1) $4)))
 ; $0 = before, $1 = act, $2 = how it went, $3 = the state after it, $4 = names that were written, $5 = what the workbench says
@@ -503,7 +505,7 @@ fn run_l(Tr Bytes Bytes Bytes I I)->Tr ~ (clamp (- (bytes_len $3) $4) 0 46116860
 fn run_each(Tr Bytes Bytes I I I)->Tr ~ (clamp (- 40 $5) 0 40):
   (if (| (> $3 $4) (! (@run_on $0 $5))) $0 (@run_each (@run_1 $0 $1 $2 (@j (list Bytes b"5b" (@dec $3) b"5d"))) $1 $2 (w+ $3 1) $4 (+ $5 1)))
 
-; The three tools for agents. $0 = what the decision about row 60 was: any valid credential, $1 = tool
-fn do_act(Vr I Bytes)->Tr:
+; The three tools for agents, behind a decision about row $3, which is 60 for them: any valid credential. $0 = what authz returned, $1 = tool, $4 = caller
+fn do_act(Vr I Bytes I Au)->Tr ? (== (.1 $0) (@may $3 $4)):
   (if (!= (.1 $0) 200) (tup (.0 $0) (.1 $0) (.2 $0)) (case $1 (66 (@t_look (.0 $0) $2)) (67 (@t_run (.0 $0) $2)) (_ (if (@acts $2) (@t_act (.0 $0) $2)
       (if (& (== (@arr_at $2 "calls") -1) (== (bytes_len (@args_refused 65 $2)) 0)) (@t_look (.0 $0) (@s "{}")) (@do_calls $0 $2))))))

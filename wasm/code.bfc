@@ -350,12 +350,12 @@ fn made_said(Bytes)->Bytes:
 ; caller. It has to meet the requirement on record, or that of the caller's goal, or where there is none its own, and so do the modules that link it. The caller has to be able
 ; to write the source and to commit; what follows from it the machine writes, as when a branch is adopted.
 fn t_publish(Os Bytes Au)->Tr:
-  (let ((n (@jstr $1 (@s "\"module\"") 32)) (x (@jstr $1 (@s "\"source\"") 65536)) (z (@az $0 8 $2)) (y (@az (.0 z) 11 $2)))
+  (let ((n (@jstr $1 (@s "\"module\"") 32)) (x (@jstr $1 (@s "\"source\"") 65536)) (z (@az $0 8 $2)) (y (@az (.0 z) 11 $2)) (o (.0 y)) (ms (list Bytes (.1 n))))
     (if (| (!= (.0 n) 1) (| (! (@mod_ok (.1 n))) (== (.0 x) 2))) (@args $0)
       (if (! (if (@reaches $2 1 (@code_path (.1 n) ".bfc")) (@writes_to $0 $2 1 (@code_path (.1 n) ".bfc")) false)) (@bad (.0 z) (@t_err_write $0))
       (if (@br_is $0 (.2 $2)) (@flaw $0 409 "in_a_branch" (@named_task (.2 $2)) b"" b"" "never" "A branch publishes nothing by itself. Put the source into it, let adamant_task op check say that it passes, and whoever made your seal adopts it")
         (if (!= (.1 z) 200) z (if (!= (.1 y) 200) y
-          (let ((d (if (== (.0 x) 1) (@pub_put (.0 y) (@code_path (.1 n) ".bfc") (.1 x) $2) (tup (.0 y) 200 b"" 0)))) (if (@is2xx (.1 d)) (@pub_walk (.0 y) (.0 d) (list Bytes (.1 n)) false "code:publish" $2) (@bad (.0 d) (.2 d))))))))))
+          (let ((d (if (== (.0 x) 1) (@pub_put (.0 y) (@code_path (.1 n) ".bfc") (.1 x) $2) (tup (.0 y) 200 b"" 0)))) (if (! (@may_mods o $2 ms 0)) (@bad (.0 d) (@t_err_write o)) (if (@is2xx (.1 d)) (@pub_walk o (.0 d) ms false "code:publish" $2) (@bad (.0 d) (.2 d)))))))))))
 fn pub_put(Os Bytes Bytes Au)->Vr ? (== (@may 8 $3) 200):(@op_put $0 $1 $2 "code:publish" (tup 0 0) 8 $3)
 ; The machine $0 as it is when the drafts of caller $1 are published, for looking at its files. No state that goes on
 fn pub_view(Os Au)->Os:(if (== (bytes_len (.2 $0)) 0) $0 (@wlive $0 (@vp_join (@dr_apply (@sl (.1 $0) 0 61696) (.1 $0) (.2 $0) (.2 $1)))))
@@ -365,13 +365,16 @@ fn renews(B Au)->B:(if $0 (== (@may 58 $1) 200) false)
 fn pub_state(Os Os [Bytes] B Au)->Cs:
   (let ((w (@pub_view $1 $4)) (v (.1 w)))
     (@code_walk $0 w (.2 $4) (if (== (bytes_len v) 0) (@names_0) (@due_order v (@due_all v (@running $0) $2 (@acc_all (@paps $0) 0 (list_new Bytes)) 32) (list_new Bytes))) 0 (tup 0 b"" (@names_0) b"" 0 b"") $2 (@renews $3 $4)))
+; May caller $1 write the source of each of the modules $2 from $3 on?
+fn may_mods(Os Au [Bytes] I)->B ~ (clamp (- (list_len $2) $3) 0 4611686018427387904):
+  (if (>= $3 (list_len $2)) true (if (@may_file $0 (@code_path (@nth $2 $3) ".bfc") 0 $1) (@may_mods $0 $1 $2 (+ $3 1)) false))
 ; $0 = the machine, $1 = the same with the sources as drafts, $4 = what the audit log says of it
-fn pub_walk(Os Os [Bytes] B S Au)->Tr ? (& (== (@may 8 $5) 200) (== (@may 11 $5) 200)):
+fn pub_walk(Os Os [Bytes] B S Au)->Tr ? (& (& (== (@may 8 $5) 200) (== (@may 11 $5) 200)) (@may_mods $0 $5 $2 0)):
   (let ((c (@pub_state $0 $1 $2 $3 $5)))
     (if (== (.0 c) 3) (let ((a (@job_ask $0 (@root_of $0 (.2 $5)) (.3 c) (.4 c) 0 (bytes_concat (@s "check ") (.5 c)) $5))) (@job_wait (.0 a) (.1 a)))
       (if (== (.0 (@pub_state $0 $1 $2 $3 $5)) 1) (@pub_do $0 $1 $2 $3 $4 $5)
         (tup $0 409 (@j (list Bytes (@s "{\"ok\":false,\"error\":\"checks_failed\",\"modules\":[") (.1 c) (@s "],\"hint\":\"Nothing was published or drafted\",\"status\":409}")))))))
-fn pub_do(Os Os [Bytes] B S Au)->Tr ? (& (& (== (@may 8 $5) 200) (== (@may 11 $5) 200)) (== (.0 (@pub_state $0 $1 $2 $3 $5)) 1)):
+fn pub_do(Os Os [Bytes] B S Au)->Tr ? (& (& (& (== (@may 8 $5) 200) (== (@may 11 $5) 200)) (@may_mods $0 $5 $2 0)) (== (.0 (@pub_state $0 $1 $2 $3 $5)) 1)):
   (let ((c (@pub_state $0 $1 $2 $3 $5)) (v (@its_put (.1 $1) (@code_items (.2 c) 0 b"") 0 -1)) (u (@uncommitted $1 (.2 $5) $5)))
     (if (@pub_mine $1 (.2 c) 0 (.2 $5)) (@flaw $0 409 "compiled_file_drafted" (@s "/code/") b"" b"" "after_repair" "You have a draft of a file that the machine compiles itself, /code/<module>.bf. Nothing was published. adamant_rollback with its path drops it")
       (if (== (bytes_len v) 0) (@bad $0 (@t_err_quota))

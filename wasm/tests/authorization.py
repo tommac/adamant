@@ -54,7 +54,10 @@ ASKS = {"@authz": '(tup %s 200 b"" 0)', "@az": '(tup %s 200 b"")', "@az_if": '(t
 # goal, and a check or a look at a task that is no branch shows the machine as that task may see it.
 NOT_COVERED = {("svc_plumb", "15"), ("svc_plumb", "16"), ("acp_ask", "56"),
                ("t_rebase", "@br_is"), ("t_drop", "@br_is"), ("t_check", "@br_is"), ("br_eye", "@br_is"), ("t_goal", "@feeds"),
-               ("code_good", "@br_is")}      # without a branch there are no changes, so nothing that passed
+               ("code_good", "@br_is"),      # without a branch there are no changes, so nothing that passed
+               ("t_publish", "@br_is"), ("act_store", "@br_is")}     # on the machine itself the word of a branch gives no right at all (br_word), so rows 8 and 11 refuse it
+# These questions choose the words of a refusal, and @may_mods asks them again.
+SAID_BEFORE = {"t_publish"}
 PROMISES = {
     "authz": ("(@may $1 $2)", "200"),
     "az": ("(@authz $0 $1 $2)", f"(@authz $0 {READ} $2)"),
@@ -177,8 +180,14 @@ def variants(src: gate.Source, names: list[str]) -> list[tuple[str, str, str, se
             out += [(f"{name} does not ask about {op}", name, whole(put(t, p, lambda x: ASKS[x[1]] % text(x[2]))), reached),
                     (f"{name} asks about get_file, not {op}", name, whole(put(t, (*p, 3), lambda _: READ)), reached),
                     (f"{name} asks about {op} for the owner", name, whole(put(t, (*p, au), lambda _: OWNER)), reached)]
-        for p in places(t, call({"@reaches"})):
+        for p in places(t, call({"@may_mods"})):
             if p[0] < body:
+                continue
+            out += [(f"{name} does not ask who may write the modules", name, whole(put(t, p, lambda _: "true")), used),
+                    (f"{name} asks whether the owner may write the modules", name, whole(put(t, (*p, 3), lambda _: OWNER)), used),
+                    (f"{name} asks only about the modules after the first", name, whole(put(t, (*p, 5), lambda _: "1")), used)]
+        for p in places(t, call({"@reaches"})):
+            if p[0] < body or name in SAID_BEFORE:
                 continue
             out += [(f"{name} does not compare the name", name, whole(put(t, p, lambda _: "true")), used),
                     (f"{name} compares the name for another tree", name, whole(put(t, (*p, 3), lambda x: "2" if x == "1" else "1")), used),
@@ -197,7 +206,7 @@ def variants(src: gate.Source, names: list[str]) -> list[tuple[str, str, str, se
                     (f"{name} asks about a task that never ends", name, whole(put(t, (*p, 4), lambda _: "0")), used),
                     (f"{name} asks whether the owner's task is admitted", name, whole(put(t, (*p, 5), lambda _: OWNER)), used)]
         for p in places(t, call({"@writes_to"})):
-            if p[0] < body:
+            if p[0] < body or name in SAID_BEFORE:
                 continue
             out += [(f"{name} does not ask about the seal's write path", name, whole(put(t, p, lambda _: "true")), used),
                     (f"{name} asks about the write path for another tree", name, whole(put(t, (*p, 4), lambda x: "2" if x == "1" else "1")), used),

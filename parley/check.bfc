@@ -80,8 +80,8 @@ A do {'calls':[{'do':'get_file','path':'/none'},{'do':'kv_put','key':'c','value'
 A do {'calls':[{'do':'do','calls':[]}]}|unknown_call
 A do {'calls':[{'do':'tls_cert'}]}|unknown_call
 A do {'calls':[{'do':'code','op':'find'}]}|unknown_call
-A do {}|'status':{
-A do {}|'records':{
+A do {}|Published:n/a: 'one'
+A do {}|just now: published /a, a
 B new
 B do {'calls':[{'do':'kv_put','key':'a','value':'2'},{'do':'commit'},{'do':'kv_get','key':'a'}]}|'value':'2'
 A do {'calls':[{'do':'kv_get','key':'a'},{'do':'put_file','path':'/a','content':'two'},{'do':'commit'}]}|'done':3
@@ -95,12 +95,12 @@ A do {'calls':[{'do':'kv_put','key':'mine','value':'y'},{'do':'rollback'},{'do':
 A kv_get {'key':'mine'}|'found':false
 A factotum {'op':'mint_cap','rights':11,'ns_mask':3,'budget':{'writes':2,'bytes':500}}|cap_
 R seal
-R > {'jsonrpc':'2.0','id':1,'method':'tools/list'}|nkv_put {key
+R look {'about':'calls'}|nkv_put {key
 R > {'jsonrpc':'2.0','id':1,'method':'tools/list'}|!snapshot_create
 R do {'calls':[{'do':'kv_put','key':'r1','value':'1','commit':true},{'do':'kv_put','key':'r2','value':'1','commit':true},{'do':'kv_put','key':'r3','value':'1','commit':true}]}|'budget':'writes'
 R kv_get {'key':'r2'}|'value':'1'
 R kv_get {'key':'r3'}|'uncommitted_by':16
-R do {}|'task':{
+R do {}|You are seal 16. You may read everything published
 R do {'calls':[{'do':'snapshot_create'}]}|'done':0
 A factotum {'op':'give','principal':16,'budget':{'writes':2}}|'isError':false
 R do {'calls':[{'do':'task','op':'handoff'},{'do':'kv_get','key':'a'}]}|'ok':true,'done':1
@@ -389,10 +389,12 @@ R kv_put {'key':'n','value':'2'}|'isError':true
 R get_file {'path':'/a'}|'isError':true
 R > {'jsonrpc':'2.0','id':1,'method':'resources/read','params':{'uri':'adamant://web/a'}}|'error':{'code':-32003
 R > {'jsonrpc':'2.0','id':1,'method':'resources/list'}|!web
-R > {'jsonrpc':'2.0','id':1,'method':'tools/list'}|nkv_get {key}
-R > {'jsonrpc':'2.0','id':1,'method':'tools/list'}|!kv_put {key
-R > {'jsonrpc':'2.0','id':1,'method':'tools/list'}|!get_file {path
-R > {'jsonrpc':'2.0','id':1,'method':'tools/list'}|!factotum {
+R > {'jsonrpc':'2.0','id':1,'method':'tools/list'}|adamant_look
+R > {'jsonrpc':'2.0','id':1,'method':'tools/list'}|!adamant_kv_put
+R look {'about':'calls'}|nkv_get {key}
+R look {'about':'calls'}|!kv_put {key
+R look {'about':'calls'}|!get_file {path
+R look {'about':'calls'}|!factotum {
 R ns_walk {'path':'/web/a'}|!namespace
 R commit {}|'isError':true
 R rollback {}|'isError':true
@@ -403,7 +405,7 @@ R status {'full':true}|'instance_id':'redacted'
 T torn
 T kv_get {'key':'n'}|unauthorized
 T status {}|'isError':false
-T > {'jsonrpc':'2.0','id':1,'method':'tools/list'}|!kv_get {key
+T look {'about':'calls'}|!kv_get {key
 T > {'jsonrpc':'2.0','id':1,'method':'initialize'}|wrong, expired or revoked
 N none
 N kv_get {'key':'n'}|unauthorized

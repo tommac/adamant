@@ -103,7 +103,7 @@ flowchart LR
 | [`kernel/`](kernel/) | Pure BAIFAI executive, 4-level `W^X` MMU policy, the authorization table, capability words, Plan 9-inspired `rfork`/`factotum`/`venti`/`plumber` policies, quota scheduler, supervisor, and boot AArch64 self-reassembler (`emitter.bfc`) |
 | [`crypto/`](crypto/) | Pure BAIFAI SHA-256, ChaCha20-Poly1305, `GF(2^255-19)` / X25519 / Ed25519 helpers, and RFC 8446 TLS 1.3 state guards |
 | [`fs/`](fs/) & [`db/`](db/) | Pure BAIFAI volume admission, choice of the ring, 8-slot snapshots, and CAS KV rules |
-| [`net/`](net/) & [`services/`](services/) | Pure BAIFAI TCP/IPv4/IPv6/ARP/DHCP/IMDSv2 classifiers, token-bucket firewall, Beacon v2 router, built-in handler VM, and 28-tool MCP/ACP control plane |
+| [`net/`](net/) & [`services/`](services/) | Pure BAIFAI TCP/IPv4/IPv6/ARP/DHCP/IMDSv2 classifiers, token-bucket firewall, Beacon v2 router, built-in handler VM, and 31-tool MCP/ACP control plane |
 | [`hal/arm64/`](hal/arm64/) | Bare-metal ARM64 UEFI boot handoff, 4-level MMU builder, `VBAR_EL1` & PSCI vectors, RFC 8446 TLS 1.3 runtime, AWS Nitro ENA & NVMe drivers, and the supervisor of the program (`program.S`) |
 | [`bare/`](bare/README.md) & [`wasm/`](wasm/README.md) | The program: storage, credentials, tasks, orders, branches, services, HTTP and MCP in BAIFAI. `wasm/` has what the image, the browser build and Parley share, `bare/` what only the image needs |
 | [`parley/`](parley/) | MCP server without a web server, in BAIFAI, with its tests; shares the storage and tool modules of [`wasm/`](wasm/) |

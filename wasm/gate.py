@@ -118,8 +118,8 @@ ACTIONS = {
     "job_put": ["(@pays $0 (.2 $7) (@job_cost $3))"],
     # What was compiled goes into force with a commit of the caller, who can write every file of it, and only what has passed.
     "pub_put": ["(== (@may 8 $3) 200)"],
-    "pub_walk": ["(== (@may 8 $5) 200)", "(== (@may 11 $5) 200)"],
-    "pub_do": ["(== (@may 8 $5) 200)", "(== (@may 11 $5) 200)", "(== (.0 (@pub_state $0 $1 $2 $3 $5)) 1)"],
+    "pub_walk": ["(== (@may 8 $5) 200)", "(== (@may 11 $5) 200)", "(@may_mods $0 $5 $2 0)"],
+    "pub_do": ["(== (@may 8 $5) 200)", "(== (@may 11 $5) 200)", "(@may_mods $0 $5 $2 0)", "(== (.0 (@pub_state $0 $1 $2 $3 $5)) 1)"],
     # Other machines. Nothing goes to one without the operator's word for it and for all that is in it, and before it is paid for. Only a text that an admitted
     # machine signed does anything, and only what its place in the rules allows. A value counts once the workbench here has found that it keeps the promise.
     "t_node": ["(== (@may $2 $3) 200)"],
@@ -200,6 +200,7 @@ WORDS = {
     "acc_has": "(if (| (>= $3 (bytes_len $0)) (== (bytes_len $2) 0)) false (if (if (== (@acc_name $0 $3) $1) (== (@sl $0 (w+ $3 96) (w+ $3 128)) (@sha256 $2)) false) true (@acc_has $0 $1 $2 (@pap_end $0 $3))))",
     "spec_free": "(let ((r (@acc_at (@paps $0) (@spec_name $2) 0 -1))) (if (< r 0) (| (< (list_len (@acc_all (@paps $0) 0 (list_new Bytes))) 32) (== (@lin_of $0 $1 8) 1)) (| (== $2 (@acc_spec (@paps $0) r)) (== (@lin_of $0 $1 8) 1))))",
     "code_run": '(let ((g (@made_of (@code_good $0 $1 $3) $2 0)) (v (@code_seen $1 (@code_path $2 ".bf")))) (if (> (bytes_len g) 0) g (if (@acc_has (@paps $0) $2 v 0) v b"")))',
+    "may_mods": '(if (>= $3 (list_len $2)) true (if (@may_file $0 (@code_path (@nth $2 $3) ".bfc") 0 $1) (@may_mods $0 $1 $2 (+ $3 1)) false))',
     "keeps_state": '(== $0 8)',
     "handler_is": '(if (== $1 8) (if (@has_bench) (>= (@acc_by (@paps $0) $2 0) 0) false) (== (@handler_sha $0 $1) $2))',
     "acc_by": '(if (>= $2 (bytes_len $0)) -1 (if (if (if (== (@ld64 $0 (w+ $2 16)) 5) (== (@sl $0 (w+ $2 96) (w+ $2 128)) $1) false) (== (@acc_at $0 (@acc_name $0 $2) 0 -1) $2) false) $2 (@acc_by $0 $1 (@pap_end $0 $2))))',
