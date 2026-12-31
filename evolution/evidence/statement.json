@@ -35,6 +35,177 @@
   "from_release_1_2_1": "its image writes files, records and a snapshot; this image finds all of them; until this one changes something the earlier one can go on with the disk; afterwards the earlier one refuses it and leaves it as it is, and this one refuses the disk from before (tests/bare/takeover.py)",
   "not_shown": "the same on a server. An update is a new boot file on the disk, put there from outside; the machine doesn't replace its own image"
  },
+ "speed": {
+  "what": "ms for a client, five rounds in turns with release 1.2.1 in a virtual machine on this desktop processor: median over the rounds of each value. A connection of its own includes TCP and TLS. The image was that before the last change (the documentation search, which only an image with a site has); one more round with the final image is under `times`",
+  "status_connection_of_its_own": {
+   "1_clients": {
+    "this_image": {
+     "median": 3.95,
+     "p95": 4.65,
+     "p99": 5.1
+    },
+    "release_1_2_1": {
+     "median": 3.32,
+     "p95": 4.4,
+     "p99": 5.3
+    }
+   },
+   "4_clients": {
+    "this_image": {
+     "median": 13.18,
+     "p95": 15.65,
+     "p99": 19.96
+    },
+    "release_1_2_1": {
+     "median": 12.46,
+     "p95": 14.85,
+     "p99": 19.48
+    }
+   },
+   "8_clients": {
+    "this_image": {
+     "median": 25.18,
+     "p95": 28.34,
+     "p99": 29.54
+    },
+    "release_1_2_1": {
+     "median": 24.28,
+     "p95": 27.42,
+     "p99": 28.64
+    }
+   },
+   "16_clients": {
+    "this_image": {
+     "median": 46.0,
+     "p95": 80.29,
+     "p99": 86.92
+    },
+    "release_1_2_1": {
+     "median": 45.17,
+     "p95": 79.25,
+     "p99": 84.36
+    }
+   },
+   "24_clients": {
+    "this_image": {
+     "median": 46.62,
+     "p95": 82.37,
+     "p99": 2052.62
+    },
+    "release_1_2_1": {
+     "median": 46.08,
+     "p95": 81.61,
+     "p99": 2033.87
+    }
+   }
+  },
+  "status_open_connection": {
+   "1_clients": {
+    "this_image": {
+     "median": 0.56,
+     "p95": 0.7,
+     "p99": 3.68
+    }
+   },
+   "4_clients": {
+    "this_image": {
+     "median": 1.92,
+     "p95": 2.12,
+     "p99": 12.73
+    }
+   },
+   "8_clients": {
+    "this_image": {
+     "median": 3.74,
+     "p95": 4.07,
+     "p99": 23.99
+    }
+   },
+   "16_clients": {
+    "this_image": {
+     "median": 8.32,
+     "p95": 49.66,
+     "p99": 60.27
+    }
+   },
+   "24_clients": {
+    "this_image": {
+     "median": 8.86,
+     "p95": 53.77,
+     "p99": 1044.19
+    }
+   }
+  },
+  "record_read": {
+   "connection_of_its_own": {
+    "this_image": {
+     "median": 3.9,
+     "p95": 4.61,
+     "p99": 5.53
+    },
+    "release_1_2_1": {
+     "median": 3.25,
+     "p95": 3.86,
+     "p99": 4.19
+    }
+   },
+   "open_connection": {
+    "this_image": {
+     "median": 0.48,
+     "p95": 0.64,
+     "p99": 3.8
+    }
+   }
+  },
+  "record_written_durably": {
+   "connection_of_its_own": {
+    "this_image": {
+     "median": 10.11,
+     "p95": 11.28
+    },
+    "release_1_2_1": {
+     "median": 12.28,
+     "p95": 14.02
+    }
+   },
+   "open_connection": {
+    "this_image": {
+     "median": 6.92,
+     "p95": 8.37
+    }
+   },
+   "on_a_full_machine": {
+    "this_image": {
+     "median": 320.84,
+     "p95": 350.27
+    },
+    "release_1_2_1": {
+     "median": 560.9,
+     "p95": 574.87
+    }
+   }
+  },
+  "from_24_clients_on": "the slowest hundredth waits a second or two: nine connections stay open at once and a client that finds none asks again",
+  "parley": {
+   "what": "ms, 30 processes for each program in random order",
+   "read": {
+    "this": 0.046,
+    "release_1_2_1": 0.31
+   },
+   "commit_empty": {
+    "this": 12.93,
+    "release_1_2_1": 12.24
+   },
+   "commit_full": {
+    "this": 177.7,
+    "release_1_2_1": 176.6
+   },
+   "seal_minted_full": {
+    "this": 11.1,
+    "release_1_2_1": 66.6
+   }
+  }
+ },
  "got_slower_since_1_2_1": {
   "a_call_with_a_connection_of_its_own": "3.95 ms instead of 3.32 with one client, 25.2 instead of 24.3 with eight. On a connection that stays open it is 0.56, which 1.2.1 doesn't have",
   "start_and_restart": "0.68 and 0.65 s instead of 0.20 and 0.14 s in the emulated machine: the image is 8 MB with the workbench and its sources in it, and the machine takes its SHA-256 at every start with the proven functions",

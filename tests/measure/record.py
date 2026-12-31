@@ -59,6 +59,9 @@ def main() -> None:
     times = {}
     for f in a.times:
         times[f.stem] = json.loads(f.read_text())
+        if isinstance(times[f.stem].get("build"), str):         # says which build, not where somebody keeps it
+            at = Path(times[f.stem]["build"])
+            times[f.stem]["build"] = str(at.relative_to(ROOT)) if at.is_relative_to(ROOT) else next((x for x in at.parts if x.startswith("adamant")), at.name)
     if not times:
         missing.append("measurements of speed")
     out = {
