@@ -18,7 +18,12 @@ test authz_open_and_transport:
 test authz_unknown_operation:
   (do
     (assert (== (@authz_row 0) 0))
-    (assert (== (@authz_row 58) 0))
+    (assert (== (@authz_row 59) 0))
+    (assert (== (@authz_row 58) (@authz_cell 1 130 144)))
+    (assert (== (@authz_decide (@authz_row 58) (@cap_pack 130 9 1 1) 6) 200))
+    (assert (== (@authz_decide (@authz_row 58) (@cap_pack 2 9 1 1) 6) 459155))
+    (assert (== (@authz_decide (@authz_row 58) (@cap_pack 128 9 1 1) 6) 459155))
+    (assert (== (@authz_decide (@authz_row 58) (@cap_pack 130 9 2 1) 6) 393620))
     (assert (== (@authz_row -1) 0))
     (assert (== (@authz_decide 0 -1 5) 590228))
     (assert (== (@authz_decide 0 (@cap_pack 511 9 255 1) 6) 590228))

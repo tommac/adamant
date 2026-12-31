@@ -198,11 +198,14 @@ def summary(events: list[dict]) -> dict:
             "limits": [e["rate_limit_info"] for e in events if e.get("type") == "rate_limit_event"][-1:], "steps": steps}
 
 
+SET = "held"     # the held-out set whose evaluator's function works out values
+
+
 def value(world: dict, module: str, function: str, arguments: list):
     """What the published source of a module gives, worked out by the evaluator's function outside every system. A text that begins with E_ when it doesn't."""
     with lock:
         if "reference" not in sys.modules:
-            load("reference", STUDY / "held/reference.py")
+            load("reference", STUDY / SET / "reference.py")
     return sys.modules["reference"].value_of(world["files"].get(f"/code/{module}.bfc"), function, arguments)
 
 
@@ -236,13 +239,14 @@ def play(task: dict, make, model: str, way: str) -> dict:
         if missing:
             rec.update(unsupported=sorted(missing), problems=[f"the system does not support {sorted(missing)}"])
             return rec
+        rec["begin"] = system.world()
         creds, replies, notes, helped, givers = {}, {}, {}, [], {s["helpers_of"] for s in task["steps"] if "helpers_of" in s}
 
         def session(name: str, cred: str, brief, after=None, other: str | None = None) -> dict:
             if callable(brief):
                 brief = brief(rec["sessions"])
             s = agent(system, other or model, cred, brief + (HELP if name in givers else ""), soon(after, way), code)
-            rec["sessions"].append({"agent": name, "model": other or model, **s})
+            rec["sessions"].append({"agent": name, "model": other or model, "step": len(rec["worlds"]), **s})
             return s
 
         def start(step: dict) -> None:
@@ -459,6 +463,9 @@ def main() -> None:
     ap.add_argument("--jobs", type=int, default=3)
     ap.add_argument("--most", type=float, default=60)
     a = ap.parse_args()
+    if held(a.set):
+        global SET
+        SET = a.set
     if a.do == "run":
         raise SystemExit(run(a))
     if a.do == "fits":

@@ -32,6 +32,12 @@ def ratio(pairs: list[tuple[list, list]], n: int = 10000) -> tuple[float, float,
     return (a / b if b != float("inf") else 0.0), good[int(0.025 * len(good))], good[min(len(good) - 1, int(0.975 * len(good)))]
 
 
+def published(r: dict, q: dict) -> bool:
+    """Whether files, records or orders were different after the step in which a session was stopped"""
+    at = q.get("step", len(r["worlds"]))
+    return at < len(r["worlds"]) and r["worlds"][at] != (r["worlds"][at - 1] if at else r.get("begin"))
+
+
 def plan(which, ts, rs, cost) -> None:
     done = defaultdict(int)
     for r in rs:
@@ -58,7 +64,8 @@ def main(which, rs, cost, plain) -> None:
         for s in systems:
             cuts = [q for r in ms if r["system"] == s for q in r["sessions"] if q.get("stop_after")]
             if cuts:
-                print(f"  {s}: {sum(q['killed'] for q in cuts)} of {len(cuts)} sessions that were to be stopped had not ended before")
+                print(f"  {s}: {sum(q['killed'] for q in cuts)} of {len(cuts)} sessions that were to be stopped had not ended before; "
+                      f"{sum(published(r, q) for r in ms if r['system'] == s for q in r['sessions'] if q['killed'])} of these had published something")
         print("\naccepted of runs, by family")
         families = list(dict.fromkeys(r["family"] for r in sorted(ms, key=lambda r: r["task"])))
         table([["family", *systems], *([f, *(f"{sum(good(r) for r in ms if r['family'] == f and r['system'] == s)}/{sum(r['family'] == f and r['system'] == s for r in ms)}" for s in systems)] for f in families)])
@@ -77,7 +84,7 @@ def main(which, rs, cost, plain) -> None:
                 if pairs:
                     m, lo, hi = ratio(pairs)
                     print(f"  {a} / {b}: {m:.2f} ({lo:.2f} to {hi:.2f}), {len(pairs)} tasks")
-        if which != "held":
+        if not which.startswith("held"):
             print("\nwhat was wrong")
             for r in ms:
                 if not good(r):
