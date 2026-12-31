@@ -277,8 +277,8 @@ class TamperedBuild(unittest.TestCase):
             raise unittest.SkipTest("target/ has no release build and disk image of these sources (tools/build.py, tools/disk.py)")
         cls._tmp = tempfile.TemporaryDirectory(dir=ROOT / "target")
         cls.root = Path(cls._tmp.name)
-        for name in ("kernel", "fs", "db", "crypto", "net", "services", "hal", "tests", "tools", "proof", "AdamantProof", "toolchain", "docs", "paper", "cloud", "wasm", "bare", "box", "forge"):
-            shutil.copytree(ROOT / name, cls.root / name, ignore=shutil.ignore_patterns("__pycache__", "baifai"))
+        for name in ("kernel", "fs", "db", "crypto", "net", "services", "hal", "tests", "tools", "proof", "AdamantProof", "toolchain", "docs", "paper", "cloud", "wasm", "bare", "box", "forge", "metal"):
+            shutil.copytree(ROOT / name, cls.root / name, ignore=shutil.ignore_patterns("__pycache__"))
         for name in ("LICENSE", "README.md", "TLDR.md", "llms-install.md", "server.json", "glama.json"):
             shutil.copy(ROOT / name, cls.root)
         cls.out = cls.root / "target/adamant"

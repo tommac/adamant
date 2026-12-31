@@ -198,6 +198,25 @@ def test_l04_refusals_cannot_push_out_the_log():
     check(log["denials_not_recorded"] == 0, "every refusal is recorded")
 
 
+def test_l04_slow_refusals_cannot_push_out_the_log():
+    """One anonymous change every nine seconds for ten minutes, too slow for any limit on their rate. Release 1.2.1 counted those that found no room; now each has one."""
+    m = prepare()
+    check(not m.mcp("put_file", {"path": "/evidence.txt", "content": "x"}, token=m.token).error, "the change to be remembered")
+    before, hz = refusals(m), m.state("ST_TIMER_HZ", 8)
+    kept, first = [e for e in before["entries"] if e["status"] < 400], max((e["seq"] for e in before["refusals"]), default=0)
+    check(any("/evidence.txt" in e["event"] for e in kept), f"the change is not in the log: {kept}")
+    for _ in range(70):
+        check(m.mcp("put_file", {"path": "/x", "content": "x"}).status == 401, "an anonymous change")
+        m.poke_state("ST_BOOT_TICKS", struct.pack("<Q", (m.state("ST_BOOT_TICKS", 8) - 9 * hz) & (1 << 64) - 1))
+    log = refusals(m)
+    check([e for e in log["entries"] if e["status"] < 400] == kept, "slow refusals pushed out the record of a change")
+    check([(e["seq"], e["status"]) for e in sorted(log["refusals"], key=lambda e: e["seq"])] == [(n, 401) for n in range(first + 55, first + 71)] and log["denials_not_recorded"] == 0,
+          f"recorded or counted wrongly: {log['refusals']}, {log['denials_not_recorded']}")
+    for i in range(64):
+        check(not m.mcp("kv_put", {"key": "k", "value": str(i)}, token=m.token).error, "kv_put")
+    check(m.mcp("put_file", {"path": "/x", "content": "x"}).status == 401 and max(e["seq"] for e in refusals(m)["refusals"]) == first + 71, "refusals are not recorded any more once changes have replaced the old ones")
+
+
 def test_l04_a_restore_keeps_the_whole_story():
     """Change, snapshot, delete, restore, power cut: no record is missing, the restore's own included."""
     m = Machine()

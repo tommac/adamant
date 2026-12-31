@@ -22,9 +22,9 @@ ALWAYS: dict = {}           # what every machine of these tests has
 
 class Machine(ProgramMachine):
     def __init__(self, jobs: int = 128, **more):
-        super().__init__(**{"jobs": jobs, **ALWAYS, **more})
-        if self.sim.backend != "hvf":
+        if sim.pick_backend() != "hvf":
             raise Skip("needs an interrupt controller")
+        super().__init__(**{"jobs": jobs, **ALWAYS, **more})
 
     def look(self, us: int | None = None) -> dict:
         """What the job that started last is at, or the first place when none has started"""

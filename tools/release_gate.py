@@ -269,7 +269,8 @@ def _recompute(root: Path, out: Path, manifest: dict, efi: bytes) -> list[str]:
     def cover() -> dict:
         got = coverage.compute((out / "adamant.elf").read_bytes(), (out / "adamant.bin").read_bytes(), have["module"], lean_checked=True)
         _same("coverage", manifest.get("coverage"), got)
-        _need(got["program"]["sha256"] == have["program"]["image_sha256"], "the program in the image is another one")
+        program = (out / "program.img").read_bytes()          # the step before has made it again from the sources; the image fills its last page with zeros
+        _need(_sha(program) == have["program"]["image_sha256"] and got["program"]["sha256"] == _sha(program + bytes(-len(program) % 4096)), "the program in the image is another one")
         return got
 
     def purity() -> None:

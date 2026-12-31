@@ -10,7 +10,7 @@ from pathlib import Path
 import sys
 import time
 
-from harness import BUILD, ROOT, Skip, check
+from harness import BUILD, ROOT, Skip, check, pick_backend
 from program import Machine as ProgramMachine
 
 sys.path[:0] = [str(ROOT / "tests/bare")]
@@ -25,9 +25,9 @@ BASKET_SOURCE = BASKET["must"].replace(":0\n", ":(let ((a (@allocate $0 $1 0))) 
 
 class Machine(ProgramMachine):
     def __init__(self, jobs: int = 256, **more):
-        super().__init__(jobs=jobs, **more)
-        if self.sim.backend != "hvf":
+        if pick_backend() != "hvf":
             raise Skip("needs an interrupt controller")
+        super().__init__(jobs=jobs, **more)
         self.claim(OWNER)
 
     def ask(self, tool: str, token: str = OWNER, wait: bool = True, **args):

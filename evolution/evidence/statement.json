@@ -16,7 +16,7 @@
   "the program at EL0 (wasm/, bare/, box/): its privileged steps each ask a proven rule, which is checked in its source by wasm/gate.py; its machine code comes from BAIFAI's native backend, about which nothing is proven",
   "the supervisor at EL1 (metal/): start-up, page tables, exceptions, drivers, TCP/IP, and what runs the program and the jobs. It is BAIFAI, compiled by the same backend with an overlay for kernel mode; what it decides are calls of proven functions",
   "TLS 1.3 and its cryptography, which are assembly: 1.8% of the executable bytes",
-  "that everything works on hardware: no run on Graviton belongs to this record"
+  "that everything works on hardware: no run on Graviton belongs to this record, and several processors have only been seen in a virtual machine on a desktop processor"
  ],
  "assumptions": [
   "the processor does what the model in proof/Arm64.lean says",
@@ -28,8 +28,8 @@
   "reserved_by_release_1_2_0_mib": 160,
   "of_it_for_the_program_at_el0_mib": 88,
   "alive_at_most_mib": "29, while a full volume of 6 MiB is replaced; 415,552 bytes on a machine with little on it, the same after 100,000 calls",
-  "for_the_compiler_and_other_jobs_mib": "1024, 512, 256 or 128 beside it, the largest that the machine has when it starts, reserved until it stops. With none of these there is no workbench, and everything else works",
-  "together_mib": "255 to 1151, and 8 for the image"
+  "for_the_compiler_and_other_jobs_mib": "1024, 512, 256 or 128 beside it, the largest that the machine has when it starts, and one more of the same size for each further processor that runs jobs. Reserved until it stops. With none of these there is no workbench, and everything else works",
+  "together_mib": "255 to 1151 with one block, and 8 for the image"
  },
  "updates": {
   "from_release_1_2_1": "its image writes files, records and a snapshot; this image finds all of them; until this one changes something the earlier one can go on with the disk; afterwards the earlier one refuses it and leaves it as it is, and this one refuses the disk from before (tests/bare/takeover.py)",
@@ -44,12 +44,13 @@
   "what a job, a call or an idle hour costs on a server: burst credits, storage, network and the charges for them were not measured for this image",
   "energy",
   "how long a network of real machines takes to hand a task over; the runs with several machines used one computer and a courier program",
+  "what one task can learn from another one through caches that processors share",
   "what allocates so much in each step of a job near the end of its memory (tests/measure/graph.py with 200,000 rounds); the machine now stops such a job after seconds instead of a minute"
  ],
  "not_done": {
   "thirty_days_unattended": "needs thirty days",
   "assessment_of_the_cryptography_by_somebody_outside": "needs somebody outside; until then TLS and the cryptography stay assembly, and the image is not all BAIFAI",
-  "several_cores": "one processor runs everything. A task graph is spread over machines, not over cores",
+  "requests_on_several_processors": "other processors run jobs and nothing else. Requests, the program and the disk stay with the first one, and the calls of one message are done one after the other",
   "graviton": "needs money and the operator's yes",
   "release_1_3": "the operator's decision",
   "sixty_four_mebibytes_at_rest": "127 MiB are reserved; a full volume of 6 MiB is held in several copies while it is replaced",
@@ -61,5 +62,9 @@
   "can_budgets_begin": "yes; they are built. The conditions were A2 identity and effects: every durable step names its task, is counted before it happens and survives a power cut at each stage (test_calls, test_parts, test_stories). Six numbers are conserved over a tree of tasks, proven in kernel/tasks.bfc.",
   "agent_interface": "acts (adamant_look, adamant_do, adamant_run) replace the list of typed calls. On fresh held-out tasks an accepted one costs 0.47 of before (95% interval 0.28 to 0.68).",
   "target_of_25_percent": "missed: against the best other system the ratio is 0.99 (0.85 to 1.12) with one model and 0.94 (0.84 to 1.03) with the other"
+ },
+ "placement": {
+  "compared": "one graph of 12 equal pieces, 3 that join four and a root, with the same module, questions and values (tests/measure/graph.py): on one processor, on four, and on two other machines; each at three weights, three runs in random order",
+  "result": "TO FILL"
  }
 }

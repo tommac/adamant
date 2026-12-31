@@ -404,6 +404,39 @@ def test_s02_a_search_shows_what_its_caller_may_read():
 
 
 # --- whose record is not durable yet
+def test_k01_an_uncommitted_record_names_its_author():
+    """Since records are drafts of their authors, everybody is told whose they are, and the values only to the author."""
+    m, mine, other = two(NS_WEB | NS_KV)
+    author = lambda k, t: ok(m.mcp("kv_get", {"key": k}, token=t)).get("uncommitted_by")
+    drafts = lambda t=None: sorted((r["key"], r["uncommitted_by"]) for r in ok(m.mcp("kv_scan", {"source": "staged"}, token=t or m.token))["tuples"])
+    write = lambda k, t, v="1", **a: ok(m.mcp("kv_put", {"key": k, "value": v, **a}, token=t))
+    check(drafts() == [], f"after a start: {drafts()}")
+    write("a", mine), write("b", other), write("c", m.token)
+    check(m.http("PUT", "/_adamant/kv/d", b"1", token=other)[0] == 201 and m.acp(3, arg0=1, payload=b"e1", token=mine)[0] in (200, 201), "REST and ACP")
+    want = {"a": who(mine), "b": who(other), "c": 1, "d": who(other), "e": who(mine)}
+    check(drafts() == drafts(mine) == drafts(other) == sorted(want.items()), f"{drafts()}")
+    check(all(author(k, {who(mine): mine, who(other): other, 1: m.token}[n]) == n for k, n in want.items()), "the author itself")
+    check(json.loads(m.http("GET", "/_adamant/kv/b", token=other)[2])["uncommitted_by"] == who(other), "over REST")
+    write("a", other, "2")
+    both = sorted([*want.items(), ("a", who(other))])
+    check(drafts() == both and author("a", other) == who(other) and author("a", mine) == who(mine), "two authors of one key")
+    check(m.mcp("kv_put", {"key": "a", "value": "3", "cas_mode": 1, "expected_version": 77}, token=mine).status == 409 and drafts() == both, "a refused write")
+    disk_fails(m, True)
+    check(m.mcp("commit", token=mine).error and drafts() == both, "a commit that failed")
+    disk_fails(m, False)
+    put(m, mine, "/x.txt", "x"), put(m, mine, "/404.html", "x"), put(m, other, "/y.txt", "y")
+    ok(m.mcp("delete_file", {"path": "/index.html"}, token=mine))
+    r = ok(m.mcp("commit", token=mine))
+    check(r["published"] == 3 and sorted(r["files"]) == ["/404.html", "/index.html", "/x.txt"] and {x["key"]: x["principal"] for x in r["records"]} == {"a": who(mine), "e": who(mine)}, f"{r}")
+    check(drafts() == [("a", who(other)), ("b", who(other)), ("c", 1), ("d", who(other))] and author("a", mine) is None and author("e", m.token) is None, f"committed: {drafts()}")
+    r = ok(m.mcp("commit", token=mine))
+    check(r["published"] == 0 and r["files"] == [] and r["records"] == [], f"nothing to commit: {r}")
+    # what is not in a snapshot still names its author, and what is in it has none
+    write("a", mine, "4")
+    r = ok(m.mcp("snapshot_create", token=m.token))
+    check(r.get("records", []) == [] and "files" not in r and author("a", mine) == who(mine) and author("a", m.token) is None, f"{r}")
+
+
 def test_k01_a_record_is_a_draft_until_its_author_commits():
     """One agent never sees or publishes what another one has half finished, whichever way it was written."""
     m, mine, other = two(NS_WEB | NS_KV)
