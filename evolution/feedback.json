@@ -887,6 +887,15 @@
       "observation": "Records became drafts of their authors, and the tests were changed along with the program. Since then a write that expected the version from before one's own draft was accepted, so two clients with one key overwrote each other's draft. Release 1.2.1 refuses that. 450 tests passed. An older check that nobody had adapted to the change found it.",
       "proposal": "`baifai promises OLD NEW` runs the tests and contracts of an earlier version of a module against the present one and lists each that does not hold any more. A line stays an error until a file beside the module names it and says what holds instead. Contracts are compared by proof: the new one has to imply the old one or be named.",
       "acceptance_test": "For the store of records before and after drafts, the list has the refused compare-and-swap. With the repair it is gone, and what remains is what the drafts were meant to change. Removing a test, or weakening it under its old name, puts it on the list."
+    },
+    {
+      "iteration": 38,
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "id": "BFC-PORT-REMEMBERS-103",
+      "observation": "The documentation search was written in BAIFAI from the assembly on `main`. A site's branch had already repaired a fault in that assembly: question words scored, so \"How do I install BAIFAI?\" found sections about loops. The port took the fault over. Its test compares 71 searches with a second ranking, and that had been written from the same source, so both agreed. The check of an image with a site, which nobody had run on this branch, fails for this question.",
+      "proposal": "A module that replaces something names it: `(ported-from PATH COMMIT)`. The build lists every later change to that path on any branch of the repository that the module does not name as taken over or as not applicable. A reference that a test compares with names its own source the same way, and the test's report says so when both have one source.",
+      "acceptance_test": "For the search, the build names commit 7a0f685 until the module lists it. The report of the comparison says that both rankings come from one file. A module without a port, and a port whose source has not changed, give no line."
     }
   ],
   "baifai_evolution_receipt_id": "8c5474942e0c8eaf73aba38ead1445227b0b9bd18dc1212affa79a3071519fab",

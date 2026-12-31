@@ -14,6 +14,8 @@ import struct
 
 import artifacts
 import check_emulation as ce
+import default_fs
+import site_files
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "target/adamant"
@@ -51,18 +53,23 @@ def mcp_post(
 def main() -> None:
     manifest = json.loads((OUT / "build_manifest.json").read_text())
     ce.require(manifest["purity"]["c_bytes"] == 0 and manifest["purity"]["rust_bytes"] == 0, "impure build")
-    ce.require(manifest["factory_merkle_cow"]["default_files"] == 74, f"expected 74 files, got {manifest['factory_merkle_cow']}")
-
-    sections = len(json.loads((SITE_DIR / "agents/catalog.json").read_text()))
+    # The site folder says what the image must hold; the Merkle root binds the image to exactly these pages.
+    files = site_files.read_site(SITE_DIR).files
+    catalog = json.loads(files["/agents/catalog.json"])
+    ce.require(files and catalog, f"{SITE_DIR} holds no pages or no documents")
+    root_hex = default_fs.build_factory_cow_bytes(SITE_DIR)[0x80:0xA0].hex()
+    ce.require(manifest["factory_merkle_cow"]["default_files"] == len(files), f"expected {len(files)} files, got {manifest['factory_merkle_cow']}")
+    ce.require(manifest["factory_merkle_cow"]["merkle_root_sha256"] == root_hex, f"the image was not built from {SITE_DIR}")
 
     efi_bytes = artifacts.efi_path()[0].read_bytes()
     elf_syms = ce.parse_elf_symbols((OUT / "adamant.elf").read_bytes())
     disk_bytes = bytearray(artifacts.disk_path()[0].read_bytes())
 
-    print(f"[SITE-EMU 1/6] Booting production baifai.dev ARM64 UEFI image (74 files, {sections} MCP docs) under Unicorn...", flush=True)
+    print(f"[SITE-EMU 1/6] Booting the baifai.dev ARM64 UEFI image ({len(files)} files, {len(catalog)} MCP docs)...", flush=True)
+    # The image hashes its own volume at the start: billions of instructions for a site of megabytes on Unicorn.
     sim = ce.AdamantGravitonSimulator(efi_bytes, elf_syms, disk_bytes)
     entry = ce.EFI_LOAD_BASE + 0x1000
-    sim.cpu.emu_start(entry, ce.UEFI_MEM_BASE + 0xFF000, count=1_200_000_000)
+    sim.cpu.emu_start(entry, ce.UEFI_MEM_BASE + 0xFF000, count=40_000_000_000)
     uart1 = sim.uart_out.decode("latin-1")
     ce.require(sim.exited_boot_services and sim.ready_reached, f"Boot failed:\n{uart1}")
     wx = sim.enforce_4level_mmu_tables()
@@ -159,7 +166,13 @@ def main() -> None:
     )
     ce.require(st_r416 == 416 and h_r416.get("content-range") == f"bytes */{len(exp_zip)}", f"Range 416 failed: {st_r416} {h_r416}")
 
-    print("[SITE-EMU 4/6] Streaming 1,669,715-byte /prover/reader/index.html across 103 ACK-paced TCP/TLS 1.3 windows...", flush=True)
+    # Every page, byte for byte. The IP address as Host keeps port 80 from redirecting. /404.html exists only as the error page.
+    for i, (rel, want) in enumerate(files.items()):
+        st_f, _, b_f = sim.http_exchange(f"GET {rel} HTTP/1.1\r\nHost: 172.30.16.42\r\nConnection: close\r\n\r\n".encode(), sport=42000 + i)
+        ce.require(st_f == (404 if rel == "/404.html" else 200) and b_f == want, f"{rel}: status {st_f}, {len(b_f)} of {len(want)} bytes")
+    print(f"[SITE-EMU 3/6] {len(files)} files compared byte for byte", flush=True)
+
+    print("[SITE-EMU 4/6] Streaming the 1.67 MiB /prover/reader/index.html over TCP and TLS 1.3...", flush=True)
     exp_reader = (SITE_DIR / "prover/reader/index.html").read_bytes()
     exp_reader_sha = hashlib.sha256(exp_reader).hexdigest()
     # Stream full 1.67 MiB over TCP :80 (using IP Host so no 301 redirect) AND over OpenSSL TLS 1.3 :443!
@@ -187,7 +200,7 @@ def main() -> None:
         f"1.67 MiB TLS 1.3 stream mismatch: st={st_big443} len={len(b_big443)} vs {len(exp_reader)}",
     )
 
-    print(f"[SITE-EMU 5/6] Verifying full baifai-docs Streamable HTTP /mcp parity (initialize, search, fetch, {sections} resources, negatives)...", flush=True)
+    print("[SITE-EMU 5/6] Verifying full baifai-docs Streamable HTTP /mcp parity (initialize, search, fetch, resources, negatives)...", flush=True)
     st, hm, bm = mcp_post(
         sim,
         41020,
@@ -241,6 +254,23 @@ def main() -> None:
     s2_inner = json.loads(json.loads(bm.decode("utf-8"))["result"]["content"][0]["text"])["results"]
     ce.require(s2_inner[0]["id"] == "/webserver/", f"search('Beacon') top hit mismatch: {s2_inner[:3]}")
 
+    # A full question finds what its keywords find: question words count nothing, the site's own name only when it stands alone.
+    def ids(query: str) -> list[str]:
+        _, _, b = mcp_post(sim, 41040 + len(asked), {"jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": {"name": "search", "arguments": {"query": query}}})
+        asked.append(query)
+        return [r["id"] for r in json.loads(json.loads(b)["result"]["content"][0]["text"])["results"]]
+
+    asked: list[str] = []
+    for query, keywords, first in (
+        ("How do I install BAIFAI?", "install", "/start/#1-build-the-cli"),
+        ("How to build the BAIFAI compiler", "build compiler", "/start/#1-build-the-cli"),
+        ("What is BAIFAI?", "baifai", "/"),
+        ("how do i inspect a typed hole", "inspect typed hole", "/agents/#inspect-a-typed-hole"),
+    ):
+        got = ids(query)
+        ce.require(got[:1] == [first] and got == ids(keywords), f"search({query!r}) expected {first} first and the answer to {keywords!r}, got {got}")
+    ce.require(ids("how do I") == [], "a query of question words alone has to find nothing")
+
     st, _, bm = mcp_post(
         sim,
         41025,
@@ -254,14 +284,14 @@ def main() -> None:
 
     st, _, bm = mcp_post(sim, 41026, {"jsonrpc": "2.0", "id": 6, "method": "resources/list"})
     rlist = json.loads(bm.decode("utf-8"))["result"]["resources"]
-    ce.require(len(rlist) == sections, f"expected {sections} resources, got {len(rlist)}")
+    ce.require(sorted(r["name"] for r in rlist) == sorted(d["id"] for d in catalog), f"expected {len(catalog)} resources, got {len(rlist)}")
 
     st, _, bm = mcp_post(
         sim,
         41027,
         {"jsonrpc": "2.0", "id": 7, "method": "resources/read", "params": {"uri": "https://baifai.dev/docs/language/"}},
     )
-    catalog_by_url = {d["url"]: d for d in json.loads((SITE_DIR / "agents/catalog.json").read_text())}
+    catalog_by_url = {d["url"]: d for d in catalog}
     exp_lang_doc = catalog_by_url["https://baifai.dev/docs/language/"]
     rread = json.loads(bm.decode("utf-8"))["result"]["contents"][0]
     ce.require(
@@ -313,11 +343,16 @@ def main() -> None:
     first = re.search(r"\[BOOTSTRAP\] token=(\S+)", uart1)
     ce.require(first, "no bootstrap token on the console")
     claim = json.dumps({"rotate_token": ce.OWNER, "rotate_token_confirm": ce.OWNER})
+    # A claim commits the volume, and hashing a whole site takes the emulated CPU billions of instructions. Each step still ends
+    # as soon as the machine is idle.
+    step_os = sim.step_os
+    sim.step_os = lambda instructions=0: step_os(40_000_000_000)
     st, _, bm, _, _ = sim.tls13_exchange(
         f"POST /_adamant/config HTTP/1.1\r\nHost: baifai.dev\r\nAuthorization: Bearer {first[1]}\r\nContent-Length: {len(claim)}\r\n\r\n{claim}".encode(),
         sport=41038,
         server_hostname="baifai.dev",
     )
+    sim.step_os = step_os
     ce.require(st == 200, f"claiming the machine failed: {st} {bm[:200]!r}")
     pubkeys = {"jsonrpc": "2.0", "id": 99, "method": "tools/call", "params": {"name": "adamant_factotum", "arguments": {"op": "pubkeys"}}}
     st, _, bm = mcp_post(sim, 41039, pubkeys, [("Authorization", f"Bearer {ce.INSTANCE_ID}")])
@@ -331,8 +366,9 @@ def main() -> None:
         "verified": True,
         "efi_sha256": hashlib.sha256(efi_bytes).hexdigest(),
         "backend": sim.backend,
-        "site_files_embedded": 74,
-        "mcp_docs_sections": sections,
+        "site_files_compared": len(files),
+        "site_merkle_root_sha256": root_hex,
+        "mcp_docs_sections": len(catalog),
         "prover_reader_1_67mib_tls13_sha256": exp_reader_sha,
         "range_206_416_verified": True,
         "www_and_http80_301_redirects_verified": True,

@@ -65,16 +65,15 @@ class Index:
                 self.posts.setdefault(w, []).append((i, n))
 
     def scores(self, query: str) -> dict[int, float]:
-        words, s = list(dict.fromkeys(terms(query))), Counter()
+        words, s = keys(list(dict.fromkeys(terms(query)))), Counter()      # question words score nothing, "baifai" only alone
         for w in words:
             p = self.posts.get(w, [])
             for i, n in p:
                 s[i] += 10000 * math.log(1 + len(self.docs) / len(p)) * n / (n + 2)
-        k = keys(words)
         for i in s:
             h = self.heads[i]
-            if h and all(w in k for w in h):
-                s[i] += 80000 if len(h) == len(k) else 40000
+            if h and all(w in words for w in h):
+                s[i] += 80000 if len(h) == len(words) else 40000
         return s
 
 
@@ -143,7 +142,7 @@ def main() -> None:
 
     # Search
     rng, took = random.Random(3), []
-    queries = ["typed holes", "Beacon", "baifai", "the", "what is BAIFAI", "nothingatall", "typed nothingatall holes", "class classes", "???", "holes holes holes", "s" * 512]
+    queries = ["typed holes", "Beacon", "baifai", "the", "what is BAIFAI", "How do I prove typed holes in BAIFAI?", "nothingatall", "typed nothingatall holes", "class classes", "???", "holes holes holes", "s" * 512]
     queries += [" ".join(rng.choice(WORDS + ["the", "xyzzy"]) for _ in range(rng.randrange(1, 9))) for _ in range(60)]
     for q in queries:
         t = time.perf_counter()
@@ -158,6 +157,10 @@ def main() -> None:
         # Each term is rounded to a whole number, so sections that are as good as equal may change places.
         check(len(got) == len(want) and all(abs(a - b) <= 24 for a, b in zip(have, want)), f"{q}: {[round(x) for x in have]}, expected {[round(x) for x in want]}")
     took.sort()
+    ids = lambda q: [x["id"] for x in tool("search", {"query": q})["result"]["structuredContent"]["results"]]  # noqa: E731
+    for q, same in (("How do I find the typed holes in BAIFAI?", "find typed holes"), ("What is BAIFAI?", "baifai")):
+        check(ids(q) and ids(q) == ids(same), f"{q!r} finds {ids(q)}, {same!r} {ids(same)}")
+    check(ids("how do I") == ids("what is the") == [], "question words alone find something")
 
     # A client of the protocol of 2026: fields and message have to agree.
     meta = {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28"}}

@@ -31,7 +31,7 @@ fn d_terms(Bytes I [S])->[S] ~ (clamp (- (bytes_len $0) $1) 0 461168601842738790
 fn d_of(Bytes)->[S]:(@d_terms $0 0 (list_new S))
 fn d_stop(S)->B:
   (case $0 (("a" "an" "and" "are" "can" "do" "does" "for" "how" "i" "in" "is" "of" "on" "the" "to" "what" "where" "with") true) (_ false))
-; Terms that say what a heading or a question is about: "baifai" counts only when there is nothing else.
+; Terms that say what a heading or a question is about, and the only ones that score: "baifai", which is in every section, counts only when there is nothing else.
 fn d_key([S] S)->[S]:(if (| (@d_stop $1) (== $1 "baifai")) $0 (list_push $0 $1))
 fn d_is(B S S)->B:(| $0 (== $1 $2))
 fn d_in([S] S)->B:(fold $0 false @d_is $1)
@@ -85,7 +85,7 @@ fn d_best(I I {I I})->I:(if (> (get_or $2 $1 0) (get_or $2 $0 0)) $1 $0)
 fn d_top({I I} I [I])->[I] ~ (clamp (- 8 $1) 0 8):
   (if (>= $1 8) $2 (let ((b (fold (map_keys $0) -1 @d_best $0))) (if (< b 0) $2 (@d_top (map_put $0 b 0) (+ $1 1) (list_push $2 b)))))
 fn d_search(Dx Bytes)->[I]:
-  (let ((q (fold (@d_of $1) (list_new S) @d_once)) (s (fold q (map_new I I) @d_ask $0))) (@d_top (fold (map_keys s) s @d_head (.2 $0) (@d_keys q)) 0 (list_new I)))
+  (let ((q (@d_keys (fold (@d_of $1) (list_new S) @d_once))) (s (fold q (map_new I I) @d_ask $0))) (@d_top (fold (map_keys s) s @d_head (.2 $0) q) 0 (list_new I)))
 ; --- answers -----------------------------------------------------------------------------
 ; The string of member $1 of section $0 as it stands in the file
 fn d_raw(Bytes S)->Bytes:(let ((p (@jpos $0 (@s $1)))) (if (< p 0) (@s "\"\"") (@sl $0 p (@str_end $0 (w+ p 1)))))

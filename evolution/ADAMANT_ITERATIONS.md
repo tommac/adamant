@@ -86,6 +86,7 @@ from the pinned BAIFAI compiler (`toolchain/rebuilt.bf`, whose SHA-256 is in
 | 38 | `BFC-WAIT-FOR-100` | A program states what it waits for as an expression, and the runtime looks again when a value in it has changed | Unsigned proposal. Observed: somebody else's message took the sign away that a job had ended, and the one that waited slept for eight seconds |
 | 38 | `BFC-OWNER-BY-STATE-101` | A shared record names the field that says whose it is, and the compiler puts the barriers | Unsigned proposal. Observed: two processors share the fields of a job by a comment and by care |
 | 38 | `BFC-EARLIER-PROMISES-102` | The tests and contracts of an earlier version are run against the present one, and what no longer holds has to be named | Unsigned proposal. Observed: a guarantee of release 1.2.1 was gone and 450 tests passed, because they had been changed along with the program |
+| 38 | `BFC-PORT-REMEMBERS-103` | A port names the file and commit it was made from, and the build lists later changes to that file on any branch | Unsigned proposal. Observed: the documentation search was ported with a fault that a site's branch had already repaired, and the test's own reference had it too |
 
 ## Iteration 38: the other processors work
 
@@ -104,6 +105,8 @@ from the pinned BAIFAI compiler (`toolchain/rebuilt.bf`, whose SHA-256 is in
   along with the program. `tools/check_emulation.py`, which nobody had run since, still expected `409`. It is refused again (`test_drafts::test_k08`). After that the tests of 1.2.1 itself were run against the image: 240 of 322 pass as they are. The others need names of the old kernel or the old format of the disk, or
   follow from decisions that are now listed in `docs/AGENT_OS_RESUME.md` under what a client of 1.2.1 has to know.
 - **Two tests that a release requires had been removed,** and the release gate refused the build for it. They are back under their names and say what holds now: `test_l04_slow_refusals_cannot_push_out_the_log` and `test_k01_an_uncommitted_record_names_its_author`.
+- **The port of the documentation search had an old fault.** "How do I install BAIFAI?" found sections about loops, because question words scored. A site's branch had repaired that in the assembly before the port was made from `main`. The reference in
+  `tests/bare/docs.py` had the same fault. The check of an image with a site found it; that check now also compares every page of the site byte for byte, as it already did on that branch. Three tests from there that a computer standing still for a moment no longer trips came along.
 
 ## Iteration 37: held against the release before
 
