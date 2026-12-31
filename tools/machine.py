@@ -314,6 +314,13 @@ class Arena:
                 return -2
             cpu.write(a[2], v.encode())
             return len(v.encode())
+        if op == 19:                            # a machine that has no memory for jobs: nothing starts, and there is nothing to tell
+            return -16
+        if op == 20:
+            if not self.inside(a[0], 64):
+                return -14
+            cpu.write(a[0], bytes(64))
+            return 0
         raise Stopped(f"call {op} {a[:3]}")
 
     def ask(self, message: bytes) -> bytes:

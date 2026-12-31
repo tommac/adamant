@@ -348,3 +348,20 @@ def test_d12_a_machine_without_a_workbench_says_so():
     r = m.code("check", source=box.GOOD, code=ALLOCATE)
     check(r["passed"] is False and r["why"]["stopped"] == "no_workbench", f"{r}")
     check(m.ask("status").get("ok") is not False, "the machine")
+
+
+def test_d13_a_job_that_needs_too_much_hears_that_and_soon():
+    """Close to the end of its memory a job could collect without end: 200,000 rounds took all the time that there was and ended as "time"."""
+    m = Machine(jobs=256)
+    must = "!bf2 rounds\nfn step(I I)->I:(band (w+ (w* $0 1103515245) (w+ $1 12345)) 1048575)\nfn rounds(I)->I:(fold (range 0 (clamp $0 0 100000000)) 1000 @step)\n"
+    m.accept({"module": "rounds", "open": [], "cases": [], "must": must}, must)
+    said = {}
+    for n in (100000, 200000, 210000, 400000):
+        begun = time.monotonic()
+        r = m.code("run", module="rounds", arguments=[n], ms=60000)
+        said[n] = (r.get("result") is not None, r.get("refused"), round(time.monotonic() - begun, 1))
+    check(said[100000][0], f"a small one: {said}")
+    for n in (200000, 210000, 400000):
+        good, why, took = said[n]
+        check((good or why == {"stopped": "memory", "code": 11}) and took < 30, f"{n} rounds: {said}")
+    check(not said[400000][0], f"there is not enough for these: {said}")

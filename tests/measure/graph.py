@@ -5,7 +5,7 @@ The graph is 12 leaves of equal weight, 3 nodes that join 4 of them, and a root.
 `any` lets the authority choose for each piece. Every machine is a virtual one of its own, in a process of its own, on the processor of this Mac; the courier between them
 is this file, on the same Mac, so the way between two machines takes no time worth mentioning. A network adds its round trip twice to each piece.
 
-    ADAMANT_SIM=hvf python tests/measure/graph.py [--weights 0,20000,100000,200000] [--runs 3] [--out FILE]
+    ADAMANT_SIM=hvf python tests/measure/graph.py [--weights 0,20000,100000,150000] [--runs 3] [--out FILE]
 """
 from __future__ import annotations
 
@@ -167,7 +167,7 @@ def run(net: Net, way: str, seed: int, weight: int) -> dict:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--weights", default="0,20000,100000,200000")
+    ap.add_argument("--weights", default="0,20000,100000,150000")
     ap.add_argument("--runs", type=int, default=3)
     ap.add_argument("--out", type=Path)
     ap.add_argument("--show", action="store_true")

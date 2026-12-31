@@ -851,6 +851,15 @@
       "observation": "The interpreter on the host keeps everything that the tests of a module have allocated until the last one has ended. The sum over 500 tests and not any single one decides whether the run fits.",
       "proposal": "The heap goes back to where it was after each test, and the reply says what the largest one needed.",
       "acceptance_test": "A module with 1,000 tests of 8 MiB each runs with a limit of 64 MiB."
+    },
+    {
+      "iteration": 37,
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "id": "BFC-VAIN-COLLECTING-099",
+      "observation": "A job of 256 MiB with 85% of a half alive collected 1,136 times in 15 seconds, copying 54 GB, and ended as out of time after 63. With 5% more to do it ended as out of memory after 0.3 seconds. BAIFAI's own runtime has the same rule: a collection is a failure only when more than 7/8 is alive after it, however often it comes.",
+      "proposal": "The runtime counts what collections copy for one run while little is left, and ends the run as out of memory when that passes a stated multiple of the heap. The reply names the bytes alive, the collections and the size of the heap. Adamant's runtime does the first part since iteration 37.",
+      "acceptance_test": "For every amount of work between one that fits and one that doesn't, the run ends with its value or with E_HEAP_LIMIT within a fixed multiple of the time that the largest fitting one takes, and never with a time limit."
     }
   ],
   "baifai_evolution_receipt_id": "8c5474942e0c8eaf73aba38ead1445227b0b9bd18dc1212affa79a3071519fab",

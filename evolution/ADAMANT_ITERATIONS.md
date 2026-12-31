@@ -82,12 +82,21 @@ from the pinned BAIFAI compiler (`toolchain/rebuilt.bf`, whose SHA-256 is in
 | 37 | `BFC-TEST-CERTIFIED-096` | The guest's test runner takes every module that the checker takes | Unsigned proposal. Observed: what was proven and what was tested were two files |
 | 37 | `BFC-LENGTH-MEASURE-097` | A recursion may be measured by a length that its guard makes smaller | Unsigned proposal. Observed: loops over the rest of a string count something that means nothing |
 | 37 | `BFC-TEST-MEMORY-098` | Each test of a module starts with the memory of the first | Unsigned proposal. Observed: the sum of all tests decided whether a run fits |
+| 37 | `BFC-VAIN-COLLECTING-099` | A run that only collects any more ends as out of memory | Unsigned proposal, done in Adamant's runtime. Observed: a job copied 54 GB in 1,136 collections and ended as out of time |
 
 ## Iteration 37: held against the release before
 
 - **The disk of release 1.2.1 under this image, and back** (`tests/bare/takeover.py`), with the released image itself writing it: files, records and a snapshot are found; until this image changes something, the earlier one can go on;
   after that the earlier one refuses the disk and leaves it whole, and this one refuses the disk from before the change.
 - **An image could not be compared with itself in the simulator.** On the HVF backend the harness puts breakpoints into the image, and the machine, which compares what it makes with what it runs, rightly found a difference. They are taken out while it copies.
+- **A job that was short of memory used up all its time and was told so.** Found by the measurement of a task graph, which failed at the same size every time. With 256 MiB, 195,000 to 215,000 rounds of a small function collected without end: 63 seconds, and then
+  `"stopped":"time"`. Now what collections copy while more than 3/4 is alive has a limit of 64 halves or 8 GiB, and the answer is `"stopped":"memory"` after 2.5 seconds. Two explanations were wrong first: that it was the second attempt at a message, and that long lists lost
+  their spare room in a collection; the repair for the second changed nothing and is out again. Which value takes that much room at each step isn't known. `test_code::test_d13`.
+- **Held against 1.2.1 at low load,** five rounds in random order, medians, one client: a status call with a connection of its own 3.77 ms (1.2.1: 3.53), on an open one 0.57; a record 3.68 (3.24) and 0.47; a commit 10.2 (12.3), on a full machine 322 (558). 24 clients at once
+  are too many for both: their first packets are dropped and come again after a second or two.
+- **Two things got slower.** The first call after a second of silence takes 11.6 ms instead of 3.7: the machine sleeps now, 7% of a processor instead of all of it, and this Mac takes time to wake a processor. When 1.2.1 stands still for a second, its next call takes 8.4. And a restart takes 0.64 s instead
+  of 0.15, because the machine takes the SHA-256 of its image, which has the workbench and all sources in it: 8 MB at 16 MB/s with the proven round functions. A digest of their own for tools and sources, looked at before the first job, would save most of it; it changes what `image_sha256` means and wasn't done.
+- **Parley against 1.2.0,** 30 processes a build and state: reads 0.14 to 0.15 times the time (limit 1.05), commits 0.97 on an empty and 1.02 on a full machine (limit 1.10), a seal on a full machine 1.11 times one on an empty machine (limit 1.5). Against 1.2.1, which is the current main: 0.14 to 0.15, 1.00 and 1.01.
 - **Texts were older than the code:** `adamant_about` still named drivers and memory setup as assembly.
 - **A test in no run is no test.** The one for the documentation server needs an image with a site and had to be started by hand; it builds its image now and is part of `make bare-check`.
 

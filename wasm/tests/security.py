@@ -70,6 +70,7 @@ SKIP = {
     "test_h07_every_key_is_its_own": "reads the console and the stack of the image, see port_h07_every_key_is_its_own",
     "test_h18_no_usable_source_means_no_boot": "UEFI and RNDR", "test_h18_either_source_seeds_and_nothing_is_left_behind": "UEFI and RNDR",
     "test_h18_generator_erases_its_key_and_matches_its_definition": "the generator of the image",
+    "test_m15_every_firewall_setting_survives_a_restart": "reads the kernel's word for the firewall, which only the image has",
     "test_h18_ecdsa_nonce_is_fresh_and_verifies_elsewhere": "the port signs with the deterministic nonce of RFC 6979 alone, see port_m11_*",
     "test_m11_vectors_p256_rfc6979": PRIMITIVE, "test_m11_p256_matches_the_reference_on_random_and_edge_inputs": PRIMITIVE,
     "test_m12_vectors_hash_hmac_hkdf": PRIMITIVE, "test_m12_vectors_chacha20_poly1305": PRIMITIVE, "test_m12_vectors_x25519_ed25519": PRIMITIVE,

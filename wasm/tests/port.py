@@ -444,7 +444,8 @@ class Policy:
 
 def install(module: Path) -> None:
     Port.module = module
-    Port.MORE_TOOLS = frozenset({"do", "look"}) if Path(module).suffix == ".wasm" else frozenset({"task"})      # ../../bare
+    tab = Path(module).suffix == ".wasm"
+    Port.MORE_TOOLS, Port.OWN_TOOLS = frozenset({"do", "look"} if tab else {"task", "code", "do", "look", "run"}), frozenset(() if tab else ("node",))      # ../../bare has them all
     H.Machine = Port
     cryptolib.Bare = Bare
     fake = types.ModuleType("policy")

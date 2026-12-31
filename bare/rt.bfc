@@ -22,7 +22,7 @@
 ; More numbers at raw.base: + 200 size of a half, 208 top of the heap when a trap came, 216 the collector is at 1 the state (from before the halves change until the state is in the other one: nobody may stop it there), 2 the frames, 0 rest,
 ; 224 1 = tidying up after a trap, 232 bytes alive after the last collection, 240 collections, 248 most bytes alive, 256 traps survived,
 ; 272 1 = this message is taken a second time, 280 where the area for big byte strings starts, 288 how many pieces of 64 KiB it has, 296 pieces taken since the last
-; collection, 304 pieces that are free,
+; collection, 304 pieces that are free, 312 bytes that collections have copied for this message while more than 3/4 of a half was alive,
 ; 264 1 = this message has written the disk itself ("@disk:"): after a trap the state in memory may be older than the disk, so it is lost.
 fn half(I)->I:(@G (wadd 0x400000 (if (== $0 0) 0 (@g 200))))
 fn gc()->I:
@@ -30,7 +30,7 @@ fn gc()->I:
         (_a (@sg 80 a)) (_b (@sg 88 top)) (_c (@sg 64 f)) (_d (@sg 72 (wadd f n))) (_s (@sg 216 1)) (_e (@sg 0 b)) (_f (@raw.sethp b)) (_g (@sg 120 (wadd b z))) (_y (@big.fresh 0))
         (_h (@sg 8 (@gcv (@g 16) (@g 8)))) (_t (@sg 216 2)) (_i (@frames (@raw.fp))) (_u (@sg 216 0)) (l (wsub (@raw.hp) b)) (_o (@sg 304 (@big.sweep 0 0))) (_p (@sg 296 0))
         (t (wadd l (shl (wsub (@g 288) (@g 304)) 16))) (_v (@sg 232 t)) (_w (@sg 240 (wadd (@g 240) 1))) (_x (if (> t (@g 248)) (@sg 248 t) 0)))
-    (if (> l (wsub z (ushr z 3))) (@trap 11) (@raw.setlim (wadd b (@soon l)))))
+    (if (if (> l (wsub z (ushr z 3))) true (@vain l z)) (@trap 11) (@raw.setlim (wadd b (@soon l)))))
 ; Sequence $3 of elements of $0 bytes. A short part of a big string is copied, so that it doesn't keep all of it.
 fn gcq(I I I I)->I ~ 0:
   (if (== (@len $3) 0) 0
@@ -110,6 +110,9 @@ fn tuned.jqw(I I I)->I:
             (e (@escw p (wadd p n) (wadd q a) 0 0)) (_b (@raw.copy e (@at $2) c)) (m (wsub (wadd e c) q)) (r (band (wadd m 39) -8))
             (_c (@raw.st4 (wsub q 8) m)) (_d (@raw.st4 (wsub q 4) r)) (_h (@raw.sethp (wadd q r)))) (@seq 1 m q))))
 ; new
+; Collections that find more than 3/4 of a half ($1) alive ($0) may copy 64 halves for one message, and no more than 8 GiB. Whoever needs more has too little memory and hears
+; that, instead of using up its time with it.
+fn vain(I I)->B:(if (<= $0 (wsub $1 (ushr $1 2))) false (let ((n (wadd (@g 312) $0)) (_a (@sg 312 n))) (> n (@min (shl $1 6) 0x200000000))))
 ; ---- big byte strings ----
 ; The first 64 KiB of their area say for each piece of 64 KiB behind them whose it is (0 = nobody's, else 1 + its first piece), and from 32,768 on for each first piece
 ; how many belong together, and + 2^32 when this collection has met them.
@@ -168,10 +171,10 @@ fn first(Bytes)->I:
 ; After a trap: the heap as it was, of which only the state is kept
 fn resume(Bytes)->I:
   (if (| (| (== (@g 216) 1) (== (@g 224) 1)) (== (@g 264) 1)) (@raw.svc 11 (@g 24) 0 0 0 0)
-    (let ((more (if (== (@g 24) 11) (== (@g 272) 0) false)) (_m (@sg 272 (if more 1 0)))
+    (let ((more (if (== (@g 24) 11) (== (@g 272) 0) false)) (_m (@sg 272 (if more 1 0))) (_n (@sg 312 0))
           (_a (@raw.sethp (@g 208))) (_b (@sg 120 (wadd (@g 0) (@g 200)))) (_c (@sg 224 1)) (_d (@gc)) (_e (@sg 224 0)) (_f (@sg 256 (wadd (@g 256) 1))) (_g (if more 0 (@raw.svc 12 (@g 24) 0 0 0 0))))
       (@turns $0)))
-fn turns(Bytes)->I ~ 0:(let ((n (@raw.svc 1 0 0 0 0 0))) (if (< n 0) 0 (let ((_c (@sg 264 0)) (_x (@turn (@raw.bw (@take n)))) (_y (@sg 272 0))) (@turns $0))))
+fn turns(Bytes)->I ~ 0:(let ((n (@raw.svc 1 0 0 0 0 0))) (if (< n 0) 0 (let ((_c (@sg 264 0)) (_n (@sg 312 0)) (_x (@turn (@raw.bw (@take n)))) (_y (@sg 272 0))) (@turns $0))))
 fn take(I)->I:(let ((p (@bufb (wadd $0 1) $0)) (_a (@raw.svc 2 p $0 0 0 0))) (@seq 1 $0 p))
 fn turn(Bytes)->I:(@tell (.1 (@raw.line (if (@raw.hasb) (@raw.sw (@raw.wb $0)) (@textline $0)))))
 fn tell(Bytes)->I:(@raw.svc 3 (@raw.at $0) (bytes_len $0) 0 0 0)

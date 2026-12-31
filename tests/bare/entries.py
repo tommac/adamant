@@ -21,9 +21,15 @@ TOOLS = "the machine has tools, texts and values that Parley hasn't"
 OWN = "what nobody has committed belongs to a process of Parley; on a machine everybody sees it, and it lasts until somebody commits"
 CLAIM = "a machine is claimed with a commit, which reserves versions of records: one generation more or less than in Parley"
 OFF = "a machine that is off answers nothing; a process goes on and says so"
+SERVICE = "a service that nobody has committed belongs to a process of Parley, whose rollback drops it; on a machine it is there for everybody until somebody commits"
 SKIPPED = {"SESSIONS": "several processes with one credential; on a machine these are one principal with one draft: tests/security/test_drafts.py"}
 # session: {number of the line: (its start, what the answer has here or None for a call that isn't made, why)}
 ELSE: dict[str, dict[int, tuple[str, str | None, str]]] = {
+    "CALLS": {8: ("A do {'calls':[{'do':'tls_cert'}]}", "invalid_arguments", TOOLS), 9: ("A do {'calls':[{'do':'code','op':'find'}]}", "no_workbench", TOOLS),
+              10: ("A do {}", "/404.html>n<!doctype html>", "a machine begins with the pages of its image, and they come first"),
+              18: ("A do {'calls':[{'do':'kv_get','key':'a'},{'do':'rollback'}]}", "'rolled_back':true,'dropped':1", SERVICE)},
+    "TASKS": {46: ("A system_power", "drafts_of_others", "the other sessions are processes of their own in Parley; here their drafts are on the machine that is to restart")},
+    "MAIL": {39: ("D node", "'error':'not_found'", TOOLS)},
     "MESSAGES": {26: ("A nothing", "'error':{'code':-32601", "the machine's words for a tool that it doesn't know, as in version 1.2"),
                  27: ("A configure", "'isError':false", TOOLS), 28: ("A firewall_rule", "firewall_rule_rejected", TOOLS), 29: ("A tls_cert", "invalid_arguments", TOOLS),
                  32: ("A about {}", "'topic':'overview'", TOOLS), 33: ("A about {'topic':'rights'}", "'topic':'rights'", TOOLS), 34: ("A about {'topic':'aws'}", "'topic':'aws'", TOOLS),
@@ -32,13 +38,13 @@ ELSE: dict[str, dict[int, tuple[str, str | None, str]]] = {
     "POWER": {12: ("A get_file", None, OFF), 13: ("A status", None, OFF)},
     "JOURNAL": {17: ("A factotum", "'written':8,", CLAIM), 22: ("B factotum", "!kv:reserve_versions", CLAIM),
                 23: ("B factotum", "'principal':17,'root':16,'did':'mcp:adamant_kv_put /kv/c','result':4,'writes':1,'bytes':6", CLAIM)},
+    "BRANCHES": {101: ("A service_deploy", None, SERVICE), 102: ("A task {'op':'adopt'", None, SERVICE)},        # there: test_parts.py, test_r07
     "SERVES": {35: ("A plumb", None, OWN), 36: ("A rollback {}", None, OWN)},
-    "BRANCHES": {72: ("A kv_put {'key':'draft'", None, OWN), 73: ("A task {'op':'adopt'", None, OWN), 74: ("A rollback {}", None, OWN)},
 }
 
 # session: {generation in Parley: it and later ones are lower here by so many}. A process of Parley reserves versions of records when it writes the first one,
 # and that takes a generation; the machine has reserved them already.
-SHIFT = {"BRANCHES": {6: 1, 10: 2}, "SHOP2": {6: 1}}
+SHIFT: dict[str, dict[int, int]] = {"BRANCHES": {7: 1, 11: 2}, "SHOP2": {6: 1}}
 
 
 def play(name: str, lines: list[str]) -> tuple[int, int, list[str]]:

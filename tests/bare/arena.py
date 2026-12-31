@@ -2,6 +2,7 @@
 """A freestanding image under stress: arena.py IMAGE sizes | exhaust | calls [N] | late | halves | cuts | speed"""
 from __future__ import annotations
 
+import os
 import json
 import sys
 import time
@@ -127,6 +128,7 @@ def late(image: bytes) -> None:
 def halves(image: bytes) -> None:
     """The collector moves the state from one half of the heap to the other. Whoever stops the program (kernel/program.bfc, prog_overtime) may do it whenever word 216 is not 1, so
     after every single write of these words the state has to be in the half that is in use, or 216 is 1."""
+    os.environ["BARE_CPU"] = "soft"             # only Unicorn tells of single writes
     m = Arena(image, Disk(), size=48 * MB)
     m.ask(call("kv_put", key="a", value="1", commit=True))
     seen = {"writes": 0, "moves": 0}

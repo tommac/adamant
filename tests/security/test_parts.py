@@ -134,6 +134,23 @@ def test_r05_a_lead_adopts_what_its_helper_tried():
     check(seen["passed"] and r.get("ok") and m.ask("kv_get", key="stock/lamp")["value"] == "8", f"not adopted: {seen} {r}")
 
 
+def test_r07_nothing_is_adopted_beside_a_service_that_nobody_committed():
+    """Adopting publishes the volume as it is, and a service that somebody has deployed and not committed is in it: it would be published without a check"""
+    m = Machine()
+    h = mint(m, OWNER, rights=3, ns_mask=3, branch=True, budget={"writes": 5, "bytes": 900})
+    token, task = h["token"], h["id"]
+    m.ask("kv_put", token, key="a", value="1")
+    m.ask("configure", cache_mode=1)
+    b = m.task("changes", principal=task)["branch"]
+    adopt = lambda b: m.task("adopt", principal=task, version=b["version"], generation=b["generation"])
+    check(adopt(b).get("error") == "uncommitted_changes" and m.ask("kv_get", key="a")["found"] is False, "it was adopted, and the setting with it")
+    check(m.ask("rollback")["dropped"] == 0 and adopt(b).get("error") == "uncommitted_changes", "a rollback drops drafts, and a setting is none")
+    m.ask("commit")
+    m.task("rebase", token)
+    b = m.task("changes", principal=task)["branch"]
+    check(adopt(b).get("ok") and m.ask("kv_get", key="a")["value"] == "1", "committed, and still not adopted")
+
+
 def test_r06_long_lists_of_paths():
     m = Machine()
     paths = [f"/kv/list{i}/" for i in range(10)] + ["/web/page/"]        # 120 bytes with the line ends

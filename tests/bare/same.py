@@ -24,7 +24,7 @@ SCENARIOS = ["boot", "second", "says", "clear", "wrong", "owner", "snapx", "tail
     f"{name}:{i}" for name, n in (("web", 5), ("admro", 3), ("seals", 4), ("drafts", 4), ("finds", 3), ("limited", 7), ("args", 3), ("walks", 3), ("power", 3)) for i in range(n)]
 FUZZ, HZ = 1500, 1_000_000
 HOSTS = {"supervisor's facts and slot": (2192, 2272)}      # registers
-SEALS, SEED, KEY, IID = 1136, bytes(range(48)), hashlib.sha256(b"same").digest(), "i-0123456789abcdef0"
+SEALS, NODE, SEED, KEY, IID = 1136, 2272, bytes(range(48)), hashlib.sha256(b"same").digest(), "i-0123456789abcdef0"
 
 
 def module(out: Path) -> Path:
@@ -33,7 +33,7 @@ def module(out: Path) -> Path:
     shim = out / "same_shim.bfc"
     out.mkdir(parents=True, exist_ok=True)
     text = (ROOT / "bare/machine.bfc").read_text(encoding="utf-8")
-    shim.write_text("\n".join(re.search(rf"^fn {n}\(\).*$", text, re.M)[0] for n in ("keeps_orders", "uart_hello", "uart_live")) + "\n", encoding="utf-8")
+    shim.write_text("\n".join(re.search(rf"^fn {n}\(\).*$", text, re.M)[0] for n in ("keeps_orders", "has_bench", "uart_hello", "uart_live")) + "\n", encoding="utf-8")
     hal = [ROOT / f"wasm/{m}.bfc" for m in build.HAL if m not in ("tab", "site", "ui")]
     build.compile_module("same", kernel + hal + [ROOT / f for f in ("wasm/record.bfc", "wasm/catalog.bfc", "bare/text.bfc", "bare/site.bfc", "bare/tools.bfc")] + [shim], out)
     return out / "same.wasm"
@@ -76,8 +76,8 @@ def play(job: tuple[str, str, str]) -> tuple[str, int, str]:
     uart = [r("uart") for r in both]
     if uart[0] != uart[1]:
         return name, 0, f"console: {uart[0]!r} and {uart[1]!r}"
-    a, b = (r("state") for r in both)       # seals of a machine with a disk outlive a restart, those of a tab don't (km_seals): use the same key
-    both[0]("load", a[:88 + SEALS] + b[88 + SEALS:88 + SEALS + 32] + a[88 + SEALS + 32:])
+    a, b = (r("state") for r in both)       # seals of a machine with a disk outlive a restart, and so does the key by which others know it; those of a tab don't (km_seals): use the same ones
+    both[0]("load", a[:88 + SEALS] + b[88 + SEALS:88 + SEALS + 32] + a[88 + SEALS + 32:88 + NODE] + b[88 + NODE:88 + NODE + 96] + a[88 + NODE + 96:])
     now, done, resp = HZ, 0, None
     token = re.search(r"token=(\S+)", uart[0])[1]
 
