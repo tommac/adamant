@@ -155,7 +155,7 @@ fn cow_kv_ok 4:
 fn cow_svc_ok 4:
   (let ((rlen (bits $2 0 16)))
     (sel (== $0 1)
-      (sel (>= $1 1) (sel (<= $1 7)
+      (sel (>= $1 1) (sel (<= $1 8)
         (sel (== (bits $2 16 2) 3)
           (sel (>= rlen 6) (sel (<= rlen 63)
             (sel (<= (bits $3 0 32) 63) (sel (<= (bits $3 32 32) 255) 1 0) 0) 0) 0)

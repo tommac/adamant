@@ -51,9 +51,10 @@ fn app_op_persists 1:
 
 ; Structure of a service entry, checked at deployment and again before every run:
 ; $0 = handler_op, $1 = route length, $2 = key length, $3 = SVC_FLAGS (1 public, 2 plumb, 4 kv read, 8 kv write)
-; A key without a KV flag, or a KV flag without a key, is a mistake and is refused.
+; A key without a KV flag, or a KV flag without a key, is a mistake and is refused. Handler 8 is an accepted module that keeps a state under its key:
+; it needs both KV flags, and is asked through /plumb.
 fn svc_entry_admit 4:
-  (let ((op_ok (sel (>= $0 1) (<= $0 7) false))
+  (let ((op_ok (sel (== $0 8) (== (band $3 15) 14) (sel (>= $0 1) (<= $0 7) false)))
         (route_ok (sel (>= $1 6) (<= $1 63) false))
         (key_ok (sel (>= $2 0) (<= $2 63) false))
         (flags_ok (sel (>= $3 0) (<= $3 15) false))

@@ -686,6 +686,8 @@ def test_u01_a_tool_refuses_what_it_does_not_know():
                 "rotate_token_confirm": "n" * 40}
         good = {k: v for k, v in some.items() if k in takes}
         for more in ("dry_run", "Path", "", "path ", "commit_", "p", "a" * 300, "inputSchema", "type", "string", "description", "é"):
+            if more in takes:
+                continue
             raw = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "adamant_" + name, "arguments": {**good, more: True}}}, ensure_ascii=False)
             st, _, body = m.http("POST", "/mcp", raw.encode(), token=m.token)
             r = McpResult(st, body)

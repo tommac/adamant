@@ -215,7 +215,127 @@ def test_d07_the_image_makes_itself_again():
     check(found["of"] >= 1 and found["found"][0]["module"].startswith("kernel/"), f"{found}")
 
 
-def test_d08_a_machine_without_a_workbench_says_so():
+STOCK = """!bf2 stock
+; State: pieces that are free, pieces that are promised. Request: pieces wanted. Answer: pieces granted, all of them or none.
+fn serve((* I I) I)->(* (* I I) I)
+  ? (& (& (>= (.0 $0) 0) (>= (.1 $0) 0)) (& (& (<= (.0 $0) 1000000000000) (<= (.1 $0) 1000000000000)) (>= $1 0)))
+  ! (& (& (== (.0 (.0 $ret)) (- (.0 $0) (.1 $ret))) (== (.1 (.0 $ret)) (+ (.1 $0) (.1 $ret))))
+       (& (>= (.0 (.0 $ret)) 0) (== (.1 $ret) (if (<= $1 (.0 $0)) $1 0))))
+  :BODY
+"""
+SERVE = STOCK.replace("BODY", "(if (<= $1 (.0 $0)) (tup (tup (- (.0 $0) $1) (+ (.1 $0) $1)) $1) (tup $0 0))")
+SHELF = {"module": "stock", "must": STOCK.replace("BODY", "(tup $0 0)"), "open": ["serve"],
+         "cases": [{"call": "serve", "with": [[5, 0], 0], "gives": [[5, 0], 0]}, {"call": "serve", "with": [[5, 0], 5], "gives": [[0, 5], 5]},
+                   {"call": "serve", "with": [[5, 0], 6], "gives": [[5, 0], 0]}, {"call": "serve", "with": [[5, 0], -1], "refuses": "E_"}]}
+
+
+def shelf(m: Machine, first: str = "[10,0]") -> tuple[int, str]:
+    """The service with its state: its port and what a task needs to ask it"""
+    sha = m.accept(SHELF, SERVE)["module_sha256"]
+    check(m.ask("kv_put", key="stock/a", value=first, commit=True).get("ok"), "no state")
+    r = m.ask("service_deploy", route="/api/stock", handler_op=8, module_sha256=sha, kv_key="stock/a", kv_read=True, kv_write=True, plumb=True, commit=True)
+    check(r.get("ok"), f"not deployed: {r}")
+    return 0, sha
+
+
+def test_d08_a_service_keeps_its_state_by_the_rules_that_were_proven():
+    m = Machine()
+    port, sha = shelf(m)
+    asker = m.ask("factotum", op="mint_cap", ns_mask=64, rights=2, budget={"steps": 100000, "writes": 100, "bytes": 100000})["token"]
+    has = lambda: m.ask("kv_get", key="stock/a")["value"]
+    say = lambda n, request, token=asker: m.ask("plumb", token, dst_port=port, request=request, **({"n": n} if n else {}))
+    check(m.ask("kv_put", asker, key="stock/a", value="[99,0]").get("ok") is not True and has() == "[10,0]", "the asker writes the record itself")
+    r = say(1, 0)
+    check(r["answer"] == 0 and r["changed"] is False and has() == "[10,0]", f"nothing wanted: {r}")
+    r = say(2, 4)
+    check(r["answer"] == 4 and r["changed"] is True and r["repeated"] is False and has() == "[6,4]", f"a part: {r}")
+    r = say(3, 7)
+    check(r["answer"] == 0 and r["changed"] is False and has() == "[6,4]", f"more than there is: {r}")
+    r = say(4, 6)
+    check(r["answer"] == 6 and has() == "[0,10]", f"all there is: {r}")
+    r = say(5, -1)
+    check(r["error"] == "refused" and has() == "[0,10]", f"a request that the module does not take: {r}")
+    check(say(5, [1, 2])["error"] == "refused" and say(5, "x")["error"] == "refused" and has() == "[0,10]", "a request of another type")
+    # without a number it is a question, and changes nothing
+    check(say(0, 1)["answer"] == 0, "a question")
+    m.ask("kv_put", key="stock/a", value="[3,10]", commit=True)
+    check(say(0, 1)["error"] == "changes_state" and has() == "[3,10]", "a question that changes the state")
+    # the counters start again only for another task
+    check(say(4, 1)["error"] == "number_used" and say(3, 1)["error"] == "number_used", "an old number")
+    other = m.ask("factotum", op="mint_cap", ns_mask=64, rights=2)["token"]
+    check(say(1, 1, other)["answer"] == 1 and has() == "[2,11]", "another task has numbers of its own")
+    check(m.ask("plumb", asker, dst_port=port, param=1).get("ok") is not True, "a number is no request")
+    check(m.http("GET", "/api/stock", token=OWNER)[0] == 422, "the plain route runs it")
+
+
+def test_d09_an_answer_that_got_lost_is_given_again():
+    m = Machine()
+    port, _ = shelf(m)
+    asker = m.ask("factotum", op="mint_cap", ns_mask=64, rights=2, budget={"steps": 100000, "writes": 100, "bytes": 100000})["token"]
+    has = lambda: m.ask("kv_get", key="stock/a")["value"]
+    first = m.ask("plumb", asker, dst_port=port, request=4, n=7)
+    check(first["answer"] == 4 and first["changed"], f"{first}")
+    left = m.ask("factotum", asker, op="whoami")
+    # as if the answer had never come: the same message, now and after the power was gone
+    for _ in range(2):
+        again = m.ask("plumb", asker, dst_port=port, request=4, n=7)
+        check(again["answer"] == 4 and again["repeated"] and has() == "[6,4]" and again["generation"] == first["generation"], f"applied twice: {again}")
+        m.reboot()
+    check(m.ask("plumb", asker, dst_port=port, request=5, n=7)["error"] == "number_used" and has() == "[6,4]", "another request with the same number")
+    check(m.ask("plumb", asker, dst_port=port, request=4, n=8)["answer"] == 4 and has() == "[2,8]", "a new request")
+    check(m.ask("factotum", op="journal")["chain_ok"], "the journal")
+    check(left is not None, "whoami")
+
+
+def test_d10_requests_at_the_same_time_never_promise_more_than_there_is():
+    m = Machine()
+    port, _ = shelf(m)
+    asks = [m.ask("factotum", op="mint_cap", ns_mask=64, rights=2)["token"] for _ in range(4)]
+    open_, got = {i: 3 for i in range(4)}, {}
+    for turn in range(200):                 # each asks for 3 of 10, all of them before the first has an answer
+        for i in list(open_):
+            r = m.ask("plumb", asks[i], wait=False, dst_port=port, request=3, n=1)
+            if r.get("state") != "working":
+                check("answer" in r, f"{r}")
+                got[i] = r["answer"]
+                del open_[i]
+        if not open_:
+            break
+        m.sim.run_for(0.002)
+    check(sorted(got.values()) == [0, 3, 3, 3], f"three of four get theirs: {got}")
+    check(m.ask("kv_get", key="stock/a")["value"] == "[1,9]", "what is left")
+    # somebody else's uncommitted record is not committed with it
+    m.ask("kv_put", key="other", value="1")
+    r = m.ask("plumb", asks[0], dst_port=port, request=1, n=2)
+    check(r["error"] == "uncommitted_changes" and m.ask("kv_get", key="stock/a")["value"] == "[1,9]", f"{r}")
+
+
+def test_d11_a_service_runs_only_the_module_it_was_deployed_with():
+    m = Machine()
+    port, sha = shelf(m)
+    dep = lambda token=OWNER, **more: m.ask("service_deploy", token, **{"route": "/api/two", "handler_op": 8, "module_sha256": sha, "kv_key": "stock/b", "kv_read": True, "kv_write": True, "plumb": True, **more})
+    check(dep(module_sha256="00" * 32).get("ok") is not True, "a module that nobody accepted")
+    for lack in ({"kv_write": False}, {"plumb": False}, {"kv_read": False}, {"public": True}):
+        check(dep(**lack).get("ok") is not True, f"deployed with {lack}")
+    low = m.ask("factotum", op="mint_cap", ns_mask=98, rights=7)["token"]
+    check(dep(low).get("ok") is not True, "a task hands out the right to its record without being allowed to")
+    check(m.ask("plumb", dst_port=1, request=1, n=1).get("ok") is not True, "no such service")
+    # another version of the module: the service stops until somebody who may do so binds it again
+    token, task = m.branch({"module": "stock"})
+    m.write(token, "stock.bfc", SERVE.replace("(if (<= $1 (.0 $0)) (tup (tup (- (.0 $0) $1) (+ (.1 $0) $1)) $1) (tup $0 0))", "(if (> $1 (.0 $0)) (tup $0 0) (tup (tup (- (.0 $0) $1) (+ (.1 $0) $1)) $1))"))
+    seen, done = m.adopt(task, token)
+    check(done.get("ok"), f"{seen} {done}")
+    r = m.ask("plumb", dst_port=port, request=1, n=1)
+    check(r["error"] == "module_changed" and m.ask("kv_get", key="stock/a")["value"] == "[10,0]", f"it runs what it was not deployed with: {r}")
+    new = next(c for c in seen["checks"] if c["module"] == "stock")["module_sha256"]
+    check(new != sha and dep(route="/api/stock", kv_key="stock/a", module_sha256=new, commit=True).get("ok"), "the new one")
+    check(m.ask("plumb", dst_port=port, request=1, n=1)["answer"] == 1, "the new one does not run")
+    # a service in a branch: nothing leaves it
+    token, _ = m.branch(None)
+    check(m.ask("plumb", token, dst_port=port, request=1, n=1).get("ok") is not True and m.ask("kv_get", key="stock/a")["value"] == "[9,1]", "a branch has changed the record")
+
+
+def test_d12_a_machine_without_a_workbench_says_so():
     m = Machine(jobs=0)
     r = m.code("check", source=box.GOOD, code=ALLOCATE)
     check(r["passed"] is False and r["why"]["stopped"] == "no_workbench", f"{r}")

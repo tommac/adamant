@@ -43,7 +43,7 @@ fn job_other(Bytes I I)->I ~ (clamp (- (bytes_len $0) $2) 0 4611686018427387904)
 ; Which wanted one is next, or -1: the first of another root than the one that was served last, so that nobody waits for all of somebody else's
 fn job_next(Bytes)->I:(let ((o (@job_other $0 (@job_last $0 0 0) 0))) (if (>= o 0) o (@job_in $0 1 0)))
 ; Room for one more: the oldest answers go
-fn jobs_room(Bytes)->Bytes ~ (bytes_len $0):
+fn jobs_room(Bytes)->Bytes ~ (clamp (bytes_len $0) 0 4611686018427387904):
   (let ((a (@job_in $0 3 0)))
     (if (| (< a 0) (& (<= (bytes_len $0) 1048576) (< (@job_count $0 0 0 0 0) 48))) $0 (let ((r (@pap_cut $0 a))) (if (< (bytes_len r) (bytes_len $0)) (@jobs_room r) $0))))
 fn job_key(I I I Bytes)->Bytes:(@sha256 (@j (list Bytes (@s "ADAMANT-WORKBENCH-v1") b"00" (@fit (@s (@program_sha)) 64) (@st64 $0) (@st64 $1) (@st64 $2) (@sha256 $3))))
@@ -168,14 +168,14 @@ fn due_more(Bytes Bytes [Bytes] [Bytes] I)->[Bytes] ~ (clamp (- (list_len $3) $4
 fn any_of([Bytes] [Bytes] I Bytes)->B ~ (clamp (- (list_len $0) $2) 0 4611686018427387904):
   (if (>= $2 (list_len $0)) false (if (if (== (@nth $0 $2) $3) false (@named (@nth $0 $2) $1 0)) true (@any_of $0 $1 (+ $2 1) $3)))
 ; The same until nothing is added. $4 = rounds left
-fn due_all(Bytes Bytes [Bytes] [Bytes] I)->[Bytes] ~ (clamp $4 0 64):
+fn due_all(Bytes Bytes [Bytes] [Bytes] I)->[Bytes] ~ (clamp $4 0 4611686018427387904):
   (let ((d (@due_more $0 $1 $2 $3 0))) (if (| (<= $4 0) (== (list_len d) (list_len $2))) d (@due_all $0 $1 d $3 (- $4 1))))
 fn without([Bytes] Bytes I [Bytes])->[Bytes] ~ (clamp (- (list_len $0) $2) 0 4611686018427387904):
   (if (>= $2 (list_len $0)) $3 (@without $0 $1 (+ $2 1) (if (== (@nth $0 $2) $1) $3 (list_push $3 (@nth $0 $2)))))
 ; The first of $1 from $2 on that links no other one of them, else the first
 fn due_first(Bytes [Bytes] I)->Bytes ~ (clamp (- (list_len $1) $2) 0 4611686018427387904):
   (if (>= $2 (list_len $1)) (@nth $1 0) (let ((n (@nth $1 $2))) (if (@any_of (@links (@code_in $0 n ".bfc") 0 (list_new Bytes)) $1 0 n) (@due_first $0 $1 (+ $2 1)) n)))
-fn due_order(Bytes [Bytes] [Bytes])->[Bytes] ~ (list_len $1):
+fn due_order(Bytes [Bytes] [Bytes])->[Bytes] ~ (clamp (list_len $1) 0 4611686018427387904):
   (if (== (list_len $1) 0) $2 (let ((n (@due_first $0 $1 0)) (r (@without $1 n 0 (list_new Bytes)))) (if (< (list_len r) (list_len $1)) (@due_order $0 r (list_push $2 n)) $2)))
 ; The modules that task $1 has to have checked when its branch makes volume $2, each after those that it links
 fn code_due(Os I Bytes)->[Bytes]:
@@ -213,8 +213,10 @@ fn code_walk(Os Os I [Bytes] I Cs)->Cs ~ (clamp (- (list_len $3) $4) 0 461168601
                 (if (== (bytes_len rep) 0) (@cs_no $5 n (@j (list Bytes (@s "\"stage\":\"workbench\",\"why\":") (@ans_no x))))
                   (if (== (bytes_len m) 0) (tup 2 (@cs_add (.1 $5) n (if own rep (@s "{\"passed\":false,\"why\":\"it links what this branch changes, or its source is another one now, and it does not meet its own requirement any more\"}"))) (.2 $5) b"" 0 n)
                     (@code_walk $0 $1 $2 $3 (+ $4 1) (tup 1 (@cs_add (.1 $5) n (if own rep (@j (list Bytes (@s "{\"passed\":true,\"module_sha256\":\"") (@hexb (@sha256 m)) (@s "\"}"))))) (list_push (list_push (.2 $5) n) m) b"" 0 b"")))))))))))
+; No names
+fn names_0()->[Bytes]:(list_new Bytes)
 fn code_state(Os I Au)->Cs ? (@tends $0 $1 $2):
-  (let ((w (@br_view $0 $1 (@br_items $0 $1) $2)) (v (.1 w))) (@code_walk $0 w $1 (if (== (bytes_len v) 0) (list_new Bytes) (@code_due $0 $1 v)) 0 (tup 0 b"" (list_new Bytes) b"" 0 b"")))
+  (let ((w (@br_view $0 $1 (@br_items $0 $1) $2)) (v (.1 w))) (@code_walk $0 w $1 (if (== (bytes_len v) 0) (@names_0) (@code_due $0 $1 v)) 0 (tup 0 b"" (@names_0) b"" 0 b"")))
 ; Have the workbench look at what is still open: 200 there is nothing, or what job_ask says
 fn code_ask(Os I Au)->(* Os I) ? (@tends $0 $1 $2):
   (let ((c (@code_state $0 $1 $2)))
@@ -260,7 +262,7 @@ fn q_check(Os Os Bytes Au)->Cq:
     (if (| bad (| (== (.0 c) 2) (== (.0 x) 2))) (@cq_no 400)
       (if (| (== (bytes_len sp) 0) (== (bytes_len src) 0)) (@cq_no 404) (tup 200 (@check_task $0 $1 (@code_good $0 $1 $3) sp src true) (@spec_ms sp) 0 (bytes_concat (@s "check ") n)))))
 ; The modules that the branch of the caller has changed and that passed, name and bytes by turns
-fn code_good(Os Os Au)->[Bytes]:(if (if (@br_is $0 (.2 $2)) (& (@br_now $0 (.2 $2)) (@tends $0 (.2 $2) $2)) false) (.2 (@code_state $0 (.2 $2) $2)) (list_new Bytes))
+fn code_good(Os Os Au)->[Bytes]:(if (if (@br_is $0 (.2 $2)) (& (@br_now $0 (.2 $2)) (@tends $0 (.2 $2) $2)) false) (.2 (@code_state $0 (.2 $2) $2)) (@names_0))
 ; op run: function "function" of module "module" on "arguments". The module is an accepted one, or one of the caller's branch that has passed.
 fn q_run(Os Os Bytes Au)->Cq:
   (let ((n (@jstr $2 (@s "\"module\"") 32)) (f (@jstr $2 (@s "\"function\"") 64)) (st (@jn $2 (@s "\"steps\"") 1000000 100000000)) (ms (@jn $2 (@s "\"ms\"") 2000 60000)) (fn_ (if (== (.0 f) 1) (.1 f) (.1 n))))

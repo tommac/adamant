@@ -51,8 +51,8 @@ class Version(unittest.TestCase):
             efi = artifacts.efi_path()[0].read_bytes()
         except (artifacts.ArtifactError, OSError):
             self.skipTest("nothing built here yet")
-        # The image also carries its own sources, whose first lines are such comments.
-        text = "\n".join(line for line in efi.decode("latin-1").split("\n") if not line.startswith("//"))
+        # The image also carries its own sources, whose first lines are such comments: // in assembly, ; in BAIFAI.
+        text = "\n".join(line for line in efi.decode("latin-1").split("\n") if not line.startswith(("//", "; ")))
         for found, least in ((stated(text), 6), (stated(utf16_image(efi)), 1)):
             self.assertGreaterEqual(len(found), least)
             self.assertEqual(sorted(set(found) - {VERSION, SHORT}), [])

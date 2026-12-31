@@ -159,6 +159,7 @@ class BuildChoices(unittest.TestCase):
             out.mkdir()
             stale = [out / n for n in build.RESULTS] + [out.parent / n for n in artifacts.DISK_NAME.values()]
             for p in stale:
+                p.parent.mkdir(exist_ok=True)
                 p.write_bytes(b"old")
             with mock.patch.object(artifacts, "OUT", out), mock.patch.object(toolchain, "find", side_effect=toolchain.ToolchainError("no tool")):
                 with self.assertRaisesRegex(toolchain.ToolchainError, "no tool"):
@@ -182,9 +183,10 @@ class BuildChoices(unittest.TestCase):
             self.assertIn(path, listed)
         for path in sorted((ROOT / "hal/arm64").iterdir()):
             self.assertIn(path.relative_to(ROOT).as_posix(), listed)
-            # The one file that is taken in whole is the program, which each build makes from listed files (tools/el0_program.py).
+            # Taken in whole are the program, the site, the workbench and its sources, which each build makes from listed files (tools/build.py).
             taken = [line.strip() for line in path.read_bytes().splitlines() if b".incbin" in line]
-            self.assertEqual(taken, [b'.incbin "program.img"'] if path.name == "program.S" else [], "a file the list would not know")
+            made = {"program.S": ["program.img"], "default_site.S": ["site.img"], "jobs.S": ["tools.img", "sources.img"]}.get(path.name, [])
+            self.assertEqual(taken, [f'.incbin "{n}"'.encode() for n in made], "a file the list would not know")
 
 
 SOURCE = "test a:\n  (assert (== 1 1))\ntest b:\n  (assert (== 1 1))\n"

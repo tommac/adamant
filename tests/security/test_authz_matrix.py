@@ -7,6 +7,7 @@ own policy evaluates them (policy.py), and what the machine answers. A refusal h
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import json
 import struct
 from typing import Callable
 
@@ -339,14 +340,14 @@ def test_h05_matrix_cleartext_walks_rest_acp_services():
 def test_h09_every_row_of_the_matrix_has_a_request():
     """A row nobody tests, or a tool that no row describes, is a hole in the table above."""
     open_rows = {1, 2, 3, 4, 5, 27, 28, 29, 30, 31, 52}
-    elsewhere = {37, 50, 56, 60}         # test_h09_rows_with_their_own_tests, test_credentials.py, test_drafts.py
+    elsewhere = {37, 50, 56, 60, 61}     # test_h09_rows_with_their_own_tests, test_credentials.py, test_drafts.py
     rows = {n for n in range(256) if P.authz_row(n)}
     tested = {r for op in SPEC for r in op.rows} | open_rows | elsewhere
     check(rows == tested, f"untested rows {sorted(rows - tested)}, rows that do not exist {sorted(tested - rows)}")
     for n in rows:
         flags = P.authz_row(n) >> 24 & 255
         check(bool(flags & 2) == (n in open_rows), f"row {n}: open without a credential: {bool(flags & 2)}")
-        if not flags & 2 and not flags & 1 and n not in (56, 60):      # 56 is only asked about a seal for one path, and refuses each; 60 is about the seal itself
+        if not flags & 2 and not flags & 1 and n not in (56, 60, 61):  # 56 is only asked about a seal for one path, and refuses each; 60 is about the seal itself, and 61 reads what the seal may read
             check(P.authz_row(n) & 0x1FF, f"row {n} asks for no right")
     m = Machine()
     m.claim()
@@ -357,6 +358,7 @@ def test_h09_every_row_of_the_matrix_has_a_request():
 
 def test_h09_rows_with_their_own_tests():
     m = prepare()
+    check(m.mcp("put_file", {"path": "/code/hidden.bfc", "content": "!bf2 hidden\nfn hidden(I)->I:$0\n", "commit": True}, token=m.token).status == 200, "a module")
     before = m.digest()
     seal = lambda r, n: forge(m, word(r, n))
     walk = lambda path, op=None, **kw: m.mcp("ns_walk", {"path": path, **({"op": op} if op else {})}, **kw)
@@ -382,6 +384,13 @@ def test_h09_rows_with_their_own_tests():
         for op in ("resume", "handoff", "adopt", "goal"):
             r = m.mcp("task", {"op": op, "principal": 1}, token=token)
             check(r.error and "cap_" not in str(r), f"adamant_task {op}: {r}")
+    # 61: a module that the seal may not read is like one that is not there
+    look = lambda token, name: m.mcp("code", {"op": "check", "code": {"module": name, "must": f"!bf2 {name}\nfn {name}(I)->I:0\n"}}, token=token)
+    for token in (seal(0, ALL_NS), seal(READ, ALL_NS & ~1), seal(ALL_RIGHTS & ~READ, 1)):
+        a, b = look(token, "hidden"), look(token, "nobody")
+        check(a.error and a.status == 404 and json.dumps(a.data).replace("hidden", "nobody") == json.dumps(b.data), f"adamant_code tells of a module that the seal may not read: {a}, {b}")
+    check(look(None, "hidden").status == 401, "adamant_code without a credential")
+    check(look(seal(READ, 1), "hidden").status != 404 and look(m.token, "hidden").status != 404 and look(m.token, "nobody").status == 404, "adamant_code for those who may read it")
     check(m.digest() == before, "a refused walk changed state")
 
 

@@ -117,6 +117,19 @@ def test_the_requirement_stays_as_it_is():
     refused("requirement", "E_", GOOD, must=MUST + "fn x(")
 
 
+def test_types_are_compared_and_not_their_numbers():
+    """A type that occurs often is a number in the wire form: here number 0 is a pair in the requirement and three numbers in the source."""
+    must = "!bf2 pair\nfn swap((* I I))->(* I I) ! (== (.0 $ret) (.1 $0)):$0\n"
+    good = must.replace(":$0", ":(tup (.1 $0) (.0 $0))")
+    more = dict(must=must, cases=[], hidden=[], open_=("swap",))
+    report, _ = check(good, **more)
+    assert report["passed"], report
+    refused("promises", "another type of result", "!bf2 pair\nfn swap((* I I I))->(* I I I) ! (== (.0 $ret) (.1 $0)):(tup (.1 $0) (.0 $0) 7)\n", **more)
+    # and the same type under another number, or under none, is still the same type
+    report, _ = check(good.replace("(tup (.1 $0) (.0 $0))", "(@turn (tup $0 1))") + "fn turn((* (* I I) I))->(* I I) ! (== (.0 $ret) (.1 (.0 $0))):(let ((p (.0 $0))) (tup (.1 p) (.0 p)))\n", **more)
+    assert report["passed"], report
+
+
 def test_what_is_wrong_with_the_code():
     refused("tests", '"alias": "short"', MUST.replace(":0\ntest", ":$1\ntest", 1).replace("(<= $ret $0)", "true"), must=MUST.replace("(<= $ret $0)", "true"))
     refused("tests", '"alias": "enough"', MUST)

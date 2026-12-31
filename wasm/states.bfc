@@ -1,0 +1,75 @@
+; ============================================================================
+; Services that keep a state (handler 8 of adamant_service_deploy). Such a service is an accepted module (code.bfc) with a pure function
+; serve(state, request) -> (state, answer), and a record of /kv with its state as JSON. What may happen to the state is what the prover has shown about
+; that function. The function reserves nothing by itself: only this service, with the right that its deployer gave it, writes the record, and whoever
+; asks needs no right on it.
+;
+; A request has a number that grows from one request to the next of the same task. New state and answer get to the disk in one commit, and only then is
+; the answer given. So a request that was applied and whose answer got lost can be sent again: the same number gives the same answer and changes
+; nothing. A request is worked out for the state it is applied to: when another one was applied in the meantime, it is worked out anew. A request without a
+; number is a question: it changes nothing, and nothing of it is kept.
+; The last answer for a task is a paper (papers.bfc, kind 6) with the numbers: that of the request, port, uptime, generation. Text: SHA-256 of the request
+; (32) and of the route (32), the answer.
+; ============================================================================
+; The record of the module whose compiled bytes have digest $1, if it is the newest one of its module, or -1. $2 = from here on
+fn acc_by(Bytes Bytes I)->I ~ (clamp (- (bytes_len $0) $2) 0 4611686018427387904):
+  (if (>= $2 (bytes_len $0)) -1
+    (if (if (if (== (@ld64 $0 (w+ $2 16)) 5) (== (@sl $0 (w+ $2 96) (w+ $2 128)) $1) false) (== (@acc_at $0 (@acc_name $0 $2) 0 -1) $2) false) $2
+      (@acc_by $0 $1 (@pap_end $0 $2))))
+; Is $2 the digest of handler $1?
+fn handler_is(Os I Bytes)->B:(if (== $1 8) (if (@has_bench) (>= (@acc_by (@paps $0) $2 0) 0) false) (== (@handler_sha $0 $1) $2))
+; The module of the entry at $1, or empty: it is no such service, or its module is another one by now and has to be deployed again
+fn serve_code(Os I)->Bytes:
+  (let ((v (.1 $0)) (h (@sl v (w+ $1 160) (w+ $1 192))) (a (@acc_by (@paps $0) h 0)))
+    (if (| (< a 0) (!= (@ld32 v (w+ $1 4)) 8)) b"" (let ((m (@code_in v (@acc_name (@paps $0) a) ".bf"))) (if (== (@sha256 m) h) m b""))))
+fn serve_route(Os I)->Bytes:(@sl (.1 $0) (w+ $1 32) (w+ (w+ $1 32) (@ld32 (.1 $0) (w+ $1 20))))
+; The last answer of the service with route digest $2 for task $1, or -1. $3 = from here on
+fn said_at(Bytes I Bytes I)->I ~ (clamp (- (bytes_len $0) $3) 0 4611686018427387904):
+  (if (>= $3 (bytes_len $0)) -1
+    (if (if (& (== (@ld64 $0 (w+ $3 8)) $1) (== (@ld64 $0 (w+ $3 16)) 6)) (== (@sl $0 (w+ $3 96) (w+ $3 128)) $2) false) $3 (@said_at $0 $1 $2 (@pap_end $0 $3))))
+; What is new in the result $0, a JSON array: the state, or with $1 the answer; empty when it is no such array
+fn serve_part(Bytes B)->Bytes:
+  (let ((a (@jws $0 1)) (e (@val_end $0 a)) (b (@arr_next $0 e)) (z (@val_end $0 b)))
+    (if (| (!= (@at $0 0) 91) (| (<= e a) (| (<= b e) (<= z b)))) b"" (if $1 (@sl $0 b z) (@sl $0 a e))))
+fn serve_said(Os Bytes I I B B)->Tr:
+  (@ok $0 (@j (list Bytes (@s "{\"ok\":true,\"answer\":") $1 (@s ",\"n\":") (@dec $2) (@s ",\"generation\":") (@dec $3) (@s ",\"changed\":") (@tf (if $4 1 0)) (@s ",\"repeated\":") (@tf (if $5 1 0)) (@s "}"))))
+; Request $2, a JSON value, with number $3 (0: none) for the service at port $1
+fn t_serve(Os I Bytes I I Au)->Tr ? (@allowed 24 $4 $5):
+  (let ((o (w+ 41216 (w* $1 256))) (d (@plumb_route_decide (@srv_mask (.1 $0) 0 0) $1 (bits (@ld32 (.1 $0) (w+ o 28)) 1 1) 0)) (rt (@serve_route $0 o)) (who (.2 $5)) (a (@said_at (@paps $0) who (@sha256 rt) 0)) (last (@pap_num (@paps $0) a 0)))
+    (if (!= d 200) (@bad $0 (if (== d 403) (@t_err_no_plumb) (@t_err_not_found)))
+      (if (@in_copy $0) (@br_outside $0 who)
+        (if (if (| (< a 0) (== $3 0)) false (<= $3 last))
+          (if (if (== $3 last) (== (@sl (@paps $0) (w+ a 64) (w+ a 96)) (@sha256 $2)) false) (@serve_said $0 (@from (@pap_text (@paps $0) a) 64) $3 (@pap_num (@paps $0) a 3) true true)
+            (@flaw $0 409 "number_used" (@s "n") (bytes_concat (@s "{\"above\":") (bytes_concat (@dec last) (@s "}"))) (bytes_concat (@s "{\"n\":") (bytes_concat (@dec $3) (@s "}"))) "after_repair" "Each new request of your task needs a larger n. The same n with the same request gives the answer of the last one again"))
+          (@serve_ask $0 o $2 $3 $4 $5)))))
+fn serve_ask(Os I Bytes I I Au)->Tr ? (@allowed 24 $4 $5):
+  (let ((m (@serve_code $0 $1)) (k (.2 (@svc_entry (.1 $0) $1))) (i (@kv_find (.1 $0) k)) (st (if (< i 0) b"" (@rec_data (.1 $0) i))) (rt (@serve_route $0 $1)))
+    (if (== (bytes_len m) 0) (@flaw $0 422 "module_changed" rt b"" b"" "never" "Another version of its module was accepted. adamant_service_deploy with its module_sha256 binds it")
+      (if (== (bytes_len st) 0) (@flaw $0 409 "no_state" k b"" b"" "after_repair" "The record that the service works on has to hold its first state as JSON")
+        (if (!= (band (@r $0 1000) 511) 0) (@flaw $0 409 "uncommitted_changes" rt b"" b"" "later" "Somebody has records that are not committed. The service commits its own change and no other")
+          (let ((root (if (< (.2 $5) 16) 1 (@lin_of $0 (.2 $5) 16))) (a (@job_ask $0 root (@run_task m (@s "serve") (@j (list Bytes b"5b" st b"2c" $2 b"5d")) 1000000) 2000 0 (bytes_concat (@s "serve ") rt) $5)))
+            (if (!= (.1 a) 3) (@job_wait (.0 a) (.1 a))
+              (let ((r (@ans_file (.2 a) "result")) (new (@serve_part r false)) (said (@serve_part r true)))
+                (if (!= (@at (.2 a) 0) 0) (@flaw (.0 a) 422 "refused" rt b"" (@ans_no (.2 a)) "after_repair" "Nothing was changed. The module does not take this request in this state")
+                  (if (== (bytes_len said) 0) (@flaw (.0 a) 422 "no_answer" rt b"" b"" "never" "serve has to return a pair: the new state and the answer")
+                    (if (!= $3 0) (@serve_keep (.0 a) $1 (if (== new st) b"" k) new said (@sha256 $2) $3 $4 $5)
+                      (if (== new st) (@serve_said (.0 a) said 0 (@r $0 288) false false)
+                        (@flaw (.0 a) 409 "changes_state" (@s "n") b"" b"" "after_repair" "Nothing was changed. This request changes the state, so it needs a number n that is larger than that of your last one. The same comes when the first state is not written as op run of adamant_code writes a value, without spaces"))))))))))))
+; The deployer had the right to give the service its record, so it is written and committed as the machine's own act, whoever asked.
+fn serve_put(Os Bytes Bytes I Au)->(* Os I I) ? (@allowed 24 $3 $4):(if (== (bytes_len $1) 0) (tup $0 200 0) (@kv_tx $0 $1 $2 0 0 16 (@own_grant)))
+fn serve_commit(Os I Au)->(* Os I) ? (@allowed 24 $1 $2):(@commit $0 (@settled $0) 11 (@own_grant))
+; State $3 for record $2, or no record when it is as before, and answer $4 of request number $6, whose digest is $5, in one commit. The task pays for one
+; write and these bytes.
+fn serve_keep(Os I Bytes Bytes Bytes Bytes I I Au)->Tr ? (@allowed 24 $7 $8):
+  (let ((t (@serve_put $0 $2 $3 $7 $8)) (rt (@serve_route $0 $1)) (o (.0 t)))
+    (if (! (@is2xx (.1 t))) (@commit_failed (@why_not $0 o) "service:state")
+      (let ((b (@serve_book o (.2 $8) (@pap_new (.2 $8) 6 $6 (ushr (w- $1 41216) 8) (@uptime o) (w+ (@r o 288) 1) (@j (list Bytes $5 (@sha256 rt) $4)))
+                 (@cost 0 1 (w+ (bytes_len $3) (bytes_len $4)) 0 0 0) (bytes_concat (@s "serve:") rt))))
+        (if (!= (.1 b) 200) (@commit_failed (@why_not $0 (.0 b)) "service:state")
+          (let ((z (@serve_commit (@audit (.0 b) "service:state" 200) $7 $8)))
+            (if (!= (.1 z) 1) (@commit_failed (@why_not $0 (.0 z)) "service:state") (@serve_said (.0 z) $4 $6 (@r (.0 z) 288) (> (bytes_len $2) 0) false)))))))
+; The answer, the paper $2, is kept and task $1 pays $3 for it: (state, 200), or (state, 0) when it can't. $4 = what it is, for the journal
+fn serve_book(Os I Bytes Bytes Bytes)->(* Os I):
+  (let ((p (bytes_concat (@pap_cut (@paps $0) (@said_at (@paps $0) $1 (@sl $2 96 128) 0)) $2)))
+    (if (! (@pays $0 $1 $3)) (tup (@unpaid $0 $1 $3) 0)
+      (if (! (@paps_fit p 0)) (tup $0 0) (tup (@wpaps (@jot $0 $1 24 200 $3 $4) p) 200))))

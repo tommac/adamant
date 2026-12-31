@@ -334,9 +334,9 @@ def read_off(src: gate.Source) -> list[str]:
         for i, v in enumerate(conditions(gate.tree(src.fns[a].raw))):
             if gate.missing(with_fn(src, a, whole(v))) != [a]:
                 bad.append(f"{a} without condition {i + 1} is accepted")
-    for r in gate.RULES:
+    for r in (*gate.RULES, *gate.WORDS):
         head = src.fns[r].raw.split(":", 1)[0]
-        if gate.missing(with_fn(src, r, head + (":true" if src.fns[r].ret == "B" else ":200"))) != [r]:
+        if gate.missing(with_fn(src, r, head + {"B": ":true", "Bytes": ":$2"}.get(src.fns[r].ret, ":200"))) != [r]:
             bad.append(f"the rule {r} may accept everything")
     for raw in gate.ONLY:
         if gate.around(with_fn(src, "around", f"fn around()->I:(let ((x (@{raw}))) 0)")) != ["around"]:

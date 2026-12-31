@@ -618,7 +618,7 @@ def malformed(good: bytes, ring_bank: bool) -> dict[str, bytearray]:
         "path with a newline": e(ino + 0x22, "<B", 10), "unterminated path": e(ino + 0x18, "<I", struct.unpack_from("<I", good, ino + 0x18)[0] - 1), "unknown type": e(ino + 4, "<I", 16),
         "KV state 3": e(kv, "<I", 3), "key length 0": e(kv + 0x10, "<I", 0), "key length 65": e(kv + 0x10, "<I", 65), "key with a quote": e(kv + 0x20, "<B", 34), "version 0": e(kv + 4, "<I", 0),
         "version never issued": e(kv + 4, "<I", 0xFFFFFFFF),
-        "service handler 8": e(svc + 4, "<I", 8), "service handler 0": e(svc + 4, "<I", 0), "service route length": e(svc + 0x14, "<I", 64), "service key length": e(svc + 0x18, "<I", 0xFFFFFFFF),
+        "service handler 9": e(svc + 4, "<I", 9), "service handler 0": e(svc + 4, "<I", 0), "service route length": e(svc + 0x14, "<I", 64), "service key length": e(svc + 0x18, "<I", 0xFFFFFFFF),
         "service outside /api": e(svc + 0x21, "<B", 66), "service state": e(svc, "<I", 0x100),
         "more files than entries": e(8, "<8s", word(inodes=200)), "fewer records than entries": e(8, "<8s", word(kvs=0)), "service count": e(0x2C, "<I", 16),
         "unknown configuration bits": e(8, "<8s", word(cfg=0x81)), "wrong metadata tag": e(8, "<Q", meta ^ 1 << 50), "metadata of another generation": e(8, "<8s", word(gen=(meta & 0x7FFF) + 1)),
@@ -674,7 +674,7 @@ def test_h15_a_malformed_volume_is_never_restored():
     m = _with_service()
     bank, k = newest(m), keys(m)
     good = ring(m, bank)
-    for what in ("file extent wraps 32 bits", "two files share bytes", "service handler 8"):
+    for what in ("file extent wraps 32 bits", "two files share bytes", "service handler 9"):
         adopt(m, bank, cf.resign(malformed(good, True)[what], k))
         m.reboot()
         expect_refused(m, cf.BAD_STRUCTURE)

@@ -18,9 +18,12 @@ Everything is as built on 30 December 2026.*
 ## Where it lives
 
 The rules are integer functions in `kernel/tasks.bfc`. The state is four values of the machine beside the volume, in `wasm/lineage.bfc`
-(the table of tasks), `wasm/journal.bfc` (the journal), `wasm/orders.bfc` (the orders) and `wasm/papers.bfc` (goals, checkpoints, branches, receipts). They are outside the volume, so neither a
-rollback nor a restored snapshot changes them. Parley and the browser build share this code, but only Parley stores them: a page that is
-reloaded starts with no seals and an empty journal, and it has no orders, goals or branches at all, because it would forget them. The ARM64 image does not have this code, and neither do the machines that run it.
+(the table of tasks), `wasm/journal.bfc` (the journal), `wasm/orders.bfc` (the orders) and `wasm/papers.bfc` (goals, checkpoints, branches, receipts, accepted modules, last answers of services). They are outside the volume, so neither a
+rollback nor a restored snapshot changes them. The ARM64 image, Parley and the browser build share this code. The browser build does not store them: a page that is
+reloaded starts with no seals and an empty journal, and it has no orders, goals or branches at all, because it would forget them. The released
+image 1.2.1, and the machines that run it, do not have this code yet.
+
+The image keeps them in its two head areas on the disk ([`bare/store.bfc`](../bare/store.bfc)), which it writes by turns.
 
 Parley keeps them in its record: `disk.<record>` is a small head with the table, the journal, the orders and the papers, and after it the disk image,
 or the name of the record that holds the image when only the head has changed. Each row of the table and of the orders, and each paper, ends in its own
@@ -181,6 +184,39 @@ Drafts and uncommitted records of the old process are not handed on. Nothing of 
 A failure has one form in all of this: what is wrong, which object, what was expected and what is there, whether a retry can help, and the smallest repair
 that the caller may make.
 
+## BAIFAI on the machine
+
+`adamant_code` ([`wasm/code.bfc`](../wasm/code.bfc)) gives an agent the whole cycle of a change, with no shell, package manager or folder:
+find, propose, check, run, adopt. Only the ARM64 image has the workbench that does the work ([`box/`](../box)): BAIFAI's own compiler, prover and interpreter, as a job.
+
+- **A job sees nothing but its question.** It runs at EL0 in memory of its own that is cleared before each one, with no disk, network, clock or random numbers, and
+  is stopped after its time. What it answers is checked by whoever asked for it, not believed.
+- **A module** is `/code/<name>.bfc` and what was compiled from it, `/code/<name>.bf`. A requirement is the member `code` of a goal: the module with the contracts that it must
+  keep, which of its functions are open, cases, cases that only the maker knows, and most steps. The task writes the open bodies and whatever functions of its own it needs.
+- **A check** compiles the source with the pinned compiler, compares every declaration that the requirement has, types spelled out, asks the prover about all of it, runs the
+  tests and cases, and compares with the version before. The answer is a refusal with its stage and smallest counterexample, or evidence: digest of requirement, source and module.
+- **Evidence belongs to one question.** It is filed under the program that answered, the root task, the time allowed and the whole text of the question, so with other sources,
+  links, requirement or compiler there is none.
+- **Who links a module is checked with it**, against its own recorded requirement. An accepted module keeps its requirement, and only the owner's task can change that.
+- **Only what was accepted runs.** Adopting the branch stores source and compiled module together, with a record of what they were checked against. A `.bf` file that anybody
+  wrote is not run or linked, and there is no way to hand in machine code.
+- **Time is a budget.** `steps` of a task counts milliseconds of the workbench. The most it may take is paid before it starts, and the rest comes back. The same question of the same root is
+  answered once and paid for once.
+- **`rebuild`** makes the image from the sources that it carries, or with files below `/code/src/` in their place, and says whether the result is the one that runs. Installing an image stays with the operator.
+
+### Services that keep a state
+
+Handler 8 of `adamant_service_deploy` ([`wasm/states.bfc`](../wasm/states.bfc)) is an accepted module with a function `serve(state, request) -> (state, answer)`, and a record
+that holds its state. An inventory is the example in the tests: the prover shows that nothing is promised twice, for all states and requests, and the function itself reserves nothing.
+
+- **The service alone writes the record**, with the right that its deployer gave it, which takes ADMIN on `/srv`. Whoever asks needs WRITE on `/plumb` and no right on the record.
+- **State and answer are on the disk before the answer is given**, in one commit with the entry of the task that asked.
+- **A request has a number** that grows within a task. The same number and request get the same answer again and change nothing, also after a power cut. An older number is refused. So
+  an answer that got lost can be asked for again, and a message that comes twice or late does no harm.
+- **Requests at the same time** are worked out one after the other: one that was worked out for a state that another has changed is worked out again.
+- **Without a number it is a question**, which can't change the state.
+- When another version of the module is accepted, the service stops until somebody with the right binds it to that version.
+
 ## What the proposal had and this has not
 
 | Proposal | Instead, because |
@@ -196,6 +232,7 @@ that the caller may make.
 
 ## What it does not protect from
 
+- **The prover and the compiler are trusted.** They run on the machine and are the ones of BAIFAI 2.2.0. An error in them can accept a wrong module, but the module still has no access to anything.
 - **Whoever can read Parley's state directory is the owner.** On one's own computer this stops an agent that is confused, or that has
   only a seal. It does not stop a program that attacks the user's account. That needs a user account or a machine of its own.
 - An agent that decides badly within its limits.

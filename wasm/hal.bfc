@@ -521,14 +521,16 @@ fn handler_sha(Os I)->Bytes:(if (| (< $1 1) (> $1 7)) b"" (@rb $0 (w+ 1264 (w* $
 fn svc_slot(Bytes Bytes)->I:(let ((f (@svc_find $0 $1))) (if (< f 0) (@rec_free $0 41216 256 16 0) f))
 ; Flags of a service: public, plumb, kv read, kv write.
 fn svc_flags(B B B B)->I:(bor (bor (sel $0 1 0) (sel $1 2 0)) (bor (sel $2 4 0) (sel $3 8 0)))
+; Handler 8 is an accepted module that changes its record for all who may run it (states.bfc)
+fn keeps_state(I)->B:(== $0 8)
 ; $1 route, $2 handler, $3 KV key, $4..$7 what svc_flags takes: the deployer has to hold every power handed to the
 ; service. $8 module digest. 200, 400, 422 (not this image's handler) or 507. (svc_deploy_module)
 fn svc_deploy(Os Bytes I Bytes B B B B Bytes I Au)->(* Os I)
-  ? (& (@allowed 17 $9 $10) (& (& (== (@may_if 53 $4 $10) 200) (== (@may_if 54 $5 $10) 200)) (& (== (@may_if 15 $6 $10) 200) (== (@may_if 16 $7 $10) 200)))):
+  ? (& (@allowed 17 $9 $10) (& (& (& (== (@may_if 53 $4 $10) 200) (== (@may_if 53 (@keeps_state $2) $10) 200)) (== (@may_if 54 $5 $10) 200)) (& (== (@may_if 15 $6 $10) 200) (== (@may_if 16 $7 $10) 200)))):
   (let ((fl (@svc_flags $4 $5 $6 $7))
         (ok (if (== (@svc_entry_admit $2 (bytes_len $1) (bytes_len $3) fl) 0) 0
               (if (@has $1 0 (@s "/api/")) (@path_ok (@from $1 4)) 0)))
-        (st (@app_admit_module ok 1 (if (== (@handler_sha $0 $2) $8) 1 0) 0))
+        (st (@app_admit_module ok 1 (if (@handler_is $0 $2 $8) 1 0) 0))
         (a (@svc_slot (.1 $0) $1))
         (rec (@fit (@j (list Bytes (@st32 1) (@st32 $2) (@zeros 12) (@st32 (bytes_len $1)) (@st32 (bytes_len $3)) (@st32 fl)
                                    (@fit $1 64) (@fit $3 64) $8)) 256)))
@@ -555,7 +557,7 @@ fn svc_probe(Os I I Au)->(* Os I I I Bytes) ? (@allowed 23 $2 $3):
     (tup (@bump (@wlive $0 (@put32 (.1 $0) (w+ $1 16) (w+ (@ld32 (.1 $0) (w+ $1 16)) 1))) 192) 500 0 0 b""))
 ; Run the live entry at $1 with parameter $2: the same answer. $3, $4 = the call that was allowed. (svc_run)
 fn svc_run(Os I I I Au)->(* Os I I I Bytes) ? (@runs $3 $4):
-  (if (!= (@svc_check $0 $1) 200) (tup $0 422 0 0 (@t_err_module))
+  (if (| (!= (@svc_check $0 $1) 200) (== (@ld32 (.1 $0) (w+ $1 4)) 8)) (tup $0 422 0 0 (if (== (@ld32 (.1 $0) (w+ $1 4)) 8) (@s "{\"error\":\"keeps_a_state\",\"hint\":\"Ask it with adamant_plumb and request\",\"status\":422}") (@t_err_module)))
     (let ((e (@svc_entry (.1 $0) $1)) (res (@svc_result (.1 $0) e $2)))
       (if (| (== (band (.1 e) 8) 0) (== (@app_op_persists (.0 e)) 0)) (tup (@live64 $0 (w+ $1 8)) 200 res 0 b"")
         (@svc_keep $0 $1 (.2 e) res $3 $4))))
@@ -584,9 +586,9 @@ fn snap_load(Os I)->Bytes:
     (let ((b (@disk $0 (w+ $1 2))) (g (w+ 59904 (w* $1 32))))
       (if (!= (.0 (@bank_check $0 b (w+ 16 $1))) 0) b""
         (if (== (@sl b 224 256) (@sl (.1 $0) g (w+ g 32))) b b""))))
-; The image keeps only the first 256 bytes of a snapshot in memory (bare/store.bfc). State $0, which says that snapshot $1 is needed when that is why it can't be used
 ; An answer of the workbench (code.bfc) is missing: the host that has one may wait for it and ask again.
 fn wants_job(Os)->Os:(@w $0 2264 100)
+; The image keeps only the first 256 bytes of a snapshot in memory (bare/store.bfc). State $0, which says that snapshot $1 is needed when that is why it can't be used
 fn wants(Os I)->Os:(if (== (bytes_len (@disk $0 (w+ $1 2))) 256) (@w $0 2264 (w+ $1 1)) $0)
 ; Make snapshot $1 the running volume: (state, 1), or (state as it was, 0). Credentials, certificates, firewall,
 ; configuration, audit log and the other snapshots stay as they are.

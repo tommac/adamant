@@ -49,11 +49,16 @@ ACTIONS = {
     "snap_create": ["(@allowed 13 $1 $2)"],
     "snap_restore": ["(@allowed 14 $2 $3)"],
     "kv_tx": ["(@allowed 16 $5 $6)", "(@reaches $6 2 $1)", "(@writes_to $0 $6 2 $1)"],
-    "svc_deploy": ["(@allowed 17 $9 $10)", *(FLAG.format(op, flag, "$10") for op, flag in ((53, "$4"), (54, "$5"), (15, "$6"), (16, "$7")))],
+    "svc_deploy": ["(@allowed 17 $9 $10)", *(FLAG.format(op, flag, "$10") for op, flag in ((53, "$4"), (53, "(@keeps_state $2)"), (54, "$5"), (15, "$6"), (16, "$7")))],
     "svc_run": ["(@runs $3 $4)"],
     "evaluate": ["(@allowed 23 $3 $4)"],
     "svc_probe": ["(@allowed 23 $2 $3)"],
     "svc_keep": ["(@runs $4 $5)"],
+    "t_serve": ["(@allowed 24 $4 $5)"],
+    "serve_ask": ["(@allowed 24 $4 $5)"],
+    "serve_keep": ["(@allowed 24 $7 $8)"],
+    "serve_put": ["(@allowed 24 $3 $4)"],
+    "serve_commit": ["(@allowed 24 $1 $2)"],
     "rcpu": ["(@allowed 23 $2 $3)", FLAG.format(15, "(.6 $1)", "$3"), FLAG.format(16, "(.7 $1)", "$3")],
     "config_do": ["(@allowed 10 $7 $8)", FLAG.format(32, "$3", "$8"), FLAG.format(38, "$4", "$8")],
     "rotate": ["(@allowed 37 $3 $4)"],
@@ -107,6 +112,12 @@ ACTIONS = {
     # Published is exactly what was checked, by somebody above it who could write every name of it, while its checks pass.
     "adopt_do": ["(@allowed 11 $4 $5)", "(@adoptable $0 $1 $2 $3 $5)", "(== (@barred (@br_items $0 $1) 0 $0 $5) -1)", "(@tends $0 $1 $5)", "(@meets $0 $1 $5)"],
     "adopt_store": ["(@allowed 11 $4 $5)"],
+    # The workbench works for whoever pays for its time first; a branch and what it has passed are for its task and those above it.
+    "t_code": ["(@allowed 61 $2 $3)"],
+    "job_put": ["(@pays $0 (.2 $7) (@job_cost $3))"],
+    "code_state": ["(@tends $0 $1 $2)"],
+    "code_ask": ["(@tends $0 $1 $2)"],
+    "adopt_accs": ["(@tends $0 $1 $2)"],
 }
 # The rules themselves. The last ones accept one of several operations; the number behind one of `drafts` is what else has to hold.
 OPERATIONS = {"commits": (11, 13, 14, 32, 37), "publishes": (11, 32), "runs": (24, 51, 52), "goals": (35, 60)}
@@ -146,9 +157,19 @@ RULES = {
     "decides": "(if (@ord_open $0 $1 $2 $3) (== (.2 $4) 1) false)",
     "drafts": "(case $1 " + " ".join(f"({n} (& (== $0 {removes}) (== (@may $1 $2) 200)))" for n, removes in DRAFTS.items()) + " (_ false))",
 } | {name: "(case $0 " + " ".join(f"({n} (== (@may $0 $1) 200))" for n in ops) + " (_ false))" for name, ops in OPERATIONS.items()}
+# These too say what they have to say, word for word, but no proof looks into them: which module may run or be linked, and who may change what one has to be.
+WORDS = {
+    "acc_has": "(if (| (>= $3 (bytes_len $0)) (== (bytes_len $2) 0)) false (if (if (== (@acc_name $0 $3) $1) (== (@sl $0 (w+ $3 96) (w+ $3 128)) (@sha256 $2)) false) true (@acc_has $0 $1 $2 (@pap_end $0 $3))))",
+    "spec_free": "(let ((r (@acc_at (@paps $0) (@spec_name $2) 0 -1))) (if (< r 0) (| (< (list_len (@acc_all (@paps $0) 0 (list_new Bytes))) 32) (== (@lin_of $0 $1 8) 1)) (| (== $2 (@acc_spec (@paps $0) r)) (== (@lin_of $0 $1 8) 1))))",
+    "code_run": '(let ((g (@made_of (@code_good $0 $1 $3) $2 0)) (v (@code_seen $1 (@code_path $2 ".bf")))) (if (> (bytes_len g) 0) g (if (@acc_has (@paps $0) $2 v 0) v b"")))',
+    "keeps_state": '(== $0 8)',
+    "handler_is": '(if (== $1 8) (if (@has_bench) (>= (@acc_by (@paps $0) $2 0) 0) false) (== (@handler_sha $0 $1) $2))',
+    "acc_by": '(if (>= $2 (bytes_len $0)) -1 (if (if (if (== (@ld64 $0 (w+ $2 16)) 5) (== (@sl $0 (w+ $2 96) (w+ $2 128)) $1) false) (== (@acc_at $0 (@acc_name $0 $2) 0 -1) $2) false) $2 (@acc_by $0 $1 (@pap_end $0 $2))))',
+    "serve_code": '(let ((v (.1 $0)) (h (@sl v (w+ $1 160) (w+ $1 192))) (a (@acc_by (@paps $0) h 0))) (if (| (< a 0) (!= (@ld32 v (w+ $1 4)) 8)) b"" (let ((m (@code_in v (@acc_name (@paps $0) a) ".bf"))) (if (== (@sha256 m) h) m b""))))',
+}
 # Functions that write what the actions protect or say who is calling, and the only ones that may call each.
 ONLY = {
-    "own_grant": {"first", "svc_keep"},
+    "own_grant": {"first", "svc_keep", "serve_put", "serve_commit"},
     "caller": {"nobody", "seal_accept", "root_text", "seat", "br_as"},
     "wdrafts": {"new_drafts", "fresh", "br_copy", "br_settle"},
     "new_drafts": {"draft_store", "undraft"},
@@ -162,7 +183,7 @@ ONLY = {
     "reserved": {"reserve"},
     "reserve": {"kv_tx"},
     "wcert": {"t_cert", "restore_certs"},
-    "wlin": {"task_add", "task_give", "lin_after", "lin_book", "lin_gave", "lin_held", "ord_done", "with_head", "fresh", "rec_sealed", "br_open", "goal_set", "task_hand"},
+    "wlin": {"task_add", "task_give", "lin_after", "lin_book", "lin_gave", "lin_held", "ord_done", "with_head", "fresh", "rec_sealed", "br_open", "goal_set", "task_hand", "lin_back"},
     "lin_after": {"task_end", "tasks_end", "tasks_over", "adopt_end"},
     "wods": {"order_place", "ord_done", "lin_after", "with_head", "rec_sealed"},
     "ord_done": {"order_heard", "order_said"},
@@ -172,10 +193,10 @@ ONLY = {
     "lin_gave": {"jot_gift", "jot_give"},
     "lin_end": {"lin_over", "task_end", "tasks_end", "adopt_end"},
     "lin_over": {"tasks_over"},
-    "row_put": {"lin_book", "lin_gave", "lin_held", "lin_let", "lin_fold", "task_give", "br_open", "goal_set", "task_hand"},
+    "row_put": {"lin_book", "lin_gave", "lin_held", "lin_let", "lin_fold", "task_give", "br_open", "goal_set", "task_hand", "lin_back"},
     "wjrn": {"jrn_add", "with_head"},
-    "jrn_add": {"jot", "jot_end", "jot_gift", "jot_give", "jot_hold"},
-    "jot": {"commit_bank", "reserve", "br_store", "goal_set", "checkpoint_set", "task_hand"},
+    "jrn_add": {"jot", "jot_end", "jot_gift", "jot_give", "jot_hold", "jot_back"},
+    "jot": {"commit_bank", "reserve", "br_store", "goal_set", "checkpoint_set", "task_hand", "job_put", "serve_book"},
     "jot_free": {"task_end", "tasks_end", "tasks_over", "adopt_end"},
     "jot_end": {"jot_free", "ord_done"},
     "jot_hold": {"order_place"},
@@ -188,7 +209,7 @@ ONLY = {
     "ord_sign": {"ord_reply"},
     "p256_sign": {"t_p256"},
     "goal_set": {"goal_give"},
-    "wpaps": {"br_store", "br_open", "goal_set", "checkpoint_set", "adopt_end", "lin_after", "with_head", "rec_sealed"},
+    "wpaps": {"br_store", "br_open", "goal_set", "checkpoint_set", "adopt_end", "lin_after", "with_head", "rec_sealed", "serve_book"},
     "br_copy": {"br_view"},
     "br_as": {"br_view"},
     "adopt_recs": {"adopt_put"},
@@ -197,17 +218,30 @@ ONLY = {
     "adopt_end": {"adopt_store"},
     "adopt_rec": {"adopt_recs"},
     "seal_new": {"t_made", "t_handoff"},
+    # What the workbench has said about a module gets into the volume and on record only when a branch is adopted.
+    "wjobs": {"job_put", "job_begun", "job_done"},
+    "job_put": {"job_ask"},
+    "jot_back": {"job_done"},
+    "lin_back": {"jot_back"},
+    "adopt_code": {"adopt_put"},
+    "adopt_accs": {"adopt_do"},
+    "code_recs": {"adopt_accs"},
+    "accs_put": {"adopt_end"},
+    "acc_put": {"accs_put"},
+    "run_task": {"q_run", "serve_ask"},
+    "serve_keep": {"serve_ask"}, "serve_put": {"serve_keep"}, "serve_book": {"serve_keep"}, "serve_commit": {"serve_keep"},
 }
 # Functions that make something last, and how each of them writes it down in the journal: charged, given away, or free because a task ends.
 LASTS = {"commit_bank": "jot", "reserve": "jot", "task_add": "jot_gift", "task_give": "jot_give",
          "task_end": "jot_free", "tasks_end": "jot_free", "tasks_over": "jot_free",
          "order_place": "jot_hold", "ord_done": "jot_end",
-         "br_store": "jot", "goal_set": "jot", "checkpoint_set": "jot", "task_hand": "jot", "adopt_end": "jot_free"}
+         "br_store": "jot", "goal_set": "jot", "checkpoint_set": "jot", "task_hand": "jot", "adopt_end": "jot_free",
+         "job_put": "jot", "job_done": "jot_back", "serve_book": "jot"}
 # Where a caller value may come from. own_grant is a constant, so its promise is proven from the kernel's matrix.
 CALLER, GRANT = "asker", "own_grant"
-# The decision itself is an unknown number, and so are the answer about a new task and whether this build keeps orders: with the page's
+# The decision itself is an unknown number, and so are the answer about a new task and whether this build keeps orders or has a workbench: with the page's
 # constant "no", nothing behind that question would be reached, and so nothing would be proven.
-UNKNOWN = {"decision", "may", "admits", "keeps_orders"}
+UNKNOWN = {"decision", "may", "admits", "keeps_orders", "has_bench"}
 # Its result says which operation is asked for.
 KEPT = {"svc_call_op"}
 # The type of the machine's state
@@ -505,7 +539,7 @@ def missing(src: Source) -> list[str]:
     def body(f: Fn) -> list:
         return tree(f.text.split(":", 1)[1])
     return [n for n, need in ACTIONS.items() if n not in src.fns or sorted(map(str, requires(src.fns[n]))) != sorted(str(tree(c)[0]) for c in need)] \
-        + [n for n, rule in RULES.items() if n not in src.fns or body(src.fns[n]) != tree(rule)]
+        + [n for n, rule in {**RULES, **WORDS}.items() if n not in src.fns or body(src.fns[n]) != tree(rule)]
 
 
 def around(src: Source) -> list[str]:

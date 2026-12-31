@@ -45,5 +45,5 @@ fn common(Bytes Bytes I)->I ~ (clamp (- (bytes_len $1) $2) 0 4611686018427387904
 
 ; What the machine does by itself, as the owner over a trusted channel: commit a new machine for the first time (11), and keep
 ; the result of a service under the key that the owner deployed it with (16), whoever called it. No path limits it.
-; gate.py names the two functions that may use this.
+; Services that keep a state (states.bfc) commit it (11) and keep it (16) so. gate.py names the functions that may use this.
 fn own_grant()->Au ! (& (== (@may 11 $ret) 200) (== (@may 16 $ret) 200)):(tup -1 5 0 0 b"")

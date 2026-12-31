@@ -578,13 +578,13 @@ fn t_deploy(Os Bytes B I Au)->Tr ? (& (@allowed 17 $3 $4) (== (@may_if 32 $2 $4)
     (if (== (.0 d) 422) (@bad (@audit $0 "mcp:adamant_service_deploy" 400) (@t_err_assertion))
       (if (!= (.0 d) 200) (@args $0) (@deploy_ask $0 d $2 $3 $4))))
 fn deploy_ask(Os Dp B I Au)->Tr ? (& (@allowed 17 $3 $4) (== (@may_if 32 $2 $4) 200)):
-  (let ((z0 (@az_if $0 53 (.5 $1) $4)) (z1 (@az_if (.0 z0) 54 (.6 $1) $4)) (z2 (@az_if (.0 z1) 15 (.7 $1) $4)) (z3 (@az_if (.0 z2) 16 (.8 $1) $4)))
-    (if (!= (.1 z0) 200) z0 (if (!= (.1 z1) 200) z1 (if (!= (.1 z2) 200) z2 (if (!= (.1 z3) 200) z3
-      (if (.9 $1) (@args (.0 z3)) (@deploy (.0 z3) $1 $2 (.5 $1) (.6 $1) (.7 $1) (.8 $1) $3 $4)))))))
+  (let ((y0 (@az_if $0 53 (@keeps_state (.3 $1)) $4)) (z0 (@az_if (.0 y0) 53 (.5 $1) $4)) (z1 (@az_if (.0 z0) 54 (.6 $1) $4)) (z2 (@az_if (.0 z1) 15 (.7 $1) $4)) (z3 (@az_if (.0 z2) 16 (.8 $1) $4)))
+    (if (!= (.1 y0) 200) y0 (if (!= (.1 z0) 200) z0 (if (!= (.1 z1) 200) z1 (if (!= (.1 z2) 200) z2 (if (!= (.1 z3) 200) z3
+      (if (.9 $1) (@args (.0 z3)) (@deploy (.0 z3) $1 $2 (.5 $1) (.6 $1) (.7 $1) (.8 $1) $3 $4))))))))
 ; $3..$6 = the powers: public, plumb, kv_read, kv_write.
 fn deploy(Os Dp B B B B B I Au)->Tr
   ? (& (& (@allowed 17 $7 $8) (== (@may_if 32 $2 $8) 200))
-       (& (& (== (@may_if 53 $3 $8) 200) (== (@may_if 54 $4 $8) 200)) (& (== (@may_if 15 $5 $8) 200) (== (@may_if 16 $6 $8) 200)))):
+       (& (& (& (== (@may_if 53 $3 $8) 200) (== (@may_if 53 (@keeps_state (.3 $1)) $8) 200)) (== (@may_if 54 $4 $8) 200)) (& (== (@may_if 15 $5 $8) 200) (== (@may_if 16 $6 $8) 200)))):
   (let ((d (@svc_deploy $0 (.1 $1) (.3 $1) (.2 $1) $3 $4 $5 $6 (.4 $1) $7 $8)) (o (@audit (.0 d) "mcp:adamant_service_deploy" (.1 d))))
     (case (.1 d)
       (200 (@finished (@op_flag o $2 "mcp:adamant_service_deploy" $8) $2
@@ -803,9 +803,14 @@ fn svc_plumb(Os I I I Au)->(* Os I I I Bytes) ? (@allowed 24 $3 $4):
 fn t_plumb(Os Bytes I Au)->Tr ? (@allowed 24 $2 $3):
   (let ((dp (@ju $1 (@t_jkey_dport) 10)) (pr (@ju $1 (@t_jkey_param) 18)))
     (if (| (| (!= (.0 dp) 1) (> (.1 dp) 65535)) (== (.0 pr) 2)) (@args $0)
+      (if (if (< (.1 dp) 16) (== (@ld32 (.1 $0) (w+ 41220 (w* (.1 dp) 256))) 8) false) (@serve_args $0 $1 (.1 dp) (.0 pr) $2 $3)
       (let ((e (@svc_plumb $0 (.1 dp) (.1 pr) $2 $3)) (o (@audit (.0 e) "mcp:adamant_plumb" (.1 e))))
         (if (== (.1 e) 200) (@ok o (@j (list Bytes (@t_plumb_ok1) (@dec (.1 dp)) (@t_rcpu_ok2) (@dec (.2 e)) (@s "}"))))
-          (@bad o (if (== (bytes_len (.4 e)) 0) (@t_err_fault) (.4 e)))))))
+          (@bad o (if (== (bytes_len (.4 e)) 0) (@t_err_fault) (.4 e))))))))
+; For a service that keeps a state: "request", any JSON value of at most 8192 bytes, and "n", without which it is a question. $3 = 1: there is a "param", which it does not take
+fn serve_args(Os Bytes I I I Au)->Tr ? (@allowed 24 $4 $5):
+  (let ((p (@jpos $1 (@s "\"request\""))) (q (if (< p 0) b"" (@sl $1 p (@val_end $1 p)))) (n (@ju $1 (@s "\"n\"") 18)))
+    (if (| (| (== (bytes_len q) 0) (> (bytes_len q) 8192)) (| (!= $3 0) (| (== (.0 n) 2) (& (== (.0 n) 1) (< (.1 n) 1))))) (@args $0) (@t_serve $0 $2 q (if (== (.0 n) 1) (.1 n) 0) $4 $5)))
 ; A chain is installed only when its leaf certifies the key this machine has. In force from here on; the commit
 ; writes it to the volume.
 fn t_cert(Os Bytes B I Au)->Tr ? (& (@allowed 26 $3 $4) (== (@may_if 32 $2 $4) 200)):
