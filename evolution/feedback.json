@@ -884,7 +884,7 @@
       "status": "unsigned_proposal",
       "implemented_in_signed_population": false,
       "id": "BFC-EARLIER-PROMISES-102",
-      "observation": "Records became drafts of their authors, and the tests were changed along with the program. Since then a write that expected the version from before one's own draft was accepted, so two clients with one key overwrote each other's draft. Release 1.2.1 refuses that. 450 tests passed. An older check that nobody had adapted found it, 26 iterations of tests later.",
+      "observation": "Records became drafts of their authors, and the tests were changed along with the program. Since then a write that expected the version from before one's own draft was accepted, so two clients with one key overwrote each other's draft. Release 1.2.1 refuses that. 450 tests passed. An older check that nobody had adapted to the change found it.",
       "proposal": "`baifai promises OLD NEW` runs the tests and contracts of an earlier version of a module against the present one and lists each that does not hold any more. A line stays an error until a file beside the module names it and says what holds instead. Contracts are compared by proof: the new one has to imply the old one or be named.",
       "acceptance_test": "For the store of records before and after drafts, the list has the refused compare-and-swap. With the repair it is gone, and what remains is what the drafts were meant to change. Removing a test, or weakening it under its old name, puts it on the list."
     }
