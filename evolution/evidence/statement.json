@@ -1,0 +1,33 @@
+{
+ "smallest_counterexample_left": {
+  "property": "A change that was made from an older text is not published over what somebody else has published since.",
+  "holds": "for every change of a text that was not made on purpose to have the same 64-bit FNV-1a value, and for all records, which have version numbers",
+  "steps": [
+   "The owner publishes /x with the text 8yn0iYCKYHlIj4-BwPqk.",
+   "An agent reads /x.",
+   "The owner publishes /x with the text GReLUrM4wMqfg9yzV3KQ. Both texts have the ETag 4eac0c95540867e4.",
+   "The agent writes /x. It is published, and nobody is told that the text had changed."
+  ],
+  "since": "every release so far; docs/SECURITY.md names the limit",
+  "repair": "a number for each published version of a file, as records have. That changes the slot of a file on the disk and the proven rule for publishing drafts, so it belongs into a change of its own."
+ },
+ "proven": "the policy functions of the kernel: their ARM64 bytes compute what their BAIFAI source says and keep its promises (Lean). kernel/tasks.bfc and kernel/nodes.bfc: at the level of their source, by BAIFAI's strict gate, without Lean.",
+ "tested_not_proven": [
+  "the program at EL0 (wasm/, bare/, box/): its privileged steps each ask a proven rule, which is checked in its source by wasm/gate.py; its machine code comes from BAIFAI's native backend, about which nothing is proven",
+  "drivers, TCP, TLS 1.3 and its cryptography, page tables and exceptions, which are assembly",
+  "that everything works on hardware: no run on Graviton belongs to this record"
+ ],
+ "assumptions": [
+  "the processor does what the model in proof/Arm64.lean says",
+  "Lean's kernel and BAIFAI's guest compiler 2.2.0 are right; both are outside of what is proven",
+  "the hypervisor and the network card see the memory of the machine"
+ ],
+ "not_done": {
+  "thirty_days_unattended": "needs thirty days",
+  "assessment_of_the_cryptography_by_somebody_outside": "needs somebody outside; until then the cryptography stays assembly",
+  "graviton": "needs money and the operator's yes",
+  "release_1_3": "the operator's decision",
+  "sixty_four_mebibytes_at_rest": "127 MiB are reserved; a full volume of 6 MiB is held in several copies while it is replaced",
+  "more_than_64_records": "an open need: two of twelve held-out tasks had larger worlds"
+ }
+}

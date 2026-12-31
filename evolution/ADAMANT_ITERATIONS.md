@@ -69,6 +69,30 @@ from the pinned BAIFAI compiler (`toolchain/rebuilt.bf`, whose SHA-256 is in
 | 34 | `BFC-LIST-BASICS-065` | `str_split`, `join`, `map_has` and `list_pop` in the base | Unsigned proposal. Observed: the sources of Adamant have joins of their own in four places |
 | 34 | `BFC-FAILURE-KIND-066` | A refusal says which kind it is: not proven, refuted by a value, a failing test, or a limit | Unsigned proposal. Observed: a failing test and an unproven promise look alike; the workbench sorts and cuts refusals itself |
 
+## Iteration 34: the first list of calls lost, and acts replaced it
+
+- **The study's first round was lost.** 12 held-out tasks by a separate evaluator, 204 runs. By the rules frozen before it, `adamant` finished 0 of 72, because its test adapter reported names otherwise than the tasks wrote them.
+  A second verdict, which deviates from those rules and is no confirmation, gives 54 of 72, against 71 for each of the two other systems, at 1.57 to 2.20 times their cost.
+  Numbers, reasons and limits are in [`studies/interfaces/RESULTS.md`](studies/interfaces/RESULTS.md).
+- **So the abstraction of the winner replaced ours**, as the rules said: `adamant_look`, `adamant_do` with everything that belongs together, `adamant_run` (`wasm/act.bfc`). An act is made of the same calls as before on a copy
+  of the state, so each keeps its question, its cost and its entry. No drafts, no commit, no clean-up. All other tools can still be called.
+- **Told once.** An act that rests on something that has changed or was not read is refused once, with exactly that. That is a warning and no wall; rights, paths and budgets are the wall.
+- **What a module promises can be replaced** by whoever has `UPGRADE` on `/web`, after having been told which promise goes. Before, only the owner could, and a task that was asked for a new edition of a module could not finish.
+- **Trust, measured on 50 planted faults and 10 right modules:** tests alone let 29 faults through, the proof without hidden cases 27, tests with hidden cases 2, the whole way 2. All right modules pass. So here hidden cases found
+  almost everything and the proof added nothing to them: a proof is as good as the promise, and most promises of these modules said little.
+- **A connection can stay open** when the client asks for it, with the credential checked for every request. In first runs on this computer's processor, which was busy, a short call then takes 0.7 to 0.8 ms. With a new
+  connection for each call it takes 5.5 to 5.8, and 4.3 on 1.2.1.
+- **An idle machine sleeps.** It used 98% of a processor for waiting and now uses 3.5%. The first call after a silence takes about 1.7 ms longer.
+- **The journal names what a commit published.** Before, whoever went on with a task read that there had been a commit.
+
+What was found on the way, all repaired:
+
+- **Records with control characters came back with blanks.** That is so in released versions too. A right module was refused because of it.
+- **`adamant_edit_file` with a text of 256 bytes or more to look for ended the Parley process.** Also in 1.2.1.
+- **An edit after a write of the same act saw nothing,** because the view for the workbench leaves drafts out.
+
+Changed expectations of tests: `r3` and `r6` (what a request on a kept connection may do), the list of tools for a seal, the text at the start of a session, and that `UPGRADE` goes with write paths when `/sys` is not among the trees.
+
 ## Iteration 33: records are drafts, and one message makes several calls
 
 What two rounds of practice with agents showed, and what it changed. The study itself is in [`studies/interfaces`](studies/interfaces/PROTOCOL.md).
