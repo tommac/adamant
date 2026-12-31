@@ -262,6 +262,7 @@
     "test_drafts::test_k05_one_agent_cannot_take_the_room_of_the_others",
     "test_drafts::test_k06_who_writes_records_only_can_drop_them",
     "test_drafts::test_k07_a_value_comes_back_as_it_was_written",
+    "test_drafts::test_k08_two_clients_with_one_key_do_not_overwrite_each_other",
     "test_drafts::test_p01_a_seal_for_one_path_reaches_nothing_else",
     "test_drafts::test_p02_what_lies_outside_the_path_is_not_there",
     "test_drafts::test_p03_the_rule_for_names",

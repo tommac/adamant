@@ -85,6 +85,7 @@ from the pinned BAIFAI compiler (`toolchain/rebuilt.bf`, whose SHA-256 is in
 | 37 | `BFC-VAIN-COLLECTING-099` | A run that only collects any more ends as out of memory | Unsigned proposal, done in Adamant's runtime. Observed: a job copied 54 GB in 1,136 collections and ended as out of time |
 | 38 | `BFC-WAIT-FOR-100` | A program states what it waits for as an expression, and the runtime looks again when a value in it has changed | Unsigned proposal. Observed: somebody else's message took the sign away that a job had ended, and the one that waited slept for eight seconds |
 | 38 | `BFC-OWNER-BY-STATE-101` | A shared record names the field that says whose it is, and the compiler puts the barriers | Unsigned proposal. Observed: two processors share the fields of a job by a comment and by care |
+| 38 | `BFC-EARLIER-PROMISES-102` | The tests and contracts of an earlier version are run against the present one, and what no longer holds has to be named | Unsigned proposal. Observed: a guarantee of release 1.2.1 was gone and 450 tests passed, because they had been changed along with the program |
 
 ## Iteration 38: the other processors work
 
@@ -99,6 +100,10 @@ from the pinned BAIFAI compiler (`toolchain/rebuilt.bf`, whose SHA-256 is in
 - **The client measured itself, twice.** Its TLS in Python took 60 ms a connection, and its loop slept through 50 ms after each answer. A status call seemed to take 55 ms and takes 4.8. What is measured has to be compared with something known first.
 - **The choice of the place counted limits as if they were times.** With `where:"any"` the machine sent work to other machines although its own workbench would have been done sooner: 2.0 s for a graph that takes 0.6 s here. For each question that waited it reckoned with the most that this may take,
   not with what the last one like it took. It does now, and the choice is as good as the best fixed place or better in all six cases (`test_rest::test_r09`).
+- **A guarantee was lost, and the tests had gone along.** Since records are drafts, a write that expected the version from before one's own draft was accepted: two clients with one key overwrote each other's draft, which release 1.2.1 refuses. All tests passed, because they had been changed
+  along with the program. `tools/check_emulation.py`, which nobody had run since, still expected `409`. It is refused again (`test_drafts::test_k08`). After that the tests of 1.2.1 itself were run against the image: 240 of 322 pass as they are. The others need names of the old kernel or the old format of the disk, or
+  follow from decisions that are now listed in `docs/AGENT_OS_RESUME.md` under what a client of 1.2.1 has to know.
+- **Two tests that a release requires had been removed,** and the release gate refused the build for it. They are back under their names and say what holds now: `test_l04_slow_refusals_cannot_push_out_the_log` and `test_k01_an_uncommitted_record_names_its_author`.
 
 ## Iteration 37: held against the release before
 
