@@ -21,7 +21,7 @@ sys.path[:0] = [str(ROOT / p) for p in ("tests/security", "tests/bare", "tests",
 def main() -> None:
     from test_code import OWNER, Machine
     at = Path(sys.argv[1])
-    m = Machine()
+    m = Machine(jobs=1024)            # MiB for the workbench, what the image takes for itself on a machine with 2 GiB or more
     listener = socket.socket(socket.AF_UNIX)
     at.unlink(missing_ok=True)
     listener.bind(str(at))

@@ -1,0 +1,46 @@
+!bf2 rules
+; What decides over rights and money, apart from everything else, so that the strict gate can prove it.
+
+fn starts(S S)->B:(match (str_slice $0 0 (str_len $1)) ((_) false) ((s) (== s $1)))
+fn file(S)->B:(@starts $0 "/")
+; Does the name $0 lie below the prefix $1? "record:" stands for every record and "" for everything.
+fn under(S S)->B:(if (== $1 "record:") (== (@file $0) false) (@starts $0 $1))
+; Is everything below prefix $0 also below prefix $1?
+fn within(S S)->B:(if (== $1 "") true (if (== $0 "") false (if (== $0 "record:") (== $1 "record:") (@under $0 $1))))
+fn or_under(B S S)->B:(if $0 true (@under $2 $1))
+fn or_within(B S S)->B:(if $0 true (@within $2 $1))
+fn allowed(S [S])->B:(fold $1 false @or_under $0)
+fn covered(S [S])->B:(fold $1 false @or_within $0)
+
+; What is left of the allowance $0 when $1 is bound. Never more than the allowance, never below zero.
+fn left(I I)->I ! (& (>= $ret 0) (| (<= $ret $0) (== $ret 0))):
+  (if (| (< $0 0) (< $1 0)) 0 (if (>= $1 $0) 0 (- $0 $1)))
+; May $0 go out if one order may be at most $1 and $2 is left?
+fn fits(I I I)->B:(& (> $0 0) (<= $0 $1) (<= $0 $2))
+; What is bound after $1 more, or nothing if that would pass the allowance $2.
+fn bind(I I I)->O<I> ! (match $ret ((_) true) ((n) (& (>= n $0) (<= n $2)))):
+  (if (| (< $0 0) (< $1 0) (> $0 $2)) none (if (> $1 (- $2 $0)) none (some (+ $0 $1))))
+
+test prefixes:(do
+  (assert (@under "/web/a" "/web/"))
+  (assert (== (@under "/web" "/web/") false))
+  (assert (== (@under "/web/a" "record:") false))
+  (assert (@under "stock/lamp" "record:"))
+  (assert (== (@under "stock/lamp" "/") false))
+  (assert (@within "/web/a" "/web/"))
+  (assert (== (@within "" "/web/") false))
+  (assert (== (@within "" "record:") false))
+  (assert (== (@within "record:" "stock/") false))
+  (assert (@within "stock/" "record:"))
+  (assert (@allowed "stock/x" (list S "/a" "stock/")))
+  (assert (== (@allowed "stock/x" (list_new S)) false)))
+test money:(do
+  (assert (== (@left 100 40) 60))
+  (assert (== (@left 100 140) 0))
+  (assert (@fits 50 50 50))
+  (assert (== (@fits 51 50 60) false))
+  (assert (== (@fits 0 50 60) false))
+  (assert (== (@fits -5 50 60) false))
+  (assert (== (@bind 60 40 100) (some O<I> 100)))
+  (assert (== (@bind 60 41 100) (none O<I>)))
+  (assert (== (@bind 60 9223372036854775807 100) (none O<I>))))

@@ -1,0 +1,332 @@
+!bf2p world
+; What the log means: names and their versions, accesses, orders, kept acts, and the rules for a change of them. Nothing here has an effect.
+!use "sha.bf" (@sha256)
+!use "rules.bf" (@file @under @allowed @covered @left)
+!use "text.bf" *
+
+; One version of a published name: when, what, by whom, and from which versions of what it was made. guess: its writer did not say so, and these are all that it had read.
+!rec Ver(n:I live:B text:S by:S from:[Dep] guess:B)
+; An access. end: 0 while it is good. own: the sum of its orders. holder: which one this is. took: what its holders have read.
+!rec Node(id:S key:S pub:[S] to:[S] max:I total:I gives:B comp:B why:S n:I end:I holder:I own:I calls:I bytes:I no:I note:S kids:[S] took:[S])
+!rec Ord(id:S to:S amount:I why:S by:S state:S n:I at:I)
+; An act that was not done: its request, what it was made from, what stood in its way (empty: kept on purpose), what it touches, the act that used it.
+!rec Kept(id:S by:S req:Bytes base:[Dep] n:I no:S names:[S] used:I)
+!rec Ev(n:I ms:I by:S txt:S names:[S] why:S)
+; A fold of the log up to off. From mark on stands what belongs to this session and ends with it: what it was shown and told.
+!rec St(path:S off:I sum:I rev:I world:{S [Ver]} nodes:{S Node} ords:[Ord] evs:[Ev] kept:[Kept] vals:{S S} rcp:{S S} bad:S mark:S me:S secret:S key:S seen:{S I} told:{S B} code:{S S})
+
+!fn fresh(S)->St
+  ret (mk St $0 64 7 0 (map_new S [Ver]) (map_new S Node) (list_new Ord) (list_new Ev) (list_new Kept) (map_new S S) (map_new S S) "" "" "" "" "" (map_new S I) (map_new S B) (map_new S S))
+!fn no_node()->Node
+  ret (mk Node "" "" (list_new S) (list_new S) 0 0 false false "" 0 1 0 0 0 0 0 "" (list_new S) (list_new S))
+
+; ---- names ----
+!fn vers(St S)->[Ver]
+  ret (get_or $0.world $1 (list_new Ver))
+!fn none_yet()->Ver
+  ret (mk Ver 0 false "" "" (list_new Dep) false)
+!fn cur(St S)->Ver
+  %v = (@vers $0 $1)
+  ret (get_or %v (ssub (list_len %v) 1) (@none_yet))
+!fn at_step(Ver Ver I)->Ver
+  ret (if (<= (getf Ver n $1) $2) $1 $0)
+!fn as_of(St S I)->Ver
+  ret (fold (@vers $0 $1) (@none_yet) @at_step $2)
+!fn is_live(S St)->B
+  %c = (@cur $1 $0)
+  ret %c.live
+!fn names(St)->[S]
+  ret (filter (map_keys $0.world) @is_live $0)
+!fn clean(S)->S
+  ret (if (& (@under $0 "record:") (== (match (str_slice $0 0 7) ((_) "") ((p) p)) "record:")) (match (str_slice $0 7 (str_len $0)) ((_) $0) ((s) (if (== s "") $0 s))) $0)
+!fn ctl(B I)->B
+  ret (if $0 true (< $1 32))
+!fn good_name(S)->B
+  %b = (@by $0)
+  %e = (@at %b (ssub (bytes_len %b) 1))
+  ret (if (| (== $0 "") (> (bytes_len %b) 400) (fold %b false @ctl) (<= %e 32) (== %e 47) (<= (@at %b 0) 32)) false
+    (& (< (@pos %b (@by "//") 0) 0) (< (@pos %b (@by "/../") 0) 0) (< (@pos %b (@by "/./") 0) 0)))
+
+; ---- what rests on something that has changed ----
+; Is $1 now another text than in version $2? The same text again is no change, so what was made from it stays good.
+!fn changed(St S I)->B
+  %c = (@cur $0 $1)
+  ret (if (== (@ver $0 $1) $2) false (if (== %c.n 0) true (let ((o (@as_of $0 $1 $2))) (| (!= %c.live (getf Ver live o)) (!= %c.text (getf Ver text o))))))
+; The version of a name, or of an order: where it was sent or answered last. 0 if there is no such thing.
+!fn ver(St S)->I
+  %c = (@cur $0 $1)
+  ret (if (> %c.n 0) %c.n (match (@order $0 $1) ((some o) (getf Ord at o)) (none 0)))
+!fn first_change(S Dep St)->S
+  %c = (@cur $2 (.0 $1))
+  ret (if (!= $0 "") $0 (if (@changed $2 (.0 $1) (.1 $1)) (@cat (list S (.0 $1) " r" (@n2s (.1 $1)) ", which is " (if (| %c.live (== %c.n 0)) (str_concat "now r" (@n2s (@ver $2 (.0 $1)))) "gone"))) ""))
+!fn direct({S S} S St)->{S S}
+  %c = (@cur $2 $1)
+  %w = (fold %c.from "" @first_change $2)
+  ret (if (== %w "") $0 (map_put $0 $1 %w))
+!fn user({S [S]} Dep S)->{S [S]}
+  ret (map_put $0 (.0 $1) (list_push (get_or $0 (.0 $1) (list_new S)) $2))
+!fn users({S [S]} S St)->{S [S]}
+  %c = (@cur $2 $1)
+  ret (fold %c.from $0 @user $1)
+!type Sp = (* {S S} [S])
+!fn reach(Sp S S)->Sp
+  %w = (get_or (.0 $0) $2 "")
+  ret (if (!= (get_or (.0 $0) $1 "") "") $0 (tup (map_put (.0 $0) $1 (@cat (list S $2 ", which rests on " (if (> (str_len %w) 300) "something stale" %w)))) (list_push (.1 $0) $1)))
+!fn reach_all(Sp S {S [S]})->Sp
+  ret (fold (get_or $2 $1 (list_new S)) $0 @reach $1)
+; from the names $1 on to all that were made from them; $3 is how many steps there can be at most
+!fn spread({S S} [S] {S [S]} I)->{S S} ~ (clamp $3 0 1000000000)
+  %n = (fold $1 (tup $0 (list_new S)) @reach_all $2)
+  ret (if (| (<= $3 0) (== (list_len $1) 0)) $0 (@spread (.0 %n) (.1 %n) $2 (ssub $3 1)))
+; every name that is no longer what it would be if it were made now, and why
+!fn stales(St)->{S S}
+  %n = (@names $0)
+  %d = (fold %n (map_new S S) @direct $0)
+  ret (if (== (map_len %d) 0) %d (@spread %d (map_keys %d) (fold %n (map_new S [S]) @users $0) (list_len %n)))
+!fn stale(St S)->S
+  ret (get_or (@stales $0) $1 "")
+
+; ---- accesses and money ----
+!fn node(St S)->Node
+  ret (get_or $0.nodes $1 (@no_node))
+; Is access $0 the access $1 or below it?
+!fn line(S S)->B
+  ret (if (== $0 $1) true (@under $0 (str_concat $1 "/")))
+!fn spent(St S I)->I ~ (smul (clamp $2 0 40) 1000000)
+  %n = (@node $0 $1)
+  ret (if (<= $2 0) %n.own (sadd %n.own (@spents $0 %n.kids 0 $2)))
+!fn spents(St [S] I I)->I ~ (sadd (ssub (smul (clamp $3 0 40) 1000000) 500000) (ssub (list_len $1) $2))
+  ret (match (list_get $1 $2) ((_) 0) ((k) (sadd (@spent $0 k (ssub $3 1)) (@spents $0 $1 (sadd $2 1) $3))))
+; What a helper binds of its giver's allowance: all of its part while it may still order, then what it has ordered.
+!fn binds(I S St)->I
+  %n = (@node $2 $1)
+  ret (sadd $0 (if (== %n.end 0) %n.total (@spent $2 $1 40)))
+!fn bound(St S)->I
+  %n = (@node $0 $1)
+  ret (fold %n.kids %n.own @binds $0)
+!fn rest(St S)->I
+  %n = (@node $0 $1)
+  ret (@left %n.total (@bound $0 $1))
+!fn end_step({S Node} S S I B)->{S Node}
+  %n = (get_or $0 $1 (@no_node))
+  ret (if (& (@line $1 $2) (== %n.end 0) (| $4 (!= $1 $2))) (map_put $0 $1 (upd %n end $3)) $0)
+; ends all accesses below $1, and $1 too if $2
+!fn end(St S B)->St
+  ret (upd $0 nodes (fold (map_keys $0.nodes) $0.nodes @end_step $1 (if (== $0.rev 0) 1 $0.rev) $2))
+!fn has_id(Ord S)->B
+  ret (== (getf Ord id $0) $1)
+!fn order(St S)->O<Ord>
+  ret (list_get (filter $0.ords @has_id $1) 0)
+!fn kept_id(Kept S)->B
+  ret (== (getf Kept id $0) $1)
+!fn kept(St S)->O<Kept>
+  ret (list_get (filter $0.kept @kept_id $1) 0)
+; The key of a helper follows from the key of its giver, so the giver can be shown it again and the log needs only its hash.
+!fn letter(S I)->S
+  ret (str_concat $0 (match (str_slice "abcdefghijkmnpqrstuvwxyz23456789" (band $1 31) (sadd (band $1 31) 1)) ((_) "a") ((s) s)))
+!fn nib((* S I I) I)->(* S I I)
+  %v = (sadd (smul (.1 $0) 16) (@hx 0 $1))
+  ret (if (== (.2 $0) 1) (tup (@letter (.0 $0) %v) 0 0) (tup (.0 $0) %v 1))
+!fn key_of(S)->S
+  ret (match (str_slice (.0 (fold (@by (@sha256 $0)) (tup "" 0 0) @nib)) 0 20) ((_) "") ((s) s))
+!fn kid_key(S S I)->S
+  ret (@key_of (@cat (list S $0 "\n" $1 "\n" (@n2s $2))))
+
+; ---- one record of the log ----
+!fn put_ver(St S Ver)->St
+  ret (upd $0 world (map_put $0.world $1 (list_push (@vers $0 $1) $2)))
+!fn other(Dep [S])->B
+  ret (== (@has $1 (.0 $0)) false)
+!fn v_of(I Dep S)->I
+  ret (if (== (.0 $1) $2) (.1 $1) $0)
+; the version of $1 that an act rests on: its own, if it writes $1 too
+!fn on_step([Dep] S S [Dep] [S] I)->[Dep]
+  ret (if (== $1 $2) $0 (list_push $0 (tup $1 (if (@has $4 $1) $5 (fold $3 0 @v_of $1)))))
+!fn w_step(St KV S [Dep] [KV] [S])->St
+  %n = (.0 $1)
+  %on = (filter $4 @kv_is %n)
+  %g = (== (list_len %on) 0)
+  ret (@put_ver $0 %n (mk Ver $0.rev (!= (.1 $1) b"6e756c6c") (@dec (.1 $1)) $2 (if %g (filter $3 @other $5) (fold (@many (.1 (get_or %on 0 (tup "" b"")))) (list_new Dep) @on_step %n $3 $5 $0.rev)) %g))
+!fn kv_is(KV S)->B
+  ret (== (.0 $0) $1)
+!fn own_step(St S I)->St
+  %n = (@node $0 $1)
+  ret (upd $0 nodes (map_put $0.nodes $1 (upd %n own (sadd %n.own $2))))
+!fn o_step(St Bytes S)->St
+  %l = (@items $1)
+  %o = (mk Ord (@dec (get_or %l 0 b"")) (@dec (get_or %l 1 b"")) (match (@int (get_or %l 2 b"")) ((_) 0) ((n) n)) (@dec (get_or %l 3 b"")) $2 "unknown" $0.rev $0.rev)
+  ret (@own_step (upd $0 ords (list_push $0.ords %o)) $2 %o.amount)
+!fn parent(S)->S
+  %l = (@split $0 47)
+  ret (match (str_slice $0 0 (ssub (ssub (str_len $0) (str_len (get_or %l (ssub (list_len %l) 1) ""))) 1)) ((_) "") ((s) s))
+!fn g_step(St Bytes)->St
+  %id = (@gets $1 "id")
+  %n = (mk Node %id (@gets $1 "key") (@getl $1 "p") (@getl $1 "to") (@geti $1 "max") (@geti $1 "tot") (@getb $1 "g") (@getb $1 "c") (@gets $1 "why") $0.rev 0 1 0 0 0 0 "" (list_new S) (list_new S))
+  %p = (@parent %id)
+  %q = (@node $0 %p)
+  ret (upd $0 nodes (map_put (if (== %q.id "") $0.nodes (map_put $0.nodes %p (upd %q kids (list_push %q.kids %id)))) %id %n))
+!fn e_step(St S)->St
+  ret (@end $0 $1 true)
+!fn all_in(B S [S])->B
+  ret (if $0 (@has $2 $1) false)
+; An act does what was kept if it says so, or if the same access writes all that was to be written.
+!fn use_step(Kept [S] I S [S])->Kept
+  ret (if (> $0.used 0) $0 (if (| (@has $1 $0.id) (& (== $0.by $3) (> (list_len $0.names) 0) (fold $0.names true @all_in $4))) (upd $0 used $2) $0))
+!fn v_step({S S} Bytes)->{S S}
+  %l = (@items $1)
+  ret (map_put $0 (@dec (get_or %l 0 b"")) (@dec (get_or %l 1 b"")))
+!fn r_step({S S} KV)->{S S}
+  ret (map_put $0 (.0 $1) (@dec (.1 $1)))
+!fn t_w(KV)->S
+  ret (str_concat (if (== (.1 $0) b"6e756c6c") "-" "") (.0 $0))
+!fn t_o(Bytes)->S
+  %l = (@items $0)
+  ret (@cat (list S (@dec (get_or %l 0 b"")) " " (@dec (get_or %l 2 b"")) " to " (@dec (get_or %l 1 b"")) " for " (@q (@dec (get_or %l 3 b"")))))
+!fn t_id(Bytes)->S
+  ret (@gets $0 "id")
+!fn t_k(KV)->S
+  ret (.0 $0)
+!fn o_id(Bytes)->S
+  ret (@dec (get_or (@items $0) 0 b""))
+!fn filled(S)->B
+  ret (!= $0 "")
+!fn part(S [S])->S
+  ret (if (== (list_len $1) 0) "" (str_concat $0 (@join $1 ", ")))
+!fn cost(St S I B)->St
+  %n = (@node $0 $1)
+  ret (if (== %n.id "") $0 (upd $0 nodes (map_put $0.nodes $1 (upd %n calls (sadd %n.calls 1) bytes (sadd %n.bytes $2) no (sadd %n.no (if $3 1 0))))))
+!fn event(St Bytes S [S])->St
+  ret (upd $0 evs (list_push $0.evs (mk Ev $0.rev (@geti $1 "ms") (@gets $1 "by") $2 $3 (@gets $1 "why"))))
+!fn addl([S] [S])->[S]
+  ret (fold $1 $0 @add)
+; what is written together with an order speaks of it, unless its writer says what it rests on
+!fn o_dep([Dep] Bytes I)->[Dep]
+  ret (list_push $0 (tup (@dec (get_or (@items $1) 0 b"")) $2))
+; an act: w texts, o orders, g accesses given, e accesses ended, b what it was made from, u kept acts that it used
+!fn act(St Bytes)->St
+  %me = (@gets $1 "by")
+  %w = (@fields (@get $1 "w"))
+  %o = (@items (@get $1 "o"))
+  %g = (@items (@get $1 "g"))
+  %e = (@getl $1 "e")
+  %u = (@getl $1 "u")
+  %mine = (map %w @t_k)
+  %a = (fold %w $0 @w_step %me (fold %o (map (@items (@get $1 "b")) @undep) @o_dep $0.rev) (@fields (@get $1 "f")) %mine)
+  %b = (fold %g (fold %o (fold %e %a @e_step) @o_step %me) @g_step)
+  %c = (upd %b kept (map %b.kept @use_step %u %b.rev %me %mine))
+  %n = (@node %c %me)
+  %note = (@gets $1 "note")
+  %d = (if (| (== %note "") (== %n.id "")) %c (upd %c nodes (map_put %c.nodes %me (upd %n note %note))))
+  %t = (@join (filter (list S (@part "wrote " (map %w @t_w)) (@part "ordered " (map %o @t_o)) (@part "gave access " (map %g @t_id)) (@part "ended access " %e) (@part "used " %u) (if (== %note "") "" "left a note")) @filled) "; ")
+  ret (@event %d $1 %t (@addl (@addl (@addl %mine (map %o @o_id)) (map %g @t_id)) (@addl %e %u)))
+!fn seen_step({S I} Bytes)->{S I}
+  %d = (@undep $1)
+  ret (map_put $0 (.0 %d) (.1 %d))
+!fn last(['0] I)->['0]
+  ret (fold (range (if (> (list_len $0) $1) (ssub (list_len $0) $1) 0) (if (> (list_len $0) $1) $1 (list_len $0))) (list_new '0) @nth $0)
+!fn nth(['0] I ['0])->['0]
+  ret (match (list_get $2 $1) ((_) $0) ((x) (list_push $0 x)))
+!fn answer(Ord S S I)->Ord
+  ret (if (== (getf Ord id $0) $1) (upd $0 state $2 at $3) $0)
+!fn apply(St Bytes)->St
+  %t = (@gets $1 "t")
+  %me = (@gets $1 "by")
+  %s = (if (| (== %t "l") (== %t "v")) $0 (upd $0 rev (sadd $0.rev 1)))
+  %c = (@cost %s %me (@geti $1 "s") (== %t "k"))
+  ret (case %t
+    ("a" (@act %c $1))
+    ("k" (let ((id (@gets $1 "id")) (no (@gets $1 "no")) (ns (@getl $1 "n")))
+      (@event (upd %c kept (list_push (getf St kept %c) (mk Kept id %me (@get $1 "r") (map (@items (@get $1 "b")) @undep) (getf St rev %c) no ns 0))) $1 (@cat (list S (if (== no "") "kept " "was refused ") id ": " (@join ns ", "))) (list_push ns id))))
+    ("l" (let ((n (@node %c %me))) (if (== (getf Node id n) "") %c (upd %c nodes (map_put (getf St nodes %c) %me (upd n took (@last (@addl (getf Node took n) (@getl $1 "n")) 60)))))))
+    ("n" (upd %c rcp (fold (@fields (@get $1 "rcp")) (getf St rcp %c) @r_step)))
+    ("v" (upd %c vals (fold (@items (@get $1 "v")) (getf St vals %c) @v_step)))
+    ("g" (@event (@g_step %c $1) $1 (str_concat "gave access " (@gets $1 "id")) (list S (@gets $1 "id"))))
+    ("s" (let ((id (@gets $1 "id")) (n (@node %c id)) (d (@end %c id false)))
+      (@event (upd d nodes (map_put (getf St nodes d) id (upd (@node d id) key (@gets $1 "key") end 0 holder (sadd (getf Node holder n) 1)))) $1 (@cat (list S "handed access " id " to a new holder")) (list S id))))
+    ("e" (@event (@end %c (@gets $1 "id") true) $1 (str_concat "ended access " (@gets $1 "id")) (list S (@gets $1 "id"))))
+    ("r" (let ((id (@gets $1 "id")) (to (@gets $1 "state")))
+      (match (@order %c id) ((_) %c)
+        ((o) (@event (@own_step (upd %c ords (map (getf St ords %c) @answer id to (getf St rev %c))) (getf Ord by o) (if (& (== to "void") (!= (getf Ord state o) "void")) (ssub 0 (getf Ord amount o)) (if (& (!= to "void") (== (getf Ord state o) "void")) (getf Ord amount o) 0))) $1 (@cat (list S id " is " to)) (list S id))))))
+    (_ (upd %c bad (str_concat "a record of a kind that is not known: " %t))))
+
+; ---- the log: a line is the checksum of everything up to it, a blank and the record ----
+!fn mix(I I)->I
+  %h = (w* (bxor $0 (sadd $1 1)) -7046029254386353131)
+  ret (bxor %h (>>> %h 29))
+!fn sum(I Bytes)->I
+  ret (fold $1 $0 @mix)
+!fn hex_step(S I I)->S
+  ret (str_concat $0 (@hexd (>>> $2 (ssub 60 (smul $1 4)))))
+!fn hex16(I)->S
+  ret (fold (range 0 16) "" @hex_step $0)
+!fn row(St S)->Bytes
+  ret (@by (@cat (list S (@hex16 (@sum $0.sum (@by $1))) " " $1 "\n")))
+; Applies the whole records in $1 from $2 on. Whatever follows them stands behind off.
+!fn feed(St Bytes I)->St ~ (ssub (bytes_len $1) $2)
+  %e = (@idx $1 $2 10)
+  %p = (@sl $1 (sadd $2 17) %e)
+  %h = (@sum $0.sum %p)
+  ret (if (| (>= %e (bytes_len $1)) (< (ssub %e $2) 18)) $0
+    (if (!= (@sl $1 $2 (sadd $2 16)) (@by (@hex16 %h))) $0
+      (let ((s (@apply $0 %p))) (@feed (upd s off (sadd $0.off (ssub (sadd %e 1) $2)) sum %h) $1 (sadd %e 1)))))
+
+; ---- tests ----
+!fn demo()->St
+  %a = (@apply (@fresh "") (@by "{\"t\":\"a\",\"by\":\"operator\",\"w\":{\"/a\":\"one\",\"k\":\"1\"}}"))
+  %b = (@apply %a (@by "{\"t\":\"g\",\"by\":\"operator\",\"id\":\"a\",\"key\":\"x\",\"p\":[\"/\"],\"to\":[\"s\"],\"max\":60,\"tot\":100,\"g\":true}"))
+  ret (@apply %b (@by "{\"t\":\"a\",\"by\":\"a\",\"w\":{\"/b\":\"two\"},\"o\":[[\"o1\",\"s\",40,\"x\"]],\"g\":[{\"id\":\"a/h\",\"key\":\"y\",\"p\":[\"/h\"],\"to\":[\"s\"],\"max\":30,\"tot\":30}],\"b\":[[\"/a\",1],[\"k\",1]],\"f\":{\"/b\":[\"/a\"]}}"))
+!test folded
+  %s = (@demo)
+  %b = (@cur %s "/b")
+  req == %b.text "two"
+  req == %b.n 3
+  req == (@names %s) (list S "/a" "/b" "k")
+  req == (@rest %s "a") 30
+  req == (@rest %s "a/h") 30
+  req == (@stale %s "/b") ""
+  req == %b.from (list Dep (tup "/a" 1))
+  req == %b.guess false
+  %t = (@apply %s (@by "{\"t\":\"a\",\"by\":\"operator\",\"w\":{\"/a\":null}}"))
+  req == (@stale %t "/b") "/a r1, which is gone"
+  req == (@names %t) (list S "/b" "k")
+!test money
+  %o = (@apply (@demo) (@by "{\"t\":\"a\",\"by\":\"a/h\",\"o\":[[\"o2\",\"s\",10,\"y\"]]}"))
+  req == (@rest %o "a") 30
+  req == (@rest %o "a/h") 20
+  %e = (@apply %o (@by "{\"t\":\"e\",\"by\":\"operator\",\"id\":\"a/h\"}"))
+  req == (@rest %e "a") 50
+  %v = (@apply %e (@by "{\"t\":\"r\",\"by\":\"operator\",\"id\":\"o2\",\"state\":\"void\"}"))
+  req == (@rest %v "a") 60
+  %n = (@node %v "a/h")
+  req > %n.end 0
+!test handed_on
+  %s = (@apply (@demo) (@by "{\"t\":\"s\",\"by\":\"operator\",\"id\":\"a\",\"key\":\"z\"}"))
+  %a = (@node %s "a")
+  %h = (@node %s "a/h")
+  req == %a.key "z"
+  req == %a.end 0
+  req > %h.end 0
+  req == (@rest %s "a") 60
+!test log
+  %r = "{\"t\":\"a\",\"by\":\"operator\",\"w\":{\"/a\":\"one\"}}"
+  %s = (@fresh "")
+  %l = (@row %s %r)
+  %t = (@feed %s %l 0)
+  req == %t.off (sadd 64 (bytes_len %l))
+  req == %t.rev 1
+  %u = (@feed %s (@bc %l (@sl (@row %t %r) 0 30)) 0)
+  req == %u.off %t.off
+  %x = (@feed %s (@bc (@by "0") %l) 0)
+  req == %x.rev 0
+!test naming
+  req == (@clean "record:stock/a") "stock/a"
+  req == (@clean "record:") "record:"
+  req == (@clean "/record:") "/record:"
+  req (@good_name "/web/a b.html")
+  req == (@good_name "/web/../code/x") false
+  req == (@good_name "/web/") false
+  req == (@good_name "") false
+  req == (@parent "a/b/c") "a/b"
+  req == (@parent "a") ""
+  req (@line "a/b" "a")
+  req == (@line "ab" "a") false

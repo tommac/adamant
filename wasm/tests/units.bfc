@@ -76,7 +76,7 @@ fn h_audit()->Bytes:
 ; Called by the Python tests: a seal over any word, with the machine's own key, and the check of a seal. The last argument is the
 ; path that limits it, or empty. It goes into the table of tasks as one that the owner made, without asking the kernel. In a full table it
 ; takes the place of the newest row.
-fn x_place(Bytes)->Bytes:(let ((t (@lin_room $0 0))) (if (>= (bytes_len t) 40960) (@sl t 0 40320) t))
+fn x_place(Bytes)->Bytes:(let ((t (@lin_room $0 0))) (if (>= (bytes_len t) 48640) (@sl t 0 47880) t))
 fn x_task(Os I I Bytes)->Os:
   (let ((n (@r $0 16)))
     (@wlin $0 (bytes_concat (@x_place (@lin $0)) (@lin_new n 1 n $1 $2 1 (@uptime $0) $3 (@no_limit) b"" b""))))

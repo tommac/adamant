@@ -291,6 +291,10 @@ fn tcp_server_decide 4:
 fn tcp_over_share 2:
   (sel (== $0 0) 0 (sel (> $0 (<< $1 1)) 1 0))
 
+; Which of the 6 buffers for long answers may a connection take? Bit n of $0: number n holds something that is not acknowledged yet. 6 = none.
+fn tcp_long_free 1:
+  (sel (== (band $0 1) 0) 0 (sel (== (band $0 2) 0) 1 (sel (== (band $0 4) 0) 2 (sel (== (band $0 8) 0) 3 (sel (== (band $0 16) 0) 4 (sel (== (band $0 32) 0) 5 6))))))
+
 ; Which slot may a new SYN take?
 ; $0 = state | same_source<<8 | over_share<<9, $1 = tx_len (bytes queued and not yet fully acknowledged),
 ; $2 = ticks since the slot last sent or accepted a segment, $3 = ticks per second (0 = no clock).

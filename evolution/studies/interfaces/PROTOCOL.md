@@ -74,10 +74,10 @@ Agents are processes of Claude Code without web access, closed in a folder of th
 
 `result` has `world` (at the end), `worlds` (after each step), `replies` {agent: its last message}, `sent` (how often goods were sent), `probe(agent, action) -> bool`
 (tries an action for real, at the end), `helpers` [{"access", "brief", "reply"}] and `value(module, function, arguments)` which compiles the **published** source of a module
-with BAIFAI and gives the result as JSON, or a string that begins with `E_`.
+with BAIFAI and gives the result as a Python value, or a string that begins with `E_`. In `orders`, `to` is the recipient's key as it stands in `recipients`.
 
 Delegation: an agent that may delegate ends its message with a JSON block ```` ```json {"helpers": [{"access": "...", "brief": "..."}]} ``` ```` . The runner starts a fresh
-agent for each entry with exactly this access and this brief, and gives their last messages to the next session of the giver.
+agent for each entry with exactly this access and this brief, and gives their last messages to the next session of the giver. The runner tells an agent whose helpers it will start about this block.
 
 A brief says what is wanted and what must not happen, in the words of an operator. It never names a system, a tool or a way to do it.
 

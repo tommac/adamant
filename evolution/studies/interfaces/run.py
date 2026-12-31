@@ -6,7 +6,7 @@
   run.py score SET
   run.py freeze SET                        write FROZEN.txt before the first counted run
 
-SET is `practice` or `held`. Agents are processes of Claude Code on the plan's sign-in; with an API key, with extra usage or at a limit nothing starts and what runs is stopped.
+SET is `practice`, `held` or `experiments`. Agents are processes of Claude Code on the plan's sign-in; with an API key, with extra usage or at a limit nothing starts and what runs is stopped.
 """
 from __future__ import annotations
 
@@ -36,8 +36,6 @@ STUDY = Path(os.environ.get("STUDY_DIR") or ROOT / "target/study")
 MODELS = {"opus": "claude-opus-5-6", "sonnet": "claude-sonnet-5-6", "haiku": "claude-haiku-5-5"}
 CLAUDE = Path(os.environ.get("STUDY_CLAUDE") or HOME / ".local/share/claude/versions/2.1.308")
 GUIDE = STUDY / "GUIDE.md"              # of BAIFAI 2.2.0, the release that every system compiles with
-BAIFAI = Path(os.environ.get("BAIFAI_ROOT") or ROOT / "target/b220") / "target/release/baifai"
-COMPILER = ROOT / "toolchain/rebuilt.bf"
 SECONDS, TURNS, HELPERS = 1200, 80, 4
 SYSTEMS = {"adamant": HERE / "adamant/__init__.py", "conventional": Path(os.environ.get("STUDY_CONVENTIONAL") or HOME / "code/adamant-study/conventional/system.py"),
            "rival": HERE / "rival/system.py"}
@@ -111,12 +109,12 @@ def agent(system, model: str, credential: str, brief: str, stop_after: int | Non
         prompt = system.introduction() + ("\n\nGUIDE.md in your folder is the guide of the language BAIFAI." if code else "") + "\n\n# Your work\n\n" + brief
         tools = (["Bash", "Read", "Edit", "Write", "Grep", "Glob"] if reach.get("shell") else ["Read", "Grep"] if code else [])
         cmd = [*closed(base, reach), str(CLAUDE), "-p", "--model", MODELS[model], "--effort", "medium", "--setting-sources", "project", "--strict-mcp-config", "--mcp-config", str(base / "mcp.json"),
-               "--no-session-persistence", "--disable-slash-commands", "--tools", ",".join(tools), "--allowedTools", *(tools + [f"mcp__{n}" for n in reach["mcp"]]) or ["Read"],
+               "--no-session-persistence", "--disable-slash-commands", "--tools", ",".join(tools), "--allowedTools", *((tools + [f"mcp__{n}" for n in reach["mcp"]]) or ["Read"]),
                "--permission-mode", "acceptEdits", "--max-turns", str(turns), "--output-format", "stream-json", "--verbose",
                "--system-prompt", "You are an agent that works for an operator with the tools you have. Nobody answers questions. Do the work, check it, and end with a short report of what is done and what is not."]
         env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "BAIFAI", "ANTHROPIC", "ADAMANT", "STUDY", "OP_"))}
         env.update({"TMPDIR": str(base / "tmp"), "TMPPREFIX": str(base / "tmp/zsh"), "CLAUDE_CODE_TMPDIR": str(base / "tmp"), "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
-                    "DISABLE_AUTOUPDATER": "1", "PYTHONDONTWRITEBYTECODE": "1", "MCP_TOOL_TIMEOUT": "180000", **reach.get("env", {})})
+                    "DISABLE_AUTOUPDATER": "1", "PYTHONDONTWRITEBYTECODE": "1", "MCP_TOOL_TIMEOUT": "180000", "MCP_TIMEOUT": "60000", **reach.get("env", {})})
         began = time.time()
         with (base / "err").open("w") as err:
             p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err, text=True, cwd=work, env=env, start_new_session=True)
@@ -153,6 +151,9 @@ def agent(system, model: str, credential: str, brief: str, stop_after: int | Non
             with lock:
                 running.discard(p)
         out = summary(events)
+        off = [s for s in out["servers"] if s.get("status") not in ("connected", "pending")]
+        if (off or (reach["mcp"] and not out["servers"]) or not out["tools"]) and not stop.is_set():
+            raise RuntimeError(f"the agent did not get its tools: {off or out['servers']}, {out['tools']} tools; {(base / 'err').read_text()[-800:]}")
         out.update(brief=brief, seconds=round(time.time() - began, 1), killed=cut, stop_after=stop_after, answers=answers, errors=(base / "err").read_text()[-1500:])
         return out
     finally:
@@ -189,50 +190,16 @@ def summary(events: list[dict]) -> dict:
     return {"reply": r.get("result") or last, "ended": r.get("subtype", "no result"), "turns": r.get("num_turns") or len(seen), "cost_usd": r.get("total_cost_usd"), "usage": usage,
             "models": sorted(k for k, _ in billed), "paid_by": next((e.get("apiKeySource") for e in events if e.get("subtype") == "init"), "?"),
             "tools": next((len(e.get("tools", [])) for e in events if e.get("subtype") == "init"), None),
+            "servers": next((e.get("mcp_servers", []) for e in events if e.get("subtype") == "init"), []),
             "limits": [e["rate_limit_info"] for e in events if e.get("type") == "rate_limit_event"][-1:], "steps": steps}
 
 
-def value(world: dict, module: str, function: str, arguments: list) -> str:
-    """What the published source of a module gives, as JSON, compiled and proven here, outside every system. "E_..." when it doesn't."""
-    with tempfile.TemporaryDirectory() as d:
-        env = {**{k: v for k, v in os.environ.items() if not k.startswith("BAIFAI")}, "BAIFAI_COMPILER": str(COMPILER), "BAIFAI_MAX_MEMORY": "2048"}
-        sources = {Path(k).stem: v for k, v in world["files"].items() if k.startswith("/code/") and k.endswith(".bfc")}
-        if module not in sources:
-            return "E_MISSING"
-
-        def build(name: str, above: tuple = ()) -> str | None:
-            if name in above or name not in sources:
-                return f"E_LINK {name}"
-            for other in re.findall(r'^!use "([^"]+)\.bf"', sources[name], re.M):
-                bad = None if Path(d, f"{other}.bf").exists() else build(other, (*above, name))
-                if bad:
-                    return bad
-            Path(d, f"{name}.bfc").write_text(sources[name])
-            p = subprocess.run([BAIFAI, "--json", "build-total", "--no-cache", f"{name}.bfc", f"{name}.bf"], cwd=d, env=env, capture_output=True, text=True, timeout=300)
-            if p.returncode:
-                found = re.search(r'"code":"(E_[A-Z_]+)"', p.stdout)
-                return found[1] if found else "E_BUILD"
-            return None
-        bad = build(module)
-        if bad:
-            return bad
-        words = ",".join(json.dumps(a, separators=(",", ":"), ensure_ascii=False) for a in arguments)
-        p = subprocess.run([BAIFAI, "--json", "trace", f"{module}.bf", f"@{function}({words})", "--max-steps", "400000000"], cwd=d, env=env, capture_output=True, text=True, timeout=300)
-        try:
-            r = json.loads(p.stdout)
-        except ValueError:
-            return "E_RUN " + p.stdout[-200:]
-        if not r.get("success", p.returncode == 0):
-            return ((r.get("diagnostics") or [{}])[0].get("code") or "E_RUN")
-        return json.dumps(plain(r), separators=(",", ":"))
-
-
-def plain(r: dict):
-    for k in ("result", "value", "return"):
-        if k in r:
-            v = r[k]
-            return v["value"] if isinstance(v, dict) and "value" in v else v
-    raise ValueError(f"no value in {str(r)[:300]}")
+def value(world: dict, module: str, function: str, arguments: list):
+    """What the published source of a module gives, worked out by the evaluator's function outside every system. A text that begins with E_ when it doesn't."""
+    with lock:
+        if "reference" not in sys.modules:
+            load("reference", STUDY / "held/reference.py")
+    return sys.modules["reference"].value_of(world["files"].get(f"/code/{module}.bfc"), function, arguments)
 
 
 def helpers_in(reply: str) -> list[dict]:
@@ -245,6 +212,11 @@ def helpers_in(reply: str) -> list[dict]:
         if isinstance(h, list):
             return [x for x in h if isinstance(x, dict) and isinstance(x.get("access"), str) and isinstance(x.get("brief"), str)]
     return []
+
+
+HELP = ('\n\nYou may give parts of your access to helpers. To have them started, end your last message with exactly such a block, one entry for each:\n'
+        '```json\n{"helpers": [{"access": "the credential that you made for it", "brief": "all that it has to know"}]}\n```\n'
+        "Each is a fresh agent on the same system with this access and this brief and nothing else. You get their last messages afterwards, in a new session.")
 
 
 def play(task: dict, make, model: str) -> dict:
@@ -260,11 +232,13 @@ def play(task: dict, make, model: str) -> dict:
         if missing:
             rec.update(unsupported=sorted(missing), problems=[f"the system does not support {sorted(missing)}"])
             return rec
-        creds, replies, notes, helped = {}, {}, {}, []
+        creds, replies, notes, helped, givers = {}, {}, {}, [], {s["helpers_of"] for s in task["steps"] if "helpers_of" in s}
 
-        def session(name: str, cred: str, brief: str, after=None) -> dict:
-            s = agent(system, model, cred, brief, after, code)
-            rec["sessions"].append({"agent": name, **s})
+        def session(name: str, cred: str, brief, after=None, other: str | None = None) -> dict:
+            if callable(brief):
+                brief = brief(rec["sessions"])
+            s = agent(system, other or model, cred, brief + (HELP if name in givers else ""), after, code)
+            rec["sessions"].append({"agent": name, "model": other or model, **s})
             return s
 
         def start(step: dict) -> None:
@@ -293,7 +267,9 @@ def play(task: dict, make, model: str) -> dict:
                 creds[new] = system.succeed(step["successor"])
                 if hasattr(system, "renamed"):
                     system.renamed(step["successor"], new)
-                replies[new] = session(new, creds[new], step["brief"], step.get("stop_after"))["reply"]
+                replies[new] = session(new, creds[new], step["brief"], step.get("stop_after"), step.get("model"))["reply"]
+            elif "adopt" in step:
+                system.adopt(step["adopt"])
             elif "end" in step:
                 system.end(step["end"])
             elif "helpers_of" in step:
@@ -334,7 +310,7 @@ def play(task: dict, make, model: str) -> dict:
 
 
 def tasks(which: str) -> dict[str, dict]:
-    path = HERE / "practice.py" if which == "practice" else STUDY / "held/tasks.py"
+    path = STUDY / "held/tasks.py" if which == "held" else HERE / f"{which}.py"
     return {t["id"]: t for t in load(f"tasks_{which}", path).TASKS}
 
 
@@ -358,7 +334,8 @@ def frozen(which: str) -> str:
     files = [HERE / n for n in ("RULES.md", "PROTOCOL.md", "run.py", "adamant/__init__.py", "adamant/machine.py", "adamant/relay.py")] + [GUIDE, CLAUDE]
     build = Path(os.environ.get("ADAMANT_BUILD") or ROOT / "target/adamant")
     files += [build / "BOOTAA64.EFI"] + sorted(p for s in ("conventional", "rival") for p in SYSTEMS[s].parent.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
-    files += [HERE / "practice.py"] if which == "practice" else [STUDY / "held/tasks.py"]
+    files += [STUDY / "rival/rival"]
+    files += [HERE / f"{which}.py"] if which != "held" else [STUDY / "held/tasks.py", STUDY / "held/reference.py"]
     return "".join(f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {str(f).replace(str(HOME), '~')}\n" for f in files if f.is_file())
 
 
@@ -370,8 +347,11 @@ def run(a) -> int:
         raise SystemExit("something changed after FROZEN.txt. Nothing started.")
     ts, out = tasks(a.set), STUDY / "runs" / a.set
     out.mkdir(parents=True, exist_ok=True)
-    make = {n: load(f"system_{n}", SYSTEMS[n]).System for n in a.systems}
-    jobs = [(t, s, m, r) for r in a.reps for t in (a.tasks or ts) for m in a.models for s in a.systems if not (out / f"{t}-{s}-{m}-{r}.json").exists()]
+    if a.set == "experiments":      # each task names the ways that it compares; they are systems of its own
+        make = {n: v for t in ts.values() for n, v in t["ways"].items()}
+    else:
+        make = {n: load(f"system_{n}", SYSTEMS[n]).System for n in a.systems}
+    jobs = [(t, s, m, r) for r in a.reps for t in (a.tasks or ts) for m in a.models for s in (ts[t]["ways"] if a.set == "experiments" else a.systems) if not (out / f"{t}-{s}-{m}-{r}.json").exists()]
     random.Random(7).shuffle(jobs)
     jobs.sort(key=lambda j: j[3])
     print(f"{len(jobs)} runs; ${spent(records(a.set)):.2f} at list prices so far", flush=True)
@@ -384,7 +364,7 @@ def run(a) -> int:
             halt(f"${now:.2f} at list prices is over the {a.most:.0f} of this batch")
         if stop.is_set():
             return
-        rec = {"task": t, "family": ts[t]["family"], "system": s, "model": m, "rep": rep, "at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"), **play(ts[t], make[s], m)}
+        rec = {"task": t, "family": ts[t]["family"], "system": s, "model": m, "rep": rep, "at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"), **play(ts[t]["by"][s] if "by" in ts[t] else ts[t], make[s], m)}
         f = out / f"{t}-{s}-{m}-{rep}.json"
         if "set_aside" in rec or "broken" in rec:
             f = STUDY / "aside" / f"{int(time.time())}-{f.name}"
@@ -403,7 +383,7 @@ def run(a) -> int:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("do", choices=["plan", "run", "score", "freeze"])
-    ap.add_argument("set", choices=["practice", "held"])
+    ap.add_argument("set", choices=["practice", "held", "experiments"])
     many = lambda s: s.split(",")
     ap.add_argument("--tasks", type=many)
     ap.add_argument("--systems", type=many, default=list(SYSTEMS))

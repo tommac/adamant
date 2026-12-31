@@ -105,7 +105,7 @@ fn br_copy(Os Bytes)->Os:
   (@wrlog (@wdrafts (@restore_rt (@wlive (@w (@w (@w (@wb (@wb $0 176 (@zeros 32)) 1648 (@zeros 512)) 32 3) 1000 0) 256 0) $1) $1) b"") (@refusals_new))
 ; Such a copy with the drafts of its caller in its volume, as a commit would do it; the volume is empty when there is no room.
 fn br_settle(Os)->Os:
-  (let ((me (@r $0 976)) (d (.2 $0))) (if (| (! (@in_copy $0)) (== (bytes_len d) 0)) $0 (@wdrafts (@wlive $0 (@dr_apply (.1 $0) d me)) b"")))
+  (let ((me (@r $0 976)) (d (.2 $0))) (if (| (! (@in_copy $0)) (== (bytes_len d) 0)) $0 (@wdrafts (@wlive $0 (@vp_join (@dr_apply (@sl (.1 $0) 0 61696) (.1 $0) d me))) b"")))
 ; The copy that task $1 works on when its changes are $2, or one with an empty volume: there is no committed volume, or no room.
 fn br_view(Os I Bytes Au)->Os ? (@tends $0 $1 $3):
   (let ((v (@its_put (@running $0) $2 0 -1))) (if (== (bytes_len v) 0) (@w (@wlive $0 b"") 32 3) (@br_copy (@br_as $0 $1 $3) v)))

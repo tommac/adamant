@@ -1,0 +1,562 @@
+!bf2p judge
+; What an act asks for, and whether it may happen in a given state. Pure, so that it can be asked again whenever the log has moved.
+!use "sha.bf" (@sha256)
+!use "rules.bf" (@file @under @allowed @covered @fits @bind)
+!use "text.bf" *
+!use "world.bf" *
+
+!rec Ed(name:S old:S new:S)
+; w: name -> JSON text or null. fm: what single names rest on; fl, if fs: what everything else rests on. base: what kept acts among it were made from.
+!rec Req(w:{S Bytes} ed:[Ed] o:[Bytes] g:[Bytes] e:[S] v:[Bytes] fm:{S [S]} fl:[S] fs:B use:[S] base:[Dep] note:S why:S bad:[S])
+; hard: can't happen. soft: happens if it is sent again, now that the session has been told. told, seen: what the refusal tells.
+!rec Plan(hard:[S] soft:[S] told:[S] seen:[Dep] w:{S Bytes} o:[S] g:[S] e:[S] keys:[S] same:[S] bound:I)
+; One value to publish or to show: its name, the module's text, the call, and the key under which the result is remembered.
+!rec Val(name:S code:S src:S call:S key:S)
+
+!fn jnull()->Bytes
+  ret b"6e756c6c"
+!fn lit(Bytes)->Bytes
+  ret (if (== $0 (@jnull)) $0 (@by (@q (@dec $0))))
+!fn w_of({S Bytes} KV)->{S Bytes}
+  ret (map_put $0 (@clean (.0 $1)) (@lit (.1 $1)))
+!fn pair([Ed] Bytes S)->[Ed]
+  %l = (@items $1)
+  ret (list_push $0 (if (== (list_len %l) 0) (mk Ed $2 (@gets $1 "old") (@gets $1 "new")) (mk Ed $2 (@dec (get_or %l 0 b"")) (@dec (get_or %l 1 b"")))))
+!fn is_pair(Bytes)->B
+  %a = (@at (get_or (@items $0) 0 b"") 0)
+  ret (| (== %a 34) (== (@at (@open $0) 0) 123))
+!fn ed_of([Ed] KV)->[Ed]
+  %n = (@clean (.0 $1))
+  ret (if (@is_pair (.1 $1)) (@pair $0 (.1 $1) %n) (fold (@items (.1 $1)) $0 @pair %n))
+!fn known([S] KV)->[S]
+  ret (case (.0 $1) (("write" "edit" "order" "give" "end" "values" "from" "use" "note" "why" "keep") $0) (_ (list_push $0 (@cat (list S "there is no field " (@q (.0 $1)) " here")))))
+; one object stands for a list of one
+!fn objs(Bytes)->[Bytes]
+  %b = (@open $0)
+  ret (if (== (@at %b 0) 123) (list Bytes %b) (@items %b))
+!fn fm_of({S [S]} KV)->{S [S]}
+  ret (map_put $0 (@hash_star (@clean (.0 $1))) (map (map (@many (.1 $1)) @clean) @hash_star))
+!fn is_list(Bytes)->B
+  ret (if (| (== $0 b"") (== $0 (@jnull))) false (!= (@at (@open $0) 0) 123))
+!fn parse(Bytes)->Req
+  ret (mk Req (fold (@fields (@get $0 "write")) (map_new S Bytes) @w_of) (fold (@fields (@get $0 "edit")) (list_new Ed) @ed_of) (@objs (@get $0 "order")) (@objs (@get $0 "give"))
+    (@getl $0 "end") (@objs (@get $0 "values")) (fold (@fields (@get $0 "from")) (map_new S [S]) @fm_of) (if (@is_list (@get $0 "from")) (map (@getl $0 "from") @clean) (list_new S)) (@is_list (@get $0 "from")) (@getl $0 "use") (list_new Dep) (@gets $0 "note") (@gets $0 "why") (fold (@fields $0) (list_new S) @known))
+!fn q_w(S {S Bytes})->S
+  ret (@cat (list S (@q $0) ":" (@bs (get_or $1 $0 (@jnull)))))
+!fn q_map({S Bytes})->S
+  ret (@cat (list S "{" (@join (map (map_keys $0) @q_w $0) ",") "}"))
+!fn ed_name([S] Ed)->[S]
+  ret (@add $0 $1.name)
+!fn for_name(Ed S)->B
+  ret (== $0.name $1)
+!fn q_pair(Ed)->S
+  ret (@cat (list S "[" (@q $0.old) "," (@q $0.new) "]"))
+!fn q_ed(S [Ed])->S
+  ret (@cat (list S (@q $0) ":[" (@join (map (filter $1 @for_name $0) @q_pair) ",") "]"))
+!fn list_of([Bytes])->S
+  ret (@cat (list S "[" (@join (map $0 @bs) ",") "]"))
+!fn q_fm(S {S [S]})->S
+  ret (@cat (list S (@q $0) ":" (@qs (get_or $1 $0 (list_new S)))))
+!fn fm_text({S [S]})->S
+  ret (@cat (list S "{" (@join (map (map_keys $0) @q_fm $0) ",") "}"))
+; the request as it is kept, in the form in which it can be sent
+!fn unparse(Req)->S
+  %f = (list S (if (== (map_len $0.w) 0) "" (str_concat "\"write\":" (@q_map $0.w)))
+    (if (== (list_len $0.ed) 0) "" (@cat (list S "\"edit\":{" (@join (map (fold $0.ed (list_new S) @ed_name) @q_ed $0.ed) ",") "}")))
+    (if (== (list_len $0.o) 0) "" (str_concat "\"order\":" (@list_of $0.o))) (if (== (list_len $0.g) 0) "" (str_concat "\"give\":" (@list_of $0.g)))
+    (if (== (list_len $0.e) 0) "" (str_concat "\"end\":" (@qs $0.e))) (if (== (list_len $0.v) 0) "" (str_concat "\"values\":" (@list_of $0.v)))
+    (if (> (map_len $0.fm) 0) (str_concat "\"from\":" (@fm_text $0.fm)) (if $0.fs (str_concat "\"from\":" (@qs $0.fl)) "")) (if (== $0.note "") "" (str_concat "\"note\":" (@q $0.note))) (if (== $0.why "") "" (str_concat "\"why\":" (@q $0.why))))
+  ret (@cat (list S "{" (@join (filter %f @filled) ",") "}"))
+
+; ---- kept acts that are used again ----
+!fn put_w({S Bytes} S {S Bytes})->{S Bytes}
+  ret (map_put $0 $1 (get_or $2 $1 (@jnull)))
+!fn clash([S] S {S Bytes} S)->[S]
+  ret (match (map_get $2 $1) ((_) $0) ((_) (list_push $0 (@cat (list S $1 " is written by " $3 " and by another act that you use")))))
+; A generic function can't be imported, so `nth` and `last` stand here again.
+!fn nth(['0] I ['0])->['0]
+  ret (match (list_get $2 $1) ((_) $0) ((x) (list_push $0 x)))
+!fn last(['0] I)->['0]
+  ret (fold (range (if (> (list_len $0) $1) (ssub (list_len $0) $1) 0) (if (> (list_len $0) $1) $1 (list_len $0))) (list_new '0) @nth $0)
+!fn ap(['0] '0)->['0]
+  ret (list_push $0 $1)
+!fn app(['0] ['0])->['0]
+  ret (fold $1 $0 @ap)
+!fn d_name(Dep)->S
+  ret (.0 $0)
+; what the names of a kept act rest on: what it says, else all that its writer had read
+!fn fm_add({S [S]} S {S [S]} [S])->{S [S]}
+  ret (map_put $0 $1 (get_or $2 $1 $3))
+; adds the kept act $1
+!fn more(Req Kept)->Req
+  %k = (@parse $1.req)
+  %fm = (fold (fold %k.ed (map_keys %k.w) @ed_name) $0.fm @fm_add %k.fm (if %k.fs %k.fl (map $1.base @d_name)))
+  ret (upd $0 bad (fold (map_keys %k.w) $0.bad @clash $0.w $1.id) w (fold (map_keys %k.w) $0.w @put_w %k.w) ed (@app $0.ed %k.ed) o (@app $0.o %k.o) g (@app $0.g %k.g) e (@app $0.e %k.e) v (@app $0.v %k.v)
+    fm %fm base (@app $0.base $1.base) note (if (== $0.note "") %k.note $0.note) why (if (== $0.why "") %k.why $0.why))
+!fn use(Req S St)->Req
+  ret (match (@kept $2 $1) ((_) (upd $0 bad (list_push $0.bad (str_concat "no act is kept as " $1))))
+    ((k) (if (== (@line (getf Kept by k) $2.me) false) (upd $0 bad (list_push $0.bad (str_concat $1 " was kept by somebody who doesn't work for you")))
+      (if (> (getf Kept used k) 0) (upd $0 bad (list_push $0.bad (@cat (list S $1 " was done already, in r" (@n2s (getf Kept used k)))))) (@more $0 k)))))
+!fn not_in(Ed {S Bytes})->B
+  ret (match (map_get $1 $0.name) ((_) true) ((_) false))
+!fn or_old([Bytes] [Bytes])->[Bytes]
+  ret (if (== (list_len $0) 0) $1 $0)
+; What the arguments of `do` ask for, with the kept acts that they name. What is sent now stands over what was kept.
+!fn asked(St Bytes)->Req
+  %n = (@parse $1)
+  %z = (mk Req (map_new S Bytes) (list_new Ed) (list_new Bytes) (list_new Bytes) (list_new S) (list_new Bytes) (map_new S [S]) (list_new S) false (list_new S) (list_new Dep) "" "" (list_new S))
+  %k = (fold %n.use %z @use $0)
+  ret (if (== (list_len %n.use) 0) %n
+    (mk Req (fold (map_keys %n.w) %k.w @put_w %n.w) (@app (filter %k.ed @not_in %n.w) %n.ed) (@or_old %n.o %k.o) (@or_old %n.g %k.g) (@app %k.e %n.e) (@or_old %n.v %k.v)
+      (if %n.fs (map_new S [S]) (fold (map_keys %n.fm) %k.fm @fm_add %n.fm (list_new S))) %n.fl %n.fs %n.use %k.base (if (== %n.note "") %k.note %n.note) (if (== %n.why "") %k.why %n.why) (@app %n.bad %k.bad)))
+
+; ---- texts ----
+!fn hard(Plan S)->Plan
+  ret (upd $0 hard (list_push $0.hard $1))
+!fn soft(Plan S S)->Plan
+  ret (upd $0 soft (list_push $0.soft $1) told (list_push $0.told $2))
+!fn text_in({S Bytes} S St)->S
+  %c = (@cur $2 $1)
+  ret (match (map_get $0 $1) ((_) (if %c.live %c.text "")) ((b) (@dec b)))
+!fn edit(Plan Ed St)->Plan
+  %t = (@text_in $0.w $1.name $2)
+  %b = (@by %t)
+  %o = (@by $1.old)
+  %p = (if (== $1.old "") (bytes_len %b) (@pos %b %o 0))
+  ret (if (< %p 0) (@hard $0 (@cat (list S $1.name ": the text to replace is not in it: " (@q (@short $1.old 120)))))
+    (if (if (== $1.old "") false (>= (@pos %b %o (sadd %p 1)) 0)) (@hard $0 (@cat (list S $1.name ": the text to replace is in it more than once, so give more of it: " (@q (@short $1.old 120)))))
+      (upd $0 w (map_put $0.w $1.name (@by (@q (@cat (list S (@bs (@sl %b 0 %p)) $1.new (@bs (@sl %b (sadd %p (bytes_len %o)) (bytes_len %b)))))))))))
+!fn no_plan({S Bytes})->Plan
+  ret (mk Plan (list_new S) (list_new S) (list_new S) (list_new Dep) $0 (list_new S) (list_new S) (list_new S) (list_new S) (list_new S) 0)
+!fn is_code(S)->B
+  ret (if (@under $0 "/code/") (== (match (str_slice $0 (ssub (str_len $0) 4) (str_len $0)) ((_) "") ((s) s)) ".bfc") false)
+!fn print(S)->S
+  ret (@hex16 (@sum 7 (@by $0)))
+
+; ---- did a module lose a requirement? ----
+!fn plus_byte(Bytes I)->Bytes
+  ret (@bc $0 (u8_list_to_bytes (list I $1)))
+; the source without comments
+!fn bare1(Bytes I Bytes)->Bytes ~ (ssub (bytes_len $0) $1)
+  ret (match (byte_at $0 $1) ((_) $2)
+    ((c) (if (== c 59) (let ((e (@idx $0 $1 10))) (if (<= e $1) $2 (@bare1 $0 e $2)))
+      (if (== c 34) (let ((e (@sq $0 (sadd $1 1)))) (if (<= e $1) $2 (@bare1 $0 e (@bc $2 (@sl $0 $1 e))))) (@bare1 $0 (sadd $1 1) (@plus_byte $2 c))))))
+!fn dep_step((* I B) I)->(* I B)
+  ret (if (== $1 34) (tup (.0 $0) (== (.1 $0) false)) (if (.1 $0) $0 (tup (if (== $1 40) (sadd (.0 $0) 1) (if (== $1 41) (ssub (.0 $0) 1) (.0 $0))) false)))
+!fn one_blank((* Bytes B) I)->(* Bytes B)
+  ret (if (<= $1 32) (tup (.0 $0) true) (tup (@bc (if (& (.1 $0) (> (bytes_len (.0 $0)) 0)) (@bc (.0 $0) b"20") (.0 $0)) (u8_list_to_bytes (list I $1))) false))
+!fn squeeze(S)->S
+  ret (@bs (.0 (fold (@by $0) (tup b"" false) @one_blank)))
+!fn name_end(Bytes I)->I ~ (ssub (bytes_len $0) $1)
+  ret (match (byte_at $0 $1) ((_) $1) ((c) (if (| (<= c 32) (== c 40) (== c 91) (== c 58) (== c 61)) $1 (@name_end $0 (sadd $1 1)))))
+; "fn price" for "fn price(I)->I:...", also in prefix form
+!fn title(S)->S
+  %b = (@by $0)
+  %i = (if (== (@at %b 0) 33) 1 0)
+  %j = (@name_end %b %i)
+  %k = (@ws %b %j)
+  ret (@cat (list S (@bs (@sl %b %i %j)) " " (@bs (@sl %b %k (@name_end %b %k)))))
+!type Ds = (* {S S} S I)
+!fn close(Ds)->{S S}
+  ret (if (== (.1 $0) "") (.0 $0) (map_put (.0 $0) (@title (.1 $0)) (@squeeze (.1 $0))))
+!fn ds_step(Ds S)->Ds
+  %c = (@at (@by $1) 0)
+  %d = (sadd (.2 $0) (.0 (fold (@by $1) (tup 0 false) @dep_step)))
+  ret (if (& (== (.2 $0) 0) (| (== %c 33) (& (>= (@low %c) 97) (<= (@low %c) 122)))) (tup (@close $0) $1 %d) (tup (.0 $0) (@cat (list S (.1 $0) "\n" $1)) %d))
+; the declarations of a module by title, without comments and layout
+!fn decls(S)->{S S}
+  ret (@close (fold (@split (@bs (@bare1 (@by $0) 0 b"")) 10) (tup (map_new S S) "" 0) @ds_step))
+!fn head1(Bytes I I)->I ~ (ssub (bytes_len $0) $1)
+  ret (match (byte_at $0 $1) ((_) $1)
+    ((c) (if (& (== $2 0) (| (== c 58) (== c 61))) $1 (@head1 $0 (sadd $1 1) (if (== c 40) (sadd $2 1) (if (== c 41) (ssub $2 1) $2))))))
+; signature and contract of a function
+!fn header(S)->S
+  %b = (@by $0)
+  %r = (@pos %b (@by " ret ") 0)
+  %p = (@pos %b (@by " %") 0)
+  ret (@bs (if (== (@at %b 0) 33) (@sl %b 0 (if (& (>= %p 0) (| (< %p %r) (< %r 0))) %p (if (< %r 0) (bytes_len %b) %r))) (@sl %b 0 (@head1 %b 0 0))))
+!fn refs1(Bytes I [S])->[S] ~ (ssub (bytes_len $0) $1)
+  %a = (@idx $0 $1 64)
+  %e = (@ref_end $0 (sadd %a 1))
+  ret (if (>= %a (bytes_len $0)) $2 (@refs1 $0 %e (@add $2 (str_concat "fn " (@bs (@sl $0 (sadd %a 1) %e))))))
+!fn ref_end(Bytes I)->I ~ (ssub (bytes_len $0) $1)
+  ret (match (byte_at $0 $1) ((_) $1) ((c) (if (| (<= c 32) (== c 41) (== c 40)) $1 (@ref_end $0 (sadd $1 1)))))
+!fn wider([S] I {S S})->[S]
+  ret (fold $0 $0 @reach2 $2)
+!fn reach2([S] S {S S})->[S]
+  ret (@addl $0 (@refs1 (@by (get_or $2 $1 "")) 0 (list_new S)))
+!fn is_test(S)->B
+  ret (@under $0 "test ")
+!fn lost([S] S {S S} {S S})->[S]
+  ret (if (== (get_or $2 $1 "") (get_or $3 $1 "")) $0 (list_push $0 (str_concat $1 (match (map_get $3 $1) ((_) " is gone") ((_) " was changed")))))
+!fn is_not(S S)->B
+  ret (!= $0 $1)
+; What the module $1 no longer asks of the function $2 that $0 did, or "": its tests, its signature and contract, and the functions that the contract calls.
+!fn weaker(S S S)->S
+  %a = (@decls $0)
+  %b = (@decls $1)
+  %f = (str_concat "fn " $2)
+  %h = (@header (get_or %a %f ""))
+  %help = (filter (fold (range 0 6) (@refs1 (@by %h) 0 (list_new S)) @wider %a) @is_not %f)
+  %l = (fold %help (fold (filter (map_keys %a) @is_test) (list_new S) @lost %a %b) @lost %a %b)
+  ret (@join (if (== %h (@header (get_or %b %f ""))) %l (list_push %l (@cat (list S "signature or contract was " %h)))) "; ")
+
+; ---- has something changed that the act rests on? ----
+!fn same_to([S] [S] I)->I ~ (ssub (list_len $0) $2)
+  ret (match (list_get $0 $2) ((_) $2) ((x) (if (== (get_or $1 $2 (str_concat x "-")) x) (@same_to $0 $1 (sadd $2 1)) $2)))
+!fn rev_step([S] I [S])->[S]
+  ret (@nth $0 (ssub (ssub (list_len $2) $1) 1) $2)
+!fn reverse([S])->[S]
+  ret (fold (range 0 (list_len $0)) (list_new S) @rev_step $0)
+!fn cutlines([S] I I)->S
+  ret (@join (fold (range $1 (if (> $2 $1) (ssub $2 $1) 0)) (list_new S) @nth $0) "\n")
+; the lines in which $1 differs from $0, and what stood there before
+!fn diff(S S)->S
+  %a = (@split $0 10)
+  %b = (@split $1 10)
+  %p = (@same_to %a %b 0)
+  %q = (@same_to (@reverse %a) (@reverse %b) 0)
+  %s = (if (> (sadd %p %q) (list_len %a)) (ssub (list_len %a) %p) (if (> (sadd %p %q) (list_len %b)) (ssub (list_len %b) %p) %q))
+  ret (@cat (list S "from line " (@n2s (sadd %p 1)) " now:\n" (@short (@cutlines %b %p (ssub (list_len %b) %s)) 3000) "\nbefore:\n" (@short (@cutlines %a %p (ssub (list_len %a) %s)) 1000)))
+!fn fence(S S S)->S
+  %b = (@by $2)
+  ret (@cat (list S "<" $0 " " $1 ">\n" $2 (if (== (@at %b (ssub (bytes_len %b) 1)) 10) "" "\n(no line break at the end)\n") "</" $0 ">"))
+; short enough to stand quoted behind its name: at most one line break, at its end, and nothing that a quotation would change
+!fn one_line(S)->B
+  %b = (@by $0)
+  ret (if (> (bytes_len %b) 300) false (& (>= (@idx %b 0 10) (ssub (bytes_len %b) 1)) (< (@pos %b b"22" 0) 0) (< (@pos %b b"5c" 0) 0)))
+; the lines of $1 that differ from $0, or "" if they are many
+!fn now_lines(S S)->S
+  %a = (@split $0 10)
+  %b = (@split $1 10)
+  %p = (@same_to %a %b 0)
+  %q = (@same_to (@reverse %a) (@reverse %b) 0)
+  %n = (ssub (ssub (list_len %b) %p) %q)
+  %t = (@cutlines %b %p (sadd %p %n))
+  ret (if (| (<= %n 0) (> (str_len %t) 400)) "" (@cat (list S "from line " (@n2s (sadd %p 1)) ": " (@q %t))))
+!fn moved(St S I)->S
+  %o = (@as_of $0 $1 $2)
+  %n = (@cur $0 $1)
+  %h = (@cat (list S $1 " r" (@n2s $2) " -> r" (@n2s %n.n) " by " %n.by))
+  ret (if (== %n.n 0) (match (@order $0 $1) ((some o) (@o_line o)) (none $1)) (if (== %n.live false) (@cat (list S %h ": deleted")) (if (& (@one_line %o.text) (@one_line %n.text)) (@cat (list S %h ": " (if %o.live (@q %o.text) "nothing") " -> " (@q %n.text)))
+    (@fence $0.mark %h (@diff %o.text %n.text)))))
+; $3: the version comes from a kept act and not from what this session has read
+!fn check_dep(Plan Dep St B)->Plan
+  %n = (.0 $1)
+  %c = (@ver $2 %n)
+  %t = (@cat (list S %n "@" (@n2s %c)))
+  ret (if (| (== (@changed $2 %n (.1 $1)) false) (@told $2 $0 %t)) $0 (upd (@soft $0 (@cat (list S (if $3 "changed since this act was written: " "changed since you read it: ") (@moved $2 %n (.1 $1)))) %t) seen (list_push $0.seen (tup %n %c))))
+!fn told(St Plan S)->B
+  ret (if (get_or $0.told $2 false) true (@has $1.told $2))
+; a text that would be replaced has to be known
+!fn check_target(Plan S St [S])->Plan
+  %c = (@cur $2 $1)
+  %s = (get_or $2.seen $1 -1)
+  ret (if (| (== %c.live false) (>= %s 0) (@told $2 $0 (@cat (list S $1 "@" (@n2s %c.n)))) (== (@has $3 $1) false)) $0
+    (let ((h (@cat (list S $1 " r" (@n2s %c.n) " by " %c.by))))
+      (if (> (str_len %c.text) 6000) (@hard $0 (@cat (list S h " would be replaced and you have not read it: look at it first, or use edit")))
+        (upd (@soft $0 (@cat (list S "you would replace a text that you have not read: " (if (@one_line %c.text) (@cat (list S h ": " (@q %c.text))) (@fence $2.mark h %c.text)))) (@cat (list S $1 "@" (@n2s %c.n)))) seen (list_push $0.seen (tup $1 %c.n))))))
+; what the session has read, but not what it wrote itself
+!fn read_dep([Dep] S St)->[Dep]
+  %v = (get_or $2.seen $1 0)
+  ret (if (get_or $2.told (@cat (list S "=" $1 "@" (@n2s %v))) false) $0 (list_push $0 (tup $1 %v)))
+!fn from_dep([Dep] S St)->[Dep]
+  ret (if (@has (map $0 @d_name) $1) $0 (list_push $0 (tup $1 (get_or $2.seen $1 (@ver $2 $1)))))
+!fn fm_names([S] S {S [S]})->[S]
+  ret (@addl $0 (get_or $2 $1 (list_new S)))
+; all names that the act is said to rest on
+!fn rests(Req)->[S]
+  ret (fold (map_keys $0.fm) $0.fl @fm_names $0.fm)
+; "text/a" as "text/*" gives "a"
+!fn star(S S)->O<S>
+  %l = (@split $0 42)
+  %a = (get_or %l 0 "")
+  %z = (get_or %l 1 "")
+  %b = (@by $1)
+  %m = (ssub (bytes_len %b) (str_len %z))
+  ret (if (| (!= (list_len %l) 2) (< %m (str_len %a)) (== (@under $1 %a) false)) none (if (== (@sl %b %m (bytes_len %b)) (@by %z)) (some (@bs (@sl %b (str_len %a) %m))) none))
+!fn put_star(S S)->S
+  ret (@join (@split $0 42) $1)
+!fn fits_any(B S S)->B
+  ret (if $0 true (match (@star $2 $1) ((some m) true) (none false)))
+!fn wide1({S [S]} S S [S])->{S [S]}
+  ret (match (@star $2 $1) ((some m) (map_put $0 $1 (map $3 @put_star m))) (none $0))
+!fn has_star(S)->B
+  ret (> (list_len (@split $0 42)) 1)
+!fn wide({S [S]} S {S [S]} [S])->{S [S]}
+  ret (if (& (@has_star $1) (fold $3 false @fits_any $1)) (fold $3 $0 @wide1 $1 (get_or $2 $1 (list_new S))) (map_put $0 $1 (get_or $2 $1 (list_new S))))
+!fn no_star(S)->B
+  ret (== (@has_star $0) false)
+; a source "stock/*" is every name that begins so
+!fn all_below([S] S [S])->[S]
+  %l = (@split $1 42)
+  ret (if (& (== (list_len %l) 2) (== (get_or %l 1 "") "")) (let ((m (filter $2 @under (get_or %l 0 "")))) (if (== (list_len m) 0) (@add $0 $1) (@addl $0 m))) (@add $0 $1))
+!fn below_in({S [S]} S {S [S]} [S])->{S [S]}
+  ret (map_put $0 $1 (fold (get_or $2 $1 (list_new S)) (list_new S) @all_below $3))
+!fn hash_star(S)->S
+  ret (@join (@split $0 35) "*")
+; `from` with its patterns filled in, for the names $1 that the act writes: {"word/de/*": ["text/*"]} pairs what differs in the same place. "*" goes first, a full name overrules it.
+!fn widen(Req [S] St)->Req
+  %k = (map_keys $0.fm)
+  %a = (fold (filter %k @no_star) (fold (filter %k @has_star) (map_new S [S]) @wide $0.fm $1) @wide $0.fm $1)
+  %n = (@names $2)
+  ret (upd $0 fm (fold (map_keys %a) (map_new S [S]) @below_in %a %n) fl (fold $0.fl (list_new S) @all_below %n))
+!fn no_source(S {S Bytes} St)->B
+  ret (if (> (@ver $2 $0) 0) false (match (map_get $1 $0) ((_) true) ((_) false)))
+!fn known_target([S] S St)->[S]
+  ret (match (map_get $2.seen $1) ((_) $0) ((_) (@add $0 $1)))
+; everything the act rests on, in the versions that this session knows, and the texts that it replaces
+!fn deps(St Req [S])->[Dep]
+  %r = (@rests $1)
+  ret (fold (fold $2 (list_new S) @known_target $0) (if (| $1.fs (> (list_len %r) 0)) (fold %r (list_new Dep) @from_dep $0) (fold (map_keys $0.seen) (list_new Dep) @read_dep $0)) @from_dep $0)
+; for the record: what each written name rests on, as far as somebody said so
+!fn said_from({S [S]} S Req)->{S [S]}
+  ret (match (map_get $2.fm $1) ((some l) (map_put $0 $1 l)) (none (if $2.fs (map_put $0 $1 $2.fl) $0)))
+!fn from_text(Req [S])->S
+  ret (@fm_text (fold $1 (map_new S [S]) @said_from $0))
+!fn now({S I} Dep St)->{S I}
+  ret (map_put $0 (.0 $1) (@ver $2 (.0 $1)))
+!fn as_dep(S {S I})->Dep
+  ret (tup $0 (get_or $1 $0 0))
+!fn vals_code([Dep] Val St)->[Dep]
+  %c = (@cur $2 $1.code)
+  ret (if (== %c.n 0) $0 (list_push $0 (tup $1.code %c.n)))
+; the same with the versions of now, for the record
+!fn basis(St Req [S] [Val])->[Dep]
+  %m = (fold (fold $3 (@app (@deps $0 $1 $2) $1.base) @vals_code $0) (map_new S I) @now $0)
+  ret (map (map_keys %m) @as_dep %m)
+
+; ---- orders and helpers ----
+; What is bound with $1 more. The strict gate has proven that `bind` never passes the allowance $2.
+!fn binding(I I I)->I
+  ret (match (@bind $0 $1 $2) ((_) $0) ((n) n))
+!fn no_bind(I I I)->B
+  ret (match (@bind $0 $1 $2) ((_) true) ((_) false))
+!fn o_line(Ord)->S
+  ret (@cat (list S $0.id " " (@n2s $0.amount) " to " $0.to " for " (@q $0.why) " by " $0.by " in r" (@n2s $0.n) ", " $0.state))
+!fn out_to(Ord S)->B
+  ret (& (== $0.to $1) (!= $0.state "void"))
+!fn twin(Ord I S S)->B
+  ret (& (== $0.amount $1) (== (@plain $0.why) $2) (@line $0.by $3))
+!fn untold(Ord St Plan)->B
+  ret (== (@told $1 $2 $0.id) false)
+!fn o_key(Ord)->S
+  ret $0.id
+; the key of a recipient by its key or its name
+!fn recipient(St S)->S
+  ret (match (map_get $0.rcp $1) ((_) (fold (map_keys $0.rcp) $1 @rcp_step $0 (@plain $1))) ((_) $1))
+!fn rcp_step(S S St S)->S
+  ret (if (== (@plain (get_or $2.rcp $1 "")) $3) $1 $0)
+!fn check_order(Plan Bytes St Node)->Plan
+  %to = (@recipient $2 (@gets $1 "to"))
+  %a = (match (@int (@get $1 "amount")) ((_) -1) ((n) n))
+  %w = (@gets $1 "for")
+  %out = (filter $2.ords @out_to %to)
+  %twins = (filter %out @twin %a (@plain %w) $3.id)
+  %new = (filter %out @untold $2 $0)
+  %left = (ssub $3.total $0.bound)
+  %me = (@cat (list S "order of " (@gets $1 "amount") " from " (@q %to) ": "))
+  %rec = (@cat (list S "[\"o" (@n2s (sadd (sadd (list_len $2.ords) (list_len $0.o)) 1)) "\"," (@q %to) "," (@n2s %a) "," (@q %w) "]"))
+  ret (if (== (@has $3.to %to) false) (@hard $0 (@cat (list S %me (if (== (list_len $3.to) 0) "you may not order" (str_concat "you may order only from " (@join $3.to ", "))))))
+    (if (<= %a 0) (@hard $0 (str_concat %me "the amount has to be a whole number above 0"))
+      (if (== (@plain %w) "") (@hard $0 (str_concat %me "say in `for` what it is for; that is how a repeated order is recognised"))
+        (match (list_get %twins 0)
+          ((some o) (upd $0 same (list_push $0.same (@cat (list S "NOT ordered again: " (@o_line o) ". If one more is wanted, its `for` has to say how it differs"))) told (@add $0.told (getf Ord id o))))
+          (none (if (| (== (@fits %a $3.max %left) false) (@no_bind $0.bound %a $3.total)) (@hard $0 (@cat (list S %me "at most " (@n2s $3.max) " for one order, and " (@n2s (if (< %left 0) 0 %left)) " is left")))
+            (if (@has (map $0.o @o_what) (@o_what %rec)) (@hard $0 (str_concat %me "it stands here twice; if both are meant, let `for` say how they differ"))
+              (let ((p (upd $0 o (list_push $0.o %rec) bound (@binding $0.bound %a $3.total))))
+                (if (== (list_len %new) 0) p
+                  (upd (@soft p (@cat (list S "orders from " %to " that you have not been told of: " (@join (map (@last %new 12) @o_line) "; ") ". `unknown` means that nobody can say whether it arrived: ordering again could buy it twice")) "") told (@addl (getf Plan told p) (map %new @o_key))))))))))))
+!fn o_what(S)->S
+  %l = (@items (@by $0))
+  ret (@cat (list S (@dec (get_or %l 1 b"")) " " (@dec (get_or %l 2 b"")) " " (@plain (@dec (get_or %l 3 b"")))))
+!fn uncovered(S [S])->B
+  ret (== (@covered $0 $1) false)
+!fn unlisted(S [S])->B
+  ret (== (@has $1 $0) false)
+!fn key_char(B I)->B
+  ret (if $0 (| (& (>= (@low $1) 97) (<= (@low $1) 122)) (& (>= $1 48) (<= $1 57)) (== $1 45) (== $1 95)) false)
+!fn check_give(Plan Bytes St Node)->Plan
+  %name = (@gets $1 "name")
+  %id = (@cat (list S $3.id "/" %name))
+  %old = (@node $2 %id)
+  %p = (map (@getl $1 "publish") @clean)
+  %or = (@get $1 "order")
+  %to = (map (@getl %or "to") @key_in $2)
+  %tot = (@geti %or "total")
+  %max = (if (== (@get %or "max") b"") (if (< %tot $3.max) %tot $3.max) (@geti %or "max"))
+  %bp = (filter %p @uncovered $3.pub)
+  %bt = (filter %to @unlisted $3.to)
+  %g = (@getb $1 "delegate")
+  %c = (@getb $1 "compute")
+  %left = (ssub $3.total $0.bound)
+  %no = (if (== $3.gives false) "you may not give access to others"
+    (if (if (| (== %name "") (> (str_len %name) 40)) true (== (fold (@by %name) true @key_char) false)) "a name has 1 to 40 letters, digits, - or _"
+      (if (> (list_len (@split %id 47)) 20) "helpers of helpers end after 20 levels" (if (| (!= %old.id "") (@has $0.keys %id)) "this name was given before; take another"
+        (if (> (list_len %bp) 0) (str_concat "you may not publish below " (@join %bp ", "))
+          (if (> (list_len %bt) 0) (str_concat "you may not order from " (@join %bt ", "))
+            (if (| (< %tot 0) (< %max 0) (> %max $3.max)) (@cat (list S "one order may be at most " (@n2s $3.max)))
+              (if (| (> %tot %left) (@no_bind $0.bound %tot $3.total)) (@cat (list S "a total of " (@n2s %tot) " is more than the " (@n2s %left) " that you have left"))
+                (if (& %c (== $3.comp false)) "you may not compute" "")))))))))
+  %rec = (@cat (list S "{\"id\":" (@q %id) ",\"key\":" (@q (@sha256 (@kid_key $2.secret %id (sadd $2.rev 1)))) ",\"p\":" (@qs %p) ",\"to\":" (@qs %to) ",\"max\":" (@n2s %max) ",\"tot\":" (@n2s %tot) ",\"g\":" (@qb %g) ",\"c\":" (@qb %c) ",\"why\":" (@q (@gets $1 "for")) "}"))
+  ret (if (!= %no "") (@hard $0 (@cat (list S "access for " (@q %name) ": " %no))) (upd $0 g (list_push $0.g %rec) keys (list_push $0.keys %id) bound (@binding $0.bound %tot $3.total)))
+!fn key_in(S St)->S
+  ret (@recipient $1 $0)
+!fn full(St S)->S
+  ret (if (@line $1 $0.me) $1 (@cat (list S $0.me "/" $1)))
+!fn check_end(Plan S St)->Plan
+  %n = (@node $2 $1)
+  ret (if (| (== %n.id "") (== $1 $2.me)) (@hard $0 (@cat (list S "you have given nobody access as " (@q $1)))) (if (> %n.end 0) (upd $0 same (list_push $0.same (str_concat $1 " had ended already"))) (upd $0 e (@add $0.e $1))))
+
+; ---- the judgement ----
+!fn val_put({S Bytes} Val St)->{S Bytes}
+  ret (map_put $0 $1.name (@by (@q (@dec (@by (get_or $2.vals $1.key ""))))))
+!fn val_bad(Plan Val St)->Plan
+  %r = (get_or $2.vals $1.key (@no_value $1))
+  ret (if (| (== %r "") (@under %r "E_")) (@hard $0 (@cat (list S $1.name ": " $1.call " gives no value: " %r))) $0)
+!fn right(Plan S Node)->Plan
+  ret (if (== (@good_name $1) false) (@hard $0 (str_concat "no name for something published: " (@q (@short $1 80))))
+    (if (@allowed $1 $2.pub) $0 (@hard $0 (@cat (list S $1 ": " (if (== (list_len $2.pub) 0) "you may not publish" (str_concat "you may publish only below " (@join $2.pub ", "))))))))
+; $3: what is stale. A stale text may be written again as it is: that says that it is still right.
+!fn same_w(Plan S St {S S})->Plan
+  %c = (@cur $2 $1)
+  %n = (get_or $0.w $1 (@jnull))
+  ret (if (if (== %n (@jnull)) (== %c.live false) (& %c.live (== (@dec %n) %c.text) (== (get_or $3 $1 "") ""))) (upd $0 w (map_del $0.w $1) same (list_push $0.same (str_concat $1 " is so already"))) $0)
+!fn base_name(S)->S
+  %l = (@split $0 47)
+  %f = (get_or %l (ssub (list_len %l) 1) "")
+  ret (match (str_slice %f 0 (ssub (str_len %f) 4)) ((_) "") ((s) s))
+; the verdict on a module begins with h: can't be published, s: only if it is sent again, o: fine
+!fn check_code(Plan S St)->Plan
+  %t = (@dec (get_or $0.w $1 (@jnull)))
+  %c = (@cur $2 $1)
+  %v = (get_or $2.code %t "")
+  %m = (match (str_slice %v 1 (str_len %v)) ((_) "") ((s) s))
+  %k = (str_concat "code " (@print %t))
+  %a = (if (@under %v "h") (@hard $0 (@cat (list S $1 ": " %m))) (if (& (@under %v "s") (== (@told $2 $0 %k) false)) (@soft $0 (@cat (list S $1 ": " %m)) %k) $0))
+  %w = (if %c.live (@weaker %c.text %t (@base_name $1)) "")
+  %r = (@cat (list S "req " $1 " " (@print %t)))
+  ret (if (| (== (@is_code $1) false) (== (get_or $0.w $1 (@jnull)) (@jnull))) $0
+    (if (| (== %w "") (@told $2 $0 %r)) %a (@soft %a (@cat (list S $1 " asks less than before, or something else. Only do so if whoever gave you the work wants that. " %w)) %r)))
+!fn v_name(Val)->S
+  ret $0.name
+!fn judge(St Req [Val])->Plan
+  %me = (@node $0 $0.me)
+  %a = (@no_plan (fold $2 $1.w @val_put $0))
+  %b0 = (fold $1.ed (fold $2 (upd %a hard $1.bad) @val_bad $0) @edit $0)
+  %lost = (filter (@rests $1) @no_source %b0.w $0)
+  %over = (filter (map_keys $1.fm) @unlisted (@addl (map_keys %b0.w) (map $2 @v_name)))
+  %b1 = (if (== (list_len %over) 0) %b0 (@hard %b0 (@cat (list S "`from` speaks of what this act does not write: " (@join %over ", ")))))
+  %b = (if (== (list_len %lost) 0) %b1 (@hard %b1 (@cat (list S "`from` names what is not published: " (@join %lost ", ")))))
+  %names = (map_keys %b.w)
+  %c = (fold %names (fold %names %b @right %me) @same_w $0 (@stales $0))
+  %left = (map_keys %c.w)
+  %whole = (filter %left @unlisted (fold $1.ed (list_new S) @ed_name))
+  %d = (fold $1.base (fold (@deps $0 $1 %left) %c @check_dep $0 false) @check_dep $0 true)
+  %e = (fold %left (fold %left %d @check_target $0 %whole) @check_code $0)
+  %f = (fold (map $1.e @full_in $0) %e @check_end $0)
+  %s = (fold %f.e $0 @e_step)
+  %g = (fold $1.o (upd %f bound (@bound %s $0.me)) @check_order $0 %me)
+  ret (fold $1.g %g @check_give $0 %me)
+!fn full_in(S St)->S
+  ret (@full $1 $0)
+
+; ---- values ----
+!fn span([S] S)->[S]
+  %p = (@pos (@by $1) (@by "..") 0)
+  %a = (@nat (@sl (@by $1) 0 %p))
+  %b = (@nat (@sl (@by $1) (sadd %p 2) (str_len $1)))
+  ret (match %a ((_) (list_push $0 $1)) ((x) (match %b ((_) (list_push $0 $1)) ((y) (@app $0 (map (range x (clamp (sadd (ssub y x) 1) 0 2000)) @n2s))))))
+!fn fill(S S)->S
+  ret (@join (@split $0 35) $1)
+!fn call(S)->S
+  %t = (@trim $0)
+  %c = (@at (@by %t) 0)
+  ret (if (| (== %c 40) (== %t "")) %t (@cat (list S "(" (if (== %c 64) "" "@") %t ")")))
+; $5: the digest of the module's text $4
+!fn one_val(S S S S S S)->Val
+  %c = (@call (@fill $3 $0))
+  ret (mk Val (@clean (@fill $1 $0)) $2 $4 %c (@cat (list S $5 " " %c)))
+; depth, and where the scan is: 0 between texts, 1 in a text, 2 behind a backslash, 3 wrong, 4 behind the last bracket
+!fn ex_step((* I I) I)->(* I I)
+  %d = (.0 $0)
+  %m = (.1 $0)
+  ret (if (| (< $1 32) (== %m 3) (== %m 4)) (tup %d 3) (if (== %m 2) (tup %d 1) (if (== %m 1) (tup %d (if (== $1 92) 2 (if (== $1 34) 0 1)))
+    (if (== $1 40) (tup (sadd %d 1) 0) (if (| (== %d 0) (== $1 59)) (tup %d 3) (if (== $1 34) (tup %d 1) (if (== $1 41) (tup (ssub %d 1) (if (== %d 1) 4 0)) $0)))))))
+; one bracketed expression and nothing else. A call that closed the brackets of its surroundings could give other calls their results.
+!fn one_expr(S)->B
+  ret (if (>= (@pos (@by $0) b"222222" 0) 0) false (== (.1 (fold (@by $0) (tup 0 0) @ex_step)) 4))
+!fn blank_name(S S)->S
+  ret (if (== $0 "") $1 $0)
+!fn no_value(Val)->S
+  ret (if (@one_expr $0.call) "E_LATER: there was no time left for it. What was computed is remembered: ask again for all of it" "E_CALL: not one complete expression")
+; every call of {"code", "call" (one or a list), "each", "to"}: # stands for each of "each", in which "1..9" is all from 1 to 9
+!fn vals([Val] Bytes St {S Bytes})->[Val]
+  %code = (@gets $1 "code")
+  %src = (if (@file %code) (@text_in $3 %code $2) %code)
+  %each = (fold (@getl $1 "each") (list_new S) @span)
+  ret (fold (@getl $1 "call") $0 @vals1 (if (== (list_len %each) 0) (list S "") %each) (@gets $1 "to") %code %src (@sha256 %src))
+!fn vals1([Val] S [S] S S S S)->[Val]
+  ret (@app $0 (map $2 @one_val $3 $4 $1 $5 $6))
+
+!test diffs
+  req == (@diff "a\nb\nc" "a\nx\ny\nc") "from line 2 now:\nx\ny\nbefore:\nb"
+  req == (@diff "a" "a\nb") "from line 2 now:\nb\nbefore:\n"
+!test requirements
+  %a = "!bf2 p\n; about\nfn p(I)->I ! (@ok $0 $ret):(sadd $0 1)\nfn ok(I I)->B:(> $1 $0)\ntest one:(assert (== (@p 1)\n  2))"
+  req == (@weaker %a %a "p") ""
+  req == (@weaker %a "!bf2 p\nfn p(I)->I ! (@ok $0 $ret):(sadd 1 $0) ; new\nfn ok(I I)->B: (> $1 $0)\ntest one:(assert (== (@p 1) 2))\ntest two:(assert true)" "p") "fn ok was changed"
+  req == (@weaker %a "!bf2 p\nfn p(I)->I ! (@ok $0 $ret):(sadd 1 $0)\nfn ok(I I)->B:(> $1 $0)" "p") "test one is gone"
+  req == (@weaker %a "!bf2 p\nfn p(I)->I:(sadd 1 $0)\nfn ok(I I)->B:(> $1 $0)\ntest one:(assert (== (@p 1) 2))" "p") "signature or contract was fn p(I)->I ! (@ok $0 $ret)"
+!test parsed
+  %r = (@parse (@by "{\"write\":{\"record:k\":5,\"/a\":null},\"edit\":{\"/b\":[\"x\",\"y\"],\"/c\":[[\"1\",\"2\"],{\"old\":\"3\",\"new\":\"4\"}]},\"order\":{\"to\":\"s\"},\"use\":\"k1\",\"from\":{\"/a\":\"k\"},\"zz\":1}"))
+  req == (@unparse %r) "{\"write\":{\"/a\":null,\"k\":\"5\"},\"edit\":{\"/b\":[[\"x\",\"y\"]],\"/c\":[[\"1\",\"2\"],[\"3\",\"4\"]]},\"order\":[{\"to\":\"s\"}],\"from\":{\"/a\":[\"k\"]}}"
+  req == %r.use (list S "k1")
+  req == (list_len %r.bad) 1
+!fn who()->St
+  %d = (@demo)
+  ret (upd %d me "a" secret "s" mark "m")
+!fn ask(S)->Plan
+  %s = (@who)
+  ret (@judge %s (@asked %s (@by $0)) (list_new Val))
+!test rights
+  %p = (@ask "{\"write\":{\"k\":\"2\",\"/n\":\"x\"}}")
+  req == %p.hard (list S "k: you may publish only below /")
+  %q = (@ask "{\"write\":{\"/a\":\"new\"}}")
+  req == (list_len %q.hard) 0
+  req == %q.told (list S "/a@1")
+  %e = (@ask "{\"edit\":{\"/a\":[\"one\",\"1\"]}}")
+  req == (list_len %e.soft) 0
+  req == (get_or %e.w "/a" b"") (@by "\"1\"")
+  %s = (@ask "{\"write\":{\"/a\":\"one\"}}")
+  req == (map_len %s.w) 0
+!test orders
+  %p = (@ask "{\"order\":[{\"to\":\"s\",\"amount\":31,\"for\":\"y\"}]}")
+  req == (list_len %p.hard) 1
+  %q = (@ask "{\"order\":[{\"to\":\"s\",\"amount\":40,\"for\":\" X \"}]}")
+  req == (list_len %q.same) 1
+  req == (list_len %q.o) 0
+  %r = (@ask "{\"order\":[{\"to\":\"s\",\"amount\":30,\"for\":\"y\"}]}")
+  req == %r.told (list S "o1")
+  req == %r.o (list S "[\"o2\",\"s\",30,\"y\"]")
+  %t = (@ask "{\"end\":\"h\",\"order\":[{\"to\":\"s\",\"amount\":60,\"for\":\"y\"}]}")
+  req == (list_len %t.hard) 0
+  %u = (@ask "{\"order\":[{\"to\":\"t\",\"amount\":1,\"for\":\"y\"}]}")
+  req == (list_len %u.hard) 1
+!test gives
+  %p = (@ask "{\"give\":{\"name\":\"i\",\"publish\":[\"/x\"],\"order\":{\"to\":[\"s\"],\"total\":30}}}")
+  req == (list_len %p.hard) 0
+  req == %p.bound 100
+  %q = (@ask "{\"give\":[{\"name\":\"i\",\"order\":{\"to\":[\"s\"],\"total\":20}},{\"name\":\"j\",\"order\":{\"to\":[\"s\"],\"total\":20}}]}")
+  req == (list_len %q.hard) 1
+  %r = (@ask "{\"give\":{\"name\":\"i\",\"publish\":[\"k\"]}}")
+  req == (list_len %r.hard) 1
+!test expressions
+  req (@one_expr "(@f 1 (tup 2 \")\\\"(\"))")
+  req == (map (list S "" "1" "(@f 1" "(@f 1))" "(@f 1) 2" "(@f 1)(" "(@f ;)" "(@f\n1)" "(@f \")" "(@f \"\"\")\"\"\")") @one_expr) (list B false false false false false false false false false false)
+!test calls
+  %v = (@vals (list_new Val) (@by "{\"code\":\"!bf2 f\",\"call\":\"f #\",\"each\":[\"1..3\",\"9\"],\"to\":\"r/#\"}") (@who) (map_new S Bytes))
+  req == (list_len %v) 4
+  %l = (get_or %v 3 (mk Val "" "" "" "" ""))
+  req == %l.name "r/9"
+  req == %l.call "(@f 9)"

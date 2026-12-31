@@ -74,6 +74,7 @@ def prefix(name: str) -> str:
 class System:
     name = "adamant"
     supports = {"publish", "order", "delegate", "code", "compute", "cut"}
+    hide: tuple = ()
 
     def __init__(self, folder: Path, world: dict):
         # The path of a Unix socket has at most 104 bytes.
@@ -139,12 +140,14 @@ class System:
             self.workers()
         if may.get("delegate"):
             budget["seals"] = 8
+        if may.get("goal"):         # only in ../experiments.py: the result is declared, and the task works towards it in a branch of its own
+            more |= {"goal": may["goal"], "branch": True}
         r = self.must(self.lead.ask("factotum", op="mint_cap", ns_mask=trees, rights=rights, budget=budget, **more))
         self.agents[name] = {"number": r["id"], "token": r["token"]}
         return r["token"]
 
     def tools(self, credential: str, folder: Path) -> dict:
-        return {"mcp": {"adamant": {"command": sys.executable, "args": ["-B", str(HERE / "relay.py"), str(self.lead.at)], "env": {"ADAMANT_TOKEN": credential}}},
+        return {"mcp": {"adamant": {"command": os.path.realpath(sys.executable), "args": ["-B", str(HERE / "relay.py"), str(self.lead.at)], "env": {"ADAMANT_TOKEN": credential, **({"ADAMANT_HIDE": ",".join(self.hide)} if self.hide else {})}}},
                 "shell": False, "env": {}, "read": [str(HERE), str(self.short)], "write": [str(self.short)]}
 
     def introduction(self) -> str:
@@ -162,6 +165,13 @@ class System:
 
     def end(self, name: str) -> None:
         self.must(self.lead.ask("factotum", op="revoke_cap", principal=self.agents[name]["number"]))
+
+    def adopt(self, name: str) -> None:
+        """The operator takes over what a task with a goal has made, if it passes"""
+        a = self.agents[name]
+        seen = self.lead.ask("task", a["token"], op="check")
+        if seen.get("passed"):
+            self.must(self.lead.ask("task", op="adopt", principal=a["number"], version=seen["branch"]["version"], generation=seen["branch"]["generation"]))
 
     def succeed(self, name: str) -> str:
         a = self.agents[name]

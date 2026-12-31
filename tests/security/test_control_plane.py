@@ -141,7 +141,11 @@ def P_audit(op: Op) -> bool:
     from policy import Policy
 
     p = Policy()
-    return any(p.authz_audited(p.authz_row(r)) for r in op.rows) and not op.name.startswith("call")
+    return any(p.authz_audited(p.authz_row(r)) for r in op.rows) and not op.name.startswith("call") and op.name not in QUESTIONS
+
+
+# Allowed by the row of the changes, but these only read, so an accepted one leaves nothing in the log
+QUESTIONS = {"mcp node nodes", "mcp node work", "mcp node outbox"}
 
 
 def refusals(m) -> dict:

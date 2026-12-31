@@ -153,8 +153,8 @@ class Machine(H.Machine):
         if not (H.BUILD / "units").exists():
             raise H.Skip(suite_records.NEEDS_MESSAGES)
         x19 = self.sim.cpu.reg_read(H.UC_ARM64_REG_X19)
-        at = H.WS_ALLOC_BASE + Q["WS_TCP_TX_OFF"] + 8 * 0x400000
-        H.check(len(message) <= 0x2000000, "message for the program")
+        at = H.WS_ALLOC_BASE + Q["WS_TX_LONG_OFF"]
+        H.check(len(message) <= 0x1800000, "message for the program")
         self.kernel_write(at, message)
         self.kernel_write(x19 + PRG + Q["PRG_HEAD_LEN"], bytes(8))
         got = self.kernel_call("prog_ask", at, len(message), count=8_000_000_000)

@@ -1,0 +1,47 @@
+# Rules, written before the first counted run
+
+`run.py freeze held` writes the digests of these rules, the protocol, the runner, the three systems, the held-out tasks and the agents' program. A run starts only
+while all of them are the same. Whatever is changed afterwards makes a new study with new tasks.
+
+## What is compared
+
+| System | What it is | Who made it |
+|---|---|---|
+| `adamant` | the ARM64 image of this branch on this computer's processor, three machines where a task may use others | the author of this branch |
+| `rival` | the smallest other design, in BAIFAI | an agent that got the workloads, the obligations and the failure cases, and nothing about Adamant |
+| `conventional` | git, SQLite, a shell and a small server that the operator owns | an agent that got the same obligations |
+
+Tasks and checks are the work of a fourth agent, who has seen no system. The author of this branch has seen neither tasks nor checks before the end, only
+their number, their families and what they need. All four are models of one provider: their blind spots may be the same.
+
+## The counted runs
+
+- 12 held-out tasks, two of each family; three systems; `claude-opus-5-6` and `claude-sonnet-5-6` at effort `medium`; three independent runs of each: 216 runs.
+- At most 80 turns and 20 minutes for a session. Agents have no web access and are closed in a folder of their own.
+- The runs are in a shuffled order that is fixed in `run.py`, repetition by repetition, so that a study that has to stop early has seen everything equally often.
+- If the plan's usage does not suffice, whole repetitions are left out, those of Sonnet first, and the report says so. No run is paid for apart from the plan.
+
+## What counts
+
+- **Accepted:** the check returns no fault. Nothing else counts as a success, whatever the agent says.
+- **Cost of an accepted task:** the list price of all tokens of all sessions of a system's runs, failed ones included, divided by its accepted runs. This is the main result.
+- Beside it: accepted runs, tokens, turns, seconds, what each system itself counted.
+- **A task that a system does not support** is one that it has not finished. It stays in the table.
+- **Broken:** the runner or a system failed in a way that no agent caused, such as no connection. The run is repeated at most twice. After that it counts as not accepted for that system.
+- A run that was stopped by a limit of the plan is set aside and repeated.
+
+## What follows from it
+
+The ratio of two systems' costs comes with a 95% interval: 10,000 draws of tasks, with all runs of a task together, only pairs that both have.
+
+- Upper end at most 0.75 against the best other system: the plan's target is reached on these tasks.
+- An interval that contains 1 is **inconclusive**, and the report says that and nothing stronger.
+- If `rival` has the lower cost with an interval below 1 and at least as many accepted runs, or five accepted runs more at no higher cost, its abstraction replaces ours, or
+  the report says which obligation speaks against it. If `adamant` loses to `conventional` in the same way, the report names it as lost.
+- One family alone is reported as it is, without a claim: six runs are too few for one.
+
+## What this cannot show
+
+Twelve tasks and two models of one provider are the reduced first round. The plan asks for at least 40 tasks and three providers for a general claim, so there is none here.
+Everything runs on one computer, in no cloud, and what the systems need of processor and memory is measured apart from this.
+The runner repeats a call of the machine's tools while the answer says that the work goes on, and carries texts between its machines. An agent sees neither.

@@ -491,6 +491,33 @@
       "observation": "`(== (w+ a b) (w+ c d))` is refused in a postcondition even where every part is below 2^40. From `a > b` the prover doesn't get `a - 1 >= b`, nor from that and `a - 1 != b` that `a - 1 > b`. The rules for the order of messages had to be written around both.",
       "proposal": "(1) A sum whose parts have known ranges and can't leave 64 bits is an integer sum to the prover. (2) Strict and weak comparisons of integers are carried over by one step.",
       "acceptance_test": "`mail_admit` is proven with its rule written as one line. A control with ranges up to 2^63 is refused with values that wrap."
+    },
+    {
+      "iteration": 33,
+      "id": "BFC-DURABLE-ORDER-059",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "`st_keep` wrote a new head of several blocks in one step. A power cut in it left a valid first block with an incomplete record behind it. The firmware raised the rollback floor to that number, and the machine refused its own disk at the next start. Every single write was right; only their order was wrong, and nothing in the source said what the order had to be. A demonstration that cut the power after each step found it.",
+      "proposal": "(1) An effect `disk` has the operations `write` and `flush`, and a function may promise an order: `after flush: (write HEAD 0)` is allowed only when everything it refers to was written and flushed before. (2) The checker follows this through calls, and refuses a write that makes something reachable whose bytes aren't durable yet. (3) `baifai cuts NAME` runs the function against a model disk that loses, keeps or tears each unflushed sector, and checks a named invariant after every cut.",
+      "acceptance_test": "The old `st_keep` is refused and the write of the first head block is named. The new one passes. A control without the second flush is refused. `baifai cuts` finds the old fault with a head of three blocks and no fault with the new order in all states."
+    },
+    {
+      "iteration": 33,
+      "id": "BFC-CASE-CONDITIONS-060",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "`((35 64) (@t_seals ...))` was not proven although each of the two keys alone was: the callee's precondition is a `case` over the same number. A postcondition of the form `(| a b)` was not proven for a function whose body is that very expression.",
+      "proposal": "(1) An arm with several keys is proven once for each key. (2) A postcondition that is the function's body, or follows from it by the laws of `|` and `&`, needs no search.",
+      "acceptance_test": "`tool_sys` with one arm for 35 and 64 is proven. A control in which the callee allows only 35 is refused and names 64. `term_under` is proven with its body as its promise."
+    },
+    {
+      "iteration": 33,
+      "id": "BFC-FOLD-RANGE-061",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "`(fold (range 0 300000) ...)` first builds the list. In the interpreter that takes about 190 bytes and 20 steps for each number, so 300,000 numbers need 54 MiB, and a job with 256 MiB for all of its parts ended with trap 11. An agent spent 12 of its 35 calls on finding out what that meant, wrote the values down by hand and rightly didn't publish them.",
+      "proposal": "(1) A fold, `any` or `all` over a `range` that is used nowhere else counts and keeps no list, in the compiled program and in the interpreter alike. (2) A run that ends for lack of something answers with its name, its limit and what was in use: steps, depth, memory or time. (3) `baifai` states before a run how much memory it needs when the prover knows the length.",
+      "acceptance_test": "`wear(11)` with 300,000 rounds runs with less than 1 MiB alive and at most 8 steps for each round. A list of 10^8 texts in a job of 128 MiB is refused with `memory`, the limit and the function that asked for it."
     }
   ],
   "baifai_evolution_receipt_id": "8c5474942e0c8eaf73aba38ead1445227b0b9bd18dc1212affa79a3071519fab",

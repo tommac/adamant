@@ -1,0 +1,225 @@
+!bf2p text
+; Text, dates and JSON. A JSON value is its text; it is taken apart where it is needed.
+
+!type KV = (* S Bytes)
+!type Dep = (* S I)
+
+!fn j2(S S)->S
+  ret (str_concat $0 $1)
+!fn cat([S])->S
+  ret (fold $0 "" @j2)
+!fn n2s(I)->S
+  ret (i64_to_str $0)
+!fn joins((* S B) S S)->(* S B)
+  ret (if (.1 $0) (tup (str_concat (.0 $0) (str_concat $2 $1)) true) (tup $1 true))
+!fn join([S] S)->S
+  ret (.0 (fold $0 (tup "" false) @joins $1))
+!fn by(S)->Bytes
+  ret (str_to_bytes $0)
+!fn bs(Bytes)->S
+  ret (match (bytes_to_str $0) ((_) "") ((s) s))
+!fn bc(Bytes Bytes)->Bytes
+  ret (bytes_concat $0 $1)
+!fn at(Bytes I)->I
+  ret (match (byte_at $0 $1) ((_) -1) ((c) c))
+!fn sl(Bytes I I)->Bytes
+  ret (match (bytes_slice $0 $1 $2) ((_) b"") ((b) b))
+!fn idx(Bytes I I)->I ~ (ssub (bytes_len $0) $1)
+  ret (match (byte_at $0 $1) ((_) (bytes_len $0)) ((c) (if (== c $2) $1 (@idx $0 (sadd $1 1) $2))))
+; the last place at or before $1 that is no middle of a character
+!fn edge(Bytes I)->I ~ (clamp $1 0 9000000000)
+  ret (if (<= $1 0) 0 (if (== (band (@at $0 $1) 192) 128) (@edge $0 (ssub $1 1)) (if (> $1 (bytes_len $0)) (bytes_len $0) $1)))
+!fn short(S I)->S
+  %b = (@by $0)
+  ret (if (<= (bytes_len %b) $1) $0 (str_concat (@bs (@sl %b 0 (@edge %b $1))) "..."))
+!fn low(I)->I
+  ret (if (& (>= $0 65) (<= $0 90)) (w+ $0 32) $0)
+!fn lower(Bytes)->Bytes
+  ret (u8_list_to_bytes (map $0 @low))
+!fn hit(Bytes Bytes I I)->B ~ (ssub (bytes_len $1) $3)
+  ret (match (byte_at $1 $3) ((_) true) ((c) (if (== (@at $0 (sadd $2 $3)) c) (@hit $0 $1 $2 (sadd $3 1)) false)))
+; where $1 stands in $0 from $2 on, or -1
+!fn pos(Bytes Bytes I)->I ~ (ssub (sadd (bytes_len $0) 1) $2)
+  %k = (if (== (bytes_len $1) 0) $2 (@idx $0 $2 (@at $1 0)))
+  ret (if (> (sadd %k (bytes_len $1)) (bytes_len $0)) -1 (if (@hit $0 $1 %k 0) %k (@pos $0 $1 (sadd %k 1))))
+!fn split1(Bytes I I [S])->[S] ~ (ssub (sadd (bytes_len $0) 1) $1)
+  %e = (@idx $0 $1 $2)
+  %a = (list_push $3 (@bs (@sl $0 $1 %e)))
+  ret (if (>= %e (bytes_len $0)) %a (@split1 $0 (sadd %e 1) $2 %a))
+!fn split(S I)->[S]
+  ret (@split1 (@by $0) 0 $1 (list_new S))
+!fn is(B S S)->B
+  ret (if $0 true (== $1 $2))
+!fn has([S] S)->B
+  ret (fold $0 false @is $1)
+!fn add([S] S)->[S]
+  ret (if (@has $0 $1) $0 (list_push $0 $1))
+!fn trim1(Bytes I)->I ~ (ssub (bytes_len $0) $1)
+  ret (match (byte_at $0 $1) ((_) $1) ((c) (if (<= c 32) (@trim1 $0 (sadd $1 1)) $1)))
+!fn trim2(Bytes I I)->I ~ (clamp $2 0 9000000000)
+  ret (if (<= $2 $1) $1 (if (<= (@at $0 (ssub $2 1)) 32) (@trim2 $0 $1 (ssub $2 1)) $2))
+!fn trim(S)->S
+  %b = (@by $0)
+  %i = (@trim1 %b 0)
+  ret (@bs (@sl %b %i (@trim2 %b %i (bytes_len %b))))
+; words in lower case with one blank between them, so that two ways to write a purpose compare equal
+!fn plain1((* Bytes B) I)->(* Bytes B)
+  ret (if (<= $1 32) (tup (.0 $0) true) (tup (@bc (if (& (.1 $0) (> (bytes_len (.0 $0)) 0)) (@bc (.0 $0) b"20") (.0 $0)) (u8_list_to_bytes (list I (@low $1)))) false))
+!fn plain(S)->S
+  ret (@bs (.0 (fold (@by $0) (tup b"" false) @plain1)))
+!fn dig(O<I> I)->O<I>
+  %a = $0?
+  ret (if (& (>= $1 48) (<= $1 57) (< %a 100000000000000000)) (some (sadd (smul %a 10) (ssub $1 48))) none)
+!fn nat(Bytes)->O<I>
+  ret (if (== (bytes_len $0) 0) none (fold $0 (some O<I> 0) @dig))
+!fn two(I)->S
+  ret (if (< $0 10) (str_concat "0" (@n2s $0)) (@n2s $0))
+; days since 1970 as a date
+!fn day(I)->S
+  %z = (sadd $0 719468)
+  %e = (sdiv_or %z 146097 0)
+  %d = (ssub %z (smul %e 146097))
+  %y = (sdiv_or (ssub (sadd (ssub %d (sdiv_or %d 1460 0)) (sdiv_or %d 36524 0)) (sdiv_or %d 146096 0)) 365 0)
+  %o = (ssub %d (ssub (sadd (smul 365 %y) (sdiv_or %y 4 0)) (sdiv_or %y 100 0)))
+  %m = (sdiv_or (sadd (smul 5 %o) 2) 153 0)
+  %n = (if (< %m 10) (sadd %m 3) (ssub %m 9))
+  ret (@cat (list S (@n2s (sadd (sadd %y (smul %e 400)) (if (<= %n 2) 1 0))) "-" (@two %n) "-" (@two (sadd (ssub %o (sdiv_or (sadd (smul 153 %m) 2) 5 0)) 1))))
+!fn when(I)->S
+  %m = (sdiv_or $0 60000 0)
+  %d = (sdiv_or %m 1440 0)
+  %r = (ssub %m (smul %d 1440))
+  ret (@cat (list S (@day %d) " " (@two (sdiv_or %r 60 0)) ":" (@two (smod_or %r 60 0)) "Z"))
+
+!fn ws(Bytes I)->I ~ (ssub (bytes_len $0) $1)
+  ret (match (byte_at $0 $1) ((_) $1) ((c) (if (| (== c 32) (== c 10) (== c 13) (== c 9)) (@ws $0 (sadd $1 1)) $1)))
+; behind the quote that ends the text which goes on at $1, or -1
+!fn sq(Bytes I)->I ~ (ssub (bytes_len $0) $1)
+  ret (match (byte_at $0 $1) ((_) -1) ((c) (if (== c 34) (sadd $1 1) (@sq $0 (sadd $1 (if (== c 92) 2 1))))))
+; behind the bracket that closes the outermost of $2 open ones, or -1
+!fn nest(Bytes I I)->I ~ (ssub (bytes_len $0) $1)
+  ret (match (byte_at $0 $1) ((_) -1)
+    ((c) (case c
+      (34 (let ((e (@sq $0 (sadd $1 1)))) (if (<= e $1) -1 (@nest $0 e $2))))
+      ((123 91) (@nest $0 (sadd $1 1) (sadd $2 1)))
+      ((125 93) (if (<= $2 1) (sadd $1 1) (@nest $0 (sadd $1 1) (ssub $2 1))))
+      (_ (@nest $0 (sadd $1 1) $2)))))
+!fn word(Bytes I)->I ~ (ssub (bytes_len $0) $1)
+  ret (match (byte_at $0 $1) ((_) $1) ((c) (if (| (<= c 32) (== c 44) (== c 58) (== c 93) (== c 125)) $1 (@word $0 (sadd $1 1)))))
+!fn vend(Bytes I)->I
+  %c = (@at $0 $1)
+  ret (if (== %c 34) (@sq $0 (sadd $1 1)) (if (| (== %c 123) (== %c 91)) (@nest $0 (sadd $1 1) 1) (let ((w (@word $0 $1))) (if (<= w $1) -1 w))))
+!fn esc(Bytes I)->I ~ (ssub (bytes_len $0) $1)
+  ret (match (byte_at $0 $1) ((_) $1) ((c) (if (| (== c 34) (== c 92)) $1 (@esc $0 (sadd $1 1)))))
+!fn hx(I I)->I
+  ret (if (< $0 0) -1 (if (& (>= $1 48) (<= $1 57)) (sadd (smul $0 16) (ssub $1 48)) (if (& (>= (@low $1) 97) (<= (@low $1) 102)) (sadd (smul $0 16) (ssub (@low $1) 87)) -1)))
+!fn hex4(Bytes I)->I
+  ret (if (> (sadd $1 4) (bytes_len $0)) -1 (fold (@sl $0 $1 (sadd $1 4)) 0 @hx))
+!fn u8(I)->Bytes
+  ret (u8_list_to_bytes (if (< $0 128) (list I $0) (if (< $0 2048) (list I (bor 192 (>> $0 6)) (bor 128 (band $0 63)))
+    (if (< $0 65536) (list I (bor 224 (>> $0 12)) (bor 128 (band (>> $0 6) 63)) (bor 128 (band $0 63)))
+      (list I (bor 240 (>> $0 18)) (bor 128 (band (>> $0 12) 63)) (bor 128 (band (>> $0 6) 63)) (bor 128 (band $0 63)))))))
+; the character of the escape whose digits begin at $1, and where it ends
+!fn uni(Bytes I)->(* Bytes I)
+  %a = (@hex4 $0 $1)
+  %n = (sadd $1 4)
+  %b = (if (& (== (@at $0 %n) 92) (== (@at $0 (sadd %n 1)) 117)) (@hex4 $0 (sadd %n 2)) -1)
+  ret (if (| (< %a 0) (& (>= %a 0xdc00) (< %a 0xe000))) (tup b"efbfbd" %n)
+    (if (| (< %a 0xd800) (>= %a 0xe000)) (tup (@u8 %a) %n)
+      (if (& (>= %b 0xdc00) (< %b 0xe000)) (tup (@u8 (sadd 0x10000 (sadd (smul (ssub %a 0xd800) 1024) (ssub %b 0xdc00)))) (sadd %n 6)) (tup b"efbfbd" %n))))
+!fn dec1(Bytes I Bytes)->Bytes ~ (ssub (bytes_len $0) $1)
+  %k = (@esc $0 $1)
+  %o = (@bc $2 (@sl $0 $1 %k))
+  %c = (@at $0 (sadd %k 1))
+  ret (if (!= (@at $0 %k) 92) %o
+    (if (== %c 117) (let ((u (@uni $0 (sadd %k 2)))) (@dec1 $0 (.1 u) (@bc %o (.0 u))))
+      (@dec1 $0 (sadd %k 2) (@bc %o (case %c (110 b"0a") (116 b"09") (114 b"0d") (98 b"08") (102 b"0c") (_ (@sl $0 (sadd %k 1) (sadd %k 2))))))))
+; a text without its quotes, and every other value as it is written; null is ""
+!fn dec(Bytes)->S
+  ret (if (== (@at $0 0) 34) (@bs (@dec1 $0 1 b"")) (if (== $0 b"6e756c6c") "" (@bs $0)))
+!fn spec(Bytes I)->I ~ (ssub (bytes_len $0) $1)
+  ret (match (byte_at $0 $1) ((_) $1) ((c) (if (| (< c 32) (== c 34) (== c 92)) $1 (@spec $0 (sadd $1 1)))))
+!fn hexd(I)->S
+  ret (match (str_slice "0123456789abcdef" (band $0 15) (sadd (band $0 15) 1)) ((_) "") ((s) s))
+!fn q1(Bytes I Bytes)->Bytes ~ (ssub (bytes_len $0) $1)
+  %k = (@spec $0 $1)
+  %o = (@bc $2 (@sl $0 $1 %k))
+  ret (match (byte_at $0 %k) ((_) %o)
+    ((c) (@q1 $0 (sadd %k 1) (@bc %o (case c (34 b"5c22") (92 b"5c5c") (10 b"5c6e") (13 b"5c72") (9 b"5c74") (_ (@by (@cat (list S "\\u00" (@hexd (>> c 4)) (@hexd c))))))))))
+!fn q(S)->S
+  ret (@cat (list S "\"" (@bs (@q1 (@by $0) 0 b"")) "\""))
+!fn items1(Bytes I [Bytes])->[Bytes] ~ (ssub (bytes_len $0) $1)
+  %i = (@ws $0 $1)
+  %e = (@vend $0 %i)
+  ret (if (<= %e %i) $2 (let ((k (@ws $0 %e)) (a (list_push $2 (@sl $0 %i %e)))) (if (== (@at $0 k) 44) (@items1 $0 (sadd k 1) a) a)))
+; Some callers send a list or an object as a text that contains it.
+!fn open(Bytes)->Bytes
+  %s = (if (== (@at $0 0) 34) (@by (@trim (@dec $0))) $0)
+  ret (if (| (== (@at %s 0) 123) (== (@at %s 0) 91)) %s $0)
+!fn items(Bytes)->[Bytes]
+  %b = (@open $0)
+  ret (if (== (@at %b 0) 91) (@items1 %b 1 (list_new Bytes)) (list_new Bytes))
+!fn fields1(Bytes I [KV])->[KV] ~ (ssub (bytes_len $0) $1)
+  %i = (@ws $0 $1)
+  %e = (if (== (@at $0 %i) 34) (@sq $0 (sadd %i 1)) -1)
+  %c = (if (< %e 0) 0 (@ws $0 %e))
+  %v = (@ws $0 (sadd %c 1))
+  %f = (if (< %e 0) -1 (@vend $0 %v))
+  ret (if (| (< %e 0) (!= (@at $0 %c) 58) (<= %f %v)) $2
+    (let ((k (@ws $0 %f)) (a (list_push $2 (tup (@dec (@sl $0 %i %e)) (@sl $0 %v %f))))) (if (== (@at $0 k) 44) (@fields1 $0 (sadd k 1) a) a)))
+!fn fields(Bytes)->[KV]
+  %b = (@open $0)
+  ret (if (== (@at %b 0) 123) (@fields1 %b 1 (list_new KV)) (list_new KV))
+!fn get1(Bytes KV S)->Bytes
+  ret (if (== (.0 $1) $2) (.1 $1) $0)
+!fn get(Bytes S)->Bytes
+  ret (fold (@fields $0) b"" @get1 $1)
+!fn gets(Bytes S)->S
+  ret (@dec (@get $0 $1))
+!fn int(Bytes)->O<I>
+  %b = (@by (@dec $0))
+  ret (if (== (@at %b 0) 45) (match (@nat (@sl %b 1 (bytes_len %b))) ((_) none) ((n) (some (ssub 0 n)))) (@nat %b))
+!fn geti(Bytes S)->I
+  ret (match (@int (@get $0 $1)) ((_) 0) ((n) n))
+!fn getb(Bytes S)->B
+  ret (== (@gets $0 $1) "true")
+; one text stands for a list of one
+!fn many(Bytes)->[S]
+  %b = (@open $0)
+  ret (if (== (@at %b 0) 91) (map (@items %b) @dec) (if (== (@dec %b) "") (list_new S) (list S (@dec %b))))
+!fn getl(Bytes S)->[S]
+  ret (@many (@get $0 $1))
+!fn qs([S])->S
+  ret (@cat (list S "[" (@join (map $0 @q) ",") "]"))
+!fn qb(B)->S
+  ret (if $0 "true" "false")
+!fn qdep(Dep)->S
+  ret (@cat (list S "[" (@q (.0 $0)) "," (@n2s (.1 $0)) "]"))
+!fn qdeps([Dep])->S
+  ret (@cat (list S "[" (@join (map $0 @qdep) ",") "]"))
+!fn undep(Bytes)->Dep
+  %l = (@items $0)
+  ret (tup (@dec (get_or %l 0 b"")) (match (@int (get_or %l 1 b"")) ((_) 0) ((n) n)))
+
+!test words
+  req == (@join (list S "" "a" "b") ", ") ", a, b"
+  req == (@plain "  3 Lamps\n for  Ann ") "3 lamps for ann"
+  req == (@short "aéb" 2) "a..."
+  req == (@split "a\n\nb" 10) (list S "a" "" "b")
+  req == (@pos (@by "ababc") (@by "abc") 0) 2
+  req == (@pos (@by "abab") (@by "abc") 0) -1
+  req == (@trim " \n x y\t") "x y"
+  req == (@when 1798664400000) "2026-12-30 21:00Z"
+  req == (@day 0) "1970-01-01"
+!test json
+  %b = (@by " {\"a\":[1, \"x\\n\\u00e9\\ud83d\\ude00\\\"\"], \"b\" : {\"c\":null},\"n\":-12,\"l\":\"[\\\"p\\\"]\"} ")
+  %v = (@sl %b 1 (@vend %b 1))
+  req == (@many (@get %v "a")) (list S "1" "x\né😀\"")
+  req == (@geti %v "n") -12
+  req == (@getl %v "l") (list S "p")
+  req == (@gets (@get %v "b") "c") ""
+  req == (@get %v "zz") b""
+  req == (@dec (@by (@q "a\"\\\n\té"))) "a\"\\\n\té"
+  req == (@vend (@by "{\"a\":[}") 0) -1
+  req == (@vend (@by "\"abc") 0) -1
+  req == (list_len (@items (@by "[]"))) 0
+  req == (@undep (@by (@qdep (tup "/a" 7)))) (tup "/a" 7)

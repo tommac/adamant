@@ -64,12 +64,17 @@ fn sha256(Bytes)->Bytes:
         (h (@sha_blocks h1 tail 0 (ushr (bytes_len tail) 6))))
     (bytes_concat (bytes_concat (@sb64 (.0 h)) (@sb64 (.1 h))) (bytes_concat (@sb64 (.2 h)) (@sb64 (.3 h)))))
 
-; The same of $0, whole blocks, then $1, then $2, which is short, without putting them together
-fn sha256_3(Bytes Bytes Bytes)->Bytes:
-  (let ((full (ushr (bytes_len $1) 6)) (h0 (tup 7640891576010911365 4354685563439150394 5840696474761259148 2270897967128956185))
-        (h1 (@sha_blocks (@sha_blocks h0 $0 0 (ushr (bytes_len $0) 6)) $1 0 full)) (r (bytes_concat (@from $1 (w* full 64)) $2)) (n (bytes_len r))
-        (tail (bytes_concat (@fit (bytes_concat r b"80") (w- (bor (w+ n 8) 63) 7)) (@sb64 (w* (w+ (w+ (bytes_len $0) (bytes_len $1)) (bytes_len $2)) 8))))
-        (h (@sha_blocks h1 tail 0 (ushr (bytes_len tail) 6))))
+; The same of $0 and then of all pieces $1 without putting them together. In between: the state, what doesn't fill a block yet, and how many bytes there were.
+fn sha_add((* H4 Bytes I) Bytes)->(* H4 Bytes I):
+  (let ((c (.1 $0)) (n (bytes_len $1)) (k (if (== (bytes_len c) 0) 0 (w- 64 (bytes_len c)))) (t (w+ (.2 $0) n)))
+    (if (< n k) (tup (.0 $0) (bytes_concat c $1) t)
+      (let ((h (if (== k 0) (.0 $0) (@sha_run (.0 $0) (bytes_concat c (@sl $1 0 k)) 0 1))) (f (ushr (w- n k) 6)) (x (@sl $1 k n)))
+        (tup (@sha_blocks h x 0 f) (@from x (w* f 64)) t))))
+fn sha_adds((* H4 Bytes I) [Bytes] I)->(* H4 Bytes I) ~ (clamp (- (list_len $1) $2) 0 4611686018427387904):
+  (match (list_get $1 $2) ((_) $0) ((x) (@sha_adds (@sha_add $0 x) $1 (+ $2 1))))
+fn sha256_l(Bytes [Bytes])->Bytes:
+  (let ((s (@sha_adds (@sha_add (tup (tup 7640891576010911365 4354685563439150394 5840696474761259148 2270897967128956185) b"" 0) $0) $1 0)) (c (.1 s))
+        (tail (bytes_concat (@fit (bytes_concat c b"80") (sel (< (bytes_len c) 56) 56 120)) (@sb64 (w* (.2 s) 8)))) (h (@sha_blocks (.0 s) tail 0 (ushr (bytes_len tail) 6))))
     (bytes_concat (bytes_concat (@sb64 (.0 h)) (@sb64 (.1 h))) (bytes_concat (@sb64 (.2 h)) (@sb64 (.3 h)))))
 
 fn xorpad(Bytes I I)->Bytes ~ (clamp (- 8 $1) 0 8):

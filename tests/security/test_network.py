@@ -978,6 +978,59 @@ def test_m13_a_long_response_survives_loss_and_changing_windows():
         check(not m.slots(), f"the slot was not released: {m.slots()}")
 
 
+def test_m13_long_answers_share_six_buffers():
+    """Six connections that don't read hold every long buffer. A seventh long answer is refused in words, a short one isn't, and
+    each connection still gets its own bytes."""
+    free = lambda used: next((i for i in range(6) if not used >> i & 1), 6)
+    from policy import Policy
+    rule = Policy()
+    check(all(rule.tcp_long_free(used) == free(used) for used in range(64)), "tcp_long_free")
+    m = Machine()
+    owner = m.claim()
+    pages = [bytes([97 + i]) * (200_000 + i) for i in range(6)]
+    for i, page in enumerate(pages):
+        r = m.mcp("put_file", {"path": f"/long{i}.txt", "content": page[:100_000].decode() + "."}, token=owner)
+        check(not r.error, f"could not store the page: {r!r}")
+        for at in range(100_000, len(page), 50_000):
+            last = at + 50_000 >= len(page)
+            r = m.mcp("edit_file", {"path": f"/long{i}.txt", "old": ".", "new": page[at:at + 50_000].decode() + "." * (not last)}, token=owner)
+            check(not r.error, f"could not store the rest of the page: {r!r}")
+    r = m.mcp("commit", {}, token=owner)
+    check(not r.error, f"could not commit: {r!r}")
+    ask = lambda i: f"GET /long{i}.txt HTTP/1.1\r\nHost: adamant.local\r\n\r\n".encode()
+    held = []
+    for i in range(6):
+        c = m.tcp(80)
+        c.window = 0
+        c.connect()
+        c.push(ask(i))
+        held.append(c)
+    low = WS_ALLOC_BASE + EQU["WS_TX_LONG_OFF"]
+    for tls in (True, False):
+        st, head, out = m.sim.tls13_exchange(ask(0), 40001)[:3] if tls else m.sim.http_exchange(ask(0), 40002)
+        check(st == 503 and json.loads(out)["error"] == "too_many_long_answers" and head.get("retry-after") == "1", f"tls {tls}: {st} {out[:200]!r}")
+        check(int(head["content-length"]) == len(out), f"length {head} {len(out)}")
+    check(m.http("GET", "/", tls=False)[0] == 200, "a short answer needs no long buffer")
+    check(low + 6 * 0x400000 == WS_ALLOC_BASE + EQU["WS_KERNEL_END"], "six buffers and nothing behind them")
+    held[2].send(RST)
+    for tls in (True, False):
+        st, _, out = m.sim.tls13_exchange(ask(3), 40003)[:3] if tls else m.sim.http_exchange(ask(3), 40004)
+        check(st == 200 and out == pages[3], f"tls {tls}: the buffer that became free wasn't used: {st} {len(out)}")
+    for i, c in enumerate(held):
+        if i == 2:
+            continue
+        c.window = 65535
+        got, body = c.send(ACK), b""
+        for _ in range(400):
+            body += b"".join(s.data for s in got)
+            c.ack = (c.ack + sum(len(s.data) + (s.flags & FIN) for s in got)) & M32
+            if any(s.flags & FIN for s in got):
+                c.send(ACK)
+                break
+            got = c.send(ACK)
+        check(body.split(b"\r\n\r\n", 1)[-1] == pages[i], f"connection {i} got {len(body)} bytes that aren't its page")
+
+
 def test_m13_lost_segments_are_sent_again():
     m = Machine()
     c = m.tcp(80)

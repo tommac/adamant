@@ -937,6 +937,14 @@ prog_sorry_end:
 .if (prog_sorry_end - prog_sorry_body) != 171
     .error "Content-Length of prog_sorry"
 .endif
+prog_busy:
+    .ascii "HTTP/1.1 503 Service Unavailable\r\nContent-Type: application/json\r\nContent-Length: 157\r\nCache-Control: no-store\r\nRetry-After: 1\r\nConnection: close\r\n\r\n"
+prog_busy_body:
+    .ascii "{\"ok\":false,\"error\":\"too_many_long_answers\",\"hint\":\"The call was done, but six others are still fetching long answers. Read again in a moment.\",\"status\":503}"
+prog_busy_end:
+.if (prog_busy_end - prog_busy_body) != 157
+    .error "Content-Length of prog_busy"
+.endif
 .popsection
 
 prog_say_fault:
@@ -1343,6 +1351,16 @@ http_check_complete:
     ldp  x24, x25, [sp, #32]
     ldp  x22, x23, [sp, #16]
     ldp  x29, x30, [sp], #64
+    ret
+
+// The answer when no buffer for a long one is free, to x0. w0 = its bytes
+http_say_busy:
+    stp  x29, x30, [sp, #-16]!
+    addr x1, prog_busy
+    mov  x2, #(prog_busy_end - prog_busy)
+    bl   mem_copy_bytes
+    mov  w0, #(prog_busy_end - prog_busy)
+    ldp  x29, x30, [sp], #16
     ret
 
 // The answer that http_check_complete got, to x2, and what it says to the drivers. x0 = its bytes; more than HTTP_RESP_MAX = nothing

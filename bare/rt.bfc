@@ -14,21 +14,30 @@
 ;   15 address and length of a name, address and room for its value -> length of the value: what the supervisor says about this run, as "@env:" elsewhere
 ; A block has 4096 bytes; a length that isn't divisible by that is filled up with zeros when it is written.
 ;
-; Memory: 4 MiB for numbers and constants, two halves of the heap, 5/16 of the rest each, and what is left for the collector's table. Its size is what the supervisor gives
-; and never changes. When there isn't enough of it for a message that hasn't written the disk, the program takes that message once more, from the state before it,
+; Memory: 4 MiB for numbers and constants; an area for big byte strings, 5/8 of the rest or, from 256 MiB on, 1/8; two halves of the heap, 5/16 of what then is left each;
+; and the collector's table. The size of all of it is what the supervisor gives and never changes. A byte string from 64 KiB on (a volume, a message) stays where it is:
+; a collection copies the small things, and of the big ones it only finds out which are still needed. When there isn't enough of it for a message that hasn't written the disk, the program takes that message once more, from the state before it,
 ; and collects much more often: what one function makes between two looks counts less then. A program that needs more gets E_HEAP_LIMIT; its state is that before the
 ; message, and the next message is answered.
 ; More numbers at raw.base: + 200 size of a half, 208 top of the heap when a trap came, 216 the collector is at 1 the state, 2 the frames, 0 rest,
 ; 224 1 = tidying up after a trap, 232 bytes alive after the last collection, 240 collections, 248 most bytes alive, 256 traps survived,
-; 272 1 = this message is taken a second time,
+; 272 1 = this message is taken a second time, 280 where the area for big byte strings starts, 288 how many pieces of 64 KiB it has, 296 pieces taken since the last
+; collection, 304 pieces that are free,
 ; 264 1 = this message has written the disk itself ("@disk:"): after a trap the state in memory may be older than the disk, so it is lost.
 fn half(I)->I:(@G (wadd 0x400000 (if (== $0 0) 0 (@g 200))))
 fn gc()->I:
   (let ((a (@g 0)) (top (@raw.hp)) (z (@g 200)) (h (if (== a (@half 0)) 1 0)) (b (@half h)) (n (band (wadd (wsub top a) 63) -64)) (f (@G (wadd 0x400000 (wmul z 2)))) (_z (@wipe f (wadd f n)))
-        (_a (@sg 80 a)) (_b (@sg 88 top)) (_c (@sg 64 f)) (_d (@sg 72 (wadd f n))) (_e (@sg 0 b)) (_f (@raw.sethp b)) (_g (@sg 120 (wadd b z))) (_s (@sg 216 1))
-        (_h (@sg 8 (@gcv (@g 16) (@g 8)))) (_t (@sg 216 2)) (_i (@frames (@raw.fp))) (_u (@sg 216 0)) (l (wsub (@raw.hp) b))
-        (_v (@sg 232 l)) (_w (@sg 240 (wadd (@g 240) 1))) (_x (if (> l (@g 248)) (@sg 248 l) 0)))
+        (_a (@sg 80 a)) (_b (@sg 88 top)) (_c (@sg 64 f)) (_d (@sg 72 (wadd f n))) (_e (@sg 0 b)) (_f (@raw.sethp b)) (_g (@sg 120 (wadd b z))) (_y (@big.fresh 0)) (_s (@sg 216 1))
+        (_h (@sg 8 (@gcv (@g 16) (@g 8)))) (_t (@sg 216 2)) (_i (@frames (@raw.fp))) (_u (@sg 216 0)) (l (wsub (@raw.hp) b)) (_o (@sg 304 (@big.sweep 0 0))) (_p (@sg 296 0))
+        (t (wadd l (shl (wsub (@g 288) (@g 304)) 16))) (_v (@sg 232 t)) (_w (@sg 240 (wadd (@g 240) 1))) (_x (if (> t (@g 248)) (@sg 248 t) 0)))
     (if (> l (wsub z (ushr z 3))) (@trap 11) (@raw.setlim (wadd b (@soon l)))))
+; Sequence $3 of elements of $0 bytes. A short part of a big string is copied, so that it doesn't keep all of it.
+fn gcq(I I I I)->I ~ 0:
+  (if (== (@len $3) 0) 0
+    (let ((p (@at $3)))
+      (if (@old p) (@gco $0 $1 $2 $3 p)
+        (if (< p (@big.at 0)) $3
+          (if (if (>= $3 0) (<= (@len $3) 4096) false) (let ((q (@alloc (@len $3))) (_a (@raw.copy q p (@len $3)))) (@seq 0 (@len $3) q)) (let ((_m (@big.met p))) $3))))))
 ; As in the base, but for how much room a new one gets.
 fn cat(I I)->I:
   (let ((a (@len $0)) (b (@len $1)) (n (wadd a b)))
@@ -36,14 +45,14 @@ fn cat(I I)->I:
       (if (> n 268435456) (@trap 12)
         (if (@fits $0 a n)
           (let ((_a (@raw.st4 (wsub (@at $0) 8) n)) (_b (@raw.copy (wadd (@at $0) a) (@at $1) b))) (@seq 1 n (@at $0)))
-          (let ((p (@buf (@roomy n) n 1)) (_a (@raw.copy p (@at $0) a)) (_b (@raw.copy (wadd p a) (@at $1) b)))
+          (let ((p (@bufb (@roomy n) n)) (_a (@raw.copy p (@at $0) a)) (_b (@raw.copy (wadd p a) (@at $1) b)))
             (@seq 1 n p))))))
-; Sequence $3 of elements of $0 bytes, as in the base, but the table has an end.
+; Sequence $3 of elements of $0 bytes, as in the base, but the table has an end, and a big byte string moves only once.
 fn gco(I I I I I)->I ~ 0:
   (let ((p $4) (own (ushr $3 63)) (key (if (== own 1) (bor (shl 1 63) (band $3 0x3ffffffff)) $3)) (h (@chain (@raw.ld8 (@fwd p)) key)))
     (if (!= h 0) (@seq own (@len $3) h)
       (let ((n (if (== own 1) (@used $3) (@len $3))) (r (if (== own 1) (@room $3) 0)) (r2 (if (>= n 65536) n (if (<= r (@roomy n)) r (if (< n 8) 8 n))))
-            (q (if (== own 1) (@buf r2 n $0) (@alloc (wmul n $0)))) (e (@g 72)) (_o (if (> (wadd e 24) (@G (@g 32))) (@trap 11) 0)) (_a (@sg 72 (wadd e 24)))
+            (q (if (& (== $0 1) (>= n 65536)) (@big.move n) (if (== own 1) (@buf r2 n $0) (@alloc (wmul n $0))))) (e (@g 72)) (_o (if (> (wadd e 24) (@g 280)) (@trap 11) 0)) (_a (@sg 72 (wadd e 24)))
             (_b (@raw.st8 e key)) (_c (@raw.st8 (wadd e 8) q)) (_d (@raw.st8 (wadd e 16) (@raw.ld8 (@fwd p)))) (_e (@raw.st8 (@fwd p) e))
             (_f (@raw.copy q p (wmul n $0))) (_g (if (| (== $0 1) (& (@nump $1) (@nump $2))) 0 (@gcl $1 $2 q (ushr (wmul n $0) 3)))))
         (@seq own (@len $3) q))))
@@ -92,9 +101,56 @@ fn remove(S)->SO:
       (let ((q (@bk.save d (@bk.cut e i)))) (if (< q 0) (@bad "E_IO" "remove" q) (ok SO true)))))
 ; There are no other programs. Directories need not be made.
 fn net(S Bytes)->SB:(if (@pre (@by $0) "@proc:/bin/mkdir\t") (ok SB b"") (err SB "E_CAPABILITY: unsupported endpoint"))
+; The base makes room for the worst case, six times as long. 128 KiB at a time that fits into a small heap.
+fn tuned.jesc(I)->I:(if (<= (@len $0) 131072) (@jesc.one $0) (@jesc.on $0 0 0))
+fn tuned.jqw(I I I)->I:
+  (let ((a (@len $0)) (n (@len $1)) (c (@len $2)))
+    (if (> (wadd (wadd a c) n) 131072) (@cat (@cat $0 (@tuned.jesc $1)) $2)
+      (let ((q (@buf (wadd (wadd a c) (wadd (wmul n 6) 40)) 0 1)) (p (@at $1)) (_a (@raw.copy q (@at $0) a))
+            (e (@escw p (wadd p n) (wadd q a) 0 0)) (_b (@raw.copy e (@at $2) c)) (m (wsub (wadd e c) q)) (r (band (wadd m 39) -8))
+            (_c (@raw.st4 (wsub q 8) m)) (_d (@raw.st4 (wsub q 4) r)) (_h (@raw.sethp (wadd q r)))) (@seq 1 m q))))
 ; new
-; Room for a sequence of $0 bytes that may go on growing. The base doubles it. A volume has megabytes and hardly ever grows where it is: an eighth has to do.
-fn roomy(I)->I:(if (< $0 32) 64 (if (< $0 65536) (wmul $0 2) (wadd $0 (ushr $0 3))))
+; ---- big byte strings ----
+; The first 64 KiB of their area say for each piece of 64 KiB behind them whose it is (0 = nobody's, else 1 + its first piece), and from 32,768 on for each first piece
+; how many belong together, and + 2^32 when this collection has met them.
+fn big.w(I)->I:(wadd (@g 280) (shl $0 3))
+fn big.k(I)->I:(wadd (@g 280) (wadd 32768 (shl $0 3)))
+fn big.at(I)->I:(wadd (@g 280) (shl (wadd $0 1) 16))
+; First of $2 free pieces in a row, or -1. $0 = next one to look at, $1 = free ones before it.
+fn big.fit(I I I)->I ~ 0:
+  (if (== $1 $2) (wsub $0 $2)
+    (if (>= $0 (@g 288)) -1
+      (if (== (@raw.ld8 (@big.w $0)) 0) (@big.fit (wadd $0 1) (wadd $1 1) $2) (@big.fit (wadd $0 (band (@raw.ld8 (@big.k $0)) 0xffffffff)) 0 $2))))
+fn big.give(I I I)->I ~ 0:(if (>= $0 $1) 0 (let ((_a (@raw.st8 (@big.w $0) $2))) (@big.give (wadd $0 1) $1 $2)))
+; Room for $0 bytes, of which $1 are used, or 0: there is none now. A collection comes soon when there isn't, and when an eighth of the area was taken since the last one and
+; less than two fifths are free; for a message that is taken a second time always.
+fn big.new(I I)->I:
+  (let ((k (ushr (wadd $0 65543) 16)) (i (@big.fit 0 0 k)))
+    (if (< i 0) (let ((_l (@raw.setlim 0))) 0)
+      (let ((_a (@raw.st8 (@big.k i) k)) (_b (@big.give i (wadd i k) (wadd i 1))) (p (@big.at i)) (_c (@raw.st4 p $1)) (_d (@raw.st4 (wadd p 4) (wsub (shl k 16) 8))) (t (wadd (@g 296) k)) (_e (@sg 296 t))
+            (f (wsub (@g 304) k)) (_f (@sg 304 f)) (_g (if (| (== (@g 272) 1) (& (> (shl t 3) (@g 288)) (< (wmul f 5) (shl (@g 288) 1)))) (@raw.setlim 0) 0))) (wadd p 8))))
+; Room for a byte string, wherever it belongs
+fn bufb(I I)->I:(let ((p (if (>= $0 65536) (@big.new $0 $1) 0))) (if (== p 0) (@buf $0 $1 1) p))
+fn big.fresh(I)->I ~ 0:(if (>= $0 (@g 288)) 0 (let ((_a (@raw.st8 (@big.k $0) (band (@raw.ld8 (@big.k $0)) 0xffffffff)))) (@big.fresh (wadd $0 1))))
+fn big.met(I)->I:(let ((k (@big.k (wsub (@raw.ld8 (@big.w (wsub (ushr (wsub $0 (@g 280)) 16) 1))) 1)))) (@raw.st8 k (bor (@raw.ld8 k) 0x100000000)))
+; Give back what no value reaches, from piece $0 on; $1 = free ones before it. How many are free.
+fn big.sweep(I I)->I ~ 0:
+  (if (>= $0 (@g 288)) $1
+    (let ((m (@raw.ld8 (@big.k $0))) (k (band m 0xffffffff)))
+      (if (> m 0xffffffff) (let ((_a (@raw.st8 (@big.k $0) k)) (_b (@big.give $0 (wadd $0 k) (wadd $0 1)))) (@big.sweep (wadd $0 k) $1))
+        (let ((_a (@raw.st8 (@big.k $0) 0)) (_b (@raw.st8 (@big.w $0) 0))) (@big.sweep (wadd $0 1) (wadd $1 1))))))
+; The same for $0 bytes that a collection has met
+fn big.move(I)->I:(let ((q (@bufb $0 $0)) (_m (if (>= q (@big.at 0)) (@big.met q) 0))) q)
+fn jesc.one(I)->I:
+  (let ((p (@at $0)) (n (@len $0)) (q (@buf (wadd (wmul n 6) 40) 0 1)) (m (wsub (@escw p (wadd p n) q 0 0) q)))
+    (if (== m n) (let ((_h (@raw.sethp (wsub q 8)))) $0)
+      (let ((r (band (wadd m 71) -8)) (_a (@raw.st4 (wsub q 8) m)) (_b (@raw.st4 (wsub q 4) r)) (_h (@raw.sethp (wadd q r)))) (@seq 1 m q))))
+; $2 = text so far, for the first $1 bytes; what was made for one piece alone goes back
+fn jesc.on(I I I)->I ~ 0:
+  (if (>= $1 (@len $0)) $2
+    (let ((h (@raw.hp)) (r (@cat $2 (@jesc.one (@seq 0 (@min 131072 (wsub (@len $0) $1)) (wadd (@at $0) $1))))) (_h (if (>= (@at r) (@big.at 0)) (@raw.sethp h) 0))) (@jesc.on $0 (wadd $1 131072) r)))
+; Room for a sequence of $0 bytes that may go on growing. The base doubles it. A volume has megabytes and hardly ever grows where it is: an eighth has to do, and at most 256 KiB.
+fn roomy(I)->I:(if (< $0 32) 64 (if (< $0 65536) (wmul $0 2) (wadd $0 (@min (ushr $0 3) 262144))))
 ; How much may be on the heap before the next collection, when $0 bytes are alive: a quarter stays for what is made between two looks, and when more than half
 ; of it is alive, half of what is left. The second time a sixteenth is enough.
 fn soon(I)->I:(let ((z (@g 200)) (q (ushr z 2))) (if (== (@g 272) 1) (wadd $0 (@min (ushr z 4) (ushr (wsub z $0) 1))) (if (> $0 (wmul q 2)) (wadd $0 (ushr (wsub z $0) 1)) (wadd $0 (if (< $0 q) q $0)))))
@@ -104,7 +160,9 @@ fn wipe(I I)->I ~ 0:
           (_g (@raw.st8 (wadd $0 48) 0)) (_h (@raw.st8 (wadd $0 56) 0))) (@wipe (wadd $0 64) $1)))
 ; The first start. These three have a value among their arguments, because a collection may start below them: the backend asks for that. None of them holds an address then.
 fn first(Bytes)->I:
-  (let ((z (band (wmul (ushr (wsub (@g 32) 0x400000) 4) 5) -4096)) (_a (@wipe (@G 128) (@G 2048))) (_b (@sg 64 0)) (_c (@sg 200 z)) (_d (@sg 0 (@half 0))) (_e (@raw.sethp (@half 0)))
+  (let ((r (wsub (@g 32) 0x400000)) (b (band (if (< (@g 32) 0x10000000) (wmul (ushr r 3) 5) (ushr r 3)) -65536)) (z (band (wmul (ushr (wsub r b) 4) 5) -4096)) (_a (@wipe (@G 128) (@G 2048))) (_b (@sg 64 0))
+        (_h (@sg 280 (@G (band (wsub (@g 32) b) -65536)))) (n (@min 4096 (wsub (ushr b 16) 1))) (_j (@sg 288 n)) (_k (@sg 304 n)) (_l (@wipe (@g 280) (wadd (@g 280) 65536)))
+        (_c (@sg 200 z)) (_d (@sg 0 (@half 0))) (_e (@raw.sethp (@half 0)))
         (_f (@sg 120 (wadd (@half 0) z))) (_g (@raw.setlim (wadd (@half 0) (@soon 0)))) (_i (@raw.init)))
     (@turns $0))
 ; After a trap: the heap as it was, of which only the state is kept
@@ -114,7 +172,7 @@ fn resume(Bytes)->I:
           (_a (@raw.sethp (@g 208))) (_b (@sg 120 (wadd (@g 0) (@g 200)))) (_c (@sg 224 1)) (_d (@gc)) (_e (@sg 224 0)) (_f (@sg 256 (wadd (@g 256) 1))) (_g (if more 0 (@raw.svc 12 (@g 24) 0 0 0 0))))
       (@turns $0)))
 fn turns(Bytes)->I ~ 0:(let ((n (@raw.svc 1 0 0 0 0 0))) (if (< n 0) 0 (let ((_c (@sg 264 0)) (_x (@turn (@raw.bw (@take n)))) (_y (@sg 272 0))) (@turns $0))))
-fn take(I)->I:(let ((p (@buf (wadd $0 1) $0 1)) (_a (@raw.svc 2 p $0 0 0 0))) (@seq 1 $0 p))
+fn take(I)->I:(let ((p (@bufb (wadd $0 1) $0)) (_a (@raw.svc 2 p $0 0 0 0))) (@seq 1 $0 p))
 fn turn(Bytes)->I:(@tell (.1 (@raw.line (if (@raw.hasb) (@raw.sw (@raw.wb $0)) (@textline $0)))))
 fn tell(Bytes)->I:(@raw.svc 3 (@raw.at $0) (bytes_len $0) 0 0 0)
 
@@ -131,7 +189,7 @@ fn job.write(Bytes Bytes)->I:
   (if (== $0 b"406a6f623a656e64") (@raw.svc 22 0 0 0 0 0)
     (let ((p (@bk.num $0 5 0)) (s (@bk.num $0 (+ (.0 p) 1) 0))) (@raw.svc 19 (.1 p) (@raw.at $1) (bytes_len $1) (wadd (.1 s) (wmul (.1 (@bk.num $0 (+ (.0 s) 1) 0)) 4294967296)) 0)))
 fn job.read(Bytes I)->OB:
-  (let ((f (@bk.num $0 5 0)) (at (if (== $1 4) true (== (@b0 $0 4) 63))) (l (if at 64 (.1 (@bk.num $0 (+ (.0 f) 1) 0)))) (p (@buf l l 1)) (r (if at (@raw.svc 20 p l (.1 f) 0 0) (@raw.svc 21 p l (.1 f) 0 0)))) (if (< r 0) (@none) (@some1 (@raw.bw (@seq 1 l p)))))
+  (let ((f (@bk.num $0 5 0)) (at (if (== $1 4) true (== (@b0 $0 4) 63))) (l (if at 64 (.1 (@bk.num $0 (+ (.0 f) 1) 0)))) (p (@bufb l l)) (r (if at (@raw.svc 20 p l (.1 f) 0 0) (@raw.svc 21 p l (.1 f) 0 0)))) (if (< r 0) (@none) (@some1 (@raw.bw (@seq 1 l p)))))
 ; Decimal number at $1 of $0, after $2: (where it ends, number)
 fn bk.num(Bytes I I)->(* I I) ~ 0:
   (let ((c (if (>= $1 (bytes_len $0)) 0 (@b0 $0 $1)))) (if (| (< c 48) (> c 57)) (tup $1 $2) (@bk.num $0 (+ $1 1) (wadd (wmul $2 10) (wsub c 48)))))
@@ -142,7 +200,7 @@ fn bk.num(Bytes I I)->(* I I) ~ 0:
 ; leaves the old directory or the new one, each with its contents. The checksum finds a write that was cut short. It is no protection against
 ; anybody who can write the disk; Parley's records have their own MAC.
 fn bk.load(I I)->I:
-  (if (== $1 0) (@mem (@raw.base) 0) (let ((m (band (wadd $1 4095) -4096)) (p (@buf m $1 1)) (r (@raw.svc 7 $0 p m 0 0))) (if (< r 0) -1 (@seq 1 $1 p))))
+  (if (== $1 0) (@mem (@raw.base) 0) (let ((m (band (wadd $1 4095) -4096)) (p (@bufb m $1)) (r (@raw.svc 7 $0 p m 0 0))) (if (< r 0) -1 (@seq 1 $1 p))))
 fn bk.mix(I I I)->I ~ 0:
   (if (>= $1 512) $2 (let ((h (wmul (bxor $2 (if (== $1 3) 0 (@raw.ld8 (wadd $0 (wmul $1 8))))) 0x100000001b3))) (@bk.mix $0 (wadd $1 1) (bxor h (ushr h 29)))))
 fn bk.sum(I)->I:(@bk.mix $0 0 0x4bf29ce484222325)
@@ -225,7 +283,7 @@ fn tuned.w_cats(I I I)->I:
         (if (== t a) $2
           (if (> t 268435456) (@trap 12)
             (if (@fits $2 a t) (let ((p (@at $2)) (_a (@raw.st4 (wsub p 8) t)) (_b (@k.cats from to (wadd p a)))) (@seq 1 t p))
-              (let ((p (@buf (@roomy t) t 1)) (_a (@raw.copy p (@at $2) a)) (_b (@k.cats from to (wadd p a)))) (@seq 1 t p))))))))
+              (let ((p (@bufb (@roomy t) t)) (_a (@raw.copy p (@at $2) a)) (_b (@k.cats from to (wadd p a)))) (@seq 1 t p))))))))
 fn tuned.w_b1(I)->I:(bor (shl 1 34) (wadd (band (@raw.wb (@ref.lut)) 0x3ffffffff) (band $0 255)))
 fn tuned.w_ld16(I I)->I:(band (@rd $0 $1) 0xffff)
 fn tuned.w_ld32(I I)->I:(band (@rd $0 $1) 0xffffffff)

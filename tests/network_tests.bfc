@@ -377,6 +377,7 @@ test tcp_slots_are_shared_between_sources:
         (same 256)
         (over 512))
     (do
+      (assert (== (@tcp_long_free 0) 0)) (assert (== (@tcp_long_free 1) 1)) (assert (== (@tcp_long_free 47) 4)) (assert (== (@tcp_long_free 63) 6))
       (assert (== (@tcp_over_share 0 0) 0))
       (assert (== (@tcp_over_share 1 0) 1))
       (assert (== (@tcp_over_share 10 6) 0))

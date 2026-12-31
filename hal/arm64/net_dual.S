@@ -1989,15 +1989,16 @@ net_rx_tcp:
     ldrb w9, [x25, #TCS_IS_TLS]
     cbz  w9, 80f
 
-    // --- Port :443 Native TLS 1.3 Path (encrypts directly into slot's 4 MiB WS_TCP_TX_OFF buffer!) ---
+    // --- Port :443 Native TLS 1.3 Path (encrypts directly into the slot's own TX buffer, or a long one that it takes) ---
     mov  x10, #WS_TCP_TX_OFF
     add  x3, x22, x10
-    add  x3, x3, x26, lsl #22   // dedicated 4 MiB per-slot wire TX buffer
+    add  x3, x3, x26, lsl #17
     mov  w0, w26                // slot_idx
     ldr  x1, [x28, #SEG_DATA]
     mov  w2, w13                // tcp_payload_len
     bl   tls13_on_tcp_data
-    // w0 = outcome (0=MORE, 1=HANDSHAKE_KEEP_OPEN, 2=HTTP_AND_CLOSE, 3=ALERT_CLOSE), w1 = wire_tx_len
+    // w0 = outcome (0=MORE, 1=HANDSHAKE_KEEP_OPEN, 2=HTTP_AND_CLOSE, 3=ALERT_CLOSE), w1 = wire_tx_len, x2 = where it is
+    str  x2, [sp, #72]
     cbz  w0, 89f
     cmp  w0, #1
     cset w3, ne                 // FIN behind the last segment, except after the handshake flight
@@ -2005,7 +2006,7 @@ net_rx_tcp:
     str  wzr, [x25, #TCS_RX_LEN]
     b    82f
 
-80: // --- Port :80 Plaintext HTTP/1.1 Path (128 KiB RX buffer + 4 MiB TX buffer per slot) ---
+80: // --- Port :80 Plaintext HTTP/1.1 Path (128 KiB RX buffer per slot) ---
     mov  x9, #WS_TCP_RX_OFF
     add  x27, x22, x9
     add  x27, x27, x26, lsl #17
@@ -2034,20 +2035,35 @@ net_rx_tcp:
     mov  x0, x27
     ldr  w1, [x25, #TCS_RX_LEN]
     str  wzr, [x25, #TCS_RX_LEN]
-    mov  x9, #WS_TCP_TX_OFF
+    mov  x9, #WS_HTTP_PLAIN_OFF
     add  x2, x22, x9
-    add  x2, x2, x26, lsl #22   // dedicated 4 MiB per-slot TX buffer
+    mov  x27, x2
     mov  w3, #0                 // is_tls = 0
     bl   beacon_handle_http
     mov  w9, #HTTP_RESP_MAX     // never queue more than one response may be: close without sending instead
     cmp  w0, w9
     csel w1, wzr, w0, hi
+    str  w1, [sp, #72]
+    mov  w0, w26
+    bl   tx_room
+    ldr  w2, [sp, #72]
+    cbnz x0, 821f
+    mov  x0, x27                // no long buffer is free
+    bl   http_say_busy
+    mov  w2, w0
+    str  w2, [sp, #72]
+    mov  x9, #WS_TCP_TX_OFF
+    add  x0, x22, x9
+    add  x0, x0, x26, lsl #17
+821:mov  x1, x27
+    mov  x27, x0
+    bl   mem_copy_bytes
+    ldr  w1, [sp, #72]
+    str  x27, [sp, #72]
     mov  w3, #1                 // send FIN on final segment
 
 82: mov  w2, w1
-    mov  x9, #WS_TCP_TX_OFF
-    add  x1, x22, x9
-    add  x1, x1, x26, lsl #22
+    ldr  x1, [sp, #72]
     mov  x0, x25
     bl   tcp_queue_buffer
     b    99f
@@ -2060,6 +2076,51 @@ net_rx_tcp:
     ldp  x24, x25, [sp, #32]
     ldp  x22, x23, [sp, #16]
     ldp  x29, x30, [sp], #128
+    ret
+
+// Where connection w0 keeps w1 bytes until they are acknowledged: x0 = address, or 0 when they are too many for the buffer of its own and
+// every long one is in use.
+tx_room:
+    stp  x29, x30, [sp, #-16]!
+    ldr  x12, [x19, #ST_WS_BASE]
+    mov  w9, #TX_SHORT_BYTES
+    cmp  w1, w9
+    b.hi 1f
+    mov  x9, #WS_TCP_TX_OFF
+    add  x9, x12, x9
+    lsl  w0, w0, #17
+    add  x0, x9, w0, uxtw
+    b    9f
+1:  mov  x9, #WS_TX_LONG_OFF
+    add  x12, x12, x9
+    mov  x9, #ST_TCP_TABLE
+    add  x9, x19, x9
+    mov  w10, #TCP_MAX_SLOTS
+    mov  w0, #0                 // bit n: a connection has something in long buffer n
+2:  ldr  w11, [x9, #TCS_STATE]
+    cbz  w11, 3f
+    ldr  w11, [x9, #TCS_TX_LEN]
+    cbz  w11, 3f
+    ldr  x11, [x9, #TCS_TX_BUF_PTR]
+    subs x11, x11, x12
+    b.lo 3f
+    lsr  x11, x11, #22
+    mov  w13, #1
+    lsl  w13, w13, w11
+    orr  w0, w0, w13
+3:  add  x9, x9, #TCP_SLOT_SIZE
+    subs w10, w10, #1
+    b.ne 2b
+    invoke tcp_long_free
+    cmp  x0, #TX_LONGS
+    b.hs 8f
+    ldr  x12, [x19, #ST_WS_BASE]
+    mov  x9, #WS_TX_LONG_OFF
+    add  x12, x12, x9
+    add  x0, x12, x0, lsl #22
+    b    9f
+8:  mov  x0, #0
+9:  ldp  x29, x30, [sp], #16
     ret
 
 // Send (again) the SYN-ACK of slot x25: SND_UNA is the initial sequence number until the peer acknowledges it

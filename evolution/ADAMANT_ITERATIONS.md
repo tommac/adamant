@@ -60,6 +60,9 @@ from the pinned BAIFAI compiler (`toolchain/rebuilt.bf`, whose SHA-256 is in
 | 32 | `BFC-REPAIR-COST-056` | Bracket repair doesn't link the program again for every guess | Unsigned proposal. Observed: about 75 functions with one bracket too many |
 | 32 | `BFC-STATE-UPDATE-057` | A record is written by the fields that change | Unsigned proposal. Observed: every constructor of the state changed for one new field |
 | 32 | `BFC-WRAPPED-SUMS-058` | Two wrapped sums whose ranges can't wrap are compared like integers | Unsigned proposal. Observed: the rules for the order of messages had to be written around it |
+| 33 | `BFC-DURABLE-ORDER-059` | The order in which writes become durable is a promise that the compiler checks | Unsigned proposal. Observed: a head of several blocks, written in one step, was half there after a power cut, and the machine refused its disk |
+| 33 | `BFC-CASE-CONDITIONS-060` | A condition is carried into an arm with several keys, and a choice may be promised | Unsigned proposal. Observed: the arms for making tasks and the rule for their paths had to be written out one by one |
+| 33 | `BFC-FOLD-RANGE-061` | A fold over a range makes no list, and a run that needs too much says of what | Unsigned proposal. Observed: a function with 300,000 rounds ended with a bare trap number in a job of 256 MiB |
 
 ## Iteration 30: the same program without an operating system
 

@@ -82,7 +82,7 @@ fn ans_l(Bytes Bytes I)->Bytes ~ (clamp (- (bytes_len $0) $2) 0 4611686018427387
 ; Why there is no answer, as JSON
 fn ans_no(Bytes)->Bytes:
   (if (== (@at $0 0) 1) (@from $0 1)
-    (let ((c (@at $0 1))) (@j (list Bytes (@s "{\"stopped\":\"") (@s (case c (65 "time") (66 "fault") (67 "no_workbench") (68 "lost") (_ "trap"))) (@s "\",\"code\":") (@dec c) (@s "}")))))
+    (let ((c (@at $0 1))) (@j (list Bytes (@s "{\"stopped\":\"") (@s (case c (11 "memory") (12 "memory") (65 "time") (66 "fault") (67 "no_workbench") (68 "lost") (_ "trap"))) (@s "\",\"code\":") (@dec c) (@s "}")))))
 ; For a question that has no answer yet. $1 = what job_ask said
 fn job_wait(Os I)->Tr:
   (case $1

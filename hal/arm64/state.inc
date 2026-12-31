@@ -1,5 +1,5 @@
 // ============================================================================
-// Adamant OS 1.2 — 211 MiB Physical Workspace & Control Block Offsets (AArch64)
+// Adamant OS 1.2 — 127 MiB Physical Workspace & Control Block Offsets (AArch64)
 // Preserved Executive Registers across all BAIFAI & HAL calls:
 //   x19 = STATE Control Block physical base (WS + WS_STATE_OFF)
 //   x20 = Active BAIFAI Generation-2 RO+X code delta (stage2 - kernel_begin)
@@ -30,18 +30,21 @@
 .equ WS_TCP_RX_OFF,         0x00300000      // 16 * 128 KiB requests, one for each connection
 .equ WS_TLS_SESS_OFF,       0x00500000      // 16 * 32 KiB TLS sessions
 .equ WS_HTTP_PLAIN_OFF,     0x00600000      // 4 MiB response before it is sealed
-.equ WS_TCP_TX_OFF,         0x00A00000      // 16 * 4 MiB responses as they are sent
+.equ WS_TCP_TX_OFF,         0x00A00000      // 16 * 128 KiB responses as they are sent, one for each connection
+.equ WS_TX_LONG_OFF,        0x00C00000      // 6 * 4 MiB for longer ones, whoever has one until all of it is acknowledged (tx_room)
 .equ WS_ZERO_BYTES,         WS_TCP_TX_OFF   // what the start clears
-.equ WS_KERNEL_END,         0x04A00000
-.equ WS_PRG_STACK_OFF,      0x04A10000      // the program's stack, unmapped memory on both sides
-.equ WS_PRG_STACK_BYTES,    0x00800000
-.equ WS_ARENA_OFF,          0x05300000      // the program's memory
-.equ WS_ARENA_BYTES,        0x08000000
-.equ WS_BYTES,              0x0D300000
+.equ WS_KERNEL_END,         0x02400000
+.equ WS_PRG_STACK_OFF,      0x02410000      // the program's stack, unmapped memory on both sides
+.equ WS_PRG_STACK_BYTES,    0x00200000
+.equ WS_ARENA_OFF,          0x02700000      // the program's memory
+.equ WS_ARENA_BYTES,        0x05800000
+.equ WS_BYTES,              0x07F00000
+.equ TX_SHORT_BYTES,        0x20000
+.equ TX_LONGS,              6               // tcp_long_free knows it too
 .equ WS_PAGES,              WS_BYTES >> 12
 
-// One HTTP response, headers included, as beacon_handle_http may build it in its out buffer. On :80 that buffer
-// is the 4 MiB TX slot itself; on :443 the plaintext is sealed into the slot in 8192-byte TLS records
+// One HTTP response, headers included, as beacon_handle_http may build it in its out buffer. On :80 it is
+// copied from there; on :443 it is sealed in 8192-byte TLS records
 // (+22 bytes each, +24 for close_notify): 0x3F0000 + 504 * 22 + 24 = 4,139,880 <= 0x400000.
 .equ HTTP_RESP_MAX,         0x003F0000
 .equ HTTP_FILE_MAX,         0x003E0000      // largest file served in one response (64 KiB left for the headers)

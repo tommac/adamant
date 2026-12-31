@@ -1400,7 +1400,29 @@ tls13_on_tcp_data:
     cmp  w23, w9
     mov  w0, #(256 + 80)
     b.hi 70f
-    mov  w24, #0
+    ldr  x0, [x19, #ST_WS_BASE]
+    mov  x9, #WS_TLS_SESS_OFF
+    add  x0, x0, x9
+    sub  x0, x26, x0
+    lsr  x0, x0, #15            // slot index
+    add  w1, w23, w23, lsr #8   // room for what is there, the answer, 22 bytes for each 8192 of it, the last two records and perhaps new keys
+    add  w1, w1, w27
+    add  w1, w1, #1024
+    bl   tx_room
+    cbz  x0, 602f
+    cmp  x0, x25
+    b.eq 603f
+    mov  x1, x25
+    mov  x25, x0
+    uxtw x2, w27
+    bl   mem_copy_bytes
+    b    603f
+602:ldr  x0, [x19, #ST_WS_BASE] // every long buffer is in use: a short answer that says so
+    mov  x9, #WS_HTTP_PLAIN_OFF
+    add  x0, x0, x9
+    bl   http_say_busy
+    mov  w23, w0
+603:mov  w24, #0
 61: bl   tls_tx_ready
     sub  w22, w23, w24
     mov  w9, #8192
@@ -1450,7 +1472,8 @@ tls13_on_tcp_data:
 
 90: mov  w0, #3
     mov  w1, #0
-99: ldr  x28, [sp, #64]
+99: mov  x2, x25
+    ldr  x28, [sp, #64]
     ldp  x26, x27, [sp, #48]
     ldp  x24, x25, [sp, #32]
     ldp  x22, x23, [sp, #16]

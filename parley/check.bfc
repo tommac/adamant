@@ -621,7 +621,8 @@ fn l_must(Bytes S S)->(+ S I):(if (>= (@find $0 (@s $1) 0) 0) (ok 1) (err (@cat5
 fn l_sees(S [Nd] I)->(+ S I) eff(fs.read fs.write net clock):
   (let ((x (@nd $1 $2)) (f (@l_ask $0 x "kv_get" "{'key':'n'}")) (no (>= (@find f (@s "unauthorized") 0) 0)))
     (if (== no (.4 x)) (err (@cat5 "seal " (@i2 $2) (if no " is dead and should live" " lives and should be dead") "\n   got " (@txt f))) (ok 1)))
-fn admin(Nd)->B:(& (.4 $0) (& (== (band (.1 $0) 64) 64) (== (band (.2 $0) 8) 8)))
+; May it make, feed and end tasks? With ADMIN on /factotum, or without ADMIN once it was given places.
+fn admin(Nd)->B:(& (.4 $0) (if (== (band (.1 $0) 64) 64) (== (band (.2 $0) 8) 8) (> (.5 $0) 0)))
 fn budget_j(I I)->S:(@cat5 ",'budget':{'seals':" (@i2 $0) ",'writes':" (@i2 $1) "}}")
 ; $5, $6 = places and steps that it is to get
 fn l_mint(S [Nd] I I I I I)->(+ S [Nd]) eff(fs.read fs.write net clock):
