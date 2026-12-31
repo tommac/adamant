@@ -14,11 +14,12 @@
 fn keeps_orders()->B:false
 fn has_bench()->B:false
 ; What the arguments of a tool are checked against, and the lists for the owner and seals, for nobody, and without TLS
-fn has_tool(I)->B:(> $0 0)
+fn has_tool(I)->B:(& (> $0 0) (!= $0 67))
 fn has_row(Os I Bytes)->B:true
 fn about_here(Bytes)->Bytes:(@about $0)
 ; Seals get the same list as the owner, with the entries that they can use
 fn tools_short(Os)->Bytes:b""
+fn calls_text(Os)->Bytes:b""
 fn entry_of(I)->Bytes:(@tool_entry (@tools_all) $0 10)
 fn tools_all()->Bytes:(@t_mcp_tools_res)
 fn tools_public()->Bytes:(@t_mcp_pub_tools_res)

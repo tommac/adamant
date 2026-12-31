@@ -29,7 +29,7 @@ OVERRIDES: dict[str, list[tuple[str, str]]] = {
          '\\"gen2_rox_verified\\":false,\\"tls13_port\\":null,\\"http_port\\":null'),
     ],
     "disc_json": [
-        ('\\"tools\\":28,', '\\"tools\\":25,'),       # without adamant_task, adamant_code and adamant_node
+        ('\\"tools\\":31,', '\\"tools\\":27,'),       # without adamant_task, adamant_code, adamant_node and adamant_run
         ('\\"tls13\\":{\\"port\\":443,\\"cipher\\":\\"TLS_CHACHA20_POLY1305_SHA256\\",\\"kex\\":\\"X25519\\",'
          '\\"sig\\":\\"ECDSA-P256-SHA256\\",\\"alpn\\":[\\"http/1.1\\"]}',
          '\\"platform\\":\\"wasm32 in a browser tab\\",\\"tls13\\":null'),
