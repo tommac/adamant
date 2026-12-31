@@ -22,6 +22,15 @@
 | 17 Targets | Speed, memory, idle time | [`tests/measure/`](../tests/measure) |
 | 19, 20 Record | One JSON object for one state of the repository | `tests/measure/record.py`, [`evolution/evidence/`](../evolution/evidence) |
 
+## The last build and its checks
+
+31 December 2026, image `15077573…` (`proof/build_record.json`), which still calls itself 1.2.1. The numbers are in [`evolution/evidence/2026-12-31.json`](../evolution/evidence/2026-12-31.json).
+
+- Security suite: 454 passed under Apple's hypervisor. On Unicorn 357 passed and 97 were left out, each with its reason in `tests/required_tests.json`; nearly all need an interrupt controller.
+- The release gate, every other step of `make verify`, the checks of the machine in the browser and of Parley, and the takeover of a disk of release 1.2.1 passed. Three builds in different places gave the same image, disk and description.
+- An image with the pages of a site passed `tools/check_baifai_site_emulation.py` as a development build. A branch for a site also has changes that are not here: certificates through DNS, and tests that expect a site in the image.
+- A release build made with `--update-proof` says so in its description. Build once more without it before `tools/check_reproducible.py` compares.
+
 ## What stays open
 
 - Thirty days without anybody touching the machine: needs the thirty days.

@@ -1,0 +1,1120 @@
+{
+ "schema": "adamant.evidence.v1",
+ "source": {
+  "commit": "3a50a5e21a31dd7a0b9bcd053eab053f3848c844",
+  "changed_since": false
+ },
+ "compiler": {
+  "sha256": "e1ecab6985814e6b205fd3bec2028c1e03b266cdecf5625962798b85ef128beb",
+  "bytes": 175630,
+  "what": "the guest compiler of BAIFAI 2.2.0; every deliverable is compiled with it"
+ },
+ "image": {
+  "efi_bytes": 8028672,
+  "efi_sha256": "1507757393700dbe2c7b0e70494630de60cd31d92c8b8ba11baf70fa89aac9d1",
+  "payload_bytes": 8024064,
+  "payload_sha256": "f4303cfa771fbfcf27a52913af49cb5595f3d4c3bf7e153c214090fa83a4fbeb",
+  "code_sha256": "c6bf572628da4e5a39263a2b4a6e7307c5c64fe37c7d53f91078e441e2397e0a",
+  "program_sha256": "d035d988bde67c06f71852b5b746303262bd54fc3dcc26639a00cac2061e13c4",
+  "factory_volume_bytes": 69632,
+  "factory_volume_root": "4fd32a8fe8805a3b06a3015825c584b263b7c3dc4fbd4a3da17343ec76b572f2"
+ },
+ "bytes": {
+  "executable_bytes": 1069716,
+  "executable_bytes_proven": 79628,
+  "executable_bytes_proven_and_reachable": 76028,
+  "executable_bytes_trusted": 157320,
+  "executable_bytes_supervisor": 138144,
+  "executable_bytes_assembly": 19176,
+  "executable_bytes_program": 832768,
+  "assembly_functions_trusted": 120,
+  "data_bytes_trusted": 6953728,
+  "theorems_machine_code": 244,
+  "theorems_os_invariants": 20,
+  "theorems_bridge": 17,
+  "policy_functions": 17,
+  "functions": 229,
+  "functions_reachable": 211
+ },
+ "assembly_left": {
+  "files": {
+   "boot.S": {
+    "source_bytes": 1517,
+    "source_lines": 41
+   },
+   "crypto_runtime.S": {
+    "source_bytes": 87113,
+    "source_lines": 3259
+   },
+   "p256.S": {
+    "source_bytes": 31194,
+    "source_lines": 1083
+   },
+   "tls13.S": {
+    "source_bytes": 40161,
+    "source_lines": 1553
+   }
+  },
+  "source_bytes": 159985
+ },
+ "suites": {
+  "hvf": {
+   "verified": true,
+   "passed": 454,
+   "failed": 0,
+   "skipped": 0,
+   "on_the_image_for_tests": 188,
+   "sources_sha256": "cedaae623bd1de71dbcc2767367942e67c3b782c9ad3905316cf72b3c5a2e021"
+  },
+  "unicorn": {
+   "verified": true,
+   "passed": 357,
+   "failed": 0,
+   "skipped": 97,
+   "on_the_image_for_tests": 157,
+   "sources_sha256": "cedaae623bd1de71dbcc2767367942e67c3b782c9ad3905316cf72b3c5a2e021"
+  }
+ },
+ "times": {
+  "new-commit-close-empty-0": {
+   "build": "target/adamant",
+   "call": "commit",
+   "stay": false,
+   "full": false,
+   "sources": 0,
+   "load": [
+    9.27734375,
+    25.63623046875,
+    42.37548828125
+   ],
+   "start_s": 0.677,
+   "runs": [
+    {
+     "clients": 1,
+     "calls": 150,
+     "median": 9.815,
+     "p95": 12.484,
+     "p99": null,
+     "max": 17.857,
+     "calls_per_s": 98.7,
+     "machine_ms_per_call": 9.784,
+     "handshakes": 150,
+     "sent_again": 0,
+     "failed": 0
+    },
+    {
+     "clients": 8,
+     "calls": 150,
+     "median": 80.843,
+     "p95": 94.592,
+     "p99": null,
+     "max": 94.599,
+     "calls_per_s": 97.2,
+     "machine_ms_per_call": 9.995,
+     "handshakes": 150,
+     "sent_again": 0,
+     "failed": 0
+    }
+   ]
+  },
+  "new-commit-close-full-0": {
+   "build": "target/adamant",
+   "call": "commit",
+   "stay": false,
+   "full": true,
+   "sources": 0,
+   "load": [
+    5.8486328125,
+    19.4130859375,
+    37.9814453125
+   ],
+   "start_s": 0.833,
+   "runs": [
+    {
+     "clients": 1,
+     "calls": 30,
+     "median": 316.284,
+     "p95": 339.896,
+     "p99": null,
+     "max": 342.921,
+     "calls_per_s": 3.1,
+     "machine_ms_per_call": 317.876,
+     "handshakes": 30,
+     "sent_again": 0,
+     "failed": 0
+    },
+    {
+     "clients": 8,
+     "calls": 80,
+     "median": 2612.002,
+     "p95": 2896.872,
+     "p99": null,
+     "max": 2896.893,
+     "calls_per_s": 3.0,
+     "machine_ms_per_call": 328.297,
+     "handshakes": 80,
+     "sent_again": 0,
+     "failed": 0
+    }
+   ]
+  },
+  "new-commit-stay-empty-0": {
+   "build": "target/adamant",
+   "call": "commit",
+   "stay": true,
+   "full": false,
+   "sources": 0,
+   "load": [
+    11.443359375,
+    26.87158203125,
+    43.1005859375
+   ],
+   "start_s": 0.764,
+   "runs": [
+    {
+     "clients": 1,
+     "calls": 150,
+     "median": 6.778,
+     "p95": 7.752,
+     "p99": null,
+     "max": 10.196,
+     "calls_per_s": 145.7,
+     "machine_ms_per_call": 6.789,
+     "handshakes": 2,
+     "sent_again": 0,
+     "failed": 0
+    },
+    {
+     "clients": 8,
+     "calls": 150,
+     "median": 59.485,
+     "p95": 81.965,
+     "p99": null,
+     "max": 82.031,
+     "calls_per_s": 127.9,
+     "machine_ms_per_call": 7.766,
+     "handshakes": 8,
+     "sent_again": 0,
+     "failed": 0
+    }
+   ]
+  },
+  "new-kv_get-close-empty-0": {
+   "build": "target/adamant",
+   "call": "kv_get",
+   "stay": false,
+   "full": false,
+   "sources": 0,
+   "load": [
+    5.96337890625,
+    17.119140625,
+    35.9609375
+   ],
+   "start_s": 0.758,
+   "runs": [
+    {
+     "clients": 1,
+     "calls": 400,
+     "median": 3.935,
+     "p95": 4.479,
+     "p99": 5.072,
+     "max": 6.306,
+     "calls_per_s": 250.5,
+     "machine_ms_per_call": 3.588,
+     "handshakes": 400,
+     "sent_again": 0,
+     "failed": 0
+    },
+    {
+     "clients": 8,
+     "calls": 400,
+     "median": 27.122,
+     "p95": 32.636,
+     "p99": 37.267,
+     "max": 37.27,
+     "calls_per_s": 288.6,
+     "machine_ms_per_call": 3.148,
+     "handshakes": 400,
+     "sent_again": 0,
+     "failed": 0
+    }
+   ]
+  },
+  "new-kv_get-stay-empty-0": {
+   "build": "target/adamant",
+   "call": "kv_get",
+   "stay": true,
+   "full": false,
+   "sources": 0,
+   "load": [
+    18.0947265625,
+    30.0810546875,
+    44.96044921875
+   ],
+   "start_s": 0.705,
+   "runs": [
+    {
+     "clients": 1,
+     "calls": 400,
+     "median": 0.499,
+     "p95": 0.949,
+     "p99": 4.378,
+     "max": 12.812,
+     "calls_per_s": 1540.9,
+     "machine_ms_per_call": 0.599,
+     "handshakes": 4,
+     "sent_again": 0,
+     "failed": 0
+    },
+    {
+     "clients": 8,
+     "calls": 400,
+     "median": 3.143,
+     "p95": 3.757,
+     "p99": 24.435,
+     "max": 24.448,
+     "calls_per_s": 2198.8,
+     "machine_ms_per_call": 0.422,
+     "handshakes": 8,
+     "sent_again": 0,
+     "failed": 0
+    }
+   ]
+  },
+  "new-rest-close-empty-0": {
+   "build": "target/adamant",
+   "call": "status",
+   "stay": false,
+   "full": false,
+   "sources": 0,
+   "load": [
+    10.68701171875,
+    26.45849609375,
+    42.859375
+   ],
+   "start_s": 0.699,
+   "runs": [],
+   "rest": {
+    "start_s": 0.699,
+    "idle_share": [
+     0.062
+    ],
+    "first_call_ms": 12.702,
+    "restart_s": 0.6445
+   }
+  },
+  "new-status-close-empty-0": {
+   "build": "target/adamant",
+   "call": "status",
+   "stay": false,
+   "full": false,
+   "sources": 0,
+   "load": [
+    6.15673828125,
+    16.43212890625,
+    35.275390625
+   ],
+   "start_s": 0.954,
+   "runs": [
+    {
+     "clients": 1,
+     "calls": 400,
+     "median": 4.113,
+     "p95": 4.618,
+     "p99": 5.7,
+     "max": 7.13,
+     "calls_per_s": 240.0,
+     "machine_ms_per_call": 3.753,
+     "handshakes": 400,
+     "sent_again": 0,
+     "failed": 0
+    },
+    {
+     "clients": 4,
+     "calls": 400,
+     "median": 14.437,
+     "p95": 18.736,
+     "p99": 24.315,
+     "max": 24.374,
+     "calls_per_s": 268.6,
+     "machine_ms_per_call": 3.38,
+     "handshakes": 400,
+     "sent_again": 0,
+     "failed": 0
+    },
+    {
+     "clients": 8,
+     "calls": 400,
+     "median": 27.949,
+     "p95": 32.04,
+     "p99": 40.424,
+     "max": 40.503,
+     "calls_per_s": 280.0,
+     "machine_ms_per_call": 3.263,
+     "handshakes": 400,
+     "sent_again": 0,
+     "failed": 0
+    },
+    {
+     "clients": 16,
+     "calls": 400,
+     "median": 50.596,
+     "p95": 87.597,
+     "p99": 93.738,
+     "max": 98.942,
+     "calls_per_s": 282.7,
+     "machine_ms_per_call": 3.224,
+     "handshakes": 400,
+     "sent_again": 0,
+     "failed": 0
+    },
+    {
+     "clients": 24,
+     "calls": 400,
+     "median": 51.289,
+     "p95": 89.218,
+     "p99": 2042.677,
+     "max": 2042.7,
+     "calls_per_s": 195.8,
+     "machine_ms_per_call": 4.776,
+     "handshakes": 400,
+     "sent_again": 16,
+     "failed": 0
+    }
+   ]
+  },
+  "new-status-close-full-0": {
+   "build": "target/adamant",
+   "call": "status",
+   "stay": false,
+   "full": true,
+   "sources": 0,
+   "load": [
+    16.1611328125,
+    29.271484375,
+    44.4990234375
+   ],
+   "start_s": 0.699,
+   "runs": [
+    {
+     "clients": 1,
+     "calls": 400,
+     "median": 3.715,
+     "p95": 4.283,
+     "p99": 5.715,
+     "max": 8.215,
+     "calls_per_s": 262.2,
+     "machine_ms_per_call": 3.511,
+     "handshakes": 400,
+     "sent_again": 0,
+     "failed": 0
+    },
+    {
+     "clients": 4,
+     "calls": 400,
+     "median": 12.75,
+     "p95": 14.661,
+     "p99": 16.028,
+     "max": 16.108,
+     "calls_per_s": 306.9,
+     "machine_ms_per_call": 3.001,
+     "handshakes": 400,
+     "sent_again": 0,
+     "failed": 0
+    },
+    {
+     "clients": 8,
+     "calls": 400,
+     "median": 24.857,
+     "p95": 28.1,
+     "p99": 29.007,
+     "max": 29.011,
+     "calls_per_s": 316.0,
+     "machine_ms_per_call": 2.915,
+     "handshakes": 400,
+     "sent_again": 0,
+     "failed": 0
+    },
+    {
+     "clients": 16,
+     "calls": 400,
+     "median": 45.699,
+     "p95": 79.054,
+     "p99": 86.716,
+     "max": 91.054,
+     "calls_per_s": 316.2,
+     "machine_ms_per_call": 2.904,
+     "handshakes": 400,
+     "sent_again": 0,
+     "failed": 0
+    },
+    {
+     "clients": 24,
+     "calls": 400,
+     "median": 45.955,
+     "p95": 80.269,
+     "p99": 2049.143,
+     "max": 2049.158,
+     "calls_per_s": 195.2,
+     "machine_ms_per_call": 4.834,
+     "handshakes": 400,
+     "sent_again": 16,
+     "failed": 0
+    }
+   ]
+  },
+  "new-status-stay-empty-0": {
+   "build": "target/adamant",
+   "call": "status",
+   "stay": true,
+   "full": false,
+   "sources": 0,
+   "load": [
+    5.81494140625,
+    16.71923828125,
+    35.5986328125
+   ],
+   "start_s": 0.702,
+   "runs": [
+    {
+     "clients": 1,
+     "calls": 400,
+     "median": 0.675,
+     "p95": 1.02,
+     "p99": 4.121,
+     "max": 5.376,
+     "calls_per_s": 1295.0,
+     "machine_ms_per_call": 0.714,
+     "handshakes": 4,
+     "sent_again": 0,
+     "failed": 0
+    },
+    {
+     "clients": 4,
+     "calls": 400,
+     "median": 2.09,
+     "p95": 2.415,
+     "p99": 15.883,
+     "max": 15.907,
+     "calls_per_s": 1772.0,
+     "machine_ms_per_call": 0.528,
+     "handshakes": 4,
+     "sent_again": 0,
+     "failed": 0
+    },
+    {
+     "clients": 8,
+     "calls": 400,
+     "median": 4.116,
+     "p95": 4.759,
+     "p99": 25.564,
+     "max": 25.586,
+     "calls_per_s": 1732.1,
+     "machine_ms_per_call": 0.541,
+     "handshakes": 8,
+     "sent_again": 0,
+     "failed": 0
+    },
+    {
+     "clients": 16,
+     "calls": 400,
+     "median": 9.404,
+     "p95": 53.272,
+     "p99": 64.34,
+     "max": 64.398,
+     "calls_per_s": 1014.1,
+     "machine_ms_per_call": 0.904,
+     "handshakes": 64,
+     "sent_again": 0,
+     "failed": 0
+    },
+    {
+     "clients": 24,
+     "calls": 400,
+     "median": 9.989,
+     "p95": 63.956,
+     "p99": 1036.087,
+     "max": 2014.079,
+     "calls_per_s": 198.6,
+     "machine_ms_per_call": 4.856,
+     "handshakes": 72,
+     "sent_again": 9,
+     "failed": 0
+    }
+   ]
+  },
+  "old-commit-close-empty-0": {
+   "build": "adamant-1.2.1",
+   "call": "commit",
+   "stay": false,
+   "full": false,
+   "sources": 0,
+   "load": [
+    15.26708984375,
+    28.8681640625,
+    44.267578125
+   ],
+   "start_s": 0.24,
+   "runs": [
+    {
+     "clients": 1,
+     "calls": 150,
+     "median": 11.816,
+     "p95": 14.073,
+     "p99": null,
+     "max": 21.181,
+     "calls_per_s": 82.2,
+     "machine_ms_per_call": 11.82,
+     "handshakes": 150,
+     "sent_again": 0,
+     "failed": 0
+    },
+    {
+     "clients": 8,
+     "calls": 150,
+     "median": 93.527,
+     "p95": 106.046,
+     "p99": null,
+     "max": 106.066,
+     "calls_per_s": 84.5,
+     "machine_ms_per_call": 11.559,
+     "handshakes": 150,
+     "sent_again": 0,
+     "failed": 0
+    }
+   ]
+  },
+  "old-commit-close-full-0": {
+   "build": "adamant-1.2.1",
+   "call": "commit",
+   "stay": false,
+   "full": true,
+   "sources": 0,
+   "load": [
+    7.9052734375,
+    24.52734375,
+    41.68701171875
+   ],
+   "start_s": 0.202,
+   "runs": [
+    {
+     "clients": 1,
+     "calls": 30,
+     "median": 552.038,
+     "p95": 587.967,
+     "p99": null,
+     "max": 599.608,
+     "calls_per_s": 1.8,
+     "machine_ms_per_call": 556.953,
+     "handshakes": 30,
+     "sent_again": 0,
+     "failed": 0
+    },
+    {
+     "clients": 8,
+     "calls": 80,
+     "median": 4518.22,
+     "p95": 4617.333,
+     "p99": null,
+     "max": 4617.412,
+     "calls_per_s": 1.8,
+     "machine_ms_per_call": 562.75,
+     "handshakes": 80,
+     "sent_again": 0,
+     "failed": 0
+    }
+   ]
+  },
+  "old-kv_get-close-empty-0": {
+   "build": "adamant-1.2.1",
+   "call": "kv_get",
+   "stay": false,
+   "full": false,
+   "sources": 0,
+   "load": [
+    5.90966796875,
+    16.5576171875,
+    35.4306640625
+   ],
+   "start_s": 0.291,
+   "runs": [
+    {
+     "clients": 1,
+     "calls": 400,
+     "median": 3.596,
+     "p95": 4.044,
+     "p99": 5.964,
+     "max": 10.039,
+     "calls_per_s": 273.7,
+     "machine_ms_per_call": 3.257,
+     "handshakes": 400,
+     "sent_again": 0,
+     "failed": 0
+    },
+    {
+     "clients": 8,
+     "calls": 400,
+     "median": 26.204,
+     "p95": 28.615,
+     "p99": 32.162,
+     "max": 32.199,
+     "calls_per_s": 304.3,
+     "machine_ms_per_call": 2.988,
+     "handshakes": 400,
+     "sent_again": 0,
+     "failed": 0
+    }
+   ]
+  },
+  "old-rest-close-empty-0": {
+   "build": "adamant-1.2.1",
+   "call": "status",
+   "stay": false,
+   "full": false,
+   "sources": 0,
+   "load": [
+    6.34326171875,
+    17.5673828125,
+    36.33984375
+   ],
+   "start_s": 0.24,
+   "runs": [],
+   "rest": {
+    "start_s": 0.24,
+    "idle_share": [
+     1.0007
+    ],
+    "first_call_ms": 3.813,
+    "restart_s": 0.149
+   }
+  },
+  "old-status-close-empty-0": {
+   "build": "adamant-1.2.1",
+   "call": "status",
+   "stay": false,
+   "full": false,
+   "sources": 0,
+   "load": [
+    5.88623046875,
+    16.91748046875,
+    35.779296875
+   ],
+   "start_s": 0.312,
+   "runs": [
+    {
+     "clients": 1,
+     "calls": 400,
+     "median": 3.748,
+     "p95": 4.152,
+     "p99": 4.664,
+     "max": 6.17,
+     "calls_per_s": 267.8,
+     "machine_ms_per_call": 3.338,
+     "handshakes": 400,
+     "sent_again": 0,
+     "failed": 0
+    },
+    {
+     "clients": 4,
+     "calls": 400,
+     "median": 13.358,
+     "p95": 16.139,
+     "p99": 21.152,
+     "max": 21.156,
+     "calls_per_s": 291.4,
+     "machine_ms_per_call": 3.111,
+     "handshakes": 400,
+     "sent_again": 0,
+     "failed": 0
+    },
+    {
+     "clients": 8,
+     "calls": 400,
+     "median": 26.509,
+     "p95": 28.091,
+     "p99": 28.393,
+     "max": 28.408,
+     "calls_per_s": 303.8,
+     "machine_ms_per_call": 3.001,
+     "handshakes": 400,
+     "sent_again": 0,
+     "failed": 0
+    },
+    {
+     "clients": 16,
+     "calls": 400,
+     "median": 45.302,
+     "p95": 78.542,
+     "p99": 83.783,
+     "max": 84.563,
+     "calls_per_s": 315.6,
+     "machine_ms_per_call": 2.89,
+     "handshakes": 400,
+     "sent_again": 0,
+     "failed": 0
+    },
+    {
+     "clients": 24,
+     "calls": 400,
+     "median": 48.135,
+     "p95": 84.067,
+     "p99": 2041.422,
+     "max": 2041.425,
+     "calls_per_s": 195.9,
+     "machine_ms_per_call": 4.726,
+     "handshakes": 400,
+     "sent_again": 16,
+     "failed": 0
+    }
+   ]
+  },
+  "old-status-close-full-0": {
+   "build": "adamant-1.2.1",
+   "call": "status",
+   "stay": false,
+   "full": true,
+   "sources": 0,
+   "load": [
+    12.091796875,
+    27.2578125,
+    43.3310546875
+   ],
+   "start_s": 0.217,
+   "runs": [
+    {
+     "clients": 1,
+     "calls": 400,
+     "median": 3.291,
+     "p95": 3.916,
+     "p99": 4.687,
+     "max": 24.217,
+     "calls_per_s": 288.3,
+     "machine_ms_per_call": 3.163,
+     "handshakes": 400,
+     "sent_again": 0,
+     "failed": 0
+    },
+    {
+     "clients": 4,
+     "calls": 400,
+     "median": 13.097,
+     "p95": 14.317,
+     "p99": 14.717,
+     "max": 14.788,
+     "calls_per_s": 304.5,
+     "machine_ms_per_call": 2.988,
+     "handshakes": 400,
+     "sent_again": 0,
+     "failed": 0
+    },
+    {
+     "clients": 8,
+     "calls": 400,
+     "median": 25.899,
+     "p95": 31.526,
+     "p99": 32.125,
+     "max": 32.127,
+     "calls_per_s": 301.5,
+     "machine_ms_per_call": 3.026,
+     "handshakes": 400,
+     "sent_again": 0,
+     "failed": 0
+    },
+    {
+     "clients": 16,
+     "calls": 400,
+     "median": 48.448,
+     "p95": 84.851,
+     "p99": 89.621,
+     "max": 97.559,
+     "calls_per_s": 295.6,
+     "machine_ms_per_call": 3.069,
+     "handshakes": 400,
+     "sent_again": 0,
+     "failed": 0
+    },
+    {
+     "clients": 24,
+     "calls": 400,
+     "median": 48.952,
+     "p95": 85.717,
+     "p99": 2031.629,
+     "max": 2031.682,
+     "calls_per_s": 196.9,
+     "machine_ms_per_call": 4.705,
+     "handshakes": 400,
+     "sent_again": 16,
+     "failed": 0
+    }
+   ]
+  }
+ },
+ "statement": {
+  "smallest_counterexample_left": {
+   "property": "A change that was made from an older text is not published over what somebody else has published since.",
+   "holds": "for every change of a text that was not made on purpose to have the same 64-bit FNV-1a value, and for all records, which have version numbers",
+   "steps": [
+    "The owner publishes /x with the text 8yn0iYCKYHlIj4-BwPqk.",
+    "An agent reads /x.",
+    "The owner publishes /x with the text GReLUrM4wMqfg9yzV3KQ. Both texts have the ETag 4eac0c95540867e4.",
+    "The agent writes /x. It is published, and nobody is told that the text had changed."
+   ],
+   "since": "every release so far; docs/SECURITY.md names the limit",
+   "repair": "a number for each published version of a file, as records have. That changes the slot of a file on the disk and the proven rule for publishing drafts, so it belongs into a change of its own."
+  },
+  "proven": "the policy functions of the kernel: their ARM64 bytes compute what their BAIFAI source says and keep its promises (Lean). kernel/tasks.bfc and kernel/nodes.bfc: at the level of their source, by BAIFAI's strict gate, without Lean.",
+  "tested_not_proven": [
+   "the program at EL0 (wasm/, bare/, box/): its privileged steps each ask a proven rule, which is checked in its source by wasm/gate.py; its machine code comes from BAIFAI's native backend, about which nothing is proven",
+   "the supervisor at EL1 (metal/): start-up, page tables, exceptions, drivers, TCP/IP, and what runs the program and the jobs. It is BAIFAI, compiled by the same backend with an overlay for kernel mode; what it decides are calls of proven functions",
+   "TLS 1.3 and its cryptography, which are assembly: 1.8% of the executable bytes",
+   "that everything works on hardware: no run on Graviton belongs to this record, and several processors have only been seen in a virtual machine on a desktop processor"
+  ],
+  "assumptions": [
+   "the processor does what the model in proof/Arm64.lean says",
+   "Lean's kernel and BAIFAI's guest compiler 2.2.0 are right; both are outside of what is proven",
+   "the hypervisor and the network card see the memory of the machine"
+  ],
+  "memory": {
+   "reserved_for_the_machine_mib": 127,
+   "reserved_by_release_1_2_0_mib": 160,
+   "of_it_for_the_program_at_el0_mib": 88,
+   "alive_at_most_mib": "29, while a full volume of 6 MiB is replaced; 415,552 bytes on a machine with little on it, the same after 100,000 calls",
+   "for_the_compiler_and_other_jobs_mib": "1024, 512, 256 or 128 beside it, the largest that the machine has when it starts, and one more of the same size for each further processor that runs jobs. Reserved until it stops. With none of these there is no workbench, and everything else works",
+   "together_mib": "255 to 1151 with one block, and 8 for the image"
+  },
+  "updates": {
+   "from_release_1_2_1": "its image writes files, records and a snapshot; this image finds all of them; until this one changes something the earlier one can go on with the disk; afterwards the earlier one refuses it and leaves it as it is, and this one refuses the disk from before (tests/bare/takeover.py)",
+   "not_shown": "the same on a server. An update is a new boot file on the disk, put there from outside; the machine doesn't replace its own image"
+  },
+  "speed": {
+   "what": "ms for a client, five rounds in turns with release 1.2.1 in a virtual machine on this desktop processor: median over the rounds of each value. A connection of its own includes TCP and TLS. The image was that before the last change (the documentation search, which only an image with a site has); one more round with the final image is under `times`",
+   "status_connection_of_its_own": {
+    "1_clients": {
+     "this_image": {
+      "median": 3.95,
+      "p95": 4.65,
+      "p99": 5.1
+     },
+     "release_1_2_1": {
+      "median": 3.32,
+      "p95": 4.4,
+      "p99": 5.3
+     }
+    },
+    "4_clients": {
+     "this_image": {
+      "median": 13.18,
+      "p95": 15.65,
+      "p99": 19.96
+     },
+     "release_1_2_1": {
+      "median": 12.46,
+      "p95": 14.85,
+      "p99": 19.48
+     }
+    },
+    "8_clients": {
+     "this_image": {
+      "median": 25.18,
+      "p95": 28.34,
+      "p99": 29.54
+     },
+     "release_1_2_1": {
+      "median": 24.28,
+      "p95": 27.42,
+      "p99": 28.64
+     }
+    },
+    "16_clients": {
+     "this_image": {
+      "median": 46.0,
+      "p95": 80.29,
+      "p99": 86.92
+     },
+     "release_1_2_1": {
+      "median": 45.17,
+      "p95": 79.25,
+      "p99": 84.36
+     }
+    },
+    "24_clients": {
+     "this_image": {
+      "median": 46.62,
+      "p95": 82.37,
+      "p99": 2052.62
+     },
+     "release_1_2_1": {
+      "median": 46.08,
+      "p95": 81.61,
+      "p99": 2033.87
+     }
+    }
+   },
+   "status_open_connection": {
+    "1_clients": {
+     "this_image": {
+      "median": 0.56,
+      "p95": 0.7,
+      "p99": 3.68
+     }
+    },
+    "4_clients": {
+     "this_image": {
+      "median": 1.92,
+      "p95": 2.12,
+      "p99": 12.73
+     }
+    },
+    "8_clients": {
+     "this_image": {
+      "median": 3.74,
+      "p95": 4.07,
+      "p99": 23.99
+     }
+    },
+    "16_clients": {
+     "this_image": {
+      "median": 8.32,
+      "p95": 49.66,
+      "p99": 60.27
+     }
+    },
+    "24_clients": {
+     "this_image": {
+      "median": 8.86,
+      "p95": 53.77,
+      "p99": 1044.19
+     }
+    }
+   },
+   "record_read": {
+    "connection_of_its_own": {
+     "this_image": {
+      "median": 3.9,
+      "p95": 4.61,
+      "p99": 5.53
+     },
+     "release_1_2_1": {
+      "median": 3.25,
+      "p95": 3.86,
+      "p99": 4.19
+     }
+    },
+    "open_connection": {
+     "this_image": {
+      "median": 0.48,
+      "p95": 0.64,
+      "p99": 3.8
+     }
+    }
+   },
+   "record_written_durably": {
+    "connection_of_its_own": {
+     "this_image": {
+      "median": 10.11,
+      "p95": 11.28
+     },
+     "release_1_2_1": {
+      "median": 12.28,
+      "p95": 14.02
+     }
+    },
+    "open_connection": {
+     "this_image": {
+      "median": 6.92,
+      "p95": 8.37
+     }
+    },
+    "on_a_full_machine": {
+     "this_image": {
+      "median": 320.84,
+      "p95": 350.27
+     },
+     "release_1_2_1": {
+      "median": 560.9,
+      "p95": 574.87
+     }
+    }
+   },
+   "from_24_clients_on": "the slowest hundredth waits a second or two: nine connections stay open at once and a client that finds none asks again",
+   "parley": {
+    "what": "ms, 30 processes for each program in random order",
+    "read": {
+     "this": 0.046,
+     "release_1_2_1": 0.31
+    },
+    "commit_empty": {
+     "this": 12.93,
+     "release_1_2_1": 12.24
+    },
+    "commit_full": {
+     "this": 177.7,
+     "release_1_2_1": 176.6
+    },
+    "seal_minted_full": {
+     "this": 11.1,
+     "release_1_2_1": 66.6
+    }
+   }
+  },
+  "got_slower_since_1_2_1": {
+   "a_call_with_a_connection_of_its_own": "3.95 ms instead of 3.32 with one client, 25.2 instead of 24.3 with eight. On a connection that stays open it is 0.56, which 1.2.1 doesn't have",
+   "start_and_restart": "0.68 and 0.65 s instead of 0.20 and 0.14 s in the emulated machine: the image is 8 MB with the workbench and its sources in it, and the machine takes its SHA-256 at every start with the proven functions",
+   "first_call_after_silence": "11.1 ms instead of 3.6 ms: an idle machine sleeps, 5 to 7% of a processor, instead of asking the network card without a pause, which took a whole one",
+   "a_file_of_the_image": "8.0 MB instead of 0.9 MB: 2.9 are the workbench, 3.8 the sources that it rebuilds the image from, 1.35 everything else. The secondary aim was below 1 MiB"
+  },
+  "unknown": [
+   "what a job, a call or an idle hour costs on a server: burst credits, storage, network and the charges for them were not measured for this image",
+   "energy",
+   "how long a network of real machines takes to hand a task over; the runs with several machines used one computer and a courier program",
+   "what one task can learn from another one through caches that processors share",
+   "what allocates so much in each step of a job near the end of its memory (tests/measure/graph.py with 200,000 rounds); the machine now stops such a job after seconds instead of a minute"
+  ],
+  "not_done": {
+   "thirty_days_unattended": "needs thirty days",
+   "assessment_of_the_cryptography_by_somebody_outside": "needs somebody outside; until then TLS and the cryptography stay assembly, and the image is not all BAIFAI",
+   "requests_on_several_processors": "other processors run jobs and nothing else. Requests, the program and the disk stay with the first one, and the calls of one message are done one after the other",
+   "graviton": "needs money and the operator's yes",
+   "release_1_3": "the operator's decision",
+   "sixty_four_mebibytes_at_rest": "127 MiB are reserved; a full volume of 6 MiB is held in several copies while it is replaced",
+   "more_than_64_records": "an open need: two of twelve held-out tasks had larger worlds, in both rounds of the study. They are all that separates this machine from the best other system in round two",
+   "a_commit_that_names_modules_out_of_force": "an open need: adamant_commit publishes the source of a module and does not say that the module that runs is still the old one. Acts do not have this gap. Found in round two, where two agents published such a mixture",
+   "forty_tasks_and_three_providers": "24 held-out tasks in two rounds, two models of one provider; no general claim"
+  },
+  "decisions": {
+   "can_budgets_begin": "yes; they are built. The conditions were A2 identity and effects: every durable step names its task, is counted before it happens and survives a power cut at each stage (test_calls, test_parts, test_stories). Six numbers are conserved over a tree of tasks, proven in kernel/tasks.bfc.",
+   "agent_interface": "acts (adamant_look, adamant_do, adamant_run) replace the list of typed calls. On fresh held-out tasks an accepted one costs 0.47 of before (95% interval 0.28 to 0.68).",
+   "target_of_25_percent": "missed: against the best other system the ratio is 0.99 (0.85 to 1.12) with one model and 0.94 (0.84 to 1.03) with the other"
+  },
+  "placement": {
+   "compared": "one graph of 12 equal pieces, 3 that join four and a root, with the same module, questions and values (tests/measure/graph.py): on one processor, on four, and on two other machines; three weights, three runs each in random order, one connection for each call. Medians in ms",
+   "nothing_to_compute": {
+    "here_one_processor": 630,
+    "here_four_processors": 174,
+    "two_other_machines_of_one_processor": 1980,
+    "two_other_machines_of_four": 1120,
+    "where_the_machine_chooses_of_one": 623,
+    "where_the_machine_chooses_of_four": 184
+   },
+   "about_40_ms_a_piece": {
+    "here_one_processor": 1141,
+    "here_four_processors": 277,
+    "two_other_machines_of_one_processor": 1891,
+    "two_other_machines_of_four": 1238,
+    "where_the_machine_chooses_of_one": 1138,
+    "where_the_machine_chooses_of_four": 256
+   },
+   "about_390_ms_a_piece": {
+    "here_one_processor": 5291,
+    "here_four_processors": 1317,
+    "two_other_machines_of_one_processor": 3665,
+    "two_other_machines_of_four": 2803,
+    "where_the_machine_chooses_of_one": 2815,
+    "where_the_machine_chooses_of_four": 1287
+   },
+   "says": "more processors in one machine beat more machines at every weight. Two other machines pay against one processor only with pieces of several hundred ms. All of it ran on one computer, where the courier's way costs next to nothing",
+   "the_machines_choice": "within 6% of the best fixed place or better in all six cases"
+  }
+ },
+ "missing": []
+}
