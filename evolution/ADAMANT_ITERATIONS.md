@@ -52,6 +52,14 @@ from the pinned BAIFAI compiler (`toolchain/rebuilt.bf`, whose SHA-256 is in
 | 31 | `BFC-CHECKED-UNITS-048` | A program can call machine code that was checked before, by the hash of its source, in place of compiling it again | Unsigned proposal. Working outside the language: `tools/checked_code.py` links 82 functions that Lean checked |
 | 31 | `BFC-JOIN-REPLACE-049` | Replacing bytes in a large value costs one allocation and says so, also for several places at once | Unsigned proposal. Observed: small changes in a volume decide how much memory the machine reserves |
 | 31 | `BFC-BARE-CONVENTION-050` | The conventions of a program without an operating system are part of the backend's stated interface | Unsigned proposal. Observed: three unstated assumptions of the native runtime, each found by a failure |
+| 32 | `BFC-GUARDED-OPERAND-051` | A trapping operation is not hidden behind an eager neighbour | Unsigned proposal. Observed: a division behind a false flag of `@opt` ended a request |
+| 32 | `BFC-ARGUMENT-CONDITIONS-052` | A precondition about an expression reaches the caller | Unsigned proposal. Observed: four functions were not proven until their conditions were functions of their own |
+| 32 | `BFC-TYPED-DECODE-053` | A number from outside is decoded by its type and never by a default | Unsigned proposal. Observed: `-1` became recipient 1, and 2^64+1 too; found by a test before any release |
+| 32 | `BFC-CANONICAL-TYPES-054` | A type and a contract have a digest that doesn't depend on their module | Unsigned proposal. Observed: the workbench compared the numbers of types and would have let a changed requirement pass; repaired, with a test |
+| 32 | `BFC-ALL-NAMES-055` | Every duplicate and unknown name in one answer, for every program that shares the source | Unsigned proposal. Observed: one build for each doubled name; a missing helper seen only in the next program |
+| 32 | `BFC-REPAIR-COST-056` | Bracket repair doesn't link the program again for every guess | Unsigned proposal. Observed: about 75 functions with one bracket too many |
+| 32 | `BFC-STATE-UPDATE-057` | A record is written by the fields that change | Unsigned proposal. Observed: every constructor of the state changed for one new field |
+| 32 | `BFC-WRAPPED-SUMS-058` | Two wrapped sums whose ranges can't wrap are compared like integers | Unsigned proposal. Observed: the rules for the order of messages had to be written around it |
 
 ## Iteration 30: the same program without an operating system
 

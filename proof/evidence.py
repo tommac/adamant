@@ -395,7 +395,7 @@ def check(source: str, module_bytes: bytes, report_raw: bytes | str, *, guest_co
     check_report(report, module, fresh=fresh, cacheless=cacheless)
     compiled, extra = declarations(module)
     _same_program(compiled, extra, source)
-    ir = {"ir_version": 2, "name": module["name"], "declarations": [compiled[n] for n in _order(module, compiled)], "aliases": extra}
+    ir = {"ir_version": 2, "name": module["name"], "declarations": [compiled[n] for n in _order(source, compiled)], "aliases": extra}
     functions = {name: ident for name, ident in sorted(module["aliases"].items())}
     record = {
         "schema": SCHEMA,
@@ -412,9 +412,6 @@ def check(source: str, module_bytes: bytes, report_raw: bytes | str, *, guest_co
     return ir, record
 
 
-def _order(module: dict, compiled: dict[str, dict]) -> list[str]:
-    """Nodes in the module's own order (by id), which is the order `baifai inspect` prints and the lowering uses."""
-    names: dict[str, str] = {}
-    for alias, target in sorted(module["aliases"].items()):
-        names.setdefault(target, alias)
-    return [names[i] for i in module["nodes"]]
+def _order(source: str, compiled: dict[str, dict]) -> list[str]:
+    """The functions as the source has them, which is the order that both lowerings use (tools/backend.py and forge/kernel.bfc). The module sorts them by id."""
+    return [name for name in bfc.lower(source)[0] if name in compiled]

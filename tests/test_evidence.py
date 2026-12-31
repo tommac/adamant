@@ -150,6 +150,8 @@ class Evidence(unittest.TestCase):
     def test_good_evidence_is_accepted_and_bound(self):
         ir, record = self.check()
         self.assertEqual({d["bind"] for d in ir["declarations"]}, {"low_byte", "admit", "answer"})
+        for source in (SOURCE, "\n\n".join(reversed(SOURCE.strip().split("\n\n"))) + "\n"):       # both lowerings go by the source, whatever order the module has
+            self.assertEqual([d["bind"] for d in self.check(source=source)[0]["declarations"]], list(evidence.bfc.lower(source)[0]))
         self.assertEqual(record["functions"], 3)
         self.assertEqual(record["source_sha256"], hashlib.sha256(SOURCE.encode()).hexdigest())
         self.assertEqual(record["module_sha256"], hashlib.sha256(self.m.encode()).hexdigest())

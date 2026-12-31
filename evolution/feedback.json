@@ -419,6 +419,78 @@
       "observation": "Adamant replaces 40 declarations of BAIFAI's backend and runtime by name (`bare/merge.bfc`). Three assumptions were found by failures: the carry flag after `svc` tells of an error, the first 64 bytes of the runtime's header are free, and the collector runs only when a function is entered. Nothing says when a new release changes one of them, only a name that isn't there any more.",
       "proposal": "(1) A target is a value with stated fields: entry, stack, memory, calls, error convention, header fields kept for the embedder. (2) The native compiler takes it as an argument. (3) A program can be stopped from outside at any instruction, and the runtime says whether its state was being moved.",
       "acceptance_test": "Adamant builds its program with BAIFAI's own files unchanged and one target of at most 150 lines. A target that lacks a field is refused by name."
+    },
+    {
+      "iteration": 32,
+      "id": "BFC-GUARDED-OPERAND-051",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "`&`, `|` and helpers such as `@opt` work out every operand, and only `if` leaves one out. `(@opt (> n 0) (/ total n))` therefore divides by zero although its flag is false. It builds without a word; one such division in the new code ended a request, and a test found it.",
+      "proposal": "(1) The compiler reports a trapping operation (division, checked arithmetic, a list access) in an operand whose neighbour in the same call is the condition that would make it safe, and shows the `if` that does. (2) A parameter can be declared lazy; then the call works it out only where the body needs it, and the measure and the proof know that.",
+      "acceptance_test": "`fn share(I I)->I:(@opt (> $1 0) (/ $0 $1))` is reported with both places and the repaired line. With a lazy second parameter of `opt` it is accepted, gives the default for 0, and `build-total` proves that it doesn't trap. A control whose division is safe for every input isn't reported."
+    },
+    {
+      "iteration": 32,
+      "id": "BFC-ARGUMENT-CONDITIONS-052",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "The strict gate kept a precondition of a callee only when its arguments were names. `? (@may_open $0 (.1 $1) (+ $2 8))` was lost, so `t_send`, `ml_send`, `t_letter` and `far_put` were not proven. The conditions had to become functions of their own (`ml_open`, `ml_bill`, `far_new`), and the arguments names bound by `let`.",
+      "proposal": "(1) The prover works out a precondition on the values of the arguments, whatever expression they are written as. (2) When it gives up, it names the argument that it couldn't carry.",
+      "acceptance_test": "`mail.bfc` with the conditions written in place, without the named functions `ml_open`, `ml_bill` and `far_new`, is proven. A variant that passes `(+ $2 9)` where the condition is about `(+ $2 8)` is refused at that argument."
+    },
+    {
+      "iteration": 32,
+      "id": "BFC-TYPED-DECODE-053",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "Recipients of a message are read with a slice that starts after `[` or a blank, and a reader of decimal digits that wraps. `-1` lost its sign to the slice and became task 1, and 2^64+1 wrapped to 1. Both would have delivered a message to somebody the sender hadn't named. A test with malformed recipients found it before any release.",
+      "proposal": "(1) `(decode T bytes)` for integers, lists and records: the value, or the place and reason why it isn't one; no form returns a default. (2) A range in the type (`I 1..1048576`) belongs to the decoder. (3) The checker reports a decimal reader that uses wrapping arithmetic on bytes that come from a request.",
+      "acceptance_test": "For `I 1..1048576` the inputs `-1`, `01`, `1.0`, `1e3`, `+1`, an empty text, 2^63, 2^64+1 and a number of 40 digits are refused with their place, and 1 and 1048576 are accepted. `wasm/mail.bfc` uses the decoder and has no slice of its own for recipients."
+    },
+    {
+      "iteration": 32,
+      "id": "BFC-CANONICAL-TYPES-054",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "The wire form numbers the types of a module by the order in which it uses them. The workbench compared these numbers to decide whether an agent had kept the type of a function. Two modules with other types under the same numbers were equal to it: a changed requirement would have passed. The comparison now writes every type out.",
+      "proposal": "(1) The wire form carries for each declaration a digest of its type, effects, measure and conditions with every type and called function resolved. (2) `baifai same A.bf B.bf NAME` answers from these digests and says what differs.",
+      "acceptance_test": "Two modules with one function of the same type and different type pools give the same digest. `I` in place of `Bytes` at the same number, a weaker postcondition, a wider effect, and a changed helper inside a condition each give another one."
+    },
+    {
+      "iteration": 32,
+      "id": "BFC-ALL-NAMES-055",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "A name that two modules define stops the build at the first one, so joining `nodes.bfc` and `mail.bfc` to the kernel's sources took one build for each. A helper that only one of three programs had was found when the next program was built, a hundred seconds later.",
+      "proposal": "(1) `E_DUPLICATE` lists all names with both places. (2) A manifest names several programs with their sources; `baifai check` answers which name is missing or doubled in which of them, without compiling.",
+      "acceptance_test": "Two files with five common names give one answer with five entries. For Adamant's three programs a helper that is only in `bare/machine.bfc` and used in `wasm/mail.bfc` is reported for Parley and the browser build in less than two seconds."
+    },
+    {
+      "iteration": 32,
+      "id": "BFC-REPAIR-COST-056",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "About 75 functions of the two new modules had one bracket too many at first. In a file with `!use` the repair links all imports again for each guess, and a syntax check stops at the first unknown type, so it doesn't reach the brackets.",
+      "proposal": "Brackets are checked and repaired on the tokens alone, for the whole file and before any name is looked up. The answer has every place and one repaired text.",
+      "acceptance_test": "A file of 300 functions with 30 surplus brackets, two unknown types and a `!use` of a module of 1 MB is answered in less than 200 ms with all 30 places, and the repaired text is the original."
+    },
+    {
+      "iteration": 32,
+      "id": "BFC-STATE-UPDATE-057",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "The state of the machine is a tuple with 13 fields. The workbench needed one more, and each function that makes a new state names all of them, also the ones that have nothing to do with the new field. A prover that sees a rebuilt tuple also has to show that twelve fields are the same.",
+      "proposal": "`(with x (.9 new) (.12 other))` gives `x` with these fields replaced. The prover knows that the others are equal, and types can have named fields.",
+      "acceptance_test": "A 14th field is added to `Os` with changes only in its type, its constructor and the functions that use it. `(with x (.9 n))` proves `(== (.0 $ret) (.0 x))` without a lemma."
+    },
+    {
+      "iteration": 32,
+      "id": "BFC-WRAPPED-SUMS-058",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "`(== (w+ a b) (w+ c d))` is refused in a postcondition even where every part is below 2^40. From `a > b` the prover doesn't get `a - 1 >= b`, nor from that and `a - 1 != b` that `a - 1 > b`. The rules for the order of messages had to be written around both.",
+      "proposal": "(1) A sum whose parts have known ranges and can't leave 64 bits is an integer sum to the prover. (2) Strict and weak comparisons of integers are carried over by one step.",
+      "acceptance_test": "`mail_admit` is proven with its rule written as one line. A control with ranges up to 2^63 is refused with values that wrap."
     }
   ],
   "baifai_evolution_receipt_id": "8c5474942e0c8eaf73aba38ead1445227b0b9bd18dc1212affa79a3071519fab",
