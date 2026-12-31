@@ -518,6 +518,28 @@ def test_k03_a_commit_never_overwrites_a_record_its_author_has_not_seen():
     check(m.mcp("commit", token=mine).data["published"] == 0, "nothing is left")
 
 
+def test_k08_two_clients_with_one_key_do_not_overwrite_each_other():
+    """Both have read the same version. The first one drafts; the second one, who expects what it has read, is refused, as it was when records had no drafts."""
+    m, mine, other = two(NS_KV)
+    write = lambda k, t, v, **a: m.mcp("kv_put", {"key": k, "value": v, **a}, token=t)
+    read = lambda k, t: ok(m.mcp("kv_get", {"key": k}, token=t))
+    for token in (m.token, mine):
+        n = ok(write("n", token, "10", commit=True))["version"]
+        first = ok(write("n", token, "9", cas_mode=1, expected_version=n))["version"]
+        r = write("n", token, "5", cas_mode=1, expected_version=n)
+        check(r.status == 409 and read("n", token)["value"] == "9", f"the draft of the other client is gone: {r}")
+        check(m.acp(3, flags=1 << 1, arg0=1, arg1=n, payload=b"n5", token=token)[0] == 409 and read("n", token)["value"] == "9", "over ACP")
+        second = ok(write("n", token, "8", cas_mode=1, expected_version=first))["version"]
+        check(second > first and read("n", token)["value"] == "8", "whoever names the draft may replace it")
+        # somebody else publishes: the draft can't be committed, and its author resolves that by naming what is published now
+        now = ok(write("n", other, "7", commit=True))["version"]
+        check(m.mcp("commit", token=token).status == 409 and write("n", token, "6", cas_mode=1, expected_version=n).status == 409, "the version from before")
+        r = ok(write("n", token, "6", cas_mode=1, expected_version=now))
+        check(write("n", token, "4", cas_mode=1, expected_version=now).status == 409, "and only once")
+        ok(m.mcp("commit", token=token))
+        check(read("n", other)["value"] == "6" and read("n", other)["version"] == r["version"], "published")
+
+
 def test_k04_a_version_names_one_value():
     """Whatever is dropped, replaced or restarted: a version that a reader has seen never stands for another value."""
     m, mine, other = two(NS_KV)

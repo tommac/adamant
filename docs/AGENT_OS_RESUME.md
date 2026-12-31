@@ -33,6 +33,18 @@
 - Other processors run jobs and nothing else. Requests, the program and the disk stay with the first one, and the calls of one message are done one after the other.
 - Several processors were only seen in a virtual machine on a desktop processor.
 
+## What a client of release 1.2.1 has to know
+
+The tests of release 1.2.1 were run against this image, with nothing changed but the simulator below them. What differs, apart from names inside of the kernel and the format of the disk:
+
+- A record is a draft of its author until that author commits, as files were before. Others don't see it, a commit of somebody else doesn't publish it, and a restart that would drop it is refused with `409` unless `discard_drafts` is set.
+  `uncommitted_by` is told by `adamant_kv_scan` with `source: "staged"`.
+- Deciding about the drafts of somebody else needs ADMIN on `/web` and on `/kv`, because they may be both.
+- Tasks and their seals outlive a restart, for the time that they were given.
+- Refused calls have a log of their own (`refusals` in `adamant_audit_logs`), so none has to be left out, and `denials_not_recorded` stays 0.
+- An argument of another type than the schema says is refused with `400` `invalid_arguments`, which names it, where some tools answered `422`.
+- An object in a request may have 256 members instead of 64. The machine has more tools, listed for whoever can use them.
+
 ## The parts of the program
 
 The state is one value; giving back the old one undoes everything. The head of each file in [`wasm/`](../wasm) says which fields it owns: the table of tasks in `lineage.bfc` (760 bytes a task), orders in

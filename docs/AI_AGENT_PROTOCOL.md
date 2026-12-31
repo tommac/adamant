@@ -187,7 +187,8 @@ draft. It remembers the version that it was made from: the ETag of a file, the n
 meanwhile, the commit answers `409` `draft_conflict` with the `path` or `key` and publishes nothing. To resolve it, read what is
 published and write your version again, a file with `if_etag` set to its ETag, or drop the draft with `adamant_rollback` and `path` or
 `key`. What already is as the draft wants it is no conflict. Compare-And-Swap (`cas_mode`, `expected_version`) is judged by what the
-caller sees, its own draft included, and once more by the commit. All drafts share 3 MiB for the texts, and a seal can use half of the
+caller sees, its own draft included, and once more by the commit: two clients with one key don't overwrite each other's draft. The version
+of the published record is taken too once it is another one than the draft was made from; that resolves the conflict. All drafts share 3 MiB for the texts, and a seal can use half of the
 128 files and of the 64 records.
 
 A record that the caller has drafted shows `uncommitted_by`. So does one that a service stored: such a result is in force for everybody at

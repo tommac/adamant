@@ -590,12 +590,14 @@ fn kv_issue(Os I)->(* Os I):(if (| (!= (@r $0 32) 1) (== (@kv_reserved_ok $1 (@r
 fn kv_no(Os)->I:(if (< (@lacked $0) 0) 507 402)
 fn kv_top(Os I)->Os:(let ((top (@r $0 304))) (@w $0 304 (sel (> $1 top) $1 top)))
 ; What storing $2 bytes under key $1 as a draft of principal $5 would do: (status, version it gets or, when refused, the one there is, version it is based on,
-; its place among the drafts). $3 = cas_mode, $4 = expected version: that of the draft, or that of the live record, on which the draft is based from then on.
+; its place among the drafts). $3 = cas_mode, $4 = expected version: that of the draft, or, when somebody has published another one since the draft
+; was made, that of the live record, on which the draft is based from then on. The version that the draft was made from is no longer the caller's: two clients
+; with one key would overwrite each other's draft.
 ; A seal gets half of the 64 places, as it gets half of those for files. A version is higher than those of the live record and of every draft of it, so it
 ; names one value.
 fn rec_plan(Os Bytes I I I I)->(* I I I I):
   (let ((v (.2 $0)) (clean (@key_ok $1)) (l (if (== clean 1) (@kv_find (.1 $0) $1) -1)) (d (if (== clean 1) (@rec_draft $0 $5 $1) -1))
-        (now (if (< l 0) 0 (@ld32 (.1 $0) (w+ l 4)))) (ver (if (< d 0) now (@ld32 v (w+ d 4)))) (live (& (== $3 1) (& (> now 0) (== $4 now))))
+        (now (if (< l 0) 0 (@ld32 (.1 $0) (w+ l 4)))) (ver (if (< d 0) now (@ld32 v (w+ d 4)))) (live (& (& (== $3 1) (if (< d 0) true (!= (@ld64 v (w+ d 184)) now))) (& (> now 0) (== $4 now))))
         (h (@kr_sum v $5 d 0 1 (w+ (.1 (@dr_sum v $5 -1 0 0 0)) (@al8 $2))))
         (room (if (== (@draft_quota_ok (w* 2 (.0 h)) (.1 h) (@r $0 952)) 0) false (<= (w- (w+ (@used v) (@al8 $2)) (@slack v d)) 6160384)))
         (word (bor (bor (band (bytes_len $1) 65535) (shl clean 16))

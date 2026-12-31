@@ -546,8 +546,9 @@ def main() -> None:
             bad_member = {"rotate_token_confirm": bad_member["rotate_token"], **bad_member}
         bad_cfg = {"cache_mode": 3, "csp_strict": not ref_before["data"]["csp_strict"], **bad_member}
         got, reply = rest("POST", "/_adamant/config", json.dumps(bad_cfg))
-        require(got == 422, f"REST config {bad_member}: expected 422, got {got}: {reply[:200]}")
-        refused("adamant_configure", bad_cfg, 422)
+        why = 422 if all(isinstance(v, str) for v in bad_member.values()) else 400      # a value of another type than the schema says is no request at all
+        require(got == why, f"REST config {bad_member}: expected {why}, got {got}: {reply[:200]}")
+        refused("adamant_configure", bad_cfg, why)
 
     # Power: an action that is missing or unknown schedules nothing.
     for bad_action in ("{}", '{"action":"restart"}', '{"action":3}'):
@@ -636,11 +637,11 @@ def main() -> None:
     require(walk_rw["isError"] and walk_rw["data"]["status"] == 403, f"ns_walk op=write without WRITE must be 403: {walk_rw}")
 
     # Restore Snapshot 0 -> rolls back both /index.html (v1_html) and db/stock ("100")!
-    # The draft of v2 is still a draft, and the answer says so.
+    # The drafts of the page and of the record are still drafts, and the answer says so.
     _, restored = mcp_tool("adamant_snapshot_restore", {"slot": 0})
-    require(not restored["isError"] and restored["data"]["your_drafts"] == 1, f"snapshot restore: {restored}")
+    require(not restored["isError"] and restored["data"]["your_drafts"] == 2, f"snapshot restore: {restored}")
     _, dropped = mcp_tool("adamant_rollback", {})
-    require(not dropped["isError"] and dropped["data"]["dropped"] == 1, f"rollback of the draft: {dropped}")
+    require(not dropped["isError"] and dropped["data"]["dropped"] == 2, f"rollback of the drafts: {dropped}")
 
     # Server functions: a deployment names a built-in handler and the SHA-256 of its code; a caller's word about a proof
     # is worth nothing. DB_DEBIT_FLOOR (op=7) is deployed for the public with the key it may use.
@@ -712,7 +713,7 @@ def main() -> None:
         {"syn_burst_cap": "512"},
         {"syn_burst_cap": 512.5},
     ):
-        refused("adamant_firewall_rule", bad_rule, 422)
+        refused("adamant_firewall_rule", bad_rule, 400 if any(isinstance(v, (str, bool)) for v in bad_rule.values()) else 422)
         require(fw_rule() == fw_in_force, f"refused firewall rule {bad_rule} changed the rule in force: {fw_rule()}")
     # Changing only the burst cap leaves the address rule as it is (one from an older volume too, see tests/security/test_network.py).
     _, fw_cap = mcp_tool("adamant_firewall_rule", {"deny_ipv4": None, "syn_burst_cap": 512})
