@@ -275,7 +275,7 @@ fn t_resume(Os I Au)->Tr ? (@tends $0 $1 $2):
   (let ((in (@resume_pins (@br_view $0 $1 b"" $2) (@goal_of $0 $1))) (c (@resume_point $0 $1 (@desk $0 $1 $2))) (un (@open_l $0 8 $1 0 b"")) (b (@resume_branch $0 $1)))
     (@ok $0 (@j (list Bytes (@s "{\"ok\":true,\"task\":") (@resume_task $0 $1) (@s ",\"goal\":") (@goal_json $0 $1)
       (@s ",\"inputs\":[") (.0 in) (@s "],\"inputs_sha256\":\"") (@hexb (@sha256 (.1 in))) (@s "\",\"checkpoint\":") (.0 c) (@s ",\"branch\":") (.0 b)
-      (@s ",\"unknown_orders\":") (@dec (.0 un)) (@s ",\"orders\":[") (.1 un) (@s "],\"events\":") (@dec (@ld64 (.9 $0) 64))
+      (@s ",\"unknown_orders\":") (@dec (.0 un)) (@s ",\"orders\":[") (.1 un) (@s "],\"events\":") (@dec (@ld64 (.9 $0) 64)) (@s ",\"messages\":") (@dec (@ml_unread (@paps $0) $1 (@uptime $0) 0 0))
       (@s ",\"made\":[") (@made_l (@lin $0) (@paps $0) $1 0 0 b"") (@s "],\"adopted\":[") (@took_l (@paps $0) $1 0 b"") (@s "],\"next\":[") (@resume_next (> (.0 un) 0) (.1 b) (> (.2 in) 0) (> (.1 c) 0)) (@s "]}")))))
 ; The live tasks that task $2 has made itself, at most 16 of them: $0 = table, $1 = papers, $3 = next row, $4 = how many so far
 fn made_l(Bytes Bytes I I I Bytes)->Bytes ~ (clamp (- (bytes_len $0) $3) 0 4611686018427387904):
@@ -322,19 +322,22 @@ fn t_work(Os Bytes I Au)->Tr ? (@allowed 60 $2 $3):
   (if (! (@keeps_orders)) (@no_papers $0)
     (let ((op (@jstr $1 (@t_jkey_op) 24)) (p (@ju $1 (@s "\"principal\"") 10)) (n (if (== (.0 p) 1) (.1 p) (.2 $3))) (m (.1 op)))
       (if (| (!= (.0 op) 1) (== (.0 p) 2)) (@args $0)
+        (if (@is_mail m) (@t_mail $0 m $1 $2 $3)
         (if (== m (@s "adopt")) (@t_adopt $0 n $1 $3)
-          (if (== m (@s "goal")) (@t_goal $0 n $1 $2 $3) (@t_self $0 n $1 m $2 $3))))))
+          (if (== m (@s "goal")) (@t_goal $0 n $1 $2 $3) (@t_self $0 n $1 m $2 $3)))))))
 ; What a task does with itself, and its makers with it. $1 = its number, $3 = op
 fn t_self(Os I Bytes Bytes I Au)->Tr ? (@allowed 60 $4 $5):
   (if (! (@tends $0 $1 $5)) (@no_task $0 $1)
     (if (== $3 (@s "checkpoint")) (if (@tends $0 (.2 $5) $5) (@t_checkpoint $0 $2 $4 $5) (@no_task $0 $1))
       (if (== $3 (@s "resume")) (@t_resume $0 $1 $5) (if (== $3 (@s "events")) (@t_events $0 $1 $2 $5) (if (== $3 (@s "handoff")) (@t_handoff $0 $1 $4 $5) (@t_branch $0 $1 $2 $3 $5))))))
-; The same, or adamant_code, behind a decision about row $1 that has been made: $0 = what authz returned. No other tool leads here, so nothing that a branch
+; The rows that have this way in to themselves
+fn own_row(I)->B:(& (>= $0 60) (<= $0 63))
+; The same, or adamant_code or adamant_node, behind a decision about row $1 that has been made: $0 = what authz returned. No other tool leads here, so nothing that a branch
 ; or a check calls can do any of this.
 fn t_own(Vr I Bytes Au)->Tr ? (== (.1 $0) (@may $1 $3)):
-  (let ((no (@args_refused $1 $2)))
+  (let ((no (@args_refused (@row_tool $1) $2)))
     (if (!= (.1 $0) 200) (tup (.0 $0) (.1 $0) (.2 $0))
       (if (> (bytes_len no) 0) (@bad (.0 $0) no)
-        (let ((o (if (@needs $1 $2) (@tasks_over (.0 $0)) (.0 $0)))) (case $1 (60 (@t_work o $2 $1 $3)) (61 (@t_code o $2 $1 $3)) (_ (@args o)))))))
+        (let ((o (if (@needs $1 $2) (@tasks_over (.0 $0)) (.0 $0)))) (case $1 (60 (@t_work o $2 $1 $3)) (61 (@t_code o $2 $1 $3)) ((62 63) (@t_node o $2 $1 $3)) (_ (@args o)))))))
 fn t_branch(Os I Bytes Bytes Au)->Tr ? (@tends $0 $1 $4):
   (if (== $3 (@s "changes")) (@t_changes $0 $1 $4) (if (== $3 (@s "try")) (@t_try $0 $1 $2 $4) (if (== $3 (@s "check")) (@t_check $0 $1 $4) (if (== $3 (@s "rebase")) (@t_rebase $0 $1 $4) (if (== $3 (@s "drop")) (@t_drop $0 $1 $2 $4) (@args $0))))))

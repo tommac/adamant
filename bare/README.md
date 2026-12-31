@@ -48,11 +48,14 @@ the program starts again from the disk. A call that runs too long is ended by th
 | `tests/bare/same.py` | each answer and the whole state with a WebAssembly module of the same sources, over 18,550 requests |
 | `tests/bare/docs.py` | search, ranking and damaged catalogs, on an image that was built with a site |
 | `tests/bare/entries.py` | Parley's sessions over HTTP and MCP, with the answers that Parley gives |
+| `tests/bare/box.py` | the workbench: what it accepts, refuses and answers, with the compiler of the release as the reference |
+| `tests/bare/forge.py` | the assembler and linker in BAIFAI with clang and lld, byte by byte |
+| `tests/bare/signs.py` | that no arithmetic with a private key is compiled code in the image's program: it asks the supervisor |
 | `tests/bare/restarts.py` | what lasts, a power cut and a trap at every step, damaged disks, and the volume of version 1.2.1 |
 
 ## Limits
 
-- The cryptography in BAIFAI doesn't take the same time for all secrets. TLS keys stay with the supervisor; the MAC keys of seals and storage are used here.
+- The program's own cryptography is not checked for constant time. Arithmetic with private keys is therefore done by the supervisor's assembly, and tags are compared without a branch on their bytes. HMAC keys of seals and storage are used here.
 - Snapshots are kept in memory as well as on the disk.
 - Without a clock, the time that the machine was off doesn't count for seals.
 - The garbage collector runs only when one of the program's functions is entered. A quarter of half the heap is all that may be made in between.

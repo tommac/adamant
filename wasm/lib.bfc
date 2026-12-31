@@ -210,6 +210,7 @@ fn num(Bytes I I I)->(* I I) ~ (clamp (- $2 $1) 0 4611686018427387904):
     (let ((c (@at $0 $1)))
       (if (| (< c 48) (> c 57)) (tup $3 $1)
         (@num $0 (+ $1 1) $2 (w+ (w* $3 10) (w- c 48))))))
+fn maxi(I I)->I:(if (> $0 $1) $0 $1)
 fn u64(Bytes)->I:(.0 (@num $0 0 (bytes_len $0) 0))
 
 ; Every byte in 33..126 and none of the bytes in the exclusion set $2.

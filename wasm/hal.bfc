@@ -39,7 +39,7 @@ type Os = (* Bytes Bytes Bytes [Bytes] Bytes Bytes Bytes Bytes Bytes Bytes Bytes
 ;   1648 who wrote record i since the last commit, principal + 1, 0 = it is committed (64 slots)
 ;   2160 last request that made something last, + 1: all that one request makes last is stored in one write
 ;   2168 last request that could not pay, + 1, << 3 | which of the six numbers was too small (lineage.bfc)   2176 how much of it was needed
-;   2184 Unix time at uptime 0, or 0: not known
+;   2184 Unix time at uptime 0, or 0: not known   2272 key of this machine, expanded (64)   2336 its public key (32)
 
 fn r(Os I)->I:(@ld64 (.0 $0) $1)
 fn rb(Os I I)->Bytes:(@sl (.0 $0) $1 (w+ $1 $2))
@@ -599,7 +599,7 @@ fn snap_restore(Os I I Au)->(* Os I) ? (@allowed 14 $2 $3):
         (if (== (.1 c) 1) (tup (@all_done (@kv_raise (.0 c))) 1) (tup (@why_not $0 (.0 c)) 0)))))
 
 ; --- factory volume ----------------------------------------------------------------------
-fn blank()->Os:(tup (@zeros 2272) (@zeros 61696) b"" (list_new Bytes) b"" b"" b"" (@refusals_new) b"" (@jrn_new) b"" b"" b"")
+fn blank()->Os:(tup (@zeros 2368) (@zeros 61696) b"" (list_new Bytes) b"" b"" b"" (@refusals_new) b"" (@jrn_new) b"" b"" b"")
 fn fac_loop([Bytes] I Bytes)->Bytes ~ (clamp (- (list_len $0) $1) 0 4611686018427387904):
   (match (list_get $0 $1)
     ((_) $2)
@@ -630,10 +630,12 @@ fn root_keys(Os Bytes)->Os:
 ; Digest of handler $1 and the ones after it: SHA-256(SHA-256 of the source text of app_exec_node || operation).
 fn handlers(I Bytes)->Bytes ~ (clamp (- 8 $0) 0 8):
   (if (> $0 7) $1 (@handlers (+ $0 1) (bytes_concat $1 (@sha256 (bytes_concat (@handler_src) (@st32 $0))))))
-; Attestation, TLS and seal keys of this boot. $1 = host entropy (32 bytes or more).
+; Attestation, TLS and seal keys of this boot. The key of the machine is that of the attestations until it has a lasting one (km_seals). $1 = host entropy (32 bytes or more).
 fn keys(Os Bytes)->Os:
   (let ((a (@rnd (@wb $0 1232 (@sha256 $1)))) (b (@rnd (.0 a))) (c (@rnd (.0 b))) (ex (@ed_expand (.1 a))))
-    (@wb (@set_p256 (@wb (@wb (.0 c) 384 ex) 352 (@ed_base (@sl ex 0 32))) (@n_reduce (.1 b))) 1136 (.1 c)))
+    (@node_key (@wb (@set_p256 (@wb (@wb (.0 c) 384 ex) 352 (@ed_base (@sl ex 0 32))) (@n_reduce (.1 b))) 1136 (.1 c)) (.1 a)))
+; The Ed25519 key by which other machines know this one, from the seed $1. It signs orders, and texts between machines.
+fn node_key(Os Bytes)->Os:(let ((ex (@ed_expand $1))) (@wb (@wb $0 2272 ex) 2336 (@ed_base (@sl ex 0 32))))
 ; Executive registers from the superblock of $1 (cow_restore_runtime_state).
 fn restore_rt(Os Bytes)->Os:
   (let ((m (@ld64 $1 8)) (x (@x21 $0))

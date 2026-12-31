@@ -323,6 +323,7 @@ fn tool_id(Bytes)->I:
              (if (& (== (@at $0 0) 98) (== (@at $0 6) 95)) (@from $0 7) b""))))
     (if (== t (@s "task")) 60
     (if (== t (@s "code")) 61
+    (if (== t (@s "node")) 62
     (if (== t (@t_tsuf_status)) 5
     (if (== t (@t_tsuf_list)) 6
     (if (== t (@t_tsuf_get)) 7
@@ -347,7 +348,7 @@ fn tool_id(Bytes)->I:
     (if (== t (@t_tsuf_plumb)) 24
     (if (== t (@t_tsuf_kv_scan)) 25
     (if (== t (@t_tsuf_tls_cert)) 26
-    (if (| (== t (@t_tsuf_about)) (| (== t (@t_tsuf_info)) (== t (@t_tsuf_docs)))) 27 0))))))))))))))))))))))))))))
+    (if (| (== t (@t_tsuf_about)) (| (== t (@t_tsuf_info)) (== t (@t_tsuf_docs)))) 27 0)))))))))))))))))))))))))))))
 ; The catalog of tools $1, {"tools":[...]}, with the entries that the caller may use at all (tool_listed).
 ; $2 = where an entry starts, $3 = what is kept so far.
 fn tools_kept(Os Bytes I Bytes)->Bytes ~ (clamp (- (bytes_len $1) $2) 0 4611686018427387904):
@@ -823,7 +824,7 @@ fn t_cert(Os Bytes B I Au)->Tr ? (& (@allowed 26 $3 $4) (== (@may_if 32 $2 $4) 2
               (@j (list Bytes (@t_tlsc_ok1) (@dec cc) (@t_tlsc_ok2) (@dec n) (@t_tlsc_ok3)))))))))
 ; Row of the authorization matrix for method or tool $1 with arguments $2.
 fn tool_row(Os I Bytes)->I:
-  (case $1 (10 (@config_row $0 $2)) (22 (let ((f (@factotum_row $2))) (sel (< f 22) 22 f))) (_ $1))
+  (case $1 (10 (@config_row $0 $2)) (22 (let ((f (@factotum_row $2))) (sel (< f 22) 22 f))) (62 (@node_row $2)) (_ $1))
 ; Configuration and commit by REST answer with the status, the commit with the files too.
 fn told_status(Tr I)->Tr:(if (== (.1 $0) 200) (@ok (.0 $0) (@status (.0 $0) $1)) $0)
 fn t_config(Os Bytes S I Au)->Tr ? (@allowed 10 $3 $4):(@told_status (@op_config $0 $1 $2 $3 $4) 0)
@@ -847,6 +848,7 @@ fn tool_more(Os I Bytes B Au)->Tr ? (& (== (@may $1 $4) 200) (== (@may_if 32 $3 
     (39 (@t_edit $0 $2 $3 $1 $4))
     (60 (@no_papers $0))
     (61 (@no_bench $0))
+    ((62 63) (@no_nodes $0))
     (_ (@tool_sys $0 $1 $2 $3 $4)))
 fn tool_sys(Os I Bytes B Au)->Tr ? (& (== (@may $1 $4) 200) (== (@may_if 32 $3 $4) 200)):
   (case $1
@@ -874,7 +876,7 @@ fn tool_read(Os I Bytes Au)->Tr:
     (_ (let ((t (@jstr $2 (@t_jkey_topic) 48)) (a (@about (.1 t))))
          (if (== (.0 t) 2) (@args $0) (if (== (bytes_len a) 0) (@bad $0 (@t_err_topic)) (@ok $0 a))))))
 ; Tool whose arguments row $0 takes: the reverse of tool_row.
-fn row_tool(I)->I:(sel (== $0 37) 10 (sel (& (>= $0 33) (<= $0 36)) 22 $0))
+fn row_tool(I)->I:(sel (== $0 37) 10 (sel (& (>= $0 33) (<= $0 36)) 22 (sel (== $0 63) 62 $0)))
 ; A tool that does not know an argument does nothing at all. `"commit": true` is the act of adamant_commit: decided before the
 ; tool stages anything. Not for a new owner token (row 37), which is always committed. $1 = row that was allowed.
 fn tool_call(Os I Bytes Au)->Tr ? (== (@may $1 $3) 200):
@@ -884,10 +886,11 @@ fn tool_call(Os I Bytes Au)->Tr ? (== (@may $1 $3) 200):
         (let ((z (@az_if $0 32 f $3))) (if (!= (.1 z) 200) z (@tool (if (| f (@needs $1 $2)) (@tasks_over (.0 z)) (.0 z)) $1 $2 f $3))))))
 ; Can row $0 with arguments $1 make something last by itself? Then what ended tasks had is given back first.
 fn needs(I Bytes)->B:
-  (case $0 ((11 13 14 16 20 36 37 61) true)
+  (case $0 ((11 13 14 16 20 36 37 61 63) true)
     (35 (let ((n (.1 (@jstr $1 (@t_jkey_op) 24)))) (! (| (== n (@s "list_caps")) (== n (@s "journal"))))))
     (33 (== (.1 (@jstr $1 (@t_jkey_op) 24)) (@s "order")))
     (60 (let ((n (.1 (@jstr $1 (@t_jkey_op) 24)))) (! (| (| (== n (@s "resume")) (== n (@s "events"))) (| (== n (@s "changes")) (== n (@s "check")))))))
+    (62 (let ((n (.1 (@jstr $1 (@t_jkey_op) 24)))) (! (| (== n (@s "nodes")) (== n (@s "outbox"))))))
     (_ false))
 ; The same behind a decision about row $1 that has been made: $0 = what authz returned.
 fn tool_if(Vr I Bytes Au)->Tr ? (== (.1 $0) (@may $1 $3)):

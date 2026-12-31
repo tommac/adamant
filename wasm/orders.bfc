@@ -56,7 +56,7 @@ fn ord_text(Os Bytes)->Bytes:
     (@s "\",\"amount\":") (@dec (@ld64 $1 40)) (@s ",\"unit\":\"") (@coin $1 56) (@s "\",\"what\":\"") (@esc (@lin_text $1 272)) (@s "\",\"valid_until\":") (@dec (@unix $0 (@ld64 $1 72))) (@s "}")))
 ; What is signed: a prefix that nothing else has, so no other signature of this key is an order.
 fn ord_msg(Bytes)->Bytes:(@j (list Bytes (@s "ADAMANT-ORDER-v1") b"00" (@st32 (bytes_len $0)) $0))
-fn ord_sign(Os Bytes I Au)->Bytes ? (@allowed 33 $2 $3):(@ed_sign (@rb $0 384 64) (@rb $0 352 32) (@ord_msg $1))
+fn ord_sign(Os Bytes I Au)->Bytes ? (@allowed 33 $2 $3):(@ed_sign (@rb $0 2272 64) (@rb $0 2336 32) (@ord_msg $1))
 ; What a recipient signs with its own key when it says how the order with text $0 ended.
 fn rcpt_text(Bytes I I)->Bytes:
   (@j (list Bytes (@s "{\"receipt_for\":\"") (@hexb (@sha256 $0)) (@s "\",\"state\":\"") (@ord_state $1) (@s "\",\"charged\":") (@dec $2) (@s "}")))
@@ -131,7 +131,7 @@ fn ord_json(Os Bytes I)->Bytes:
 fn ord_reply(Os I B I Au)->Bytes ? (@allowed 33 $3 $4):
   (let ((t (@ods $0)) (w (@sl t $1 (w+ $1 512))) (x (@ord_text $0 w)))
     (@j (list Bytes (@s "{\"ok\":true,\"new\":") (@tf (if $2 1 0)) b"2c" (@ord_json $0 t $1)
-      (@opt (== (@ld64 w 24) 1) (@j (list Bytes (@s ",\"text\":\"") (@esc x) (@s "\",\"signature\":\"") (@hexb (@ord_sign $0 x $3 $4)) (@s "\",\"public_key\":\"") (@hexb (@rb $0 352 32)) b"22"))) (@s "}"))))
+      (@opt (== (@ld64 w 24) 1) (@j (list Bytes (@s ",\"text\":\"") (@esc x) (@s "\",\"signature\":\"") (@hexb (@ord_sign $0 x $3 $4)) (@s "\",\"public_key\":\"") (@hexb (@rb $0 2336 32)) b"22"))) (@s "}"))))
 fn ord_err(Os I S S)->Tr:(tup $0 $1 (@j (list Bytes (@s "{\"ok\":false,\"error\":\"") (@s $2) (@s "\",\"hint\":\"") (@s $3) (@s "\",\"status\":") (@dec $1) (@s "}"))))
 ; Why no order was placed: $1 = what the kernel said.
 fn order_no(Os I)->Tr:

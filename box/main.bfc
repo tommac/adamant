@@ -234,12 +234,44 @@ fn accepted({S Bytes} Bytes S [S])->Bytes:
     (@x_file (@x_file b"" "report" (str_to_bytes (@x_cat (list S "{\"passed\":true,\"proven\":" (get_or $3 0 "") ",\"tests\":" (get_or $3 1 "") ",\"cases\":" (get_or $3 2 "") ",\"hidden\":" (get_or $3 3 "") ",\"steps\":" (get_or $3 4 "")
       ",\"policy_sha256\":\"" (@sha256_hex (@policy m (map_keys m) o)) "\",\"module_sha256\":\"" (@sha256_hex $1) "\",\"differs\":[" (@x_sep was) "]}")))) "module" $1))
 
+; --- judge ---------------------------------------------------------------------------------------------
+; Is a value one that a function may return? Its type has to be that of the function, what the function asks of its callers has to hold for the arguments, and
+; what it promises for arguments and value. Says nothing about whether the function returns this value and not another one that it may return too.
+fn j_named([Bytes] Bytes S)->[Bytes]:(if (== (@js_name (@js_get $1 "bind")) $2) (list Bytes $1) $0)
+; One function more: its body is the condition $2 (pre or post) of declaration $1, with the value as last argument; true when there is no such condition
+fn j_decl(S Bytes S)->Bytes:
+  (let ((in (@js_items (@js_get $1 "in"))) (c (@js_get $1 $2)) (n (list_len in)))
+    (@x_join (list Bytes (str_to_bytes (@x_cat (list S "{\"bind\":\"" $0 "\",\"k\":\"fn\",\"eff\":[],\"in\":"))) (@w_square (list_push in (@js_get $1 "out"))) (str_to_bytes ",\"out\":\"bool\",\"body\":")
+      (if (== (bytes_len c) 0) (str_to_bytes "{\"b\":[{\"p\":[],\"i\":[],\"t\":[\"ret\",true]}]}") (@j_swap c 0 0 (str_to_bytes (@x_cat (list S "\"$" (i64_to_str n) "\""))) (list Bytes))) b"7d")))
+; $0 with $3 for each operand "$ret". $1 = here, $2 = what comes from there on is not in $4 yet
+fn j_swap(Bytes I I Bytes [Bytes])->Bytes ~ (clamp (- (bytes_len $0) $1) 0 1000000000):
+  (if (>= $1 (bytes_len $0)) (@x_join (list_push $4 (@x_sl $0 $2 (bytes_len $0))))
+    (if (== (@x_at $0 $1) 34)
+      (let ((e (@js_str $0 (+ $1 1)))) (if (<= e $1) b"" (if (== (@x_sl $0 $1 e) (str_to_bytes "\"$ret\"")) (@j_swap $0 e e $3 (list_push (list_push $4 (@x_sl $0 $2 $1)) $3)) (@j_swap $0 e $2 $3 $4))))
+      (@j_swap $0 (+ $1 1) $2 $3 $4)))
+fn j_member([Bytes] I [Bytes] Bytes)->[Bytes]:
+  (let ((k (get_or $2 (* $1 2) b"")) (v (get_or $2 (+ (* $1 2) 1) b"")))
+    (list_push $0 (@x_join (list Bytes k b"3a" (if (== k (str_to_bytes "\"declarations\"")) (@w_square (list_push (list_push (@js_items v) (@j_decl "judged.asks" $3 "pre")) (@j_decl "judged.keeps" $3 "post"))) v)))))
+fn judge({S Bytes})->(+ S Bytes):
+  (let ((w (str_to_bytes (@lowered (@x_f $0 "source") $0)?)) (d (get_or (fold (@js_items (@js_get w "declarations")) (list Bytes) @j_named (@x_s $0 "function")) 0 b"")) (l (@js_items w)))
+    (if (== (bytes_len d) 0) (err "{\"code\":\"E_FUNCTION\",\"message\":\"the module has no such function\"}")
+      (let ((m (@selfhost.compile_wire_to_bf (@w_curly (fold (range 0 (/ (list_len l) 2)) (list Bytes) @j_member l d)))?) (a (@x_txt (@w_square (list_push (@js_items (@x_f $0 "arguments")) (@x_f $0 "result"))))) (n (@x_32 (@x_f $0 "steps") 0)))
+        (ok (@j_said m a n)))))
+fn j_said(Bytes S I)->Bytes:
+  (match (@eval_export $0 "judged.asks" $1 false false $2 1000)
+    ((e) (@x_file b"" "why" (str_to_bytes (@as_json e))))
+    ((p) (if (!= (.0 p) "true") (@x_file b"" "why" (str_to_bytes "{\"code\":\"E_PRECONDITION\",\"message\":\"the function does not take these arguments\"}"))
+      (match (@eval_export $0 "judged.keeps" $1 false false $2 1000)
+        ((e) (@x_file b"" "why" (str_to_bytes (@as_json e))))
+        ((r) (if (== (.0 r) "true") (@x_file b"" "valid" (str_to_bytes "true")) (@x_file b"" "why" (str_to_bytes "{\"code\":\"E_POSTCONDITION\",\"message\":\"the function promises something else about its value\"}"))))))))
+
 fn x_do({S Bytes})->(+ S Bytes):
   (case (@x_s $0 "!")
     ("check" (ok (@check $0)))
     ("run" (let ((r (@eval_export (@x_f $0 "module") (@x_s $0 "function") (@x_s $0 "arguments") false false (@x_32 (@x_f $0 "steps") 0) 1000)?)) (ok (@x_file (@x_file b"" "result" (@plain (.0 r))) "steps" (@x_st (.2 r))))))
     ("compile" (let ((w (@lowered (@x_f $0 "source") $0)?) (m (@selfhost.compile_wire_to_bf (str_to_bytes w))?)) (ok (@x_file b"" "module" m))))
     ("make" (@make $0))
+    ("judge" (@judge $0))
     ("find" (ok (@x_file b"" "found" (@f_find $0))))
     ("show" (ok (@x_file b"" "found" (@f_show $0)?)))
     ("wire" (let ((m (@selfhost.compile_wire_to_bf (@x_f $0 "source"))?)) (ok (@x_file b"" "module" m))))

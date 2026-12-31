@@ -95,7 +95,7 @@ node test.mjs https://adamant-wasm.baifai.dev  # test the published site
 - Every volume names the SHA-256 of the WebAssembly module instead of the EFI image. It is zero when the browser offers no `crypto.subtle`.
 - All callers share one budget of ten wrong credentials, because a tab has only one peer.
 - P-256 signatures use the nonce of RFC 6979. ARM64 adds fresh random bytes to it.
-- Private-key arithmetic and the comparison of tags are not constant time.
+- Private-key arithmetic is not constant time. The comparison of tags has no branch on their bytes, but nothing says what a browser makes of it.
 - A REST configuration that is not valid JSON is authorized as an ordinary setting. ARM64 looks for a token change in the raw text first.
 - Texts that would be false in a browser are different, among them the start page.
 

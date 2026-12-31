@@ -424,13 +424,13 @@ fn mcp(Os Rq Bytes)->Rp:
     (if (@br_is $0 (.2 a))
       (if (& (== (.4 $1) 1) (@br_goes id (.2 q))) (let ((t (@br_asked $0 row (.1 q)))) (@json (.0 t) (@mcp_route_v2 (.3 $1) id 1 1) (@mcp_told q t))) (@mcp_on $0 q $1 row a))
       (@mcp_on $0 q $1 row a)))
-fn br_goes(I I)->B:(& (& (> $0 4) (!= $1 0)) (case $0 (27 false) (28 false) (29 false) (60 false) (61 false) (_ true)))
+fn br_goes(I I)->B:(& (& (> $0 4) (!= $1 0)) (case $0 (27 false) (28 false) (29 false) ((60 61 62) false) (_ true)))
 fn mcp_told(Mq Tr)->Bytes:(@wrap (@j (list Bytes (@t_rpc_open) (.3 $0) (@t_rpc_res_key) (@t_mcp_res_open))) $1)
 ; On the machine itself. $3 = row
 fn mcp_on(Os Mq Rq I Au)->Rp:
-  (if (| (== $3 60) (== $3 61)) (let ((z (@authz $0 $3 $4))) (if (& (!= (.1 z) 200) (== (.3 z) 1)) (@early (.0 z) 403 (@t_err_tls)) (@mcp_own z $1 (.3 $2) (.4 $2) $3 $4)))
+  (if (@own_row $3) (let ((z (@authz $0 $3 $4))) (if (& (!= (.1 z) 200) (== (.3 z) 1)) (@early (.0 z) 403 (@t_err_tls)) (@mcp_own z $1 (.3 $2) (.4 $2) $3 $4)))
     (let ((z (@authz $0 $3 $4))) (if (& (!= (.1 z) 200) (== (.3 z) 1)) (@early (.0 z) 403 (@t_err_tls)) (@mcp_do z $1 (.3 $2) (.4 $2) $3 $4))))
-; $0 = what authz said about row $4, 60 or 61, which no other tool has, $1 = request, $2 = HTTP method, $3 = TLS
+; $0 = what authz said about row $4, 60 to 63, which no other tool has, $1 = request, $2 = HTTP method, $3 = TLS
 fn mcp_own(Vr Mq I I I Au)->Rp ? (== (.1 $0) (@may $4 $5)):
   (let ((wd (@mcp_route_v2 $2 (.0 $1) (sel (== (.1 $0) 401) 0 1) $3)))
     (if (@mcp_runs wd (.0 $1) (.2 $1)) (let ((t (@t_own $0 $4 (.1 $1) $5))) (@json (.0 t) wd (@mcp_told $1 t))) (@mcp_say (.0 $0) $1 wd $2 $3)))

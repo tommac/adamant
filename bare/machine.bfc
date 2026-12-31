@@ -25,10 +25,9 @@ fn uart_live()->Bytes:b""         ; the supervisor says so, once it listens
 fn km_new()->Km:(tup (@w (@blank) 256 2) 0 0 0 b"" 1 b"" (@dx_new 0 0))
 ; Time of the machine $0 at uptime $1
 fn km_now(Km I)->I:(@maxi 0 (+ $1 (.2 $0)))
-fn maxi(I I)->I:(if (> $0 $1) $0 $1)
 ; A task outlives a restart, so its seal does too: on a disk that keeps the tasks, the numbers given and the epoch, the key of the seals is made from the root key.
-; Elsewhere it stays the random one of this start, for a number could be given twice.
-fn km_seals(Os Bytes)->Os:(if (== (@r $0 32) 1) (@wb $0 1136 (@hmac $1 (bytes_concat (@s "ADAMANT-KEY-CAP") b"00"))) $0)
+; Elsewhere it stays the random one of this start, for a number could be given twice. The key by which other machines and recipients of orders know this one is lasting in the same way.
+fn km_seals(Os Bytes)->Os:(if (== (@r $0 32) 1) (@node_key (@wb $0 1136 (@hmac $1 (bytes_concat (@s "ADAMANT-KEY-CAP") b"00"))) (@hmac $1 (bytes_concat (@s "ADAMANT-KEY-NODE") b"00"))) $0)
 ; Without a clock the time that the machine was off does not count.
 ; $1 = volumes of the ring as the disk has them, $0 = why there is nothing to start from, or 0. Refused, or an image as boot takes it
 fn km_image(I [Bytes] Bytes)->Bytes eff(fs.read):(if (!= $0 0) (bytes_concat (@s "ADMNTBAD") (@b1 $0)) (@st_image (@st_stubs $1 2) $2))
@@ -90,8 +89,14 @@ fn km_does(Km I I Bytes)->(* Km Bytes) eff(fs.read fs.write):
   (let ((a (@exchange (@told (if (== (bytes_len (.12 (.0 $0))) 0) (.0 $0) (@km_bench (.0 $0) 0)) $1 $2) $3 $1)) (w (@r (.0 a) 2264)))
     (if (== w 0) (if (== (.1 a) (@for_docs)) (@km_docs $0 $1 $2 $3 (.0 a)) (@km_keep $0 $1 $2 $3 a))
       (if (== w 100) (@km_keep $0 $1 $2 $3 (@km_work $1 $2 $3 a 8))
+      ; The job at work is not wanted any more (nodes.bfc).
+      (if (== w 101) (@km_keep $0 $1 $2 $3 (@km_stop $1 $2 $3 (.0 a)))
       ; It needs snapshot w - 1, of which only a stub is in memory.
-      (let ((k (@km_os $0 (@st_fetch (.0 $0) w)))) (@km_keep k $1 $2 $3 (@exchange (@told (.0 k) $1 $2) $3 $1))))))
+      (let ((k (@km_os $0 (@st_fetch (.0 $0) w)))) (@km_keep k $1 $2 $3 (@exchange (@told (.0 k) $1 $2) $3 $1)))))))
+; The job at work ends, with the time that it took until now, and request $2 is asked again.
+fn km_stop(I I Bytes Os)->(* Os Bytes) eff(fs.read fs.write):
+  (let ((l (@km_look 0)) (e (@st_do "@job:end" b"")) (o (@w $3 2264 0)) (j (@job_in (.12 o) 2 0)))
+    (@exchange (@told (if (if e (>= j 0) false) (@job_done o j b"0245" (/ (@ld64 l 8) 1000)) o) $0 $1) $2 $0))
 ; Answer $3 waits for the workbench. Ask again as soon as it has said something, for a short time, at most $4 times.
 fn km_work(I I Bytes (* Os Bytes) I)->(* Os Bytes) eff(fs.read fs.write) ~ (clamp $4 0 4611686018427387904):
   (let ((o (@w (.0 $3) 2264 0)) (n (@job_count (.12 o) 3 0 0 0)) (b (@km_bench o 200000)))

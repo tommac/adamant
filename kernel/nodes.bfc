@@ -1,0 +1,49 @@
+; ============================================================================
+; Adamant OS — Machines that work together. One of them, the authority, decides; the others work out values for it. They speak in signed texts that
+; somebody carries, whom nobody has to trust: what a text may do follows from who signed it, for whom, about which work, and until when.
+; Every answer that lets something happen has a promise that names all that has to hold for it. The strict gate proves them for every input.
+; ============================================================================
+
+; May this machine do a piece of work for another one? $0 = 1: an operator of this machine admitted the sender for it, $1 = 1: the signature is the
+; sender's, $2 = 1: it is for this machine, $3 = 1: for the image that runs here, $4 = now in Unix time (0 = not known), $5 = until when,
+; $6 = milliseconds it asks for, $7 = the most that the operator allows the sender
+; Returns: 200 = YES, 403 = NOT_ADMITTED, 401 = NOT_SIGNED, 421 = FOR_ANOTHER_MACHINE, 409 = ANOTHER_RUNTIME, 503 = NO_CLOCK, 410 = TOO_LATE, 422 = TOO_LONG
+fn work_admit(I I I I I I I I)->I
+  ! (if (== $ret 200) (& (== $0 1) (== $1 1) (== $2 1) (== $3 1) (>= $4 1) (< $4 $5) (>= $6 1) (<= $6 $7)) true):
+  (if (== $0 1) (if (== $1 1) (if (== $2 1) (if (== $3 1) (if (>= $4 1) (if (< $4 $5) (if (>= $6 1) (if (<= $6 $7) 200 422) 422) 410) 503) 409) 421) 401) 403)
+
+; What an answer does to a piece of work of the authority. $0 = its state (1 = given away, 2 = its answer is being looked at, 3 = done, 4 = failed, 5 = taken back),
+; $1 = its generation, $2 = the one that the answer is about, $3 = 1: signed by the machine that has the work, $4 = 1: about these bytes, worked out by the image
+; that the operator admitted, $5 = now (0 = not known), $6 = until when an answer counts
+; Returns: 200 = LOOK_AT_IT, 208 = KNOWN_ALREADY, 401 = NOT_SIGNED, 409 = ABOUT_SOMETHING_ELSE, 410 = NOBODY_WAITS_FOR_IT, 503 = NO_CLOCK
+fn result_admit(I I I I I I I)->I
+  ! (if (== $ret 200) (& (== $0 1) (== $1 $2) (== $3 1) (== $4 1) (>= $5 1) (< $5 $6)) (if (== $ret 208) (& (== $1 $2) (== $3 1) (>= $0 2) (<= $0 4)) true)):
+  (if (== $3 1) (if (== $1 $2) (if (== $4 1) (if (& (>= $0 2) (<= $0 4)) 208 (if (== $0 1) (if (>= $5 1) (if (< $5 $6) 200 410) 503) 410)) 409) 410) 401)
+
+; Can a machine have a piece of work? $0 = 1: admitted for it, $1 = 1: it runs the same image, $2 = 1: everything that goes there may go there, $3 = milliseconds,
+; $4 = the most for it, $5 = pieces that it has now, $6 = the most at a time
+; Returns: 200 = YES, 403 = NOT_ADMITTED, 409 = ANOTHER_RUNTIME, 451 = DATA_STAYS_HERE, 422 = TOO_LONG, 429 = BUSY
+fn place_admit(I I I I I I I)->I
+  ! (if (== $ret 200) (& (== $0 1) (== $1 1) (== $2 1) (>= $3 1) (<= $3 $4) (>= $5 0) (< $5 $6)) true):
+  (if (== $0 1) (if (== $1 1) (if (== $2 1) (if (>= $3 1) (if (<= $3 $4) (if (>= $5 0) (if (< $5 $6) 200 429) 429) 422) 422) 451) 409) 403)
+; Is a machine that can have it, and where it is expected to take $1 ms in all, better than the best so far with $0 (-1 = none)? $2 = what place_admit said
+fn place_better(I I I)->B ! (if $ret (& (== $2 200) (>= $1 0) (| (< $0 0) (< $1 $0))) true):
+  (if (== $2 200) (if (>= $1 0) (if (< $0 0) true (< $1 $0)) false) false)
+; A time that cannot be negative, and ends at an hour
+fn ms_kept(I)->I ! (& (>= $ret 0) (<= $ret 3600000)):(if (< $0 0) 0 (if (> $0 3600000) 3600000 $0))
+; What is expected in all: $0 = working it out, $1 = what waits there before it, $2 = the way there and back
+fn place_time(I I I)->I ! (& (>= $ret 0) (<= $ret 10800000)):(w+ (@ms_kept $0) (w+ (@ms_kept $1) (@ms_kept $2)))
+
+; --- messages -----------------------------------------------------------------------------------
+; Does message number $1 of a stream come next? $0 = number of the last one that arrived, $2 = the last one before it that the sender can still bring (0 = none), $3 = messages that wait for the
+; recipient, $4 = how many it lets wait
+; Returns: 200 = NEXT, 206 = NEXT_AFTER_A_GAP that the sender can't fill any more, 208 = SEEN_ALREADY, 409 = EARLIER_ONES_FIRST, 422 = NO_SUCH_NUMBER, 429 = NO_CREDIT
+fn mail_admit(I I I I I)->I
+  ! (if (== $ret 200) (& (>= $0 0) (== (- $1 1) $0) (>= $3 0) (< $3 $4)) (if (== $ret 206) (& (>= $0 0) (> $1 $0) (<= $2 $0) (>= $3 0) (< $3 $4)) (if (== $ret 208) (& (>= $1 1) (<= $1 $0)) true))):
+  (if (>= $1 1) (if (>= $0 0) (if (<= $1 $0) 208 (if (>= $3 0) (if (< $3 $4) (if (== (- $1 1) $0) 200 (if (<= $2 $0) 206 409)) 429) 429)) 422) 422)
+; State of a message after something was heard about it. $0 = its state (1 = waits, 2 = the recipient has read it, 3 = the recipient is done with it), $1 = what is said
+; Returns the state from now on. It only goes forward.
+fn mail_next(I I)->I ! (if (& (>= $0 1) (<= $0 3)) (& (>= $ret $0) (<= $ret 3) (| (== $ret $0) (== $ret $1))) (== $ret $0)):
+  (if (& (>= $0 1) (<= $0 3)) (if (& (> $1 $0) (<= $1 3)) $1 $0) $0)
+; Answers to answers: how many steps a message is away from the first one, when it is about one that is $0 steps away (-1 = about none), or -1: that is enough.
+fn mail_hops(I)->I ! (if (== $ret -1) true (& (>= $ret 0) (<= $ret 8))):(if (< $0 0) 0 (if (< $0 8) (+ $0 1) -1))

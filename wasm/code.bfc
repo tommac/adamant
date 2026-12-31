@@ -42,9 +42,12 @@ fn job_other(Bytes I I)->I ~ (clamp (- (bytes_len $0) $2) 0 4611686018427387904)
   (if (>= $2 (bytes_len $0)) -1 (if (if (@job_is $0 $2 1 0) (!= (@ld64 $0 (w+ $2 16)) $1) false) $2 (@job_other $0 $1 (@pap_end $0 $2))))
 ; Which wanted one is next, or -1: the first of another root than the one that was served last, so that nobody waits for all of somebody else's
 fn job_next(Bytes)->I:(let ((o (@job_other $0 (@job_last $0 0 0) 0))) (if (>= o 0) o (@job_in $0 1 0)))
+; The first that nobody waits for: answered (3), or something another machine gave this one for its work (4, nodes.bfc)
+fn job_old(Bytes I)->I ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
+  (if (>= $1 (bytes_len $0)) -1 (if (>= (@ld64 $0 (w+ $1 8)) 3) $1 (@job_old $0 (@pap_end $0 $1))))
 ; Room for one more: the oldest answers go
 fn jobs_room(Bytes)->Bytes ~ (clamp (bytes_len $0) 0 4611686018427387904):
-  (let ((a (@job_in $0 3 0)))
+  (let ((a (@job_old $0 0)))
     (if (| (< a 0) (& (<= (bytes_len $0) 1048576) (< (@job_count $0 0 0 0 0) 48))) $0 (let ((r (@pap_cut $0 a))) (if (< (bytes_len r) (bytes_len $0)) (@jobs_room r) $0))))
 fn job_key(I I I Bytes)->Bytes:(@sha256 (@j (list Bytes (@s "ADAMANT-WORKBENCH-v1") b"00" (@fit (@s (@program_sha)) 64) (@st64 $0) (@st64 $1) (@st64 $2) (@sha256 $3))))
 fn job_cost(I)->Bytes:(@cost 0 0 0 0 0 $0)

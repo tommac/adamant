@@ -174,7 +174,9 @@ fn authz_row 1:
   (sel (== $0 57) (@authz_cell 1   1   128)   ; search in files: MCP tool id 57
   (sel (== $0 60) (@authz_cell 0   0   144)   ; what a task does about itself and those made from it: MCP tool id 60
   (sel (== $0 61) (@authz_cell 0   0   144)   ; find, check, run and rebuild BAIFAI code that the caller can read, at its cost: MCP tool id 61
-  0)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+  (sel (== $0 62) (@authz_cell 16  32  16)    ; give work to other machines, do work for them, carry their texts: MCP tool id 62
+  (sel (== $0 63) (@authz_cell 16  64  16)    ; which machines those are: tool 62 with op admit or remove
+  0)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
 
 ; $0 = authz_row, $1 = the caller's capability word (cap_pack)
 ; $2 = caller (0 nobody, 1 owner, 2 seal, 3 bootstrap token) | TLS << 2 | namespaces with uncommitted changes << 8
@@ -255,15 +257,16 @@ fn agent_tool_decide 4:
     (band (@authz_decide (@authz_row tool) (@cap_pack $2 9 $1 0) (bor who 4)) 65535))
 
 ; Is there an operation of MCP tool $0 that the caller may use? tools/list shows those tools and no others.
-; $1 = the caller's capability word, $2 = caller | TLS << 2, as in authz_decide. The operations of adamant_factotum have
-; rows of their own. Uncommitted changes of others are left out: they pass, and a tool does not come and go with them.
+; $1 = the caller's capability word, $2 = caller | TLS << 2, as in authz_decide. adamant_factotum and
+; adamant_node have operations with rows of their own. Uncommitted changes of others are left out: they pass, and a tool does not come and go with them.
 fn tool_listed 3:
   (let ((who (band $2 7))
         (own (== (@authz_decide (@authz_row $0) $1 who) 200))
         (sign (== (@authz_decide (@authz_row 33) $1 who) 200))
-        (mint (== (@authz_decide (@authz_row 35) $1 who) 200)))
+        (mint (== (@authz_decide (@authz_row 35) $1 who) 200))
+        (admit (== (@authz_decide (@authz_row 63) $1 who) 200)))
     (sel own 1
-      (sel (== $0 22) (sel sign 1 (sel mint 1 0)) 0)))
+      (sel (== $0 22) (sel sign 1 (sel mint 1 0)) (sel (== $0 62) (sel admit 1 0) 0))))
 
 ; What a plumbed message may do to a service: the sender's rights, not the service's, decide about its key.
 ; $0 = SVC_FLAGS, $1 = 1 when the sender may read /kv, $2 = 1 when it may write /kv

@@ -97,6 +97,7 @@ class Machine(H.Machine):
     keeps_seals = True
     parts, volume, staged, patch = port.Port.parts, port.Port.volume, port.Port.staged, port.Port.patch
     MORE_TOOLS = frozenset({"task", "code"})
+    OWN_TOOLS = frozenset({"node"})
 
     def boot(self, prepare=None, expect_ready: bool = True, **over) -> str:
         def also(sim):

@@ -115,6 +115,26 @@ ACTIONS = {
     # The workbench works for whoever pays for its time first; a branch and what it has passed are for its task and those above it.
     "t_code": ["(@allowed 61 $2 $3)"],
     "job_put": ["(@pays $0 (.2 $7) (@job_cost $3))"],
+    # Other machines. Nothing goes to one without the operator's word for it and for all that is in it, and before it is paid for. Only a text that an admitted
+    # machine signed does anything, and only what its place in the rules allows. A value counts once the workbench here has found that it keeps the promise.
+    "t_node": ["(== (@may $2 $3) 200)"],
+    "nd_sign": ["(@allowed 62 $2 $3)"],
+    "nd_set": ["(@allowed 63 $4 $5)", "(@pays $0 (.2 $5) (@nd_cost $0))"],
+    "wk_give": ["(@allowed 62 $7 $8)", "(== (@nd_takes $0 $2 (.6 $1) (.5 $1)) 200)", "(@pays $0 (.2 $8) (@wk_cost $0 (.6 $1) (.3 $1)))"],
+    "t_do": ["(@allowed 62 $5 $6)", "(@nd_from $0 $2 $1 $3)"],
+    "wk_do": ["(@allowed 62 $6 $7)", "(@nd_from $0 $2 $1 $3)", "(== (@nd_admits $0 $1 $2) 200)"],
+    "t_stop": ["(@allowed 62 $4 $5)", "(@nd_from $0 $2 $1 $3)"],
+    "t_answer": ["(@allowed 62 $4 $5)", "(@nd_from $0 $2 $1 $3)"],
+    "wk_take": ["(== (@wk_verdict $0 $1 $2) 200)"],
+    "wk_done": ["(@wk_fine $0 $1)"],
+    # Messages: from the caller only, to somebody who may be written to and has room, and paid for; from another machine only what it signed for a recipient that listens.
+    "t_mail": ["(@allowed 60 $3 $4)"],
+    "ml_send": ["(@allowed 60 $4 $5)", "(@tends_too $0 (.2 $5) $5)", "(@ml_open $0 $2 $3 $5)", "(@pays $0 (.2 $5) (@ml_bill $0 $1 $2))"],
+    "ml_listen": ["(@allowed 60 $4 $5)", "(@tends_too $0 (.2 $5) $5)", "(@pays $0 (.2 $5) (@ml_cost $0 0))"],
+    "far_send": ["(@allowed 62 $4 $5)", "(== (@nd_role (@paps $0) $2 4) 1)", "(@pays $0 (.2 $5) (@ml_cost $0 (@ml_size $1)))"],
+    "t_letter": ["(@allowed 62 $4 $5)", "(@nd_from $0 $2 $1 $3)"],
+    "far_put": ["(@allowed 62 $4 $5)", "(@nd_from $0 $2 $1 $3)", "(@far_new $0 $1 $2)", "(@pays $0 (.2 $5) (@ml_cost $0 (bytes_len $1)))"],
+    "t_heard": ["(@allowed 62 $4 $5)", "(@nd_from $0 $2 $1 $3)"],
     "code_state": ["(@tends $0 $1 $2)"],
     "code_ask": ["(@tends $0 $1 $2)"],
     "adopt_accs": ["(@tends $0 $1 $2)"],
@@ -154,6 +174,15 @@ RULES = {
     "meets": "(if (@tends $0 $1 $2) (.0 (@checked $0 $1 $2)) false)",
     "may_write": "(if (== (@may 16 $2) 200) (& (@reaches $2 2 $1) (@writes_to $0 $2 2 $1)) false)",
     "may_file": "(if (== (@may (if (== $2 1) 9 8) $3) 200) (& (@reaches $3 1 $1) (@writes_to $0 $3 1 $1)) false)",
+    "tends_too": "(if (< $1 16) (== (.2 $2) 1) (@tends $0 $1 $2))",
+    "nd_from": "(if (< $1 0) false (@ed_ok (@nd_key (@paps $0) $1) $3 (@nd_msg $2)))",
+    "nd_takes": "(let ((p (@paps $0)) (im (@nd_image $0))) (if (| (< $1 0) (== (@nd_now $0) 0)) 403 (@place_admit (@nd_role p $1 1) (@nd_is (if (== im (@zeros 32)) false (== im (@sl (@pap_text p $1) 32 64)))) "
+                "(@nd_is (@data_all (@nd_file p $1 \"data\") $3 0)) $2 (@pap_num p $1 1) (.0 (@wk_open p (@nd_key p $1) 0 (@nd_now $0) 0 (tup 0 0))) (@pap_num p $1 2))))",
+    "nd_admits": "(let ((p (@paps $0)) (im (@nd_image $0))) (@work_admit (@nd_role p $2 2) 1 (@nd_is (== (@nd_hex $1 \"to\") (@nd_me $0))) (@nd_is (if (== im (@zeros 32)) false (== im (@nd_hex $1 \"image\")))) "
+                 "(@nd_now $0) (@nd_num $1 \"until\") (@nd_num $1 \"ms\") (@pap_num p $2 1)))",
+    "wk_verdict": "(let ((p (@paps $0)) (at (@wk_at p (@nd_num $1 \"number\") 0)) (mine (if (< at 0) false (== (@wk_sha p at 0) (@nd_key p $2)))) (same (& (== (@nd_hex $1 \"work\") (@wk_sha p at 4)) (== (@nd_hex $1 \"image\") (@wk_sha p at 3))))) "
+                  "(@result_admit (if (< at 0) 0 (@wk_state p at)) (@wk_gen p at) (@nd_num $1 \"generation\") (@nd_is mine) (@nd_is same) (@nd_now $0) (@pap_num p at 2)))",
+    "wk_fine": "(if (& (== (@ld64 (@paps $0) (w+ $1 16)) 8) (== (@wk_state (@paps $0) $1) 2)) (== (@ans_file (@wk_seen $0 $1) \"valid\") (@s \"true\")) false)",
     "decides": "(if (@ord_open $0 $1 $2 $3) (== (.2 $4) 1) false)",
     "drafts": "(case $1 " + " ".join(f"({n} (& (== $0 {removes}) (== (@may $1 $2) 200)))" for n, removes in DRAFTS.items()) + " (_ false))",
 } | {name: "(case $0 " + " ".join(f"({n} (== (@may $0 $1) 200))" for n in ops) + " (_ false))" for name, ops in OPERATIONS.items()}
@@ -165,6 +194,19 @@ WORDS = {
     "keeps_state": '(== $0 8)',
     "handler_is": '(if (== $1 8) (if (@has_bench) (>= (@acc_by (@paps $0) $2 0) 0) false) (== (@handler_sha $0 $1) $2))',
     "acc_by": '(if (>= $2 (bytes_len $0)) -1 (if (if (if (== (@ld64 $0 (w+ $2 16)) 5) (== (@sl $0 (w+ $2 96) (w+ $2 128)) $1) false) (== (@acc_at $0 (@acc_name $0 $2) 0 -1) $2) false) $2 (@acc_by $0 $1 (@pap_end $0 $2))))',
+    "ml_reach": "(if (== $1 $2) false (if (== $2 1) true (if (< (@lin_at (@lin $0) $2 0) 0) false (| (== $1 1) (== (@wk_root $0 $1) (@wk_root $0 $2))))))",
+    "ml_verdict": "(let ((s (@ml_stream (@paps $0) $1 $2 $3))) (@mail_admit (.0 s) (if (== $4 0) (w+ (.0 s) 1) $4) $5 (@ml_wait (@paps $0) $1 $2 $3 (@uptime $0) 0 0) (.1 s)))",
+    "ml_open": "(== (.0 (@ml_all $0 $1 (@jws $1 1) 0 $2 $3)) 200)",
+    "ml_bill": "(@ml_cost $0 (w* (@arr_count $2 (@jws $2 1) 0) (@ml_size $1)))",
+    "far_new": "(let ((v (@far_verdict $0 $1 $2))) (| (== v 200) (== v 206)))",
+    "ml_all": "(if (@arr_done $1 $2) (tup (if (| (< $3 1) (> $3 8)) 400 200) 0) (let ((e (@val_end $1 $2)) (n (@arr_next $1 e)) (t (@ml_one $1 $2)) (v (if (@ml_reach $0 (.2 $5) t) (@ml_verdict $0 t (.2 $5) (@zeros 32) $4 (w- $4 1)) 403))) "
+              "(if (| (<= n $2) (>= $3 8)) (tup 400 t) (if (!= v 200) (tup v t) (@ml_all $0 $1 n (+ $3 1) $4 $5)))))",
+    "far_verdict": "(let ((p (@paps $0)) (t (@nd_num $1 \"task\")) (s (@ml_stream p t (@nd_num $1 \"sender\") (@nd_key p $2)))) (if (| (!= (@nd_role p $2 4) 1) (| (< (.1 s) 1) (< (@nd_num $1 \"seq\") 1))) 403 "
+                   "(if (!= (@nd_hex $1 \"to\") (@nd_me $0)) 421 (if (== (@nd_now $0) 0) 503 (if (>= (@nd_now $0) (@nd_num $1 \"until\")) 410 (@ml_verdict $0 t (@nd_num $1 \"sender\") (@nd_key p $2) (@nd_num $1 \"seq\") (@nd_num $1 \"after\")))))))",
+    "nd_msg": '(@j (list Bytes (@s "ADAMANT-NODE-v1") b"00" (@st32 (bytes_len $0)) $0))',
+    "wk_seen": "(let ((t (.12 $0)) (a (@job_at t (@wk_key $0 $1) 0))) (if (if (< a 0) true (!= (@ld64 t (w+ a 8)) 3)) b\"\" (@job_text t a)))",
+    "wk_key": "(@job_key (@wk_root $0 (@ld64 (@paps $0) (w+ $1 8))) (@look_ms) 0 (@look_task $0 $1))",
+    "data_all": "(if (>= $2 (bytes_len $1)) true (let ((n (@ld32 $1 $2)) (e (w+ (w+ $2 4) n))) (if (| (<= e $2) (> e (bytes_len $1))) false (if (@data_covers $0 (@sl $1 (w+ $2 4) e) (@jws $0 1)) (@data_all $0 $1 e) false))))",
     "serve_code": '(let ((v (.1 $0)) (h (@sl v (w+ $1 160) (w+ $1 192))) (a (@acc_by (@paps $0) h 0))) (if (| (< a 0) (!= (@ld32 v (w+ $1 4)) 8)) b"" (let ((m (@code_in v (@acc_name (@paps $0) a) ".bf"))) (if (== (@sha256 m) h) m b""))))',
 }
 # Functions that write what the actions protect or say who is calling, and the only ones that may call each.
@@ -175,7 +217,8 @@ ONLY = {
     "new_drafts": {"draft_store", "undraft"},
     "undraft": {"draft_drop", "draft_publish"},
     "dr_apply": {"draft_publish", "br_settle"},
-    "wlive": {"commit_bank", "reserved", "kv_tx", "svc_deploy", "svc_probe", "live64", "snap_create", "recover", "aud_ring", "br_view", "br_copy", "br_settle", "adopt_put"},
+    "wlive": {"commit_bank", "reserved", "kv_tx", "svc_deploy", "svc_probe", "live64", "snap_create", "recover", "aud_ring", "br_view", "br_copy", "br_settle", "adopt_put",
+              "look_task"},                # which gives no state away, only the text of a question
     "live64": {"svc_run", "svc_keep"},
     # In the image's program the volumes are on the disk: st_slim drops their copies in memory, st_fetch reads a snapshot again, which snap_load authenticates
     "wdisk": {"on_disk", "snap_create", "refusals_save", "st_slim", "st_fetch"},
@@ -196,8 +239,8 @@ ONLY = {
     "row_put": {"lin_book", "lin_gave", "lin_held", "lin_let", "lin_fold", "task_give", "br_open", "goal_set", "task_hand", "lin_back"},
     "wjrn": {"jrn_add", "with_head"},
     "jrn_add": {"jot", "jot_end", "jot_gift", "jot_give", "jot_hold", "jot_back"},
-    "jot": {"commit_bank", "reserve", "br_store", "goal_set", "checkpoint_set", "task_hand", "job_put", "serve_book"},
-    "jot_free": {"task_end", "tasks_end", "tasks_over", "adopt_end"},
+    "jot": {"commit_bank", "reserve", "br_store", "goal_set", "checkpoint_set", "task_hand", "job_put", "serve_book", "wk_give", "nd_set", "ml_send", "ml_listen", "far_send", "far_put"},
+    "jot_free": {"task_end", "tasks_end", "tasks_over", "adopt_end", "wk_end", "wk_take", "wk_drop", "ml_goes"},
     "jot_end": {"jot_free", "ord_done"},
     "jot_hold": {"order_place"},
     "jot_gift": {"task_add"},
@@ -205,11 +248,12 @@ ONLY = {
     "auth_mode": {"rotate", "unseal", "auth_init"},
     "app_exec_node": {"svc_result", "evaluate"},
     "svc_result": {"svc_run"},
-    "ed_sign": {"attest", "ord_sign"},
+    "ed_sign": {"attest", "ord_sign", "nd_sign"},
     "ord_sign": {"ord_reply"},
     "p256_sign": {"t_p256"},
     "goal_set": {"goal_give"},
-    "wpaps": {"br_store", "br_open", "goal_set", "checkpoint_set", "adopt_end", "lin_after", "with_head", "rec_sealed", "serve_book"},
+    "wpaps": {"br_store", "br_open", "goal_set", "checkpoint_set", "adopt_end", "lin_after", "with_head", "rec_sealed", "serve_book", "wk_give", "nd_set", "wk_end", "wk_take", "wk_drop",
+              "ml_send", "ml_goes", "ml_listen", "far_send", "far_put"},
     "br_copy": {"br_view"},
     "br_as": {"br_view"},
     "adopt_recs": {"adopt_put"},
@@ -219,16 +263,18 @@ ONLY = {
     "adopt_rec": {"adopt_recs"},
     "seal_new": {"t_made", "t_handoff"},
     # What the workbench has said about a module gets into the volume and on record only when a branch is adopted.
-    "wjobs": {"job_put", "job_begun", "job_done"},
+    "wjobs": {"job_put", "job_begun", "job_done", "wk_look", "nd_keep", "t_stop"},
     "job_put": {"job_ask"},
-    "jot_back": {"job_done"},
+    "jot_back": {"job_done", "wk_end"},
     "lin_back": {"jot_back"},
     "adopt_code": {"adopt_put"},
     "adopt_accs": {"adopt_do"},
     "code_recs": {"adopt_accs"},
     "accs_put": {"adopt_end"},
     "acc_put": {"accs_put"},
-    "run_task": {"q_run", "serve_ask"},
+    "run_task": {"q_run", "serve_ask", "wk_here", "wk_do", "t_stop"},
+    # A piece is done only by the way through wk_done, which looks at what the workbench said.
+    "wk_end": {"wk_done", "wk_look", "wk_drop", "wk_take", "t_answer"}, "wk_new": {"wk_end", "wk_take", "wk_drop"}, "wk_done": {"wk_look"}, "wk_take": {"t_answer"},
     "serve_keep": {"serve_ask"}, "serve_put": {"serve_keep"}, "serve_book": {"serve_keep"}, "serve_commit": {"serve_keep"},
 }
 # Functions that make something last, and how each of them writes it down in the journal: charged, given away, or free because a task ends.
@@ -236,7 +282,9 @@ LASTS = {"commit_bank": "jot", "reserve": "jot", "task_add": "jot_gift", "task_g
          "task_end": "jot_free", "tasks_end": "jot_free", "tasks_over": "jot_free",
          "order_place": "jot_hold", "ord_done": "jot_end",
          "br_store": "jot", "goal_set": "jot", "checkpoint_set": "jot", "task_hand": "jot", "adopt_end": "jot_free",
-         "job_put": "jot", "job_done": "jot_back", "serve_book": "jot"}
+         "job_put": "jot", "job_done": "jot_back", "serve_book": "jot",
+         "wk_give": "jot", "nd_set": "jot", "wk_end": "jot_back", "wk_take": "jot_free", "wk_drop": "jot_free",
+         "ml_send": "jot", "ml_listen": "jot", "far_send": "jot", "far_put": "jot", "ml_goes": "jot_free"}
 # Where a caller value may come from. own_grant is a constant, so its promise is proven from the kernel's matrix.
 CALLER, GRANT = "asker", "own_grant"
 # The decision itself is an unknown number, and so are the answer about a new task and whether this build keeps orders or has a workbench: with the page's
@@ -518,11 +566,11 @@ class Writer:
         result = self.value(ret, name)
         if post:
             m = re.fullmatch(r"\(== \(\.(\d) \$ret\) (\(.*\))\)", post)
-            if not m:
-                raise SystemExit(f"{name}: a promise has to be (== (.N $ret) VALUE)")
-            parts = [self.value(x, name) for x in split(ret[2:-1])]
-            parts[int(m[1])] = self.code(m[2])
-            need, result = f"{need} ! {self.code(post)}", "(tup " + " ".join(parts) + ")"
+            # A promise of another form is left out here. It is proven in the module of its function; whoever calls that knows less, and proves no more.
+            if m:
+                parts = [self.value(x, name) for x in split(ret[2:-1])]
+                parts[int(m[1])] = self.code(m[2])
+                need, result = f"{need} ! {self.code(post)}", "(tup " + " ".join(parts) + ")"
         return (f"fn {name}({' '.join(shapes)})->{ret}{need} ~ (sel (== {leaf} 0) 0 1):"
                 f"(if (== {leaf} 0) {result} (@{name} {again}))")
 

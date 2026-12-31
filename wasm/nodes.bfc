@@ -1,0 +1,520 @@
+; ============================================================================
+; Work on other machines (adamant_node). One machine has the tasks, budgets and decisions: the authority. Others work out pure functions of accepted modules
+; (code.bfc) for it. A machine opens no connection. It signs texts, and whoever may, an agent or a program, carries them from one machine to the other over
+; MCP. The carrier is trusted with nothing but the data: what a text may do follows from its signature, whom it is for, which work it is about and until when
+; (kernel/nodes.bfc). So a text that comes late, twice or not at all changes nothing that it should not.
+;
+; Machines (papers of kind 7, task 0). Numbers: 1 = it works for this one, 2 = it gives this one work, 4 = tasks of both write to each other (mail.bfc); most milliseconds for a piece of work; most pieces at a
+; time; uptime. Text: its Ed25519 key (32), SHA-256 of the image that it has to run (32), how many answers came (8), milliseconds on the way of all of them (8), by how
+; much the expected time was off, of all of them (8), uptime when it was last heard (8), then the files name and data: what may go there, as a JSON array of
+; paths below /web/ and /kv/ and the word arguments, which stands for values that an agent writes itself.
+; Only somebody with ADMIN on /net enters one. What a machine says about itself admits nothing.
+;
+; Pieces of work (kind 8, of the task that placed them). Numbers: number of the piece; state | generation << 8 | milliseconds of the look at the answer << 32; Unix time
+; until when an answer counts; milliseconds paid for. State: 1 given away, 2 its answer is being looked at, 3 done, 4 failed, 5 taken back, 6 taken back and answered.
+; Text: key of the machine (32), SHA-256 of the module (32), of the arguments (32), of the image (32), of the signed text (32); uptime in microseconds when it was placed, milliseconds
+; expected, those that the machine says it took, those from placing to answer, first piece of the same group, most steps, steps taken (8 each), zero (8); then files:
+; module, function, arguments, reads (what the arguments were read from, with digests), names (of all that goes along), node, value, why.
+; An answer counts when the authority itself has found that the value has the type of the function and keeps its promise (box: judge).
+; Whoever places work pays all of it before the text leaves. What a machine did not need comes back; what a lost piece cost does not.
+; ============================================================================
+
+; --- small things ----------------------------------------------------------------------------------------
+fn nd_say(S)->Bytes:(@j (list Bytes b"22" (@s $0) b"22"))
+; 32 bytes that member $1 has as hex, or empty
+fn nd_hex(Bytes S)->Bytes:
+  (let ((v (@jstr $0 (@nd_say $1) 64)) (h (@unhex (.1 v)))) (if (& (== (.0 v) 1) (== (.0 h) 32)) (.1 h) b""))
+fn nd_num(Bytes S)->I:(let ((v (@ju $0 (@nd_say $1) 16))) (if (== (.0 v) 1) (.1 v) -1))
+fn nd_str(Bytes S I)->Bytes:(let ((v (@jstr $0 (@nd_say $1) $2))) (if (== (.0 v) 1) (.1 v) b""))
+; The public key of this machine. On a disk that keeps the tasks it is the same after a restart.
+fn nd_me(Os)->Bytes:(@rb $0 2336 32)
+; SHA-256 of the image that runs here, or zeros: not known
+fn nd_image(Os)->Bytes:(@rb $0 1264 32)
+fn nd_now(Os)->I:(@unix $0 (@uptime $0))
+fn nd_is(B)->I:(if $0 1 0)
+fn nd_no(Os I S Bytes S)->Tr:(@flaw $0 $1 $2 $3 b"" b"" (if (== $1 429) "later" "after_repair") $4)
+; What is signed. No other signature of this key is over a text that starts like this.
+fn nd_msg(Bytes)->Bytes:(@j (list Bytes (@s "ADAMANT-NODE-v1") b"00" (@st32 (bytes_len $0)) $0))
+fn nd_sign(Os Bytes I Au)->Bytes ? (@allowed 62 $2 $3):(@ed_sign (@rb $0 2272 64) (@nd_me $0) (@nd_msg $1))
+; Text $1 as something to carry: "text":...,"signature":...
+fn nd_signed(Os Bytes I Au)->Bytes ? (@allowed 62 $2 $3):(@j (list Bytes (@s "\"text\":\"") (@esc $1) (@s "\",\"signature\":\"") (@hexb (@nd_sign $0 $1 $2 $3)) b"22"))
+fn b64v(I)->I:
+  (if (& (>= $0 65) (<= $0 90)) (- $0 65) (if (& (>= $0 97) (<= $0 122)) (- $0 71) (if (& (>= $0 48) (<= $0 57)) (+ $0 4) (if (== $0 43) 62 (if (== $0 47) 63 -1)))))
+; Bytes of the base64 text $0 from $1 on, or empty when it is none
+fn b64d(Bytes I Bytes)->Bytes ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
+  (if (>= $1 (bytes_len $0)) $2
+    (let ((a (@b64v (@at $0 $1))) (b (@b64v (@at $0 (+ $1 1)))) (c (@b64v (@at $0 (+ $1 2)))) (d (@b64v (@at $0 (+ $1 3)))) (v (bor (bor (shl a 18) (shl b 12)) (bor (shl (if (< c 0) 0 c) 6) (if (< d 0) 0 d)))) (end (== (+ $1 4) (bytes_len $0))))
+      (if (| (< a 0) (< b 0)) b""
+        (if (& (>= c 0) (>= d 0)) (@b64d $0 (+ $1 4) (@j (list Bytes $2 (@b1 (band (shr v 16) 255)) (@b1 (band (shr v 8) 255)) (@b1 (band v 255)))))
+          (if (| (! end) (!= (@at $0 (+ $1 3)) 61)) b"" (if (>= c 0) (@j (list Bytes $2 (@b1 (band (shr v 16) 255)) (@b1 (band (shr v 8) 255)))) (if (== (@at $0 (+ $1 2)) 61) (bytes_concat $2 (@b1 (band (shr v 16) 255))) b"")))))))
+fn b64c1(I)->Bytes:(let ((i (band $0 63))) (@sl (@s "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/") i (w+ i 1)))
+fn b64e(Bytes I Bytes)->Bytes ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
+  (let ((left (w- (bytes_len $0) $1)))
+    (if (<= left 0) $2
+      (let ((v (bor (bor (shl (@at $0 $1) 16) (shl (@at $0 (w+ $1 1)) 8)) (@at $0 (w+ $1 2)))))
+        (@b64e $0 (+ $1 3) (@j (list Bytes $2 (@b64c1 (shr v 18)) (@b64c1 (shr v 12)) (if (< left 2) b"3d" (@b64c1 (shr v 6))) (if (< left 3) b"3d" (@b64c1 v))))))))
+; Is the text $0 exactly one JSON value?
+fn json_one(Bytes)->B:(let ((e (@js $0 (@jws $0 0) 0 0 0 (list_new Bytes)))) (if (< e 1) false (if (== (@jws $0 e) (bytes_len $0)) (@utf8_ok $0 0) false)))
+
+; --- machines ----------------------------------------------------------------------------------------------
+fn nd_file(Bytes I S)->Bytes:(@ans_l (@pap_text $0 $1) (@s $2) 96)
+fn nd_key(Bytes I)->Bytes:(@sl (@pap_text $0 $1) 0 32)
+fn nd_stat(Bytes I I)->I:(@ld64 (@pap_text $0 $1) (w+ 64 (w* $2 8)))
+; Place of the machine with name $1, of the one with key $1, or -1. $2 = from here on
+fn nd_at(Bytes Bytes I)->I ~ (clamp (- (bytes_len $0) $2) 0 4611686018427387904):
+  (if (>= $2 (bytes_len $0)) -1 (if (if (== (@ld64 $0 (w+ $2 16)) 7) (== (@nd_file $0 $2 "name") $1) false) $2 (@nd_at $0 $1 (@pap_end $0 $2))))
+fn nd_by(Bytes Bytes I)->I ~ (clamp (- (bytes_len $0) $2) 0 4611686018427387904):
+  (if (>= $2 (bytes_len $0)) -1 (if (if (== (@ld64 $0 (w+ $2 16)) 7) (== (@nd_key $0 $2) $1) false) $2 (@nd_by $0 $1 (@pap_end $0 $2))))
+; Is the one at $1 admitted for $2: 1 = to work for this one, 2 = to give this one work? As 1 or 0
+fn nd_role(Bytes I I)->I:(if (< $1 0) 0 (@nd_is (== (band (@pap_num $0 $1 0) $2) $2)))
+; Does the pattern $0 cover the name $1? One that ends in / or * covers all that starts like it.
+fn pat_covers(Bytes Bytes)->B:
+  (let ((n (bytes_len $0)) (e (@at $0 (w- n 1)))) (if (== e 42) (@has $1 0 (@sl $0 0 (w- n 1))) (if (== e 47) (@has $1 0 $0) (== $0 $1))))
+; Does one of the patterns in the JSON array $0 cover $1? $2 = next element
+fn data_covers(Bytes Bytes I)->B ~ (clamp (- (bytes_len $0) $2) 0 4611686018427387904):
+  (if (@arr_done $0 $2) false
+    (let ((e (@val_end $0 $2)) (n (@arr_next $0 e))) (if (@pat_covers (@str_of (@sl $0 $2 e)) $1) true (if (<= n $2) false (@data_covers $0 $1 n)))))
+; May all of $1, each name behind its length, go where $0 says what may go? $2 = next name
+fn data_all(Bytes Bytes I)->B ~ (clamp (- (bytes_len $1) $2) 0 4611686018427387904):
+  (if (>= $2 (bytes_len $1)) true
+    (let ((n (@ld32 $1 $2)) (e (w+ (w+ $2 4) n))) (if (| (<= e $2) (> e (bytes_len $1))) false (if (@data_covers $0 (@sl $1 (w+ $2 4) e) (@jws $0 1)) (@data_all $0 $1 e) false))))
+fn nd_name_ok(Bytes)->B:(if (> (bytes_len $0) 24) false (@mod_ok $0))
+; A list of 1 to 16 patterns, each a path or the word arguments. $1 = next element, $2 = so far
+fn data_ok(Bytes I I)->B ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
+  (if (@arr_done $0 $1) (& (>= $2 1) (<= $2 16))
+    (let ((e (@val_end $0 $1)) (n (@arr_next $0 e)) (x (@str_of (@sl $0 $1 e))))
+      (if (| (<= n $1) (> (bytes_len x) 140)) false (if (| (== x (@s "arguments")) (> (.0 (@place x)) 0)) (@data_ok $0 n (+ $2 1)) false))))
+
+; --- pieces of work ------------------------------------------------------------------------------------------
+fn wk_state(Bytes I)->I:(band (@pap_num $0 $1 1) 255)
+fn wk_gen(Bytes I)->I:(band (ushr (@pap_num $0 $1 1) 8) 16777215)
+fn wk_file(Bytes I S)->Bytes:(@ans_l (@pap_text $0 $1) (@s $2) 224)
+fn wk_sha(Bytes I I)->Bytes:(let ((a (w+ (w+ $1 64) (w* $2 32)))) (@sl $0 a (w+ a 32)))
+fn wk_num(Bytes I I)->I:(@ld64 $0 (w+ (w+ $1 224) (w* $2 8)))
+; Place of piece number $1, or -1. $2 = from here on
+fn wk_at(Bytes I I)->I ~ (clamp (- (bytes_len $0) $2) 0 4611686018427387904):
+  (if (>= $2 (bytes_len $0)) -1 (if (& (== (@ld64 $0 (w+ $2 16)) 8) (== (@pap_num $0 $2 0) $1)) $2 (@wk_at $0 $1 (@pap_end $0 $2))))
+; Does the authority still wait for the one at $1? $2 = now
+fn wk_waits(Bytes I I)->B:(if (!= (@ld64 $0 (w+ $1 16)) 8) false (if (== (@wk_state $0 $1) 2) true (& (== (@wk_state $0 $1) 1) (< $2 (@pap_num $0 $1 2)))))
+; Pieces that are waited for: at machine $1 (empty: any), of task $2 (0: any): (how many, milliseconds they have). $3 = now, $4 = next
+fn wk_open(Bytes Bytes I I I (* I I))->(* I I) ~ (clamp (- (bytes_len $0) $4) 0 4611686018427387904):
+  (if (>= $4 (bytes_len $0)) $5
+    (@wk_open $0 $1 $2 $3 (@pap_end $0 $4)
+      (if (if (@wk_waits $0 $4 $3) (& (| (== $2 0) (== (@ld64 $0 (w+ $4 8)) $2)) (| (== (bytes_len $1) 0) (== (@wk_sha $0 $4 0) $1))) false) (tup (+ (.0 $5) 1) (w+ (.1 $5) (@ms_kept (@pap_num $0 $4 3)))) $5)))
+; Paper of piece $2 as it is at $1, with state $3, milliseconds taken $4, in all $5, steps $6, and the files value $7 and why $8
+fn wk_new(Bytes I I I I I Bytes Bytes)->Bytes:
+  (let ((t (@pap_text $0 $1)))
+    (@pap_new (@ld64 $0 (w+ $1 8)) 8 (@pap_num $0 $1 0) (bor (band (@pap_num $0 $1 1) -256) $2) (@pap_num $0 $1 2) (@pap_num $0 $1 3)
+      (@j (list Bytes (@sl t 0 176) (@st64 $3) (@st64 $4) (@sl t 192 208) (@st64 $5) (@zeros 8)
+        (@f1 "module" (@wk_file $0 $1 "module")) (@f1 "function" (@wk_file $0 $1 "function")) (@f1 "arguments" (@wk_file $0 $1 "arguments")) (@f1 "reads" (@wk_file $0 $1 "reads")) (@f1 "names" (@wk_file $0 $1 "names")) (@f1 "node" (@wk_file $0 $1 "node")) (@f1 "value" $6) (@f1 "why" $7)))))
+; Papers $0 with $2 in place of the one at $1
+fn pap_swap(Bytes I Bytes)->Bytes:(@j (list Bytes (@sl $0 0 $1) $2 (@from $0 (@pap_end $0 $1))))
+; The text that machine $2 gets for the piece with these values: $1 = its number, $3 generation, $4 module and $5 arguments as SHA-256, $6 function, $7 most milliseconds, $8 most steps, $9 until, $10 = what it is
+fn wk_text(Os I Bytes I Bytes Bytes Bytes I I I S)->Bytes:
+  (@j (list Bytes (@s "{\"adamant\":\"") (@s $10) (@s "\",\"from\":\"") (@hexb (@nd_me $0)) (@s "\",\"to\":\"") (@hexb $2) (@s "\",\"number\":") (@dec $1) (@s ",\"generation\":") (@dec $3) (@s ",\"module\":\"") (@hexb $4)
+    (@s "\",\"arguments\":\"") (@hexb $5) (@s "\",\"function\":\"") (@esc $6) (@s "\",\"image\":\"") (@hexb (@nd_image $0)) (@s "\",\"ms\":") (@dec $7) (@s ",\"steps\":") (@dec $8) (@s ",\"until\":") (@dec $9) (@s "}")))
+fn wk_said(Os Bytes I S)->Bytes:
+  (@wk_text $0 (@pap_num $1 $2 0) (@wk_sha $1 $2 0) (@wk_gen $1 $2) (@wk_sha $1 $2 1) (@wk_sha $1 $2 2) (@wk_file $1 $2 "function") (@pap_num $1 $2 3) (@wk_num $1 $2 5) (@pap_num $1 $2 2) $3)
+
+; The text that takes a piece back names the one that gave it.
+fn wk_off(Os Bytes I)->Bytes:(let ((x (@wk_said $0 $1 $2 "cancel"))) (@j (list Bytes (@sl x 0 (- (bytes_len x) 1)) (@s ",\"work\":\"") (@hexb (@wk_sha $1 $2 4)) (@s "\"}"))))
+; --- what the arguments are -----------------------------------------------------------------------------------
+; Arguments may be read by the machine: an element {"read":"/kv/..."} stands for what the caller sees there.
+; Elements of $1 from $2 on: (0 all right, 1 not an array, 2 one can't be read; the array as text; what was read, as JSON; names of all that would go, each behind its length)
+type Rd = (* I Bytes Bytes Bytes)
+fn rd_all(Os Bytes)->Rd:(let ((p (@arr_at $1 "arguments"))) (if (== p -1) (tup 0 (@s "[]") b"" b"") (if (< p 0) (tup 1 b"" b"" b"") (let ((r (@rd_l $0 $1 p (tup 0 b"" b"" b"")))) (tup (.0 r) (@j (list Bytes b"5b" (.1 r) b"5d")) (.2 r) (.3 r))))))
+fn rd_l(Os Bytes I Rd)->Rd ~ (clamp (- (bytes_len $1) $2) 0 4611686018427387904):
+  (if (@arr_done $1 $2) $3
+    (let ((e (@val_end $1 $2)) (n (@arr_next $1 e)) (x (@sl $1 $2 e)) (at (if (@only_has x "{\"read\":0}") (.1 (@jstr x (@s "\"read\"") 140)) b"")) (c (@opt (> (bytes_len (.1 $3)) 0) b"2c")))
+      (if (| (<= n $2) (> (bytes_len (.1 $3)) 65536)) (tup 1 b"" b"" b"")
+        (if (== (bytes_len at) 0) (@rd_l $0 $1 n (tup 0 (@j (list Bytes (.1 $3) c x)) (.2 $3) (bytes_concat (.3 $3) (@rd_name (@s "arguments")))))
+          (let ((p (@place at)) (i (@seen_at $0 (.0 p) (.1 p) (@asker $0))) (v (if (< i 0) b"" (@rec_data (.1 $0) i))))
+            (if (< i 0) (tup 2 at b"" b"")
+              (@rd_l $0 $1 n (tup 0 (@j (list Bytes (.1 $3) c (if (@json_one v) v (@j (list Bytes b"22" (@esc v) b"22")))))
+                (@j (list Bytes (.2 $3) (@opt (> (bytes_len (.2 $3)) 0) b"2c") (@s "{\"at\":\"") (@esc at) (@s "\",\"sha256\":\"") (@hexb (@sha256 v)) (@s "\"}"))) (bytes_concat (.3 $3) (@rd_name at))))))))))
+fn rd_name(Bytes)->Bytes:(bytes_concat (@st32 (bytes_len $0)) $0)
+; What of $1, as rd_l wrote it, is something else by now? As JSON names, seen by the caller of $0. $2 = next element
+fn rd_stale(Os Bytes I Bytes)->Bytes ~ (clamp (- (bytes_len $1) $2) 0 4611686018427387904):
+  (if (@arr_done $1 $2) $3
+    (let ((e (@val_end $1 $2)) (n (@arr_next $1 e)) (x (@sl $1 $2 e)) (a (@nd_str x "at" 140)) (p (@place a)) (i (@seen_at $0 (.0 p) (.1 p) (@asker $0))))
+      (if (<= n $2) $3
+        (@rd_stale $0 $1 n (if (if (< i 0) false (== (@sha256 (@rec_data (.1 $0) i)) (@nd_hex x "sha256"))) $3 (@j (list Bytes $3 (@opt (> (bytes_len $3) 0) b"2c") b"22" (@esc a) b"22")))))))
+
+; --- where it is worked out ------------------------------------------------------------------------------------
+; May the machine at $1 have a piece of $2 ms with the names $3 in it? What place_admit says.
+fn nd_takes(Os I I Bytes)->I:
+  (let ((p (@paps $0)) (im (@nd_image $0)))
+    (if (| (< $1 0) (== (@nd_now $0) 0)) 403
+      (@place_admit (@nd_role p $1 1) (@nd_is (if (== im (@zeros 32)) false (== im (@sl (@pap_text p $1) 32 64)))) (@nd_is (@data_all (@nd_file p $1 "data") $3 0)) $2 (@pap_num p $1 1) (.0 (@wk_open p (@nd_key p $1) 0 (@nd_now $0) 0 (tup 0 0))) (@pap_num p $1 2))))
+; Milliseconds that function $2 of the module with digest $1 took last, as far as a paper of $0 still says, else $3. $4 = next
+fn wk_took(Bytes Bytes Bytes I I)->I ~ (clamp (- (bytes_len $0) $4) 0 4611686018427387904):
+  (if (>= $4 (bytes_len $0)) $3
+    (@wk_took $0 $1 $2 (if (if (& (== (@ld64 $0 (w+ $4 16)) 8) (== (@wk_state $0 $4) 3)) (& (== (@wk_sha $0 $4 1) $1) (== (@wk_file $0 $4 "function") $2)) false) (@wk_num $0 $4 2) $3) (@pap_end $0 $4)))
+; Milliseconds that a text and its answer are on the way to the machine at $1: as it was until now, else a second
+fn nd_way(Bytes I)->I:(let ((n (@nd_stat $0 $1 0))) (if (< n 1) 1000 (/ (@nd_stat $0 $1 1) n)))
+; Milliseconds of the questions that wait for the workbench here or are at work. $1 = next
+fn job_wait_ms(Bytes I I)->I ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
+  (if (>= $1 (bytes_len $0)) $2 (@job_wait_ms $0 (@pap_end $0 $1) (w+ $2 (if (< (@ld64 $0 (w+ $1 8)) 3) (@ms_kept (@ld64 $0 (w+ $1 32))) 0))))
+; The best machine for it: (its place, -1 = here, -2 = none; milliseconds expected). $1 = ms, $2 = names, $3 = ms expected for working it out, $4 = 1 only elsewhere, $5 = key of one that is not wanted, $6 = next, $7 = so far
+fn wk_pick(Os I Bytes I B Bytes I (* I I))->(* I I) ~ (clamp (- (bytes_len (.11 $0)) $6) 0 4611686018427387904):
+  (let ((p (@paps $0)))
+    (if (>= $6 (bytes_len p)) $7
+      (@wk_pick $0 $1 $2 $3 $4 $5 (@pap_end p $6)
+        (if (if (!= (@ld64 p (w+ $6 16)) 7) true (== (@nd_key p $6) $5)) $7
+          (let ((v (@nd_takes $0 $6 $1 $2)) (t (@place_time $3 (.1 (@wk_open p (@nd_key p $6) 0 (@nd_now $0) 0 (tup 0 0))) (@nd_way p $6))))
+            (if (@place_better (.1 $7) t v) (tup $6 t) $7))))))
+; Why no machine can have it, for each of them. $3 = next
+fn wk_why(Os I Bytes I Bytes)->Bytes ~ (clamp (- (bytes_len (.11 $0)) $3) 0 4611686018427387904):
+  (let ((p (@paps $0)))
+    (if (>= $3 (bytes_len p)) $4
+      (@wk_why $0 $1 $2 (@pap_end p $3) (if (!= (@ld64 p (w+ $3 16)) 7) $4
+        (@j (list Bytes $4 (@opt (> (bytes_len $4) 0) b"2c") b"22" (@esc (@nd_file p $3 "name")) (@s "\":\"") (@s (@wk_why_not (@nd_takes $0 $3 $1 $2))) b"22"))))))
+fn wk_why_not(I)->S:(case $0 (200 "it can") (409 "it was admitted with another image") (451 "something in it may not go there") (422 "it does not take that many milliseconds") (429 "it has as many pieces as it takes") (_ "it is not admitted to work for this machine"))
+; A piece that task root $1 has had done with the same module, function and arguments, or -1. $5 = next
+fn wk_same(Os I Bytes Bytes Bytes I)->I ~ (clamp (- (bytes_len (.11 $0)) $5) 0 4611686018427387904):
+  (let ((p (@paps $0)))
+    (if (>= $5 (bytes_len p)) -1
+      (if (if (& (== (@ld64 p (w+ $5 16)) 8) (== (@wk_state p $5) 3)) (if (& (== (@wk_sha p $5 1) $2) (== (@wk_sha p $5 2) $4)) (& (== (@wk_file p $5 "function") $3) (== (@wk_root $0 (@ld64 p (w+ $5 8))) $1)) false) false) $5
+        (@wk_same $0 $1 $2 $3 $4 (@pap_end p $5)))))
+fn wk_root(Os I)->I:(if (< $1 16) 1 (@lin_of $0 $1 16))
+; The look at an answer is paid for along with the piece.
+fn look_ms()->I:1000
+fn wk_cost(Os I Bytes)->Bytes:(@cost 0 (@writes $0) (bytes_len $2) 0 0 (w+ $1 (@look_ms)))
+; Room for a piece: of 64 papers the oldest that nobody waits for goes. $1 = now, $2 = next
+fn wk_room(Bytes I I)->Bytes ~ (clamp (- (bytes_len $0) $2) 0 4611686018427387904):
+  (if (| (< (@pap_count $0 8 0 0) 64) (>= $2 (bytes_len $0))) $0
+    (if (if (!= (@ld64 $0 (w+ $2 16)) 8) true (@wk_waits $0 $2 $1)) (@wk_room $0 $1 (@pap_end $0 $2)) (@pap_cut $0 $2)))
+; Most pieces that one task, and all of them, have out at a time
+fn wk_free(Os I)->B:(let ((p (@paps $0)) (now (@nd_now $0))) (& (< (.0 (@wk_open p b"" $1 now 0 (tup 0 0))) 8) (< (.0 (@wk_open p b"" 0 now 0 (tup 0 0))) 32)))
+; What a piece is: module, its SHA-256, function, arguments, what they were read from, names of all that goes, most milliseconds, most steps, until when
+type Pc = (* Bytes Bytes Bytes Bytes Bytes Bytes I I I)
+; Piece $1 goes to the machine at $2. $3 = its number when it goes out again, with $4 as its next generation, else 0; $5 = first of its group, or 0; $6 = milliseconds expected.
+fn wk_give(Os Pc I I I I I I Au)->(* Os I) ? (& (@allowed 62 $7 $8) (& (== (@nd_takes $0 $2 (.6 $1) (.5 $1)) 200) (@pays $0 (.2 $8) (@wk_cost $0 (.6 $1) (.3 $1))))):
+  (let ((p (@paps $0)) (key (@nd_key p $2)) (nm (@nd_file p $2 "name")) (me (.2 $8)) (o (@wrote (@jot $0 me 62 200 (@wk_cost $0 (.6 $1) (.3 $1)) (@j (list Bytes (@s "node:place ") (.0 $1) b"2e" (.2 $1) (@s " to ") nm)))))
+        (n (if (> $3 0) $3 (@ld64 (.9 o) 64))) (as (@sha256 (.3 $1))) (x (@wk_text $0 n key $4 (.1 $1) as (.2 $1) (.6 $1) (.7 $1) (.8 $1) "work"))
+        (q (@pap_new me 8 n (bor 1 (shl $4 8)) (.8 $1) (.6 $1) (@j (list Bytes key (.1 $1) as (@nd_image $0) (@sha256 x) (@st64 (@r $0 264)) (@st64 $6) (@zeros 16) (@st64 (if (> $5 0) $5 n)) (@st64 (.7 $1)) (@zeros 16)
+             (@f1 "module" (.0 $1)) (@f1 "function" (.2 $1)) (@f1 "arguments" (.3 $1)) (@f1 "reads" (.4 $1)) (@f1 "names" (.5 $1)) (@f1 "node" nm) (@f1 "value" b"") (@f1 "why" b"")))))
+        (r (@wk_room (@pap_cut p (if (> $3 0) (@wk_at p $3 0) -1)) (@nd_now $0) 0)))
+    (tup (@wpaps o (bytes_concat r q)) n))
+
+; --- op place ------------------------------------------------------------------------------------------------------
+fn wk_json(Os Bytes I)->Bytes:
+  (let ((st (@wk_state $1 $2)) (rd (@wk_file $1 $2 "reads")) (v (@wk_file $1 $2 "value")) (why (@wk_file $1 $2 "why")) (late (& (== st 1) (>= (@nd_now $0) (@pap_num $1 $2 2)))))
+    (@j (list Bytes (@s "\"number\":") (@dec (@pap_num $1 $2 0)) (@s ",\"state\":\"") (@s (if late "expired" (@wk_word st))) (@s "\",\"generation\":") (@dec (@wk_gen $1 $2)) (@s ",\"where\":\"") (@esc (@wk_file $1 $2 "node"))
+      (@s "\",\"module\":\"") (@esc (@wk_file $1 $2 "module")) (@s "\",\"module_sha256\":\"") (@hexb (@wk_sha $1 $2 1)) (@s "\",\"function\":\"") (@esc (@wk_file $1 $2 "function")) (@s "\",\"task\":") (@dec (@ld64 $1 (w+ $2 8)))
+      (@s ",\"until\":") (@dec (@pap_num $1 $2 2)) (@s ",\"expected_ms\":") (@dec (@wk_num $1 $2 1))
+      (@opt (> (bytes_len rd) 0) (@j (list Bytes (@s ",\"read\":[") rd (@s "],\"changed_since\":[") (@rd_stale $0 rd 0 b"") b"5d")))
+      (@opt (& (>= st 2) (!= st 5)) (@j (list Bytes (@s ",\"took_ms\":") (@dec (@wk_num $1 $2 2)) (@s ",\"in_all_ms\":") (@dec (@wk_num $1 $2 3)) (@s ",\"steps\":") (@dec (@wk_num $1 $2 6)))))
+      (@opt (== st 3) (bytes_concat (@s ",\"result\":") v)) (@opt (> (bytes_len why) 0) (bytes_concat (@s ",\"why\":") why)))))
+fn wk_word(I)->S:(case $0 (1 "given") (2 "received") (3 "done") (4 "failed") (5 "taken_back") (6 "taken_back") (_ ""))
+; What a carrier takes along for the piece at $2 of $1. With $3 also what goes in
+fn wk_carry(Os Bytes I B I Au)->Bytes ? (@allowed 62 $4 $5):
+  (let ((back (== (@wk_state $1 $2) 5)) (m (@code_in (@running $0) (@wk_file $1 $2 "module") ".bf")))
+    (@j (list Bytes (@s "{\"to\":\"") (@esc (@wk_file $1 $2 "node")) (@s "\",\"number\":") (@dec (@pap_num $1 $2 0)) b"2c" (@nd_signed $0 (if back (@wk_off $0 $1 $2) (@wk_said $0 $1 $2 "work")) $4 $5)
+      (@opt (& $3 (! back)) (@j (list Bytes (@s ",\"arguments\":\"") (@esc (@wk_file $1 $2 "arguments")) b"22"
+        (@opt (== (@sha256 m) (@wk_sha $1 $2 1)) (@j (list Bytes (@s ",\"module\":\"") (@b64e m 0 b"") b"22")))))) (@s "}"))))
+; Pieces of group $1 as they go out, from $3 on: with what goes in if $2. $7 = papers to look at, at most
+fn wk_carries(Os I B I Bytes I Au I)->Bytes ? (@allowed 62 $5 $6) ~ (clamp $7 0 9223372036854775807):
+  (let ((p (@paps $0)))
+    (if (| (<= $7 0) (>= $3 (bytes_len p))) $4
+      (@wk_carries $0 $1 $2 (@pap_end p $3) (if (if (& (== (@ld64 p (w+ $3 16)) 8) (== (@wk_num p $3 4) $1)) (== (@wk_state p $3) 1) false) (@j (list Bytes $4 (@opt (> (bytes_len $4) 0) b"2c") (@wk_carry $0 p $3 $2 $5 $6))) $4) $5 $6 (- $7 1))))
+; "where": any, here, away or the name of a machine; "copies": 1 or 2, the first answer counts; "ms", "steps"; "ttl_s"; "again": number of a piece of one's own that got no answer
+type Wh = (* I Bytes I I I I I B)
+fn place_args(Bytes)->Wh:
+  (let ((w (@jstr $0 (@s "\"where\"") 24)) (c (@jn $0 (@s "\"copies\"") 1 2)) (ms (@jn $0 (@s "\"ms\"") 2000 60000)) (st (@jn $0 (@s "\"steps\"") 1000000 100000000)) (l (@jn $0 (@t_jkey_ttl) 600 86400)) (g (@jn $0 (@s "\"again\"") 0 2147483647)) (y (@jb $0 (@s "\"payload\""))))
+    (tup (if (| (== (.0 w) 2) (| (| (< c 1) (< ms 1)) (| (| (< st 1) (< l 1)) (| (< g 0) (== y 2))))) 0 1) (if (== (.0 w) 1) (.1 w) (@s "any")) c ms st l g (== y 1)))
+; "op":"place" with module, function and arguments
+fn t_spread(Os Bytes I Au)->Tr ? (@allowed 62 $2 $3):
+  (let ((h (@place_args $1)) (n (@jstr $1 (@s "\"module\"") 32)) (f (@jstr $1 (@s "\"function\"") 64)) (fn_ (if (== (.0 f) 1) (.1 f) (.1 n))))
+    (if (== (.0 h) 0) (@args $0)
+      (if (> (.6 h) 0) (@wk_again $0 h $2 $3)
+        (if (| (!= (.0 n) 1) (| (! (@mod_ok (.1 n))) (== (.0 f) 2))) (@args $0)
+          (let ((m (@code_run $0 $0 (.1 n) $3)) (r (@rd_all $0 $1)))
+            (if (== (bytes_len m) 0) (@nd_no $0 404 "not_accepted" (@s "module") "place takes a function of a module that this machine has accepted and that your seal may read")
+              (if (== (.0 r) 1) (@args $0) (if (== (.0 r) 2) (@nd_no $0 404 "nothing_to_read" (.1 r) "Nothing of this name is visible to your seal. Nothing was placed")
+                (if (@secret_in (.1 r) 0) (@nd_no $0 422 "secret_in_arguments" (@s "arguments") "A seal or a private key would leave this machine. Nothing was placed")
+                (@wk_where $0 (tup (.1 n) (@sha256 m) fn_ (.1 r) (.2 r) (bytes_concat (.3 r) (@rd_name (@j (list Bytes (@s "/web/code/") (.1 n) (@s ".bf"))))) (.3 h) (.4 h) (w+ (@nd_now $0) (.5 h))) h m $2 $3))))))))))
+; Piece $1 of module $3, as $2 asks for it
+fn wk_where(Os Pc Wh Bytes I Au)->Tr ? (@allowed 62 $4 $5):
+  (let ((p (@paps $0)) (w (.1 $2)) (me (.2 $5)) (root (@wk_root $0 me)) (same (@wk_same $0 root (.1 $1) (.2 $1) (@sha256 (.3 $1)) 0)) (exp (@wk_took p (.1 $1) (.2 $1) (.6 $1) 0)) (any (== w (@s "any")))
+        (may (& any (== (.2 $2) 1))) (here (if may (@place_time exp (@job_wait_ms (.12 $0) 0 0) 0) -1)) (one (if (| any (== w (@s "away"))) -1 (@nd_at p w 0)))
+        (k (if (>= one 0) (tup one (@place_time exp (.1 (@wk_open p (@nd_key p one) 0 (@nd_now $0) 0 (tup 0 0))) (@nd_way p one))) (@wk_pick $0 (.6 $1) (.5 $1) exp true b"" 0 (tup (if may -1 -2) here)))))
+    (if (>= same 0) (@ok $0 (@j (list Bytes (@s "{\"ok\":true,\"reused\":true,") (@wk_json $0 p same) (@s "}"))))
+      (if (| (== w (@s "here")) (& may (== (.0 k) -1))) (@wk_here $0 $1 $3 root $4 $5)
+        (if (& (< one 0) (& (! any) (!= w (@s "away")))) (@nd_no $0 404 "no_such_machine" w "adamant_node op nodes lists the machines. where is any, here, away or one of their names")
+          (if (< (.0 k) 0) (@wk_none $0 $1) (@wk_out $0 $1 $2 (.0 k) (.1 k) $4 $5))))))
+fn wk_none(Os Pc)->Tr:
+  (@flaw $0 409 "no_machine_can" (.0 $1) b"" (@j (list Bytes (@s "{\"unix_time\":") (@dec (@nd_now $0)) (@s ",\"machines\":{") (@wk_why $0 (.6 $1) (.5 $1) 0 b"") (@s "}}"))) "after_repair" "Nothing was placed and nothing was sent. where here has it worked out on this machine")
+; On the workbench of this machine, like op run of adamant_code
+fn wk_here(Os Pc Bytes I I Au)->Tr ? (@allowed 62 $4 $5):
+  (let ((a (@job_ask $0 $3 (@run_task $2 (.2 $1) (.3 $1) (.7 $1)) (.6 $1) 0 (@j (list Bytes (@s "run ") (.0 $1) b"2e" (.2 $1))) $5)))
+    (if (!= (.1 a) 3) (@job_wait (.0 a) (.1 a))
+      (@ok (.0 a) (@j (list Bytes (@s "{\"ok\":true,\"where\":\"here\",\"state\":\"done\",\"read\":[") (.4 $1) (@s "],") (@from (@code_said (@s "run") (.2 a)) 11))))))
+; To the machine at $3, which is expected to take $4 ms, and to a second one when two copies are asked for
+fn wk_out(Os Pc Wh I I I Au)->Tr ? (@allowed 62 $5 $6):
+  (let ((x (@wk_send $0 $1 $3 0 1 0 $4 $5 $6)) (o (.0 x)) (n (.3 x)))
+    (if (!= (.1 x) 200) (tup o (.1 x) (.2 x))
+      (if (== (.2 $2) 1) (@wk_gone o n (.7 $2) $5 $6)
+        (let ((k (@wk_pick o (.6 $1) (.5 $1) (@wk_took (@paps o) (.1 $1) (.2 $1) (.6 $1) 0) true (@wk_sha (@paps o) (@wk_at (@paps o) n 0) 0) 0 (tup -2 -1))))
+          (if (< (.0 k) 0) (@wk_gone o n (.7 $2) $5 $6) (let ((y (@wk_send o $1 (.0 k) 0 1 n (.1 k) $5 $6))) (@wk_gone (.0 y) n (.7 $2) $5 $6)))))))
+fn wk_gone(Os I B I Au)->Tr ? (@allowed 62 $3 $4):
+  (let ((p (@paps $0)))
+    (@ok $0 (@j (list Bytes (@s "{\"ok\":true,") (@wk_json $0 p (@wk_at p $1 0)) (@s ",\"carry\":[") (@wk_carries $0 $1 $2 0 b"" $3 $4 4096) (@s "],\"hint\":\"Take each text with its signature to that machine: adamant_node op carry there, and bring what it answers under reply back here the same way. If it misses something, op outbox with payload true has it\"}")))))
+; Numbers as in wk_give; the fourth of the result is the number of the piece
+fn wk_send(Os Pc I I I I I I Au)->Vr ? (@allowed 62 $7 $8):
+  (let ((v (@nd_takes $0 $2 (.6 $1) (.5 $1))) (c (@wk_cost $0 (.6 $1) (.3 $1))))
+    (if (!= v 200) (let ((t (@wk_none $0 $1))) (tup (.0 t) (.1 t) (.2 t) 0))
+      (if (! (@pays $0 (.2 $8) c)) (let ((o (@unpaid $0 (.2 $8) c))) (tup o 402 (@t_err_budget o) 0))
+        (if (> (w+ (bytes_len (@paps $0)) (w* 2 (bytes_len (.3 $1)))) 6291456) (let ((t (@wk_full $0))) (tup (.0 t) (.1 t) (.2 t) 0))
+        (if (! (@wk_free $0 (.2 $8))) (let ((t (@nd_no $0 429 "too_much_out" (@named_task (.2 $8)) "8 pieces of one task and 32 in all are out at a time. Nothing was placed"))) (tup (.0 t) (.1 t) (.2 t) 0))
+          (let ((g (@wk_give $0 $1 $2 $3 $4 $5 $6 $7 $8))) (tup (.0 g) 200 b"" (.1 g))))))))
+; A piece that got no answer goes out again, as the next generation, to another machine if one can have it. What comes for the last one is not looked at any more.
+fn wk_again(Os Wh I Au)->Tr ? (@allowed 62 $2 $3):
+  (let ((p (@paps $0)) (at (@wk_at p (.6 $1) 0)) (m (@wk_file p at "module")))
+    (if (if (< at 0) true (!= (@ld64 p (w+ at 8)) (.2 $3))) (@nd_no $0 404 "no_such_piece" (@dec (.6 $1)) "adamant_node op work lists those of your task")
+      (if (>= (@wk_state p at) 2) (@nd_no $0 409 "it_has_an_answer" (@dec (.6 $1)) "op work shows it. Place it anew to have it worked out again")
+        (if (!= (@sha256 (@code_run $0 $0 m $3)) (@wk_sha p at 1)) (@nd_no $0 409 "module_changed" m "Another version of the module was accepted, or your seal can't read it any more. Place it anew")
+          (let ((nm (@wk_file p at "names")) (pc (tup m (@wk_sha p at 1) (@wk_file p at "function") (@wk_file p at "arguments") (@wk_file p at "reads") nm (@pap_num p at 3) (@wk_num p at 5) (w+ (@nd_now $0) (.5 $1))))
+                (exp (@wk_took p (.1 pc) (.2 pc) (.6 pc) 0)) (one (@nd_at p (.1 $1) 0)) (k (if (>= one 0) (tup one exp) (@wk_pick $0 (.6 pc) nm exp true (@wk_sha p at 0) 0 (tup -2 -1)))) (q (if (< (.0 k) 0) (@wk_pick $0 (.6 pc) nm exp true b"" 0 (tup -2 -1)) k)))
+            (if (< (.0 q) 0) (@wk_none $0 pc)
+              (let ((x (@wk_send $0 pc (.0 q) (.6 $1) (w+ (@wk_gen p at) 1) (@wk_num p at 4) (.1 q) $2 $3)))
+                (if (!= (.1 x) 200) (tup (.0 x) (.1 x) (.2 x)) (@wk_gone (.0 x) (@wk_num (@paps (.0 x)) (@wk_at (@paps (.0 x)) (.6 $1) 0) 4) (.7 $1) $2 $3)))))))))
+
+; --- what an answer does ---------------------------------------------------------------------------------------------
+; The piece at $1 of the papers is at its end: $2 = its state from now on, $3 = milliseconds that it took, $4 = steps, $5 = value, $6 = why. What it paid for and did not
+; take comes back, and $7 milliseconds of a look that was not needed (-1: nothing comes back).
+fn wk_end(Os I I I I Bytes Bytes I)->Os:
+  (let ((p (@paps $0)) (who (@ld64 p (w+ $1 8))) (n (@pap_num p $1 0)) (most (@pap_num p $1 3)) (took (if (< $3 1) 1 (if (> $3 most) most $3))) (all (/ (w- (@r $0 264) (@wk_num p $1 0)) 1000)) (new (@wk_new p $1 $2 took all $4 $5 (@why_cut $6 2048)))
+        (x (@j (list Bytes (@s "node:") (@s (@wk_word $2)) b"20" (@dec n) (@s ", ") (@dec took) (@s " ms")))) (o (if (>= $7 0) (@jot_back $0 who (@job_cost (w+ (w- most took) $7)) x) (@jot_free $0 who 62 200 x))))
+    (@wpaps o (@pap_swap p $1 new)))
+; Reasons that are too long to keep are left out.
+fn why_cut(Bytes I)->Bytes:(if (> (bytes_len $0) $1) (@s "{\"stopped\":\"for a long reason\"}") $0)
+; The machine with key $1 has answered: it took $2 ms in all, of which $3 for the work itself, and $4 were expected
+fn nd_heard(Bytes Bytes I I I I)->Bytes:
+  (let ((a (@nd_by $0 $1 0)) (t (@pap_text $0 a)) (way (@ms_kept (w- $2 $3))) (off (w- $2 $4)))
+    (if (< a 0) $0
+      (@pap_swap $0 a (@pap_new 0 7 (@pap_num $0 a 0) (@pap_num $0 a 1) (@pap_num $0 a 2) (@pap_num $0 a 3)
+        (@j (list Bytes (@sl t 0 64) (@st64 (w+ (@ld64 t 64) 1)) (@st64 (w+ (@ld64 t 72) way)) (@st64 (w+ (@ld64 t 80) (@ms_kept (if (< off 0) (w- 0 off) off)))) (@st64 $5) (@from t 96)))))))
+; The question for the workbench whether the answer at $1 is a value of the function and keeps its promise; empty when its source is not here any more
+fn look_task(Os I)->Bytes:
+  (let ((p (@paps $0)) (v (@running $0)) (m (@wk_file p $1 "module")) (src (@code_in v m ".bfc")) (a (@acc_at p m 0 -1)))
+    (if (if (< a 0) true (| (!= (@sl p (w+ a 96) (w+ a 128)) (@wk_sha p $1 1)) (!= (@sl p (w+ a 64) (w+ a 96)) (@sha256 src)))) b""
+      (@j (list Bytes (@f1 "!" (@s "judge")) (@f1 "source" src) (@f1 "function" (@wk_file p $1 "function")) (@f1 "arguments" (@wk_file p $1 "arguments")) (@f1 "result" (@wk_file p $1 "value")) (@f1 "steps" (@st32 (@wk_num p $1 5)))
+        (@link_l $0 (@wlive $0 v) (@links src 0 (@names_0)) (@names_0) 0 b"" false)))))
+; Has the workbench found that the answer at $1 is a value of the function and keeps its promise? As it was asked: about these bytes and nothing else
+fn wk_key(Os I)->Bytes:(@job_key (@wk_root $0 (@ld64 (@paps $0) (w+ $1 8))) (@look_ms) 0 (@look_task $0 $1))
+fn wk_seen(Os I)->Bytes:(let ((t (.12 $0)) (a (@job_at t (@wk_key $0 $1) 0))) (if (if (< a 0) true (!= (@ld64 t (w+ a 8)) 3)) b"" (@job_text t a)))
+fn wk_fine(Os I)->B:(if (& (== (@ld64 (@paps $0) (w+ $1 16)) 8) (== (@wk_state (@paps $0) $1) 2)) (== (@ans_file (@wk_seen $0 $1) "valid") (@s "true")) false)
+; Its value counts from now on, and nobody waits for the others of its group any more.
+fn wk_done(Os I)->Os ? (@wk_fine $0 $1):
+  (let ((p (@paps $0))) (@wk_twins (@wk_end $0 $1 3 (@wk_num p $1 2) (@wk_num p $1 6) (@wk_file p $1 "value") b"" 0) (@wk_num p $1 4) 8))
+; An answer that was received is looked at. Its time was paid for with the piece.
+fn wk_look(Os I)->Os:
+  (let ((p (@paps $0)) (who (@ld64 p (w+ $1 8))) (x (@look_task $0 $1)) (k (@wk_key $0 $1)) (t (.12 $0)) (a (@job_at t k 0)))
+    (if (== (bytes_len x) 0) (@wk_end $0 $1 4 (@wk_num p $1 2) (@wk_num p $1 6) b"" (@s "{\"stopped\":\"module_changed\"}") (@look_ms))
+      (if (< a 0) (@wants_job (@wjobs $0 (bytes_concat (@jobs_room t) (@job_new 1 (@wk_root $0 who) who (@look_ms) 0 0 k x))))
+        (if (@wk_fine $0 $1) (@wk_done $0 $1)
+          (let ((ans (@wk_seen $0 $1)))
+            (if (== (bytes_len ans) 0) (@wants_job $0)
+              (@wk_end $0 $1 4 (@wk_num p $1 2) (@wk_num p $1 6) b"" (@j (list Bytes (@s "{\"stopped\":\"not_a_valid_value\",\"found\":") (if (== (@at ans 0) 0) (@ans_file ans "why") (@ans_no ans)) (@s "}"))) -1)))))))
+; An open piece of group $1, or -1. $2 = next
+fn wk_twin(Bytes I I)->I ~ (clamp (- (bytes_len $0) $2) 0 4611686018427387904):
+  (if (>= $2 (bytes_len $0)) -1 (if (if (& (== (@ld64 $0 (w+ $2 16)) 8) (== (@wk_num $0 $2 4) $1)) (<= (@wk_state $0 $2) 2) false) $2 (@wk_twin $0 $1 (@pap_end $0 $2))))
+; Nobody waits for the open pieces of group $1 any more. $2 = how many at most
+fn wk_twins(Os I I)->Os ~ (clamp $2 0 4611686018427387904):
+  (let ((a (@wk_twin (@paps $0) $1 0))) (if (| (<= $2 0) (| (== $1 0) (< a 0))) $0 (@wk_twins (@wk_drop $0 a) $1 (- $2 1))))
+; The piece at $1 is taken back. What it did not need comes back when its machine says what it took, or now if that is known.
+fn wk_drop(Os I)->Os:
+  (let ((p (@paps $0)) (who (@ld64 p (w+ $1 8))) (w (@s "{\"stopped\":\"taken_back\"}")))
+    (if (== (@wk_state p $1) 2) (@wk_end $0 $1 6 (@wk_num p $1 2) (@wk_num p $1 6) b"" w 0)
+      (@wpaps (@jot_free $0 who 62 200 (bytes_concat (@s "node:taken_back ") (@dec (@pap_num p $1 0)))) (@pap_swap p $1 (@wk_new p $1 5 0 0 0 b"" w)))))
+; Of the pieces whose answers wait to be looked at, the one with the lowest number above $1, as its place, or -1. $2 = next, $3 = best so far
+fn wk_got(Bytes I I I)->I ~ (clamp (- (bytes_len $0) $2) 0 4611686018427387904):
+  (if (>= $2 (bytes_len $0)) $3
+    (@wk_got $0 $1 (@pap_end $0 $2) (if (if (& (== (@ld64 $0 (w+ $2 16)) 8) (== (@wk_state $0 $2) 2)) (> (@pap_num $0 $2 0) $1) false) (if (if (< $3 0) true (< (@pap_num $0 $2 0) (@pap_num $0 $3 0))) $2 $3) $3)))
+; All of them are looked at, from number $1 on, at most $2
+fn wk_looks(Os I I)->Os ~ (clamp $2 0 4611686018427387904):
+  (let ((p (@paps $0)) (a (@wk_got p $1 0 -1))) (if (| (<= $2 0) (< a 0)) $0 (@wk_looks (@wk_look $0 a) (@pap_num p a 0) (- $2 1))))
+; Did the machine at $1 sign text $2 with $3?
+fn nd_from(Os I Bytes Bytes)->B:(if (< $1 0) false (@ed_ok (@nd_key (@paps $0) $1) $3 (@nd_msg $2)))
+; What text $1 of the machine at $2 does to the piece that it is about: result_admit says it.
+fn wk_verdict(Os Bytes I)->I:
+  (let ((p (@paps $0)) (at (@wk_at p (@nd_num $1 "number") 0)) (mine (if (< at 0) false (== (@wk_sha p at 0) (@nd_key p $2)))) (same (& (== (@nd_hex $1 "work") (@wk_sha p at 4)) (== (@nd_hex $1 "image") (@wk_sha p at 3)))))
+    (@result_admit (if (< at 0) 0 (@wk_state p at)) (@wk_gen p at) (@nd_num $1 "generation") (@nd_is mine) (@nd_is same) (@nd_now $0) (@pap_num p at 2)))
+; It says how a piece went, and somebody waits for that.
+fn wk_take(Os Bytes I)->Os ? (== (@wk_verdict $0 $1 $2) 200):
+  (let ((p (@paps $0)) (n (@nd_num $1 "number")) (at (@wk_at p n 0)) (took (@nd_num $1 "ms")) (steps (@nd_num $1 "steps")) (val (@jpos $1 (@s "\"value\""))) (no (@jpos $1 (@s "\"refused\""))) (all (/ (w- (@r $0 264) (@wk_num p at 0)) 1000))
+        (q (@nd_heard p (@nd_key p $2) all took (@wk_num p at 1) (@uptime $0))) (b (@wk_at q n 0)))
+    (if (< val 0) (@wk_end (@wpaps $0 q) b 4 took steps b"" (if (< no 0) (@s "{\"stopped\":\"nothing\"}") (@sl $1 no (@val_end $1 no))) (@look_ms))
+      (@wpaps (@jot_free $0 (@ld64 q (w+ b 8)) 62 200 (bytes_concat (@s "node:received ") (@dec n))) (@pap_swap q b (@wk_new q b 2 (if (< took 1) 1 took) all steps (@sl $1 val (@val_end $1 val)) b"")))))
+fn t_answer(Os Bytes I Bytes I Au)->Tr ? (& (@allowed 62 $4 $5) (@nd_from $0 $2 $1 $3)):
+  (let ((p (@paps $0)) (n (@nd_num $1 "number")) (at (@wk_at p n 0)) (v (@wk_verdict $0 $1 $2)) (st (if (< at 0) 0 (@wk_state p at))))
+    (if (> (bytes_len p) 8126464) (@wk_full $0)
+      (if (== v 200) (@wk_told (@wk_looks (@wk_take $0 $1 $2) 0 32) n)
+        (if (== v 208) (@wk_told (@wk_looks $0 0 32) n)
+          (if (if (& (== v 410) (== st 5)) (& (== (@wk_gen p at) (@nd_num $1 "generation")) (== (@nd_hex $1 "work") (@wk_sha p at 4))) false)
+            (@wk_told (@wk_end $0 at 6 (@nd_num $1 "ms") (@nd_num $1 "steps") b"" (@wk_file p at "why") (@look_ms)) n)
+            (@nd_no $0 v (case v (409 "about_something_else") (503 "no_clock") (401 "not_its_piece") (_ "nobody_waits_for_it")) (@dec n) "Nothing was changed. adamant_node op work shows what became of the piece"))))))
+fn wk_full(Os)->Tr:(@nd_no $0 507 "no_room" (@s "papers") "Goals, receipts, answers and pieces of work have 8 MiB together. Nothing was changed")
+; What the carrier hears: the state of piece $1, but not its value
+fn wk_told(Os I)->Tr:
+  (let ((p (@paps $0)) (at (@wk_at p $1 0)))
+    (@ok $0 (@j (list Bytes (@s "{\"ok\":true,\"number\":") (@dec $1) (@s ",\"state\":\"") (@s (if (< at 0) "gone" (@wk_word (@wk_state p at)))) (@s "\"}")))))
+
+; --- the machine that works ---------------------------------------------------------------------------------------------
+; What the sender $1 has given this machine is known to it by sender and digest, so nobody gets at anything with a digest alone.
+fn kept_key(Bytes Bytes)->Bytes:(@sha256 (@j (list Bytes (@s "ADAMANT-KEPT-v1") $0 $1)))
+; Bytes of the sender $1 with digest $2: $3, which came along, or what is still here, or empty
+fn nd_kept(Os Bytes Bytes Bytes)->Bytes:
+  (if (if (> (bytes_len $3) 0) (== (@sha256 $3) $2) false) $3
+    (let ((a (@job_at (.12 $0) (@kept_key $1 $2) 0))) (if (if (< a 0) true (!= (@ld64 (.12 $0) (w+ a 8)) 4)) b"" (@job_text (.12 $0) a))))
+; Keep $2 of the sender $1 for the next piece that needs it, in memory only
+fn nd_keep(Os Bytes Bytes)->Os:
+  (let ((k (@kept_key $1 (@sha256 $2))) (t (.12 $0)))
+    (if (| (| (== (bytes_len $2) 0) (> (bytes_len $2) 262144)) (>= (@job_at t k 0) 0)) $0 (@wjobs $0 (bytes_concat (@jobs_room t) (@job_new 4 0 0 0 0 0 k $2)))))
+fn wk_bad(Os I)->Tr:
+  (case $1
+    (403 (@nd_no $0 403 "not_admitted" (@s "from") "The operator of this machine has not admitted the sender to give it work (op admit, roles gives)"))
+    (421 (@nd_no $0 421 "for_another_machine" (@s "to") "Take it to the machine whose key it names"))
+    (409 (@nd_no $0 409 "another_image" (@s "image") "This machine runs another image than the one that the work asks for, so its answer would prove nothing"))
+    (503 (@nd_no $0 503 "no_clock" (@s "until") "This machine does not know the time, so it cannot tell whether the work is still wanted"))
+    (410 (@nd_no $0 410 "too_late" (@s "until") "Nobody waits for it any more"))
+    (_ (@nd_no $0 422 "too_long" (@s "ms") "It asks for more milliseconds than this machine allows the sender")))
+; May this machine do what text $1 of the machine at $2 asks for? work_admit says it.
+fn nd_admits(Os Bytes I)->I:
+  (let ((p (@paps $0)) (im (@nd_image $0)))
+    (@work_admit (@nd_role p $2 2) 1 (@nd_is (== (@nd_hex $1 "to") (@nd_me $0))) (@nd_is (if (== im (@zeros 32)) false (== im (@nd_hex $1 "image")))) (@nd_now $0) (@nd_num $1 "until") (@nd_num $1 "ms") (@pap_num p $2 1)))
+; $3 = the signature, $4 = the arguments of the call, which may have what goes in
+fn t_do(Os Bytes I Bytes Bytes I Au)->Tr ? (& (@allowed 62 $5 $6) (@nd_from $0 $2 $1 $3)):
+  (let ((v (@nd_admits $0 $1 $2)) (by (@nd_key (@paps $0) $2)) (hm (@nd_hex $1 "module")) (ha (@nd_hex $1 "arguments")) (m (@nd_kept $0 by hm (@b64d (@nd_str $4 "module" 393216) 0 b""))) (a (@nd_kept $0 by ha (@nd_str $4 "arguments" 65536))) (nm (== (bytes_len m) 0)) (na (== (bytes_len a) 0)))
+    (if (!= v 200) (@wk_bad $0 v)
+      (if (| nm na)
+        (@flaw (@nd_keep (@nd_keep $0 by m) by a) 409 "missing" (@s "what goes in") (@j (list Bytes b"5b" (@opt nm (@s "\"module\"")) (@opt (& nm na) b"2c") (@opt na (@s "\"arguments\"")) b"5d")) b"" "after_repair" "Send the same call again with these. op outbox with payload true of the machine that gave the work has them")
+        (@wk_do $0 $1 $2 $3 m a $5 $6))))
+; With module $4 and arguments $5. The caller, who carries it, pays for it here.
+fn wk_do(Os Bytes I Bytes Bytes Bytes I Au)->Tr ? (& (@allowed 62 $6 $7) (& (@nd_from $0 $2 $1 $3) (== (@nd_admits $0 $1 $2) 200))):
+  (let ((by (@nd_key (@paps $0) $2)) (x (@run_task $4 (@nd_str $1 "function" 64) $5 (@wk_steps $1))) (root (@wk_root $0 (.2 $7))) (ms (@nd_num $1 "ms")) (z (@nd_keep (@nd_keep $0 by $4) by $5)))
+    (if (>= (@job_at (.12 z) (@off_key $1) 0) 0) (@wk_stop z $1 $2 (@job_at (.12 z) (@job_key root ms 0 x) 0) $6 $7)
+      (let ((a (@job_ask z root x ms 0 (@j (list Bytes (@s "work ") (@dec (@nd_num $1 "number")) (@s " of ") (@nd_file (@paps $0) $2 "name"))) $7)) (t (.12 (.0 a))) (at (@job_at t (@job_key root ms 0 x) 0)))
+        (if (!= (.1 a) 3) (@job_wait (.0 a) (.1 a)) (@wk_reply (.0 a) $1 $2 (.2 a) (@ld64 t (w+ at 40)) $6 $7)))))
+; A piece that was taken back is known by the text that gave it.
+fn off_key(Bytes)->Bytes:(@sha256 (bytes_concat (@s "ADAMANT-OFF-v1") (@j (list Bytes (@nd_hex $0 "from") (@st64 (@nd_num $0 "number")) (@st64 (@nd_num $0 "generation"))))))
+; The signed answer for work text $1 of the machine at $2: $3 = what the workbench said, after $4 ms
+fn wk_reply(Os Bytes I Bytes I I Au)->Tr ? (@allowed 62 $5 $6):
+  (let ((v (@ans_file $3 "result")) (no (if (== (bytes_len v) 0) (if (== (@at $3 1) 69) (@s "{\"stopped\":\"taken_back\",\"code\":69}") (@ans_no $3)) (if (> (bytes_len v) 32768) (@s "{\"stopped\":\"value_too_large\",\"most_bytes\":32768}") b"")))
+        (x (@j (list Bytes (@s "{\"adamant\":\"answer\",\"from\":\"") (@hexb (@nd_me $0)) (@s "\",\"to\":\"") (@hexb (@nd_key (@paps $0) $2)) (@s "\",\"number\":") (@dec (@nd_num $1 "number")) (@s ",\"generation\":") (@dec (@nd_num $1 "generation"))
+          (@s ",\"work\":\"") (@hexb (if (== (@nd_str $1 "adamant" 16) (@s "cancel")) (@nd_hex $1 "work") (@sha256 $1))) (@s "\",\"image\":\"") (@hexb (@nd_image $0)) (@s "\",\"ms\":") (@dec (if (< $4 1) 1 $4)) (@s ",\"steps\":") (@dec (if (== (@at $3 0) 0) (@ld32 (@ans_file $3 "steps") 0) 0))
+          (if (> (bytes_len no) 0) (bytes_concat (@s ",\"refused\":") no) (bytes_concat (@s ",\"value\":") v)) (@s "}")))))
+    (@ok $0 (@j (list Bytes (@s "{\"ok\":true,\"state\":\"answered\",\"reply\":{\"to\":\"") (@esc (@nd_file (@paps $0) $2 "name")) (@s "\",") (@nd_signed $0 x $5 $6) (@s "}}")))))
+; Text $1 of the machine at $2 takes a piece back: what waits for the workbench does not start, and what is at work ends.
+fn t_stop(Os Bytes I Bytes I Au)->Tr ? (& (@allowed 62 $4 $5) (@nd_from $0 $2 $1 $3)):
+  (let ((p (@paps $0)) (by (@nd_key p $2)) (gives (== (@nd_role p $2 2) 1)) (k (@off_key $1)) (t (.12 $0)) (m (@nd_kept $0 by (@nd_hex $1 "module") b"")) (a (@nd_kept $0 by (@nd_hex $1 "arguments") b""))
+        (o (if (>= (@job_at t k 0) 0) $0 (@wjobs $0 (bytes_concat (@jobs_room t) (@job_new 4 0 0 0 0 0 k (@s "taken back")))))))
+    (if (! gives) (@wk_bad $0 403)
+      (if (!= (@nd_hex $1 "to") (@nd_me $0)) (@wk_bad $0 421)
+        (@wk_stop o $1 $2 (@job_at (.12 o) (@job_key (@wk_root $0 (.2 $5)) (@nd_num $1 "ms") 0 (@run_task m (@nd_str $1 "function" 64) a (@wk_steps $1))) 0) $4 $5))))
+; Text $1 is not wanted any more. $3 = place of the question for the workbench, or -1: what waits does not start, what is at work ends, and what is done stays.
+fn wk_stop(Os Bytes I I I Au)->Tr ? (@allowed 62 $4 $5):
+  (let ((t (.12 $0)) (st (if (< $3 0) 0 (@ld64 t (w+ $3 8)))))
+    (if (== st 3) (@wk_reply $0 $1 $2 (@job_text t $3) (@ld64 t (w+ $3 40)) $4 $5)
+      (if (== st 2) (let ((w (@job_wait $0 1))) (tup (@w (.0 w) 2264 101) (.1 w) (.2 w)))
+        (@wk_reply (if (== st 1) (@job_done $0 $3 b"0245" 1) $0) $1 $2 b"0245" 1 $4 $5))))
+fn wk_steps(Bytes)->I:(let ((n (@nd_num $0 "steps"))) (if (| (< n 1) (> n 100000000)) 1000000 n))
+
+; --- the tool -------------------------------------------------------------------------------------------------------------
+; "op":"carry": a text that another machine signed, and what goes with it
+fn t_carry(Os Bytes I Au)->Tr ? (@allowed 62 $2 $3):
+  (let ((x (@jstr $1 (@s "\"text\"") 65536)) (h (@jstr $1 (@s "\"signature\"") 128)) (g (.1 (@unhex (.1 h)))) (t (.1 x)) (at (@nd_by (@paps $0) (@nd_hex t "from") 0)) (k (@nd_str t "adamant" 16)))
+    (if (| (| (!= (.0 x) 1) (!= (bytes_len g) 64)) (! (@json_ok t))) (@args $0)
+      (if (< at 0) (@wk_bad $0 403)
+        (if (! (@nd_from $0 at t g)) (@nd_no $0 401 "not_signed" (@s "signature") "The text is not what the sender signed. Nothing was done")
+          (if (== k (@s "work")) (@t_do $0 t at g $1 $2 $3)
+            (if (== k (@s "cancel")) (@t_stop $0 t at g $2 $3)
+              (if (!= (@nd_hex t "to") (@nd_me $0)) (@wk_bad $0 421)
+                (if (== k (@s "answer")) (@t_answer $0 t at g $2 $3) (if (== k (@s "message")) (@t_letter $0 t at g $2 $3) (if (== k (@s "receipt")) (@t_heard $0 t at g $2 $3) (@args $0)))))))))))
+; "op":"work": the pieces of the caller and of the tasks made from it, or one of them
+fn t_pieces(Os Bytes I Au)->Tr ? (@allowed 62 $2 $3):
+  (let ((n (@ju $1 (@s "\"number\"") 16)) (o (@wk_looks $0 0 32)) (at (@wk_at (@paps o) (.1 n) 0)))
+    (if (== (.0 n) 2) (@args $0)
+      (if (== (.0 n) 0) (@ok o (@j (list Bytes (@s "{\"ok\":true,\"unix_time\":") (@dec (@nd_now o)) (@s ",\"pieces\":[") (@pieces_l o $3 0 b"") (@s "]}"))))
+        (if (if (< at 0) true (! (@tends_too o (@ld64 (@paps o) (w+ at 8)) $3))) (@nd_no o 404 "no_such_piece" (@dec (.1 n)) "op work without a number lists those of your task")
+          (@ok o (@j (list Bytes (@s "{\"ok\":true,") (@wk_json o (@paps o) at) (@s "}"))))))))
+; The owner works on what is the owner's too.
+fn tends_too(Os I Au)->B:(if (< $1 16) (== (.2 $2) 1) (@tends $0 $1 $2))
+fn pieces_l(Os Au I Bytes)->Bytes ~ (clamp (- (bytes_len (.11 $0)) $2) 0 4611686018427387904):
+  (let ((p (@paps $0)))
+    (if (>= $2 (bytes_len p)) $3
+      (@pieces_l $0 $1 (@pap_end p $2) (if (if (== (@ld64 p (w+ $2 16)) 8) (@tends_too $0 (@ld64 p (w+ $2 8)) $1) false) (@j (list Bytes $3 (@opt (> (bytes_len $3) 0) b"2c") (@s "{") (@wk_json $0 p $2) (@s "}"))) $3))))
+; "op":"cancel"
+fn t_cancel(Os Bytes I Au)->Tr ? (@allowed 62 $2 $3):
+  (let ((n (@ju $1 (@s "\"number\"") 16)) (p (@paps $0)) (at (@wk_at p (.1 n) 0)))
+    (if (!= (.0 n) 1) (@args $0)
+      (if (if (< at 0) true (! (@tends_too $0 (@ld64 p (w+ at 8)) $3))) (@nd_no $0 404 "no_such_piece" (@dec (.1 n)) "op work without a number lists those of your task")
+        (if (> (@wk_state p at) 2) (if (== (@wk_state p at) 5) (@wk_back $0 at $2 $3) (@nd_no $0 409 "it_has_an_answer" (@dec (.1 n)) "op work shows it"))
+          (@wk_back (@wk_drop $0 at) at $2 $3)))))
+fn wk_back(Os I I Au)->Tr ? (@allowed 62 $2 $3):
+  (@ok $0 (@j (list Bytes (@s "{\"ok\":true,\"state\":\"taken_back\",\"carry\":[") (@wk_carry $0 (@paps $0) $1 false $2 $3) (@s "],\"hint\":\"Nobody waits for it any more. Take the text to its machine, so that it stops, and bring its reply back: then what it did not need comes back\"}"))))
+; "op":"outbox": the texts that wait to be carried, of the caller's pieces and of those below it; at most 4 with what goes in
+fn t_outbox(Os Bytes I Au)->Tr ? (@allowed 62 $2 $3):
+  (let ((w (@jstr $1 (@s "\"to\"") 24)) (y (@jb $1 (@s "\"payload\""))))
+    (if (| (== (.0 w) 2) (== y 2)) (@args $0) (@ok $0 (@j (list Bytes (@s "{\"ok\":true,\"carry\":[") (@outbox_l $0 (.1 w) (== y 1) 0 (if (== y 1) 4 32) b"" $2 $3 4096) (@s "]}"))))))
+fn outbox_l(Os Bytes B I I Bytes I Au I)->Bytes ? (@allowed 62 $6 $7) ~ (clamp $8 0 9223372036854775807):
+  (let ((p (@paps $0)))
+    (if (| (<= $8 0) (| (<= $4 0) (>= $3 (bytes_len p)))) $5
+      (if (== (@ld64 p (w+ $3 16)) 10)
+        (let ((nm (@ml_node p (@ml_key p $3))) (go (if (@tends_too $0 (@ld64 p (w+ $3 8)) $7) (if (@ml_waits p $3 (@nd_now $0)) (| (== (bytes_len $1) 0) (== nm $1)) false) false)))
+          (@outbox_l $0 $1 $2 (@pap_end p $3) (if go (- $4 1) $4)
+            (if go (@j (list Bytes $5 (@opt (> (bytes_len $5) 0) b"2c") (@s "{\"to\":\"") (@esc nm) (@s "\",\"number\":") (@dec (@pap_num p $3 0)) b"2c" (@nd_signed $0 (@far_text $0 p $3) $6 $7) (@s "}"))) $5) $6 $7 (- $8 1)))
+      (let ((go (if (if (== (@ld64 p (w+ $3 16)) 8) (@tends_too $0 (@ld64 p (w+ $3 8)) $7) false) (if (| (== (bytes_len $1) 0) (== (@wk_file p $3 "node") $1)) (| (== (@wk_state p $3) 5) (& (== (@wk_state p $3) 1) (@wk_waits p $3 (@nd_now $0)))) false) false)))
+        (@outbox_l $0 $1 $2 (@pap_end p $3) (if go (- $4 1) $4) (if go (@j (list Bytes $5 (@opt (> (bytes_len $5) 0) b"2c") (@wk_carry $0 p $3 $2 $6 $7))) $5) $6 $7 (- $8 1))))))
+; "op":"nodes"
+fn t_nodes(Os)->Tr:
+  (@ok $0 (@j (list Bytes (@s "{\"ok\":true,\"this\":{\"public_key\":\"") (@hexb (@nd_me $0)) (@s "\",\"image_sha256\":") (if (== (@nd_image $0) (@zeros 32)) (@s "null") (@j (list Bytes b"22" (@hexb (@nd_image $0)) b"22"))) (@s ",\"unix_time\":") (@dec (@nd_now $0)) (@s "},\"machines\":[") (@nodes_l $0 0 b"") (@s "]}"))))
+fn nodes_l(Os I Bytes)->Bytes ~ (clamp (- (bytes_len (.11 $0)) $1) 0 4611686018427387904):
+  (let ((p (@paps $0)) (r (@pap_num p $1 0)) (n (@nd_stat p $1 0)) (op (@wk_open p (@nd_key p $1) 0 (@nd_now $0) 0 (tup 0 0))))
+    (if (>= $1 (bytes_len p)) $2
+      (@nodes_l $0 (@pap_end p $1) (if (!= (@ld64 p (w+ $1 16)) 7) $2
+        (@j (list Bytes $2 (@opt (> (bytes_len $2) 0) b"2c") (@s "{\"name\":\"") (@esc (@nd_file p $1 "name")) (@s "\",\"public_key\":\"") (@hexb (@nd_key p $1)) (@s "\",\"image_sha256\":\"") (@hexb (@sl (@pap_text p $1) 32 64)) (@s "\",\"roles\":[")
+          (@s (case r (1 "\"works\"") (2 "\"gives\"") (3 "\"works\",\"gives\"") (4 "\"talks\"") (5 "\"works\",\"talks\"") (6 "\"gives\",\"talks\"") (_ "\"works\",\"gives\",\"talks\""))) (@s "],\"ms\":") (@dec (@pap_num p $1 1)) (@s ",\"at_once\":") (@dec (@pap_num p $1 2)) (@s ",\"data\":") (@nd_file p $1 "data") (@s ",\"out\":") (@dec (.0 op))
+          (@s ",\"answers\":") (@dec n) (@opt (> n 0) (@j (list Bytes (@s ",\"way_ms\":") (@dec (@nd_way p $1)) (@s ",\"off_by_ms\":") (@dec (/ (@nd_stat p $1 2) (if (< n 1) 1 n))) (@s ",\"heard_uptime_s\":") (@dec (@nd_stat p $1 3))))) (@s "}")))))))
+; "op":"admit": name, public_key, image_sha256, roles, data, ms, at_once
+fn t_admit(Os Bytes I Au)->Tr ? (@allowed 63 $2 $3):
+  (let ((n (@jstr $1 (@t_jkey_name) 24)) (k (@nd_hex $1 "public_key")) (im (@nd_hex $1 "image_sha256")) (rl (@arr_text $1 "roles")) (r (bor (if (>= (@find rl (@s "\"works\"") 0) 0) 1 0) (bor (if (>= (@find rl (@s "\"gives\"") 0) 0) 2 0) (if (>= (@find rl (@s "\"talks\"") 0) 0) 4 0))))
+        (d (@arr_text $1 "data")) (ms (@jn $1 (@s "\"ms\"") 10000 60000)) (at (@jn $1 (@s "\"at_once\"") 4 32)) (p (@paps $0)) (a (@nd_at p (.1 n) 0)) (b (@nd_by p k 0)))
+    (if (| (| (!= (.0 n) 1) (! (@nd_name_ok (.1 n)))) (| (| (== (bytes_len k) 0) (== (bytes_len im) 0)) (| (== r 0) (| (< ms 1) (< at 1))))) (@args $0)
+      (if (& (== (band r 1) 1) (! (@data_ok d (@jws d 1) 0))) (@nd_no $0 400 "data_missing" (@s "data") "Say what may go there: paths below /web/ and /kv/, one that ends in / or * covers all that starts like it, and the word arguments for values that agents write. The module needs its own, such as /web/code/*")
+        (if (| (== k (@nd_me $0)) (& (>= b 0) (!= a b))) (@nd_no $0 409 "key_in_use" (@s "public_key") "It is the key of this machine, or one with another name has it")
+          (if (& (< a 0) (>= (@pap_count p 7 0 0) 16)) (@nd_no $0 507 "too_many_machines" (.1 n) "16 can be admitted. op remove makes room")
+            (@nd_put $0 (.1 n) (@pap_new 0 7 r ms at (@uptime $0) (@j (list Bytes k im (@zeros 32) (@f1 "name" (.1 n)) (@f1 "data" d)))) $2 $3))))))
+fn nd_cost(Os)->Bytes:(@cost 0 (@writes $0) 0 0 0 0)
+fn nd_put(Os Bytes Bytes I Au)->Tr ? (@allowed 63 $3 $4):
+  (if (! (@pays $0 (.2 $4) (@nd_cost $0))) (let ((o (@unpaid $0 (.2 $4) (@nd_cost $0)))) (tup o 402 (@t_err_budget o)))
+    (let ((o (@nd_set $0 $1 $2 (bytes_concat (@s "node:admit ") $1) $3 $4))) (@t_nodes o)))
+; Machine $1 is entered as $2, or is out when that is empty. $3 = what the journal says
+fn nd_set(Os Bytes Bytes Bytes I Au)->Os ? (& (@allowed 63 $4 $5) (@pays $0 (.2 $5) (@nd_cost $0))):
+  (let ((o (@wrote (@jot $0 (.2 $5) 63 200 (@nd_cost $0) $3))) (p (@paps o))) (@aud_ring (@wpaps o (bytes_concat (@pap_cut p (@nd_at p $1 0)) $2)) $3 200))
+; "op":"remove": from now on nothing goes there, and nothing that comes from there counts.
+fn t_remove(Os Bytes I Au)->Tr ? (@allowed 63 $2 $3):
+  (let ((n (@jstr $1 (@t_jkey_name) 24)))
+    (if (!= (.0 n) 1) (@args $0)
+      (if (< (@nd_at (@paps $0) (.1 n) 0) 0) (@nd_no $0 404 "no_such_machine" (.1 n) "op nodes lists them")
+        (if (! (@pays $0 (.2 $3) (@nd_cost $0))) (let ((o (@unpaid $0 (.2 $3) (@nd_cost $0)))) (tup o 402 (@t_err_budget o)))
+          (@t_nodes (@nd_set $0 (.1 n) b"" (bytes_concat (@s "node:remove ") (.1 n)) $2 $3))))))
+; Row of adamant_node with arguments $0
+fn node_row(Bytes)->I:(let ((m (.1 (@jstr $0 (@t_jkey_op) 24)))) (if (| (== m (@s "admit")) (== m (@s "remove"))) 63 62))
+; Tool 62. $2 = row
+fn t_node(Os Bytes I Au)->Tr ? (== (@may $2 $3) 200):
+  (let ((op (@jstr $1 (@t_jkey_op) 24)) (m (.1 op)))
+    (if (| (! (@has_bench)) (! (@keeps_orders))) (@no_nodes $0)
+      (if (!= (.0 op) 1) (@args $0)
+        (if (== $2 63) (if (== m (@s "admit")) (@t_admit $0 $1 $2 $3) (if (== m (@s "remove")) (@t_remove $0 $1 $2 $3) (@args $0)))
+          (if (== $2 62) (@t_nodework $0 m $1 $2 $3) (@args $0))))))
+fn no_nodes(Os)->Tr:(@flaw $0 404 "no_machines" (@s "this build") b"" b"" "never" "Only the image on a machine of its own works together with others")
+; $1 = op
+fn t_nodework(Os Bytes Bytes I Au)->Tr ? (@allowed 62 $3 $4):
+  (if (== $1 (@s "place")) (@t_spread $0 $2 $3 $4)
+    (if (== $1 (@s "carry")) (@t_carry $0 $2 $3 $4)
+      (if (== $1 (@s "work")) (@t_pieces $0 $2 $3 $4)
+        (if (== $1 (@s "outbox")) (@t_outbox $0 $2 $3 $4)
+          (if (== $1 (@s "cancel")) (@t_cancel $0 $2 $3 $4)
+            (if (== $1 (@s "nodes")) (@t_nodes $0) (if (== $1 (@s "send")) (@t_far $0 $2 $3 $4) (@args $0))))))))

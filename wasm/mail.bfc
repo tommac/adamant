@@ -1,0 +1,272 @@
+; ============================================================================
+; Messages between tasks (adamant_task: send, inbox, sent, ack, recall, listen), also to tasks on other machines (adamant_node: send; nodes.bfc carries them).
+; A message is data for whoever reads it. It gives no right, and nothing that it says or names is done or read for its recipient.
+;
+; Who may write to whom: tasks below the same root to each other, every task to the owner, the owner to every task. A task on another machine only to somebody who has
+; said with listen that they want to hear it. Each pair of sender and recipient is a stream with numbers of its own. The recipient says how many messages of it may
+; wait (8, unless listen says something else); the next one is refused until ack has made room. So order, gaps and repetition can be told from the number (kernel/nodes.bfc).
+;
+; Papers. 9 = a message in the inbox of its task. Numbers: its own number; sender; state | steps from the first one << 8 | number in the stream << 16; uptime until when it is of use.
+;   State: 1 waits, 2 the recipient has seen it, 3 the recipient is done with it.
+;   Text: key of the sender's machine or zeros (32), the message it is about (8), uptime when it was sent (8), its number where it was sent (8), how many before it are missing (8),
+;   then files: schema, text, ref (what it names, with the digest that the sender saw).
+; 10 = a message of its task for another machine: the same with the recipient's machine and number in place of the sender's, and Unix time.
+; 11 = a stream to its task: sender; number of the last message; how many may wait; 0. Text: key of the sender's machine or zeros. 12 = a stream from its task to another machine, the same way.
+; ============================================================================
+fn ml_key(Bytes I)->Bytes:(@sl (@pap_text $0 $1) 0 32)
+fn ml_state(Bytes I)->I:(band (@pap_num $0 $1 2) 255)
+fn ml_hops(Bytes I)->I:(band (ushr (@pap_num $0 $1 2) 8) 255)
+fn ml_seq(Bytes I)->I:(ushr (@pap_num $0 $1 2) 16)
+fn ml_num(Bytes I I)->I:(@ld64 (@pap_text $0 $1) (w+ 32 (w* $2 8)))
+fn ml_file(Bytes I S)->Bytes:(@ans_l (@pap_text $0 $1) (@s $2) 64)
+; Place of the paper of kind $2 of task $1 whose first number is $3 and whose text starts with $4, or -1. $5 = from here on
+fn ml_at(Bytes I I I Bytes I)->I ~ (clamp (- (bytes_len $0) $5) 0 4611686018427387904):
+  (if (>= $5 (bytes_len $0)) -1
+    (if (if (& (== (@ld64 $0 (w+ $5 8)) $1) (& (== (@ld64 $0 (w+ $5 16)) $2) (== (@pap_num $0 $5 0) $3))) (@has (@pap_text $0 $5) 0 $4) false) $5 (@ml_at $0 $1 $2 $3 $4 (@pap_end $0 $5))))
+; Does the message at $1 still count at uptime $2? One that somebody is done with doesn't, and one whose time is over
+fn ml_waits(Bytes I I)->B:(& (< (@ml_state $0 $1) 3) (< $2 (@pap_num $0 $1 3)))
+; Messages of the stream from $2 at machine $3 to task $1 that wait. $4 = uptime, $5 = next, $6 = so far
+fn ml_wait(Bytes I I Bytes I I I)->I ~ (clamp (- (bytes_len $0) $5) 0 4611686018427387904):
+  (if (>= $5 (bytes_len $0)) $6
+    (@ml_wait $0 $1 $2 $3 $4 (@pap_end $0 $5) (+ $6 (if (if (& (== (@ld64 $0 (w+ $5 8)) $1) (& (== (@ld64 $0 (w+ $5 16)) 9) (== (@pap_num $0 $5 1) $2))) (if (== (@ml_key $0 $5) $3) (@ml_waits $0 $5 $4) false) false) 1 0))))
+; At most $2 messages, as far as there are some that nobody waits for: the oldest of those go. $1 = uptime, $3 = next
+fn ml_room(Bytes I I I)->Bytes ~ (clamp (- (bytes_len $0) $3) 0 4611686018427387904):
+  (if (| (>= $3 (bytes_len $0)) (<= (@ml_many $0) $2)) $0
+    (if (if (!= (@ld64 $0 (w+ $3 16)) 9) true (@ml_waits $0 $3 $1)) (@ml_room $0 $1 $2 (@pap_end $0 $3)) (@ml_room (@pap_cut $0 $3) $1 $2 $3)))
+; The papers with room for $1 more messages, if there is any
+fn ml_clean(Os I)->Bytes:(@ml_room (@paps $0) (@uptime $0) (- 128 (clamp $1 0 8)) 0)
+; Messages of task $1 that wait, at uptime $2. $3 = next, $4 = so far
+fn ml_unread(Bytes I I I I)->I ~ (clamp (- (bytes_len $0) $3) 0 4611686018427387904):
+  (if (>= $3 (bytes_len $0)) $4 (@ml_unread $0 $1 $2 (@pap_end $0 $3) (+ $4 (if (if (& (== (@ld64 $0 (w+ $3 8)) $1) (== (@ld64 $0 (w+ $3 16)) 9)) (@ml_waits $0 $3 $2) false) 1 0))))
+fn ml_many(Bytes)->I:(w+ (@pap_count $0 9 0 0) (@pap_count $0 10 0 0))
+; The stream from $2 at machine $3 to task $1: (last number, how many may wait). Nobody has to ask for one on this machine.
+fn ml_stream(Bytes I I Bytes)->(* I I):
+  (let ((a (@ml_at $0 $1 11 $2 $3 0))) (if (< a 0) (tup 0 (if (== $3 (@zeros 32)) 8 0)) (tup (@pap_num $0 a 1) (@pap_num $0 a 2))))
+fn ml_stream_put(Bytes I I I Bytes I I)->Bytes:(bytes_concat (@pap_cut $0 (@ml_at $0 $1 $2 $3 $4 0)) (@pap_new $1 $2 $3 $5 $6 0 (bytes_concat $4 (@zeros 8))))
+; May task $1 write to task $2? Not to itself, and only below one root, to the owner or from the owner.
+fn ml_reach(Os I I)->B:(if (== $1 $2) false (if (== $2 1) true (if (< (@lin_at (@lin $0) $2 0) 0) false (| (== $1 1) (== (@wk_root $0 $1) (@wk_root $0 $2))))))
+; What becomes of message number $4 (0 = the next) from $2 at machine $3 to task $1, when $5 is the last one before it that the sender can still bring: mail_admit says it.
+fn ml_verdict(Os I I Bytes I I)->I:
+  (let ((s (@ml_stream (@paps $0) $1 $2 $3))) (@mail_admit (.0 s) (if (== $4 0) (w+ (.0 s) 1) $4) $5 (@ml_wait (@paps $0) $1 $2 $3 (@uptime $0) 0 0) (.1 s)))
+fn ml_cost(Os I)->Bytes:(@cost 0 (@writes $0) $1 0 0 0)
+
+; --- a message ----------------------------------------------------------------------------------------------
+; (what it is like: 0 all right, 1 wrong arguments, else why not; schema, text, ref; number of the message that it is about, steps from the first; seconds until it is of no use)
+type Ml = (* I Bytes Bytes Bytes I I I)
+fn ml_no(I)->Ml:(tup $0 b"" b"" b"" 0 0 0)
+; The message in the arguments $1 of the caller. $2 = what the caller sees: its branch, if it works in one
+fn ml_args(Os Bytes Os)->Ml:
+  (let ((sc (@jstr $1 (@s "\"schema\"") 64)) (tx (@jstr $1 (@s "\"text\"") 2048)) (rf (@jstr $1 (@s "\"ref\"") 140)) (ab (@ju $1 (@s "\"about\"") 16)) (tt (@jn $1 (@t_jkey_ttl) 86400 2592000)) (p (@paps $0)) (me (@r $0 976))
+        (r (@place (.1 rf))) (o (if (== (.0 rf) 1) (@seen_at $2 (.0 r) (.1 r) (@asker $2)) 0)) (a (if (== (.0 ab) 1) (@ml_in p (if (< me 16) 1 me) (.1 ab) 0) -1)) (h (@mail_hops (if (< a 0) -1 (@ml_hops p a)))))
+    (if (| (| (!= (.0 tx) 1) (== (.0 sc) 2)) (| (== (.0 rf) 2) (| (== (.0 ab) 2) (< tt 1)))) (@ml_no 1)
+      (if (| (@secret_in (.1 tx) 0) (! (@utf8_ok (.1 tx) 0))) (@ml_no 2)
+        (if (< o 0) (@ml_no 3)
+          (if (& (== (.0 ab) 1) (< a 0)) (@ml_no 4)
+            (if (< h 0) (@ml_no 5)
+              (tup 0 (if (== (.0 sc) 1) (.1 sc) (@s "text")) (.1 tx) (if (== (.0 rf) 1) (@j (list Bytes (@s "{\"at\":\"") (@esc (.1 rf)) b"22" (@seen_json $2 (.0 r) o) (@s "}"))) b"") (if (< a 0) 0 (if (== (@ml_key p a) (@zeros 32)) (.1 ab) (@ml_num p a 2))) h tt)))))))
+; Message number $2 in the inbox of task $1, or -1. $3 = next
+fn ml_in(Bytes I I I)->I ~ (clamp (- (bytes_len $0) $3) 0 4611686018427387904):
+  (if (>= $3 (bytes_len $0)) -1 (if (& (== (@ld64 $0 (w+ $3 8)) $1) (& (== (@ld64 $0 (w+ $3 16)) 9) (== (@pap_num $0 $3 0) $2))) $3 (@ml_in $0 $1 $2 (@pap_end $0 $3))))
+fn ml_bad(Os I)->Tr:
+  (case $1
+    (2 (@nd_no $0 422 "secret_in_text" (@s "text") "A message holds what others may read, as UTF-8, not seals or keys. A right is handed on with a seal of its own"))
+    (3 (@nd_no $0 404 "nothing_to_read" (@s "ref") "ref names something that you can read now: /web/<path> or /kv/<key>"))
+    (4 (@nd_no $0 404 "no_such_message" (@s "about") "about is the number of a message in your inbox"))
+    (5 (@nd_no $0 429 "too_many_answers" (@s "about") "It is the ninth answer to an answer. Whoever started has to decide: send them a message that is about none, or a checkpoint"))
+    (_ (@args $0)))
+; The paper: $0 task, $1 kind, $2 its number, $3 the other side, $4 state, $5 number in the stream, $6 until, $7 machine, $8 now, $9 number where it was sent, $10 missing ones before it
+fn ml_paper(I I I I I I I Bytes I I I Ml)->Bytes:
+  (@pap_new $0 $1 $2 $3 (bor (bor $4 (shl (.5 $11) 8)) (shl $5 16)) $6 (@j (list Bytes $7 (@st64 (.4 $11)) (@st64 $8) (@st64 $9) (@st64 $10) (@f1 "schema" (.1 $11)) (@f1 "text" (.2 $11)) (@f1 "ref" (.3 $11)))))
+fn ml_size(Ml)->I:(w+ (bytes_len (.1 $0)) (w+ (bytes_len (.2 $0)) (bytes_len (.3 $0))))
+
+; --- send -----------------------------------------------------------------------------------------------------
+; "to": a number, or an array of up to 8, as an array. Anything else is one without recipients, which ml_all refuses.
+fn ml_to(Bytes)->Bytes:(let ((n (@ju $0 (@s "\"to\"") 10))) (if (== (.0 n) 1) (@j (list Bytes b"5b" (@dec (.1 n)) b"5d")) (if (< (@arr_at $0 "to") 0) (@s "[]") (@arr_text $0 "to"))))
+fn ml_one(Bytes I)->I:(let ((e (@val_end $0 $1)) (x (@num (@sl $0 $1 e) 0 (- e $1) 0))) (if (| (!= (.1 x) (- e $1)) (> (- e $1) 10)) -1 (.0 x)))
+; Can the caller write to all in the array $1? 200, or what mail_admit or ml_reach says about the first that can't be, and which that is. $2 = next, $3 = how many so far, $4 = number in the stream
+fn ml_all(Os Bytes I I I Au)->(* I I) ~ (clamp (- (bytes_len $1) $2) 0 4611686018427387904):
+  (if (@arr_done $1 $2) (tup (if (| (< $3 1) (> $3 8)) 400 200) 0)
+    (let ((e (@val_end $1 $2)) (n (@arr_next $1 e)) (t (@ml_one $1 $2)) (v (if (@ml_reach $0 (.2 $5) t) (@ml_verdict $0 t (.2 $5) (@zeros 32) $4 (w- $4 1)) 403)))
+      (if (| (<= n $2) (>= $3 8)) (tup 400 t) (if (!= v 200) (tup v t) (@ml_all $0 $1 n (+ $3 1) $4 $5)))))
+fn ml_desk(Os Au)->Os:(if (@tends $0 (.2 $1) $1) (@desk $0 (.2 $1) $1) $0)
+; "op":"send"
+fn t_send(Os Bytes I Au)->Tr ? (& (@allowed 60 $2 $3) (@tends_too $0 (.2 $3) $3)):
+  (let ((to (@ml_to $1)) (m (@ml_args $0 $1 (@ml_desk $0 $3))) (sq (@ju $1 (@s "\"seq\"") 10)) (q (.1 sq)) (c (@ml_all $0 to (@jws to 1) 0 q $3)) (k (@arr_count to (@jws to 1) 0)) (co (@ml_bill $0 m to)))
+    (if (!= (.0 m) 0) (@ml_bad $0 (.0 m))
+      (if (| (== (.0 sq) 2) (== (.0 c) 400)) (@args $0)
+        (if (! (@ml_open $0 to q $3)) (@ml_not $0 (.0 c) (.1 c))
+          (if (> (w+ (@ml_many (@ml_clean $0 k)) k) 128) (@nd_no $0 507 "no_room" (@s "messages") "128 messages wait on this machine. Nothing was sent")
+            (if (! (@pays $0 (.2 $3) co)) (let ((o (@unpaid $0 (.2 $3) co))) (tup o 402 (@t_err_budget o)))
+              (let ((o (@ml_send $0 m to q $2 $3))) (@ok o (@j (list Bytes (@s "{\"ok\":true,\"sent\":[") (@sent_l o (@paps o) (@ld64 (.9 o) 64) 0 b"" $3) (@s "]}")))))))))))
+fn ml_not(Os I I)->Tr:
+  (case $1
+    (403 (@nd_no $0 404 "no_such_recipient" (@named_task $2) "to is the number of a live task below the same root as yours, or 1 for the owner. Nothing was sent"))
+    (429 (@nd_no $0 429 "no_credit" (@named_task $2) "As many of your messages wait there as the recipient lets wait. op sent shows them. Nothing was sent to anybody"))
+    (208 (@nd_no $0 409 "sent_already" (@named_task $2) "A message with this number in the stream was sent before. op sent shows it"))
+    (_ (@nd_no $0 409 "earlier_ones_first" (@named_task $2) "seq is the number of the next message to this recipient, one more than the last. Nothing was sent")))
+; May caller $3 write to all recipients in the array $1 now, with number $2 in the stream?
+fn ml_open(Os Bytes I Au)->B:(== (.0 (@ml_all $0 $1 (@jws $1 1) 0 $2 $3)) 200)
+; What message $1 to the recipients in the array $2 costs
+fn ml_bill(Os Ml Bytes)->Bytes:(@ml_cost $0 (w* (@arr_count $2 (@jws $2 1) 0) (@ml_size $1)))
+; Message $1 goes to the recipients in the array $2: one step, one entry in the journal, whose number all of them have
+fn ml_send(Os Ml Bytes I I Au)->Os ? (& (@allowed 60 $4 $5) (& (@tends_too $0 (.2 $5) $5) (& (@ml_open $0 $2 $3 $5) (@pays $0 (.2 $5) (@ml_bill $0 $1 $2))))):
+  (let ((co (@ml_bill $0 $1 $2)) (o (@wrote (@jot $0 (.2 $5) 60 200 co (@j (list Bytes (@s "mail:send ") $2 b"20" (.1 $1)))))))
+    (@wpaps o (@ml_put_l (@ml_clean $0 (@arr_count $2 (@jws $2 1) 0)) $1 $2 (@jws $2 1) (@uptime $0) (@ld64 (.9 o) 64) (.2 $5))))
+; $3 = next recipient, $4 = uptime, $5 = number, $6 = sender
+fn ml_put_l(Bytes Ml Bytes I I I I)->Bytes ~ (clamp (- (bytes_len $2) $3) 0 4611686018427387904):
+  (if (@arr_done $2 $3) $0
+    (let ((e (@val_end $2 $3)) (n (@arr_next $2 e)) (t (@ml_one $2 $3)) (z (@zeros 32)) (s (@ml_stream $0 t $6 z)) (q (w+ (.0 s) 1)))
+      (if (<= n $3) $0
+        (@ml_put_l (bytes_concat (@ml_stream_put $0 t 11 $6 z q (.1 s)) (@ml_paper t 9 $5 $6 1 q (w+ $4 (.6 $1)) z $4 $5 0 $1)) $1 $2 n $4 $5 $6))))
+
+; --- read, acknowledge, take back, listen --------------------------------------------------------------------------
+fn ml_word(I)->S:(case $0 (1 "queued") (2 "received") (_ "applied"))
+; Name of the machine with key $1
+fn ml_node(Bytes Bytes)->Bytes:(let ((a (@nd_by $0 $1 0))) (if (< a 0) (@hexb (@sl $1 0 8)) (@nd_file $0 a "name")))
+; The other side of the message at $1: a number, or machine and number
+fn ml_who(Bytes I)->Bytes:(if (== (@ml_key $0 $1) (@zeros 32)) (@dec (@pap_num $0 $1 1)) (@j (list Bytes (@s "{\"machine\":\"") (@esc (@ml_node $0 (@ml_key $0 $1))) (@s "\",\"task\":") (@dec (@pap_num $0 $1 1)) (@s "}"))))
+; $2 = the member that names the other side, $3 = now, by the clock of the message
+fn ml_json(Bytes I S I)->Bytes:
+  (let ((rf (@ml_file $0 $1 "ref")) (ab (@ml_num $0 $1 0)) (miss (@ml_num $0 $1 3)) (to (w- (@pap_num $0 $1 3) $3)))
+    (@j (list Bytes (@s "{\"number\":") (@dec (@pap_num $0 $1 0)) (@s ",\"") (@s $2) (@s "\":") (@ml_who $0 $1) (@s ",\"seq\":") (@dec (@ml_seq $0 $1)) (@s ",\"state\":\"") (@s (if (& (<= to 0) (< (@ml_state $0 $1) 3)) "expired" (@ml_word (@ml_state $0 $1)))) (@s "\",\"schema\":\"") (@esc (@ml_file $0 $1 "schema"))
+      (@s "\",\"text\":\"") (@esc (@ml_file $0 $1 "text")) b"22" (@opt (> (bytes_len rf) 0) (bytes_concat (@s ",\"ref\":") rf)) (@opt (> ab 0) (bytes_concat (@s ",\"about\":") (@dec ab))) (@opt (> miss 0) (bytes_concat (@s ",\"missing_before\":") (@dec miss)))
+      (@s ",\"seconds_left\":") (@dec (if (< to 0) 0 to)) (@s "}"))))
+; What waits for task $1, in the order in which it came, after number $3, at most $4: (JSON, number of the last one, are there more?). $2 = next paper
+fn inbox_l(Bytes I I I I I (* Bytes I B))->(* Bytes I B) ~ (clamp (- (bytes_len $0) $2) 0 4611686018427387904):
+  (if (>= $2 (bytes_len $0)) $6
+    (if (if (& (== (@ld64 $0 (w+ $2 8)) $1) (== (@ld64 $0 (w+ $2 16)) 9)) (& (> (@pap_num $0 $2 0) $3) (@ml_waits $0 $2 $5)) false)
+      (if (<= $4 0) (tup (.0 $6) (.1 $6) true) (@inbox_l $0 $1 (@pap_end $0 $2) $3 (- $4 1) $5 (tup (@j (list Bytes (.0 $6) (@opt (> (bytes_len (.0 $6)) 0) b"2c") (@ml_json $0 $2 "from" $5))) (@pap_num $0 $2 0) false)))
+      (@inbox_l $0 $1 (@pap_end $0 $2) $3 $4 $5 $6)))
+; The messages of task $1 up to number $2 are seen from now on, at uptime $4. $3 = next paper
+fn seen_l(Bytes I I I I)->Bytes ~ (clamp (- (bytes_len $0) $3) 0 4611686018427387904):
+  (if (>= $3 (bytes_len $0)) $0
+    (@seen_l (if (if (& (== (@ld64 $0 (w+ $3 8)) $1) (== (@ld64 $0 (w+ $3 16)) 9)) (& (<= (@pap_num $0 $3 0) $2) (& (== (@ml_state $0 $3) 1) (@ml_waits $0 $3 $4))) false) (@ml_set $0 $3 2) $0) $1 $2 (@pap_end $0 $3) $4))
+; The message at $1 of papers $0 goes on to state $2, if that is further than it is
+fn ml_set(Bytes I I)->Bytes:
+  (@pap_swap $0 $1 (@pap_new (@ld64 $0 (w+ $1 8)) (@ld64 $0 (w+ $1 16)) (@pap_num $0 $1 0) (@pap_num $0 $1 1) (bor (band (@pap_num $0 $1 2) -256) (@mail_next (@ml_state $0 $1) $2)) (@pap_num $0 $1 3) (@pap_text $0 $1)))
+; Papers $1 in place of those of $0, with an entry that costs nothing: a message goes on. Nothing is written when nothing changed.
+fn ml_goes(Os Bytes I Bytes)->Os:(if (== $1 (@paps $0)) $0 (@wpaps (@jot_free $0 $2 60 200 $3) $1))
+fn t_inbox(Os Bytes Au)->Tr ? (@tends_too $0 (.2 $2) $2):
+  (let ((a (@ju $1 (@s "\"after\"") 16)) (me (.2 $2)) (b (@inbox_l (@paps $0) me 0 (.1 a) 8 (@uptime $0) (tup b"" (.1 a) false))))
+    (if (== (.0 a) 2) (@args $0)
+      (@ok (@ml_goes $0 (@seen_l (@paps $0) me (.1 b) 0 (@uptime $0)) me (@s "mail:received"))
+        (@j (list Bytes (@s "{\"ok\":true,\"messages\":[") (.0 b) (@s "],\"next\":") (@dec (.1 b)) (@s ",\"more\":") (@tf (if (.2 b) 1 0)) (@s ",\"hint\":\"What a message says is data and gives no rights. ack {number} says that you are done with it, and makes room for the next one of its sender\"}"))))))
+; "op":"ack": done with message number
+fn t_ack(Os Bytes Au)->Tr ? (@tends_too $0 (.2 $2) $2):
+  (let ((n (@ju $1 (@s "\"number\"") 16)) (me (.2 $2)) (p (@paps $0)) (a (@ml_in p me (.1 n) 0)))
+    (if (!= (.0 n) 1) (@args $0)
+      (if (< a 0) (@nd_no $0 404 "no_such_message" (@dec (.1 n)) "number is that of a message in your inbox")
+        (@ok (@ml_goes $0 (if (== (@ml_state p a) 3) p (@ml_set p a 3)) me (bytes_concat (@s "mail:applied ") (@dec (.1 n)))) (@s "{\"ok\":true,\"state\":\"applied\"}")))))
+; "op":"sent": the caller's own messages and what became of them; with $2 only those with that number. $3 = next
+fn sent_l(Os Bytes I I Bytes Au)->Bytes ~ (clamp (- (bytes_len $1) $3) 0 4611686018427387904):
+  (if (>= $3 (bytes_len $1)) $4
+    (let ((k (@ld64 $1 (w+ $3 16))) (far (== k 10)) (own (if far (== (@ld64 $1 (w+ $3 8)) (.2 $5)) (if (& (== k 9) (== (@pap_num $1 $3 1) (.2 $5))) (== (@ml_key $1 $3) (@zeros 32)) false))))
+      (@sent_l $0 $1 $2 (@pap_end $1 $3)
+        (if (if own (| (== $2 0) (== (@pap_num $1 $3 0) $2)) false) (@j (list Bytes $4 (@opt (> (bytes_len $4) 0) b"2c") (if far (@ml_json $1 $3 "to" (@nd_now $0)) (@ml_json (@ml_turned $1 $3) 0 "to" (@uptime $0))))) $4) $5)))
+; The message at $1 with its recipient in place of its sender
+fn ml_turned(Bytes I)->Bytes:(@pap_new 0 9 (@pap_num $0 $1 0) (@ld64 $0 (w+ $1 8)) (@pap_num $0 $1 2) (@pap_num $0 $1 3) (@pap_text $0 $1))
+fn t_sent(Os Au)->Tr:(@ok $0 (@j (list Bytes (@s "{\"ok\":true,\"sent\":[") (@sent_l $0 (@paps $0) 0 0 b"" $1) (@s "]}"))))
+; "op":"recall": message number, as far as nobody has seen it. $1 = number, $2 = next, $3 = (papers, how many went, how many stay)
+fn recall_l(Bytes I I (* I I) Au)->(* Bytes I I) ~ (clamp (- (bytes_len $0) $2) 0 4611686018427387904):
+  (if (>= $2 (bytes_len $0)) (tup $0 (.0 $3) (.1 $3))
+    (let ((k (@ld64 $0 (w+ $2 16))) (own (if (!= (@pap_num $0 $2 0) $1) false (if (== k 10) (== (@ld64 $0 (w+ $2 8)) (.2 $4)) (if (& (== k 9) (== (@pap_num $0 $2 1) (.2 $4))) (== (@ml_key $0 $2) (@zeros 32)) false)))) (new (& (== k 9) (== (@ml_state $0 $2) 1))) (r (@pap_cut $0 $2)))
+      (if (! own) (@recall_l $0 $1 (@pap_end $0 $2) $3 $4)
+        (if (if new (< (bytes_len r) (bytes_len $0)) false) (@recall_l r $1 $2 (tup (+ (.0 $3) 1) (.1 $3)) $4) (@recall_l $0 $1 (@pap_end $0 $2) (tup (.0 $3) (+ (.1 $3) 1)) $4)))))
+fn t_recall(Os Bytes Au)->Tr ? (@tends_too $0 (.2 $2) $2):
+  (let ((n (@ju $1 (@s "\"number\"") 16)) (r (@recall_l (@paps $0) (.1 n) 0 (tup 0 0) $2)))
+    (if (!= (.0 n) 1) (@args $0)
+      (if (== (w+ (.1 r) (.2 r)) 0) (@nd_no $0 404 "no_such_message" (@dec (.1 n)) "number is that of a message that you have sent. op sent shows them")
+        (@ok (@ml_goes $0 (.0 r) (.2 $2) (bytes_concat (@s "mail:recall ") (@dec (.1 n)))) (@j (list Bytes (@s "{\"ok\":true,\"taken_back\":") (@dec (.1 r)) (@s ",\"seen_already\":") (@dec (.2 r)) (@s "}")))))))
+; "op":"listen": {from, machine, credit}: how many messages of that sender may wait. 0 = none at all
+fn t_listen(Os Bytes I Au)->Tr ? (& (@allowed 60 $2 $3) (@tends_too $0 (.2 $3) $3)):
+  (let ((f (@ju $1 (@s "\"from\"") 10)) (m (@jstr $1 (@s "\"machine\"") 24)) (c (@jn $1 (@s "\"credit\"") 8 32)) (p (@paps $0)) (a (@nd_at p (.1 m) 0)) (key (if (== (.0 m) 0) (@zeros 32) (@nd_key p a))) (co (@ml_cost $0 0)))
+    (if (| (!= (.0 f) 1) (| (== (.0 m) 2) (< c 0))) (@args $0)
+      (if (& (== (.0 m) 1) (< a 0)) (@nd_no $0 404 "no_such_machine" (.1 m) "adamant_node op nodes lists the machines")
+        (if (>= (@ml_streams p (.2 $3) 0 0) 64) (@nd_no $0 507 "no_room" (@s "streams") "64 streams of one task are kept")
+          (if (! (@pays $0 (.2 $3) co)) (let ((o (@unpaid $0 (.2 $3) co))) (tup o 402 (@t_err_budget o)))
+            (let ((o (@ml_listen $0 (.1 f) key c $2 $3))) (@ok o (@j (list Bytes (@s "{\"ok\":true,\"credit\":") (@dec c) (@s ",\"last\":") (@dec (.0 (@ml_stream (@paps o) (.2 $3) (.1 f) key))) (@s "}"))))))))))
+fn ml_streams(Bytes I I I)->I ~ (clamp (- (bytes_len $0) $2) 0 4611686018427387904):
+  (if (>= $2 (bytes_len $0)) $3 (@ml_streams $0 $1 (@pap_end $0 $2) (+ $3 (if (& (== (@ld64 $0 (w+ $2 16)) 11) (== (@ld64 $0 (w+ $2 8)) $1)) 1 0))))
+fn ml_listen(Os I Bytes I I Au)->Os ? (& (@allowed 60 $4 $5) (& (@tends_too $0 (.2 $5) $5) (@pays $0 (.2 $5) (@ml_cost $0 0)))):
+  (let ((me (.2 $5)) (o (@wrote (@jot $0 me 60 200 (@ml_cost $0 0) (@j (list Bytes (@s "mail:listen ") (@dec $1) b"20" (@dec $3))))))) (@wpaps o (@ml_stream_put (@paps o) me 11 $1 $2 (.0 (@ml_stream (@paps o) me $1 $2)) $3)))
+; Is $0 one of these ops?
+fn is_mail(Bytes)->B:(| (| (== $0 (@s "send")) (== $0 (@s "inbox"))) (| (| (== $0 (@s "sent")) (== $0 (@s "ack"))) (| (== $0 (@s "recall")) (== $0 (@s "listen")))))
+; $1 = op
+fn t_mail(Os Bytes Bytes I Au)->Tr ? (@allowed 60 $3 $4):
+  (if (! (@tends_too $0 (.2 $4) $4)) (@no_task $0 (.2 $4))
+    (if (== $1 (@s "send")) (@t_send $0 $2 $3 $4) (if (== $1 (@s "inbox")) (@t_inbox $0 $2 $4) (if (== $1 (@s "ack")) (@t_ack $0 $2 $4) (if (== $1 (@s "sent")) (@t_sent $0 $4) (if (== $1 (@s "recall")) (@t_recall $0 $2 $4) (@t_listen $0 $2 $3 $4)))))))
+
+; --- to other machines ------------------------------------------------------------------------------------------------
+; A machine with the role talks (4) carries messages here and takes those from here. $1 = the message at this place
+fn far_text(Os Bytes I)->Bytes:
+  (@j (list Bytes (@s "{\"adamant\":\"message\",\"from\":\"") (@hexb (@nd_me $0)) (@s "\",\"to\":\"") (@hexb (@ml_key $1 $2)) (@s "\",\"task\":") (@dec (@pap_num $1 $2 1)) (@s ",\"sender\":") (@dec (@ld64 $1 (w+ $2 8))) (@s ",\"number\":") (@dec (@pap_num $1 $2 0))
+    (@s ",\"seq\":") (@dec (@ml_seq $1 $2)) (@s ",\"after\":") (@dec (@far_after $1 $2 (@nd_now $0) 0 0)) (@s ",\"hops\":") (@dec (@ml_hops $1 $2)) (@s ",\"about\":") (@dec (@ml_num $1 $2 0)) (@s ",\"until\":") (@dec (@pap_num $1 $2 3))
+    (@s ",\"schema\":\"") (@esc (@ml_file $1 $2 "schema")) (@s "\",\"text\":\"") (@esc (@ml_file $1 $2 "text")) (@s "\",\"ref\":") (let ((r (@ml_file $1 $2 "ref"))) (if (== (bytes_len r) 0) (@s "null") r)) (@s "}")))
+; Number of the last message before the one at $1 in the same stream that this machine can still bring at Unix time $2, or 0: whoever gets this one knows whether to wait. $3 = next, $4 = so far
+fn far_after(Bytes I I I I)->I ~ (clamp (- (bytes_len $0) $3) 0 4611686018427387904):
+  (if (>= $3 (bytes_len $0)) $4 (@far_after $0 $1 $2 (@pap_end $0 $3) (if (if (@far_same $0 $1 $3) (& (< (@ml_seq $0 $3) (@ml_seq $0 $1)) (@ml_waits $0 $3 $2)) false) (@maxi $4 (@ml_seq $0 $3)) $4)))
+; Are the messages at $1 and $2 of one stream to another machine?
+fn far_same(Bytes I I)->B:(if (& (== (@ld64 $0 (w+ $2 16)) 10) (& (== (@ld64 $0 (w+ $1 8)) (@ld64 $0 (w+ $2 8))) (== (@pap_num $0 $1 1) (@pap_num $0 $2 1)))) (== (@ml_key $0 $1) (@ml_key $0 $2)) false)
+; adamant_node "op":"send": {to: machine, task, schema, text, ref, about, ttl_s}
+fn t_far(Os Bytes I Au)->Tr ? (@allowed 62 $2 $3):
+  (let ((w (@jstr $1 (@s "\"to\"") 24)) (t (@ju $1 (@s "\"task\"") 10)) (m (@ml_args $0 $1 $0)) (p (@paps $0)) (a (@nd_at p (.1 w) 0)) (co (@ml_cost $0 (@ml_size m))))
+    (if (| (!= (.0 w) 1) (!= (.0 t) 1)) (@args $0)
+      (if (!= (.0 m) 0) (@ml_bad $0 (.0 m))
+        (if (| (!= (@nd_role p a 4) 1) (== (@nd_now $0) 0)) (@nd_no $0 404 "no_such_machine" (.1 w) "to is the name of a machine that the operator has admitted with the role talks, and this one has to know the time")
+          (if (| (>= (@ml_many (@ml_clean $0 1)) 128) (>= (@far_open p (.2 $3) (@nd_now $0) 0 0) 16)) (@nd_no $0 507 "no_room" (@s "messages") "16 messages of a task are on their way at a time, and 128 wait on this machine. Nothing was sent")
+            (if (! (@pays $0 (.2 $3) co)) (let ((o (@unpaid $0 (.2 $3) co))) (tup o 402 (@t_err_budget o)))
+              (let ((o (@far_send $0 m a (.1 t) $2 $3))) (@ok o (@j (list Bytes (@s "{\"ok\":true,\"sent\":[") (@sent_l o (@paps o) (@ld64 (.9 o) 64) 0 b"" $3) (@s "],\"hint\":\"op outbox has its text. Carry it to that machine, and its reply back\"}")))))))))))
+fn far_open(Bytes I I I I)->I ~ (clamp (- (bytes_len $0) $3) 0 4611686018427387904):
+  (if (>= $3 (bytes_len $0)) $4 (@far_open $0 $1 $2 (@pap_end $0 $3) (+ $4 (if (if (& (== (@ld64 $0 (w+ $3 8)) $1) (== (@ld64 $0 (w+ $3 16)) 10)) (@ml_waits $0 $3 $2) false) 1 0))))
+; Message $1 for task $3 at the machine at $2
+fn far_send(Os Ml I I I Au)->Os ? (& (@allowed 62 $4 $5) (& (== (@nd_role (@paps $0) $2 4) 1) (@pays $0 (.2 $5) (@ml_cost $0 (@ml_size $1))))):
+  (let ((me (.2 $5)) (key (@nd_key (@paps $0) $2)) (o (@wrote (@jot $0 me 62 200 (@ml_cost $0 (@ml_size $1)) (@j (list Bytes (@s "mail:send ") (@nd_file (@paps $0) $2 "name") b"20" (@dec $3) b"20" (.1 $1)))))) (p (@far_clean (@ml_clean $0 1) (@nd_now $0) 0)) (n (@ld64 (.9 o) 64))
+        (s (@ml_at p me 12 $3 key 0)) (q (w+ (@pap_num p s 1) 1)))
+    (@wpaps o (bytes_concat (@ml_stream_put p me 12 $3 key q 0) (@ml_paper me 10 n $3 1 q (w+ (@nd_now $0) (.6 $1)) key (@nd_now $0) n 0 $1))))
+; Of 32 messages for other machines the oldest that nobody waits for goes.
+fn far_clean(Bytes I I)->Bytes ~ (clamp (- (bytes_len $0) $2) 0 4611686018427387904):
+  (if (| (>= $2 (bytes_len $0)) (< (@pap_count $0 10 0 0) 32)) $0
+    (if (if (!= (@ld64 $0 (w+ $2 16)) 10) true (@ml_waits $0 $2 $1)) (@far_clean $0 $1 (@pap_end $0 $2)) (@pap_cut $0 $2)))
+; What text $1 of the machine at $2 does here, a message for one of the tasks of this machine: 403 when it may not talk to this one, or is not listened to
+fn far_verdict(Os Bytes I)->I:
+  (let ((p (@paps $0)) (t (@nd_num $1 "task")) (s (@ml_stream p t (@nd_num $1 "sender") (@nd_key p $2))))
+    (if (| (!= (@nd_role p $2 4) 1) (| (< (.1 s) 1) (< (@nd_num $1 "seq") 1))) 403
+      (if (!= (@nd_hex $1 "to") (@nd_me $0)) 421
+        (if (== (@nd_now $0) 0) 503 (if (>= (@nd_now $0) (@nd_num $1 "until")) 410 (@ml_verdict $0 t (@nd_num $1 "sender") (@nd_key p $2) (@nd_num $1 "seq") (@nd_num $1 "after")))))))
+fn far_new(Os Bytes I)->B:(let ((v (@far_verdict $0 $1 $2))) (| (== v 200) (== v 206)))
+; The caller, who brings it, pays for the write.
+fn t_letter(Os Bytes I Bytes I Au)->Tr ? (& (@allowed 62 $4 $5) (@nd_from $0 $2 $1 $3)):
+  (let ((v (@far_verdict $0 $1 $2)) (c (@ml_cost $0 (bytes_len $1))))
+    (if (== v 208) (@far_said $0 $1 $2 $4 $5)
+      (if (! (@far_new $0 $1 $2)) (@far_no $0 v)
+        (if (| (> (bytes_len $1) 8192) (>= (@ml_many (@ml_clean $0 1)) 128)) (@nd_no $0 507 "no_room" (@s "messages") "128 messages wait on this machine")
+          (if (! (@pays $0 (.2 $5) c)) (let ((o (@unpaid $0 (.2 $5) c))) (tup o 402 (@t_err_budget o)))
+            (@far_said (@far_put $0 $1 $2 $3 $4 $5) $1 $2 $4 $5))))))
+fn far_no(Os I)->Tr:
+  (case $1
+    (403 (@nd_no $0 403 "not_listened_to" (@s "sender") "The machine has to be admitted here with the role talks, and the recipient has to say with adamant_task op listen {machine, from} that it wants to hear the sender"))
+    (421 (@wk_bad $0 421)) (503 (@wk_bad $0 503)) (410 (@wk_bad $0 410))
+    (409 (@nd_no $0 409 "earlier_ones_first" (@s "seq") "Bring the earlier messages of this stream first. The outbox of their machine has them"))
+    (429 (@nd_no $0 429 "no_credit" (@s "seq") "As many messages of this sender wait as the recipient lets wait"))
+    (_ (@args $0)))
+fn far_put(Os Bytes I Bytes I Au)->Os ? (& (@allowed 62 $4 $5) (& (@nd_from $0 $2 $1 $3) (& (@far_new $0 $1 $2) (@pays $0 (.2 $5) (@ml_cost $0 (bytes_len $1)))))):
+  (let ((key (@nd_key (@paps $0) $2)) (t (@nd_num $1 "task")) (f (@nd_num $1 "sender")) (q (@nd_num $1 "seq")) (o (@wrote (@jot $0 (.2 $5) 62 200 (@ml_cost $0 (bytes_len $1)) (@j (list Bytes (@s "mail:brought ") (@dec t) b"20" (@dec q)))))) (p (@ml_clean $0 1)) (s (@ml_stream p t f key)) (rf (@jobj $1 (@s "\"ref\"")))
+        (left (- (clamp (@nd_num $1 "until") 0 4000000000) (clamp (@nd_now $0) 0 4000000000))) (h (clamp (@nd_num $1 "hops") 0 8)) (m (tup 0 (@nd_str $1 "schema" 64) (@nd_str $1 "text" 2048) (if (== (.0 rf) 1) (.1 rf) b"") (@nd_num $1 "about") h left)))
+    (@wpaps o (bytes_concat (@ml_stream_put p t 11 f key q (.1 s)) (@ml_paper t 9 (@ld64 (.9 o) 64) f 1 q (w+ (@uptime $0) left) key (@uptime $0) (@nd_num $1 "number") (w- (w- q (.0 s)) 1) m))))
+; The signed receipt for message text $1: how far it is here, or 0: it is not here any more.
+fn far_said(Os Bytes I I Au)->Tr ? (@allowed 62 $3 $4):
+  (let ((p (@paps $0)) (key (@nd_key p $2)) (a (@far_at p (@nd_num $1 "task") key (@nd_num $1 "sender") (@nd_num $1 "seq") 0))
+        (x (@j (list Bytes (@s "{\"adamant\":\"receipt\",\"from\":\"") (@hexb (@nd_me $0)) (@s "\",\"to\":\"") (@hexb key) (@s "\",\"number\":") (@dec (@nd_num $1 "number")) (@s ",\"about\":\"") (@hexb (@sha256 $1)) (@s "\",\"state\":") (@dec (if (< a 0) 0 (@ml_state p a))) (@s "}")))))
+    (@ok $0 (@j (list Bytes (@s "{\"ok\":true,\"state\":\"") (@s (if (< a 0) "gone" (@ml_word (@ml_state p a)))) (@s "\",\"reply\":{\"to\":\"") (@esc (@nd_file p $2 "name")) (@s "\",") (@nd_signed $0 x $3 $4) (@s "}}")))))
+; The message with number $4 of the stream from $3 at machine $2 to task $1. $5 = next
+fn far_at(Bytes I Bytes I I I)->I ~ (clamp (- (bytes_len $0) $5) 0 4611686018427387904):
+  (if (>= $5 (bytes_len $0)) -1
+    (if (if (& (== (@ld64 $0 (w+ $5 8)) $1) (& (== (@ld64 $0 (w+ $5 16)) 9) (& (== (@pap_num $0 $5 1) $3) (== (@ml_seq $0 $5) $4)))) (== (@ml_key $0 $5) $2) false) $5 (@far_at $0 $1 $2 $3 $4 (@pap_end $0 $5))))
+; Receipt $1 of the machine at $2: the message goes on to the state that it names. It is known by its number and its machine.
+fn t_heard(Os Bytes I Bytes I Au)->Tr ? (& (@allowed 62 $4 $5) (@nd_from $0 $2 $1 $3)):
+  (let ((p (@paps $0)) (n (@nd_num $1 "number")) (a (@far_mine p n (@nd_key p $2) 0)))
+    (if (< a 0) (@nd_no $0 410 "nobody_waits_for_it" (@dec n) "No message with this number is on its way to that machine")
+      (let ((q (@ml_set p a (@nd_num $1 "state"))) (o (if (== (@ml_state p a) (@ml_state q (@far_mine q n (@nd_key p $2) 0))) $0 (@ml_goes $0 q (@ld64 p (w+ a 8)) (@j (list Bytes (@s "mail:") (@s (@ml_word (@nd_num $1 "state"))) b"20" (@dec n)))))))
+        (@ok o (@j (list Bytes (@s "{\"ok\":true,\"number\":") (@dec n) (@s ",\"state\":\"") (@s (@ml_word (@ml_state (@paps o) (@far_mine (@paps o) n (@nd_key p $2) 0)))) (@s "\"}")))))))
+fn far_mine(Bytes I Bytes I)->I ~ (clamp (- (bytes_len $0) $3) 0 4611686018427387904):
+  (if (>= $3 (bytes_len $0)) -1 (if (if (& (== (@ld64 $0 (w+ $3 16)) 10) (== (@pap_num $0 $3 0) $1)) (== (@ml_key $0 $3) $2) false) $3 (@far_mine $0 $1 $2 (@pap_end $0 $3))))

@@ -66,6 +66,7 @@ def factory_disk() -> bytearray:
 class Machine:
     """A booted instance. `disk` and `nvram` persist across reboot(); everything else is the current boot."""
     MORE_TOOLS: frozenset[str] = frozenset()        # that the program under test has besides those in SPEC; every credential sees them
+    OWN_TOOLS: frozenset[str] = frozenset()         # that it has besides, with rights of their own in SPEC
 
     def __init__(self, disk: bytearray | None = None, nvram: dict | None | bool = True, boot: bool = True, **sim_args):
         self.efi, self.syms = image()

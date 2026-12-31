@@ -117,6 +117,34 @@ def test_the_requirement_stays_as_it_is():
     refused("requirement", "E_", GOOD, must=MUST + "fn x(")
 
 
+def judge(function: str, arguments: list, result, source: str = "") -> dict:
+    f = answer({"!": b"judge", "source": (source or GOOD).encode(), "function": function.encode(), "arguments": json.dumps(arguments).encode(), "result": json.dumps(result).encode(), "steps": struct.pack("<I", 100000)})
+    return {"valid": True} if f.get("valid") == b"true" else json.loads(f["why"])
+
+
+def test_a_value_is_judged_by_type_and_promise() -> None:
+    assert judge("allocate", [5, 3, 2], 3) == {"valid": True}
+    assert judge("allocate", [5, 3, 2], 0) == {"valid": True}           # allowed by the promise, though not what the function returns: the judge says no more than that
+    assert judge("allocate", [5, 3, 2], 4)["code"] == "E_POSTCONDITION"  # more than was asked for
+    assert judge("allocate", [5, 3, 2], -1)["code"] == "E_POSTCONDITION"
+    assert judge("allocate", [-5, 3, 2], 0)["code"] == "E_PRECONDITION"
+    for other in ("3", True, None, [3], {"tuple": [3]}, 3.5):
+        assert "valid" not in judge("allocate", [5, 3, 2], other), other
+    assert "valid" not in judge("allocate", [5, 3], 3)                  # an argument is missing
+    pairs = """!bf2 pairs
+fn split(I [I])->(* I [I]) ! (& (== (.0 $ret) $0) (== (list_len (.1 $ret)) (list_len $1))):(tup $0 $1)
+fn free(I)->I:(+ $0 1)
+fn twice([(* I S)] [(* I S)])->[(* I S)] ! (== (list_len $ret) (list_len $0)):$0
+"""
+    assert judge("split", [7, [1, 2]], [7, [3, 4]], pairs) == {"valid": True}
+    assert judge("split", [7, [1, 2]], [7, [3]], pairs)["code"] == "E_POSTCONDITION"
+    assert "valid" not in judge("split", [7, [1, 2]], [7, 3], pairs)
+    assert judge("free", [7], 99, pairs) == {"valid": True}             # no promise, so only the type counts
+    assert "valid" not in judge("free", [7], "8", pairs)
+    assert judge("twice", [[[1, "a"]], []], [[2, "$ret"]], pairs) == {"valid": True}
+    assert "valid" not in judge("twice", [[[1, "a"]], []], [[2, 3]], pairs)
+
+
 def test_types_are_compared_and_not_their_numbers():
     """A type that occurs often is a number in the wire form: here number 0 is a pair in the requirement and three numbers in the source."""
     must = "!bf2 pair\nfn swap((* I I))->(* I I) ! (== (.0 $ret) (.1 $0)):$0\n"

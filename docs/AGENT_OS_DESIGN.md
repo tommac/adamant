@@ -217,6 +217,42 @@ that holds its state. An inventory is the example in the tests: the prover shows
 - **Without a number it is a question**, which can't change the state.
 - When another version of the module is accepted, the service stops until somebody with the right binds it to that version.
 
+## Messages
+
+[`wasm/mail.bfc`](../wasm/mail.bfc). A message is data for whoever reads it. It gives no right, and the machine does nothing that it says.
+
+- **Who may write to whom:** tasks below the same root to each other, every task to the owner, the owner to every task. One message has at most 8 recipients, and either all of them get it or none.
+- **Three states, told apart:** queued (it is on the disk), received (the recipient has seen it), applied (the recipient has acknowledged it).
+- **Order and credit.** The messages of one sender to one recipient are numbered. The recipient says how many may wait, 8 if it says nothing, and the next one is refused until one is
+  acknowledged. A sender that gives the number itself can repeat a call without sending twice.
+- **Ends:** its time, or the sender takes it back while nobody has seen it. An answer to an answer is refused after eight steps, so two agents can't keep each other busy for ever.
+- **What it costs:** one write and the bytes, for each recipient. A machine keeps 128.
+- **Following along:** `events` with the number of the last entry known. When older ones are gone, it says up to where, and the reader starts again from `resume`.
+
+## Several machines
+
+[`wasm/nodes.bfc`](../wasm/nodes.bfc), tool `adamant_node`, rules in [`kernel/nodes.bfc`](../kernel/nodes.bfc). One machine, the authority, has the tasks, budgets, orders and
+publication. Others work out pure functions of the modules that it has accepted. No other machine can change its state.
+
+- **No machine opens a connection.** They exchange texts signed with a lasting Ed25519 key, and whoever has a seal with `CONNECT` on `/net` at both carries them. The carrier can lose
+  texts, bring them late, twice or to the wrong machine. It cannot change one. It does see the arguments and values that it carries.
+- **Admission is the operator's**, with `ADMIN` on `/net` at each side: key, digest of the image, roles, most time, most pieces at once, and which data may go there. What a machine says about itself is no evidence.
+  Both run the same image, so compiler, interpreter and rules are the same.
+- **A piece of work** names module, function and arguments by SHA-256, the image, the time by which it counts, the most time and steps, and its generation. The worker checks all of that for itself, runs the function as a
+  job with its contracts checked while it runs, and signs the answer. It gets no seal and no other right.
+- **An answer counts** when it is signed by the machine that has the piece, about this very text, in time and of the current generation, and when the authority has checked the value against type and promise of the
+  function itself. The first good one counts; a second one changes nothing. That shows that the value keeps the promise, not that a second machine would give the same one.
+- **What gets lost stays paid.** The whole time is paid when a piece goes out, and the unused part comes back with the answer. A piece that went out again has a new generation, and every generation is charged.
+- **What a value rests on is kept with it:** every file and record that was read, with its digest. `work` says which of them have changed since. The same question below the same root is answered from there, if the
+  caller may still read every input. Tasks with different roots share nothing: an answer that comes too fast would tell one what another asked.
+- **Where** a piece goes: machines that lack the right to the data, the time or a free place are left out, and with none left it is refused. Among the others the expected time decides: what the function took before,
+  what waits there, and how long the way took. The differences between expected and measured time are shown.
+- **Cut off from the authority** a worker finishes what it has until its time is over, and starts nothing new. After that the answer is refused at both ends.
+- **Messages between two machines** need the role `talks` at both, and a recipient that has said whom it listens to. The other machine answers with a signed receipt. When a message was given up on
+  the way, the next one says how many are missing.
+
+The machine's key comes from its root key, so it is the same after a restart on a disk that keeps the tasks. Signed orders use it too. The key of attestations is another one, new at every boot.
+
 ## What the proposal had and this has not
 
 | Proposal | Instead, because |
@@ -225,7 +261,7 @@ that holds its state. An inventory is the example in the tests: the prover shows
 | Journal states for every effect | One atomic rename, see above |
 | 1,024 labels for the origin of data | The machine fills in the one text that matters, the recipient. Labels would have to follow a text through a model, which nobody can check |
 | Budgets for tokens, sockets, memory, processor | The machine can't see them |
-| A gateway for remote calls | Signed orders |
+| A gateway for remote calls | Signed orders, and texts that somebody carries |
 | A switch that turns enforcement off for old clients | It would be a way around it |
 | Error `410` for an ended task | It tells a stranger that the task existed. The answer stays `401`, or `404` for its number |
 | Replay of model sessions, a new ACP version | The machine runs no model, and Parley has no ACP |
@@ -236,5 +272,7 @@ that holds its state. An inventory is the example in the tests: the prover shows
 - **Whoever can read Parley's state directory is the owner.** On one's own computer this stops an agent that is confused, or that has
   only a seal. It does not stop a program that attacks the user's account. That needs a user account or a machine of its own.
 - An agent that decides badly within its limits.
+- **A machine that works for another one and lies** within the promise of the function: a value that keeps type and promise is taken. Write the promise so that it says what matters.
+- **The carrier between machines** sees what it carries, and can stop it.
 - **One thing that siblings can see:** the numbers of journal entries count all tasks. So a task can tell how many durable steps others took, not whose or what.
 - An older copy of the whole state directory put back in its place.

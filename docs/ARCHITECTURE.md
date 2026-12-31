@@ -37,8 +37,8 @@ re-engineered for machine-to-machine operation:
 | :--- | :--- |
 | **Per-process private namespaces (`rfork RFNAMEG`)** | Every delegated agent capability seal (`cap_<32 hex>_<32 hex>`) carries an attenuated 8-bit `ns_mask`. Subsystems outside that mask do not return "permission denied": they answer, byte for byte, like a path that does not exist (`404`), and their tools are missing from `tools/list`. A seal can also be limited to one path of `/web` or `/kv`. What an agent changes in `/web` is its own draft until it commits, so two agents each have their own view of the site, as two processes do in Plan 9. |
 | **Unified synthetic file trees (`9P`)** | Eight typed kernel trees (`/web`, `/kv`, `/dump`, `/factotum`, `/net`, `/srv`, `/plumb`, `/sys`) exposed deterministically over TLS 1.3 (`adamant_ns_walk` and binary `/_acp`). |
-| **`factotum` holds the keys** | An Ed25519 key, new at every boot, signs attestations with a fixed prefix. The P-256 TLS key signs handshakes and certificate requests for itself; on disk it is in a block sealed under a key from a firmware variable. X25519 keys live for one handshake. Agents request signatures (`SIGN` right; `/factotum/sign` or `ACP` opcode `5`) and mint seals; no interface returns a private key (`403`). |
-| **Venti + Fossil content-addressed `/dump` & `rcpu`** | Two volume areas on NVMe are authenticated with HMAC-SHA-256. Up to 8 snapshots are browsable live at `/dump/<0..7>/*` (`405` immutable), and `rcpu` evaluates one of seven built-in handlers. |
+| **`factotum` holds the keys** | An Ed25519 key, new at every boot, signs attestations with a fixed prefix. A second one, derived from the root key and so the same after a restart, signs orders and what machines tell each other, each with a prefix of its own. The P-256 TLS key signs handshakes and certificate requests for itself; on disk it is in a block sealed under a key from a firmware variable. X25519 keys live for one handshake. Agents request signatures (`SIGN` right; `/factotum/sign` or `ACP` opcode `5`) and mint seals; no interface returns a private key (`403`). |
+| **Venti + Fossil content-addressed `/dump` & `rcpu`** | Two volume areas on NVMe are authenticated with HMAC-SHA-256. Up to 8 snapshots are browsable live at `/dump/<0..7>/*` (`405` immutable), and `rcpu` evaluates one of seven built-in handlers. An eighth handler is a module of BAIFAI that the machine has checked and accepted. |
 
 [`NAMES_AND_CREDENTIALS.md`](NAMES_AND_CREDENTIALS.md) explains names, seals, drafts and snapshots with examples.
 These are adaptations of published ideas, not compatible implementations:
@@ -149,9 +149,9 @@ A commit takes the live volume, puts the caller's drafts into it and writes the 
    issued twice, also after a rollback, a restore or a crash, supporting unconditional writes (`cas_mode=0`), optimistic
    Compare-And-Swap (`cas_mode=1`, returning `409 Conflict` on version skew),
    insert-if-absent (`cas_mode=2`), and prefix/range scans (`adamant_kv_scan`).
-3. **Service Table (`16 x 256B`)**: built-in handlers mounted at
+3. **Service Table (`16 x 256B`)**: handlers mounted at
    `/api/<service>` (such as atomic counters, accumulators, watermarks, inventory
-   floor debits, and keyed PRFs). A deployment names the handler's code by
+   floor debits, keyed PRFs, and accepted modules that keep a state). A deployment names the handler's code by
    SHA-256, and the kernel compares it with the running code before every run.
    Handlers are functions of the program at EL0. A run that takes too long, or
    any fault, is ended by the kernel, and what it had not made durable is undone.

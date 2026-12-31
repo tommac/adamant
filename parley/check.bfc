@@ -1323,6 +1323,50 @@ A factotum {'op':'journal'}|'did':'task:adopt 16 version 5'
 A factotum {'op':'journal'}|'did':'task:adopted 16'
 A factotum {'op':'journal'}|'chain_ok':true"
 
+fn MAIL()->S:"A new
+A kv_put {'key':'note/1','value':'a finding','commit':true}|'durable':true
+A factotum {'op':'mint_cap','rights':67,'ns_mask':11,'budget':{'seals':4,'writes':90,'bytes':90000}}|'id':16
+B seal
+B factotum {'op':'mint_cap','rights':3,'ns_mask':3,'budget':{'writes':20,'bytes':20000}}|'id':17
+C seal
+B factotum {'op':'mint_cap','rights':3,'ns_mask':3,'branch':true,'budget':{'writes':20,'bytes':20000}}|'id':18
+D seal
+A factotum {'op':'mint_cap','rights':3,'ns_mask':3}|'id':19
+E seal
+C task {'op':'send','to':18,'text':'Look','schema':'hint/1','ref':'/kv/note/1'}|'to':18,'seq':1,'state':'queued','schema':'hint/1','text':'Look','ref':{'at':'/kv/note/1','sha256':'
+D task {'op':'resume'}|'messages':1
+C task {'op':'sent'}|'state':'queued'
+D task {'op':'inbox'}|'from':17,'seq':1
+C task {'op':'sent'}|'state':'received'
+D task {'op':'send','to':17,'text':'Seen','about':1}|no_such_message
+D task {'op':'ack','number':9999}|no_such_message
+E task {'op':'inbox'}|'messages':[]
+C task {'op':'send','to':19,'text':'x'}|no_such_recipient
+C task {'op':'send','to':[18,19],'text':'x'}|no_such_recipient
+C task {'op':'send','to':-1,'text':'x'}|'isError':true
+C task {'op':'send','to':17,'text':'x'}|no_such_recipient
+C task {'op':'send','to':1,'text':'to the owner'}|'to':1
+A task {'op':'inbox'}|to the owner
+A task {'op':'send','to':19,'text':'from the owner'}|'seq':1
+E task {'op':'inbox'}|'from':1
+C task {'op':'send','to':18,'text':'cap_01000100030900030000001000000000_50d058e00ddb73d321e73804b09b586d'}|secret_in_text
+C task {'op':'send','to':18,'text':'again','seq':1}|sent_already
+C task {'op':'send','to':18,'text':'later','seq':3}|earlier_ones_first
+D task {'op':'listen','from':17,'credit':1}|'last':1
+C task {'op':'send','to':18,'text':'second'}|no_credit
+D task {'op':'listen','from':17,'credit':2}|'credit':2
+C task {'op':'send','to':18,'text':'second','seq':2}|'seq':2
+A new
+D task {'op':'inbox'}|'text':'second'
+D kv_put {'key':'mine','value':'1'}|'kept':true
+D task {'op':'send','to':16,'text':'done','ref':'/kv/mine'}|'at':'/kv/mine'
+B task {'op':'inbox'}|'from':18
+B kv_get {'key':'mine'}|'found':false
+D node {'op':'nodes'}|'error':{'code':-32602
+A factotum {'op':'revoke_cap','principal':18}|'ended':1
+C task {'op':'send','to':18,'text':'x'}|no_such_recipient
+A factotum {'op':'journal'}|'chain_ok':true"
+
 fn HANDOFF()->S:"A new
 A kv_put {'key':'stock/a','value':'10','commit':true}|'durable':true
 A kv_put {'key':'to/shop','value':'shop','commit':true}|'durable':true
@@ -1633,14 +1677,14 @@ fn spends(Jb)->(+ S S) eff(fs.read fs.write net clock):
 
 ; ---- runner ----
 fn case1(S Jb)->(+ S S) eff(fs.read fs.write net clock):
-  (case $0 ("messages" (@play $1 (@MESSAGES))) ("resources" (@play $1 (@RESOURCES))) ("sessions" (@play $1 (@SESSIONS))) ("drafts" (@play $1 (@DRAFTS))) ("edits" (@play $1 (@EDITS))) ("paths" (@play $1 (@PATHS))) ("seals" (@play $1 (@SEALS))) ("power" (@play $1 (@POWER))) ("tasks" (@play $1 (@TASKS))) ("serves" (@play $1 (@SERVES))) ("lineage" (@lineage $1)) ("budgets" (@play $1 (@BUDGETS))) ("journal" (@play $1 (@JOURNAL))) ("long" (@long $1)) ("mints" (@mints $1)) ("full" (@full $1)) ("old" (@old $1)) ("way" (@way $1)) ("orders" (@play $1 (@ORDERS))) ("receipts" (@receipts $1)) ("market" (@market $1)) ("many" (@many $1)) ("rush" (@rush $1)) ("buys" (@buys $1)) ("branches" (@play $1 (@BRANCHES))) ("handoff" (@play $1 (@HANDOFF))) ("trials" (@trials $1)) ("adopts" (@adopts $1)) ("shop" (@shop $1)) ("shops" (@shops $1)) ("spend" (@spend $1)) ("spends" (@spends $1))
+  (case $0 ("messages" (@play $1 (@MESSAGES))) ("mail" (@play $1 (@MAIL))) ("resources" (@play $1 (@RESOURCES))) ("sessions" (@play $1 (@SESSIONS))) ("drafts" (@play $1 (@DRAFTS))) ("edits" (@play $1 (@EDITS))) ("paths" (@play $1 (@PATHS))) ("seals" (@play $1 (@SEALS))) ("power" (@play $1 (@POWER))) ("tasks" (@play $1 (@TASKS))) ("serves" (@play $1 (@SERVES))) ("lineage" (@lineage $1)) ("budgets" (@play $1 (@BUDGETS))) ("journal" (@play $1 (@JOURNAL))) ("long" (@long $1)) ("mints" (@mints $1)) ("full" (@full $1)) ("old" (@old $1)) ("way" (@way $1)) ("orders" (@play $1 (@ORDERS))) ("receipts" (@receipts $1)) ("market" (@market $1)) ("many" (@many $1)) ("rush" (@rush $1)) ("buys" (@buys $1)) ("branches" (@play $1 (@BRANCHES))) ("handoff" (@play $1 (@HANDOFF))) ("trials" (@trials $1)) ("adopts" (@adopts $1)) ("shop" (@shop $1)) ("shops" (@shops $1)) ("spend" (@spend $1)) ("spends" (@spends $1))
     ("race" (@race $1)) ("born" (@born $1)) ("crash" (@crash $1)) ("damage" (@damage $1)) ("fuzz" (@fuzz $1)) ("environ" (@environ $1)) (_ (err "no such case")))
 fn dir_of(Bytes I)->S ~ (clamp $1 0 4611686018427387904):(if (<= $1 0) "" (if (== (@at $0 $1) 47) (@txt (@sl $0 0 $1)) (@dir_of $0 (- $1 1))))
 fn one(S S S)->Bytes eff(fs.read fs.write net clock):
   (let ((b (@s $2)) (e (@find b b"3a" 0)) (n (@txt (@sl b 0 e))) (sd (@u64 (@from b (+ e 1)))) (d (@cat5 $1 "/" n (@i2 sd) "")) (t (clock_now)) (_m (@px (@cat "/bin/mkdir\t-p\t" d) b""))
         (r (@case1 n (tup $0 d sd))) (ms (@cat3 " " (@i2 (- (clock_now) t)) " ms: ")))
     (@s (match r ((x) (@cat5 "FAIL " $2 ms x "\n")) ((x) (@cat5 "ok   " $2 ms x "\n")))))
-fn ALL()->S:"messages:1\nresources:1\nsessions:1\ndrafts:1\nedits:1\npaths:1\nseals:1\npower:1\ntasks:1\nbudgets:1\nlineage:1\nlineage:2\nlineage:3\nlineage:4\njournal:1\nlong:1\nfull:1\nold:1\nway:1\norders:1\nreceipts:1\nmarket:1\nmarket:2\nmarket:3\nmany:1\nrush:1\nbuys:1\nbuys:2\nbuys:3\nbuys:4\nbranches:1\nserves:1\nhandoff:1\ntrials:1\ntrials:2\ntrials:3\ntrials:4\nadopts:1\nadopts:2\nadopts:3\nadopts:4\nshop:1\nshops:1\nspend:1\nspends:1\nspends:2\nspends:3\nspends:4\nrace:1\nborn:1\ndamage:1\ndamage:2\nmints:1\nmints:2\nmints:3\nmints:4\nfuzz:1\nfuzz:2\nenviron:1\ncrash:1\ncrash:2\ncrash:3\ncrash:4\ncrash:5\ncrash:6\ncrash:7\ncrash:8\n"
+fn ALL()->S:"messages:1\nmail:1\nresources:1\nsessions:1\ndrafts:1\nedits:1\npaths:1\nseals:1\npower:1\ntasks:1\nbudgets:1\nlineage:1\nlineage:2\nlineage:3\nlineage:4\njournal:1\nlong:1\nfull:1\nold:1\nway:1\norders:1\nreceipts:1\nmarket:1\nmarket:2\nmarket:3\nmany:1\nrush:1\nbuys:1\nbuys:2\nbuys:3\nbuys:4\nbranches:1\nserves:1\nhandoff:1\ntrials:1\ntrials:2\ntrials:3\ntrials:4\nadopts:1\nadopts:2\nadopts:3\nadopts:4\nshop:1\nshops:1\nspend:1\nspends:1\nspends:2\nspends:3\nspends:4\nrace:1\nborn:1\ndamage:1\ndamage:2\nmints:1\nmints:2\nmints:3\nmints:4\nfuzz:1\nfuzz:2\nenviron:1\ncrash:1\ncrash:2\ncrash:3\ncrash:4\ncrash:5\ncrash:6\ncrash:7\ncrash:8\n"
 fn cli_main([S])->(* I [FW] Bytes Bytes) eff(fs.read fs.write net clock):
   (let ((exe (@env0 "@exe:")) (bin (@dir_of (@s exe) (bytes_len (@s exe)))) (quiet (list_new FW)))
     (case (get_or $0 1 "")

@@ -677,7 +677,7 @@ def test_u01_a_tool_refuses_what_it_does_not_know():
     m = prepare()
     st, _, body = m.http("POST", "/mcp", {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, token=m.token)
     tools = {t["name"].removeprefix("adamant_"): list(t["inputSchema"]["properties"]) for t in json.loads(body)["result"]["tools"]}
-    check(len(tools) == 25 + len(m.MORE_TOOLS), f"{len(tools)} tools")
+    check(len(tools) == 25 + len(m.MORE_TOOLS | m.OWN_TOOLS), f"{len(tools)} tools")
     before = m.digest()
     commits = m.state("ST_NVME_COMMITS", 8)
     calls = {op.name.split()[1]: op for op in part("mcp")}

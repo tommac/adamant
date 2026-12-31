@@ -130,6 +130,8 @@ SPEC = [
     Op("mcp tls_cert", lambda m, **kw: m.mcp("tls_cert", {"cert_list_hex": m.cert, "cert_count": 1}, **kw).status, WRITE | ADMIN, F, (26,)),
     Op("mcp tls_cert commit", lambda m, **kw: m.mcp("tls_cert", {"cert_list_hex": m.cert, "cert_count": 1, "commit": True}, **kw).status,
        WRITE | ADMIN | COMMIT, F, (26, 32)),
+    *((Op("mcp node nodes", mcp("node", op="nodes"), CONNECT, N, (62,)), Op("mcp node work", mcp("node", op="work"), CONNECT, N, (62,)), Op("mcp node outbox", mcp("node", op="outbox"), CONNECT, N, (62,)),
+       Op("mcp node admit", mcp("node", op="admit", name="m", public_key="11" * 32, image_sha256="22" * 32, roles=["gives"]), ADMIN, N, (63,))) if "node" in Machine.OWN_TOOLS else ()),
     # namespace walks: every tree, and what a snapshot contains
     *(Op(f"walk {path}", mcp("ns_walk", path=path), READ, ns, (row,)) for path, ns, row in (
         ("/web", W, 40), ("/web/index.html", W, 40), ("/kv", K, 41), ("/kv/k", K, 41), ("/factotum/pub", F, 43), ("/factotum", F, 43),
@@ -340,7 +342,7 @@ def test_h05_matrix_cleartext_walks_rest_acp_services():
 def test_h09_every_row_of_the_matrix_has_a_request():
     """A row nobody tests, or a tool that no row describes, is a hole in the table above."""
     open_rows = {1, 2, 3, 4, 5, 27, 28, 29, 30, 31, 52}
-    elsewhere = {37, 50, 56, 60, 61}     # test_h09_rows_with_their_own_tests, test_credentials.py, test_drafts.py
+    elsewhere = {37, 50, 56, 60, 61} | (set() if "node" in Machine.OWN_TOOLS else {62, 63})     # test_h09_rows_with_their_own_tests, test_credentials.py, test_drafts.py
     rows = {n for n in range(256) if P.authz_row(n)}
     tested = {r for op in SPEC for r in op.rows} | open_rows | elsewhere
     check(rows == tested, f"untested rows {sorted(rows - tested)}, rows that do not exist {sorted(tested - rows)}")
@@ -456,7 +458,7 @@ def usable(rights: int, ns: int) -> set[str]:
 def test_h09_tools_list_shows_what_the_seal_can_use():
     m = prepare()
     full = listed(m, token=m.token)
-    check(len(full) == 25 + len(m.MORE_TOOLS) and set(full) == usable(ALL_RIGHTS, ALL_NS), f"the owner sees {full}")
+    check(len(full) == 25 + len(m.MORE_TOOLS | m.OWN_TOOLS) and set(full) == usable(ALL_RIGHTS, ALL_NS), f"the owner sees {full}")
     seal = m.seal(ALL_NS, ALL_RIGHTS)  # first, because a machine with a table of tasks makes no more while 64 are live
     pairs = {(0, 0), (0, ALL_NS), (ALL_RIGHTS, 0), (ALL_RIGHTS, ALL_NS)}
     pairs |= {(1 << r, ALL_NS) for r in range(9)} | {(ALL_RIGHTS & ~(1 << r), ALL_NS) for r in range(9)}
@@ -474,7 +476,7 @@ def test_h09_tools_list_shows_what_the_seal_can_use():
     check(not m.mcp("kv_put", {"key": "other", "value": "1"}, token=m.token).error, "staging a record")
     check(m.mcp("commit", token=committer).status == 403 and listed(m, token=committer) == before and "commit" in before, "the list follows what is staged")
     # No seal: the public tools, also for one that is over
-    check(len(listed(m, token=seal)) == 25 + len(m.MORE_TOOLS), "a seal with everything")
+    check(len(listed(m, token=seal)) == 25 + len(m.MORE_TOOLS | m.OWN_TOOLS), "a seal with everything")
     check(not m.mcp("factotum", {"op": "revoke_all"}, token=m.token).error, "revoke_all")
     for cred in ({}, {"token": seal}):
         check(listed(m, **cred) == ["about", "status"], f"without a valid credential: {listed(m, **cred)}")
