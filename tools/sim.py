@@ -661,6 +661,8 @@ class AdamantGravitonSimulator:
         if fn_id in (0x84000008, 0x84000009):
             self.psci_calls.append(fn_id)
             cpu.emu_stop()
+            if self.backend == "unicorn":                               # which would stop before the instruction and do it once more
+                cpu.reg_write(UC_ARM64_REG_PC, cpu.reg_read(UC_ARM64_REG_PC) + 4)
         elif fn_id == 0xC4000003 and self.backend == "hvf":             # CPU_ON: which, where, with what in x0
             core, entry, context = (cpu.reg_read(UC_ARM64_REG_X0 + k) for k in (1, 2, 3))
             require(0 < core < self.cores, f"processor {core:#x} shall start, which the MADT does not name")

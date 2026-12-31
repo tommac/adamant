@@ -202,8 +202,12 @@ def test_j10_the_sources_and_the_image_go_before_a_task():
     check(sources[:10] == struct.pack("<I", 6) + b"recipe", "the image has no sources")
     task = struct.pack("<QQQ", CLEAN, 0, 0)
     for before, want in ((0, task), (1, sources + task), (2, running + task), (3, sources + running + task)):
+        for core in m.sim.started:                      # else the job is over before the test looks, and JOB_LEN is the length of its answer
+            m.sim.cpu.core_freeze(core)
         check(m.start(task, before=before), f"no job starts with {before}")
         check(m.job("JOB_LEN") == len(want) and m.kernel_read(m.job("JOB_BASE"), len(want)) == want, f"what stands before the task with {before}")
+        for core in m.sim.started:
+            m.sim.cpu.core_freeze(core, False)
         check(m.end(), "it goes on")
     for before in (4, 255):
         check(not m.start(task, before=before), f"a job starts with {before}")
