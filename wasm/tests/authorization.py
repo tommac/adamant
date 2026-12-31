@@ -333,7 +333,7 @@ def compiles(paths: list[Path], compiler: Path, extra: list[str]) -> None:
     with tempfile.TemporaryDirectory() as tmp:
         bfc = Path(tmp) / "variants.bfc"
         bfc.write_text("\n".join(["!bf2 adamant_variants", *(p.read_text(encoding="utf-8") for p in paths), build.which_program(b""), *extra]) + "\n", encoding="utf-8")
-        rep = json.loads(build.run([host, "--json", "self-build", "--compiler", compiler, "--cross-check", bfc, Path(tmp) / "variants.bf"]))
+        rep = json.loads(build.run([host, "--json", "self-build", "--compiler", compiler, "--cross-check", "--max-steps", build.COMPILE_STEPS, bfc, Path(tmp) / "variants.bf"]))
         if not (rep.get("success") and rep.get("cross_checked")) or rep.get("partial"):
             raise SystemExit(f"the variants do not compile: {json.dumps(rep)[:2000]}")
 

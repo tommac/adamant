@@ -53,6 +53,8 @@ verify: disk
 BAIFAI_ROOT ?= ../baifai
 PARLEY := target/parley
 PARLEY_GUEST = $(BAIFAI_ROOT)/target/baifai/rebuilt.bf
+# As in tools/build.py: an interpreted compiler needs more than the 500 million steps that BAIFAI allows by default.
+COMPILE_STEPS = 5000000000
 PARLEY_NATIVE = $(BAIFAI_ROOT)/target/dripstone/native
 PARLEY_RUNTIME = $(BAIFAI_ROOT)/target/dripstone/native_rt.bf
 # The new program takes the name in one step: processes that still run the old one keep it.
@@ -88,7 +90,7 @@ $(PARLEY)/parley.bf $(PARLEY)/check.bf: $(PARLEY)/%.bf: $(PARLEY_SRC) $(PARLEY_G
 	mkdir -p $(PARLEY)
 	{ echo '!bf2 $*'; for f in $(PARLEY_SRC) $(filter parley/main.bfc parley/check.bfc,$^); do cat "$$f"; echo; done; } > $@c
 	printf '; Which program this is\nfn program_sha()->S:"%s"\n' "$$(shasum -a 256 $@c | cut -c1-64)" >> $@c
-	$(BAIFAI_ROOT)/target/release/baifai self-build $@c $@.new --cross-check --compiler $(PARLEY_GUEST) --json > $(PARLEY)/$*.json || { cat $(PARLEY)/$*.json; exit 1; }
+	$(BAIFAI_ROOT)/target/release/baifai self-build $@c $@.new --cross-check --compiler $(PARLEY_GUEST) --max-steps $(COMPILE_STEPS) --json > $(PARLEY)/$*.json || { cat $(PARLEY)/$*.json; exit 1; }
 	mv $@.new $@
 
 $(PARLEY)/parley $(PARLEY)/check: $(PARLEY)/%: $(PARLEY)/%.bf $(PARLEY_NATIVE) $(PARLEY_RUNTIME)
@@ -101,7 +103,7 @@ $(PARLEY)/fault: $(PARLEY)/parley.bf $(PARLEY_NATIVE) $(PARLEY_RUNTIME)
 # Programs in BAIFAI for a machine without an operating system (bare/README.md). BAIFAI's own backend and runtime are used as they are, but for the
 # declarations that bare/target.bfc and bare/rt.bfc replace. The result is one position-independent file that a supervisor enters at EL0.
 BARE := target/bare
-BARE_GUEST = { $(BAIFAI_ROOT)/target/release/baifai self-build $(1) $(2).new --cross-check --compiler $(PARLEY_GUEST) --json > $(2).json || { cat $(2).json; exit 1; }; } && mv $(2).new $(2)
+BARE_GUEST = { $(BAIFAI_ROOT)/target/release/baifai self-build $(1) $(2).new --cross-check --compiler $(PARLEY_GUEST) --max-steps $(COMPILE_STEPS) --json > $(2).json || { cat $(2).json; exit 1; }; } && mv $(2).new $(2)
 BARE_LINK = $(PARLEY_NATIVE) --allow fs.read,files $(1) $(PARLEY_RUNTIME) $(2).new && chmod +x $(2).new && mv $(2).new $(2)
 bare: $(BARE)/adamant.img $(BARE)/parley.img
 $(BARE)/merge: bare/merge.bfc $(PARLEY_GUEST) $(PARLEY_NATIVE) $(PARLEY_RUNTIME)

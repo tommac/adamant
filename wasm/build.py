@@ -27,6 +27,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 BAIFAI = Path(os.environ.get("BAIFAI_ROOT", ROOT.parent / "baifai"))
 OUT = ROOT / "target/wasm"
+COMPILE_STEPS = 5_000_000_000    # as in tools/build.py: an interpreted compiler needs more than the 500 million that BAIFAI allows by default
 # Left out: modules for hardware a browser tab does not have (boot-time self-reassembler, scheduler,
 # network, DNS). Of net/firewall only the check of a rule before it is stored is used.
 KERNEL = """kernel/core kernel/capabilities kernel/tasks kernel/nodes kernel/supervisor kernel/plan9_ns fs/merkle_cow fs/snapshots
@@ -64,7 +65,7 @@ def compile_module(name: str, sources: list[Path], out: Path, unsupported_ok: bo
     bfc, bf, wasm = (out / f"{name}.{e}" for e in ("bfc", "bf", "wasm"))
     text = "!bf2 adamant_wasm\n" + "\n".join(p.read_text(encoding="utf-8") for p in sources)
     bfc.write_text(f"{text}\n{which_program(text.encode())}", encoding="utf-8")
-    rep = json.loads(run([host, "--json", "self-build", "--compiler", guest, "--cross-check", bfc, bf]))
+    rep = json.loads(run([host, "--json", "self-build", "--compiler", guest, "--cross-check", "--max-steps", COMPILE_STEPS, bfc, bf]))
     if not (rep.get("success") and rep.get("cross_checked")) or rep.get("partial"):
         raise SystemExit(f"guest build of {name} failed its cross-check: {json.dumps(rep)[:2000]}")
     cmd = [sys.executable, "-B", BAIFAI / "native/wasm/build.py", bf, "-o", wasm, "--work", out / f"work.{name}"]

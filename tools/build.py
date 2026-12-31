@@ -95,6 +95,9 @@ RESULTS = (
     *(f"{artifacts.TESTS}/{name}" for name in (artifacts.EFI_NAME[artifacts.DEVELOPMENT], "adamant.elf", "adamant.bin", "program.img", *metal.FILES, "build_record.json", "adamant.bf2.json", "units")),
 )
 TOOL_TIMEOUT = 300.0
+# Steps for one run of the guest compiler. BAIFAI's hosts stop at 500 million unless told otherwise, and the program at EL0 takes 583 million, and with
+# its tests 735 million, where the compiler is interpreted (the published command for Linux). TOOL_TIMEOUT ends a run that never does.
+COMPILE_STEPS = 5_000_000_000
 # Proving the whole kernel takes 11 to 13 GiB, and with BAIFAI 2.2.0 three and a half minutes on an Apple M-series core.
 # BAIFAI 2.2.0 and later stop at 8 GiB unless BAIFAI_MAX_MEMORY says otherwise; older hosts ignore the variable.
 TOTAL_MEMORY_MIB, TOTAL_TIMEOUT = "14336", 1800.0
@@ -183,7 +186,7 @@ def guest_compiler(baifai: str, out: Path):
     def compile_(name: str, source: bytes) -> bytes:
         path, module = out / f"{name}.bfc", out / f"{name}.bf"
         path.write_bytes(source)
-        built = json.loads(run_baifai(baifai, ["self-build", "--compiler", guest, "--cross-check", str(path), str(module)], env))
+        built = json.loads(run_baifai(baifai, ["self-build", "--compiler", guest, "--cross-check", "--max-steps", str(COMPILE_STEPS), str(path), str(module)], env))
         if not (built.get("success") is True and built.get("cross_checked") is True and built.get("partial") is False):
             raise RuntimeError(f"guest compilation of {name} failed its cross-check")
         return module.read_bytes()
