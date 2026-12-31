@@ -1,0 +1,127 @@
+; ============================================================================
+; Declarations by what they are, so that an agent reads the few that matter and not whole files. The sources are the task's files whose names end in .bfc.
+; A declaration starts at the first column with fn, type, adt, test or packed and goes to the next line that starts there; the comment right above belongs to it.
+; Its content ID is the SHA-256 of its text without the space at the end.
+;
+;   find   "q.text": words, each of which has to occur; "q.type": part of its head, without regard to space; "q.uses": a name it uses; "q.effects": none, or part of
+;          an effect; "q.module": the file, or how its path starts; "q.name": part of the name -> "found": {"found":[{name, module, head, id, bytes, about}], "of"}
+;   show   "q.name", perhaps "q.module" -> "found": {name, module, id, source, about, uses: [{name, module, head, id}], used_by: [{name, module}]}
+; ============================================================================
+type Fi = (* S I I I)                                 ; a declaration: file, start of its comment, its start, its end
+type Fq = (* [Bytes] Bytes Bytes Bytes Bytes Bytes)   ; words, type, uses, effects, module, name
+type Fh = (* I Fi)                                    ; how well it fits, and what
+fn f_low(I)->I:(if (& (>= $0 65) (<= $0 90)) (+ $0 32) $0)
+fn f_letter(I)->B:(| (| (& (>= $0 97) (<= $0 122)) (& (>= $0 48) (<= $0 57))) (| (& (>= $0 65) (<= $0 90)) (| (== $0 95) (== $0 46))))
+; Does $3 stand at $1 of $0? Large and small letters are the same. $2 = letters that did
+fn f_here(Bytes I I Bytes)->B ~ (clamp (- (bytes_len $3) $2) 0 1000000000):
+  (if (>= $2 (bytes_len $3)) true (if (== (@f_low (@x_at $0 (+ $1 $2))) (@f_low (@x_at $3 $2))) (@f_here $0 $1 (+ $2 1) $3) false))
+; Where $3 stands in $0 between $1 and $2, or -1
+fn f_in(Bytes I I Bytes)->I ~ (clamp (- $2 $1) 0 1000000000):
+  (if (> (+ $1 (bytes_len $3)) $2) -1 (if (@f_here $0 $1 0 $3) $1 (@f_in $0 (+ $1 1) $2 $3)))
+; The same for a name, which nothing goes on after
+fn f_uses(Bytes I I Bytes)->B ~ (clamp (- $2 $1) 0 1000000000):
+  (let ((p (@f_in $0 $1 $2 $3))) (if (< p $1) false (if (! (@f_letter (@x_at $0 (+ p (bytes_len $3))))) true (@f_uses $0 (+ p 1) $2 $3))))
+fn f_name_end(Bytes I)->I ~ (clamp (- (bytes_len $0) $1) 0 1000000000):(if (>= $1 (bytes_len $0)) $1 (if (@f_letter (@x_at $0 $1)) (@f_name_end $0 (+ $1 1)) $1))
+; Letters of the word that starts a declaration at $1, with the blank, or 0
+fn f_word(Bytes I)->I:
+  (case (@x_at $0 $1)
+    (102 (if (@mk_has $0 $1 (str_to_bytes "fn ")) 3 0)) (112 (if (@mk_has $0 $1 (str_to_bytes "packed ")) 7 0)) (97 (if (@mk_has $0 $1 (str_to_bytes "adt ")) 4 0))
+    (116 (if (@mk_has $0 $1 (str_to_bytes "test ")) 5 (if (@mk_has $0 $1 (str_to_bytes "type ")) 5 0))) (_ 0))
+; End of the declaration that goes on at $1, the start of a line
+fn f_end(Bytes I)->I ~ (clamp (- (bytes_len $0) $1) 0 1000000000):
+  (if (>= $1 (bytes_len $0)) (bytes_len $0) (if (@f_goes (@x_at $0 $1)) (@f_end $0 (+ (@mk_eol $0 $1) 1)) $1))
+fn f_goes(I)->B:(| (== $0 32) (| (== $0 10) (| (== $0 9) (== $0 41))))
+; End of the head of the declaration: the colon outside of all brackets, or the end $2. $3 = brackets that are open
+fn f_head(Bytes I I I)->I ~ (clamp (- $2 $1) 0 1000000000):
+  (if (>= $1 $2) $2
+    (case (@x_at $0 $1)
+      (34 (let ((e (@js_str $0 (+ $1 1)))) (if (> e $1) (@f_head $0 e $2 $3) $2)))
+      ((40 91 123) (@f_head $0 (+ $1 1) $2 (+ $3 1)))
+      ((41 93 125) (@f_head $0 (+ $1 1) $2 (- $3 1)))
+      (58 (if (<= $3 0) $1 (@f_head $0 (+ $1 1) $2 $3)))
+      (_ (@f_head $0 (+ $1 1) $2 $3))))
+fn f_src({S Bytes} Fi)->Bytes:(@x_f $0 (.0 $1))
+fn f_text({S Bytes} Fi)->Bytes:(@mk_strip (@x_sl (@f_src $0 $1) (.2 $1) (.3 $1)))
+fn f_heading({S Bytes} Fi)->Bytes:(let ((s (@f_src $0 $1)) (e (@f_head s (.2 $1) (.3 $1) 0))) (@mk_strip (@x_sl s (.2 $1) (if (> (- e (.2 $1)) 600) (+ (.2 $1) 600) e))))
+fn f_name({S Bytes} Fi)->Bytes:(let ((s (@f_src $0 $1)) (a (+ (.2 $1) (@f_word s (.2 $1))))) (@x_sl s a (@f_name_end s a)))
+fn f_about({S Bytes} Fi I)->Bytes:(let ((s (@f_src $0 $1)) (t (@mk_strip (@x_sl s (.1 $1) (.2 $1))))) (if (> (bytes_len t) $2) (@x_sl t 0 $2) t))
+; Without blanks and line ends
+fn f_bare(Bytes)->Bytes:(@x_join (fold (range 0 (bytes_len $0)) (list Bytes) @f_bare_step $0))
+fn f_bare_step([Bytes] I Bytes)->[Bytes]:(if (@mk_blank (@x_at $2 $1)) $0 (list_push $0 (@x_sl $2 $1 (+ $1 1))))
+fn f_words(Bytes I [Bytes])->[Bytes] ~ (clamp (- (bytes_len $0) $1) 0 1000000000):
+  (let ((a (@mk_from $0 $1)) (e (@f_blank $0 a))) (if (| (>= a (bytes_len $0)) (<= e $1)) $2 (@f_words $0 e (list_push $2 (@x_sl $0 a e)))))
+fn f_blank(Bytes I)->I ~ (clamp (- (bytes_len $0) $1) 0 1000000000):(if (>= $1 (bytes_len $0)) $1 (if (@mk_blank (@x_at $0 $1)) $1 (@f_blank $0 (+ $1 1))))
+
+; The declarations of source $1, whose name is $0, behind $4. $2 = the start of a line, $3 = that of the comment above it, or $2
+fn f_items(S Bytes I I [Fi])->[Fi] ~ (clamp (- (bytes_len $1) $2) 0 1000000000):
+  (if (>= $2 (bytes_len $1)) $4
+    (let ((n (+ (@mk_eol $1 $2) 1)))
+      (if (== (@x_at $1 $2) 59) (@f_items $0 $1 n $3 $4)
+        (if (== (@f_word $1 $2) 0) (@f_items $0 $1 n n $4)
+          (let ((e (@f_end $1 n))) (if (<= e $2) $4 (@f_items $0 $1 e e (list_push $4 (tup $0 $3 $2 e)))))))))
+fn f_is(Bytes)->B:(let ((n (bytes_len $0))) (== (@x_sl $0 (- n 4) n) (str_to_bytes ".bfc")))
+fn f_file([Fi] S {S Bytes} Bytes)->[Fi]:(if (& (@f_is (str_to_bytes $1)) (@mk_has (str_to_bytes $1) 0 $3)) (@f_items $1 (@x_f $2 $1) 0 0 $0) $0)
+fn f_all({S Bytes} Bytes)->[Fi]:(fold (map_keys $0) (list Fi) @f_file $0 $1)
+
+; --- find --------------------------------------------------------------------------------------------
+; How well word $1 fits what $3 is in source $2: 8 in its name, 4 in its head, 2 in its comment, 1 in its body. Every word has to. A test counts a quarter.
+fn f_score(I Bytes Bytes Fi)->I:
+  (if (< $0 0) $0
+    (let ((s $2) (a (+ (.2 $3) (@f_word s (.2 $3)))) (h (@f_head s (.2 $3) (.3 $3) 0)))
+      (if (>= (@f_in s a (@f_name_end s a) $1) 0) (+ $0 8) (if (>= (@f_in s a h $1) 0) (+ $0 4) (if (>= (@f_in s (.1 $3) (.2 $3) $1) 0) (+ $0 2) (if (>= (@f_in s h (.3 $3) $1) 0) (+ $0 1) -1))))))
+fn f_fits(Fi {S Bytes} Fq)->I:
+  (let ((s (@f_src $1 $0)) (a (+ (.2 $0) (@f_word s (.2 $0)))) (e (.3 $0)))
+    (if (if (== (bytes_len (.5 $2)) 0) false (< (@f_in s a (@f_name_end s a) (.5 $2)) 0)) -1
+      (if (if (== (bytes_len (.2 $2)) 0) false (! (@f_uses s (.2 $0) e (bytes_concat (str_to_bytes "@") (.2 $2))))) -1
+        (let ((h (@f_heading $1 $0)) (f (@f_in h 0 (bytes_len h) (str_to_bytes " eff("))))
+          (if (if (== (bytes_len (.3 $2)) 0) false (if (== (.3 $2) (str_to_bytes "none")) (| (>= f 0) (!= (@x_at h 0) 102)) (if (< f 0) true (< (@f_in h f (bytes_len h) (.3 $2)) 0)))) -1
+            (if (if (== (bytes_len (.1 $2)) 0) false (let ((t (@f_bare h))) (< (@f_in t 0 (bytes_len t) (.1 $2)) 0))) -1
+              (let ((n (fold (.0 $2) 0 @f_score s $0))) (if (== (@f_word s (.2 $0)) 5) (if (== (@x_at s (+ (.2 $0) 1)) 101) (if (< n 0) n (/ n 4)) n) n))))))))
+type Fa = (* [Fh] I)
+fn f_find_step(Fa Fi {S Bytes} Fq)->Fa:(let ((n (@f_fits $1 $2 $3))) (if (< n 0) $0 (tup (@f_put (.0 $0) (tup n $1)) (+ (.1 $0) 1))))
+; Among the best twelve, best first; of two that fit as well the shorter one
+fn f_put([Fh] Fh)->[Fh]:
+  (if (if (>= (list_len $0) 12) (! (@f_before $1 (get_or $0 11 $1))) false) $0
+    (let ((r (fold $0 (tup (list Fh) false) @f_put_step $1)) (l (if (.1 r) (.0 r) (list_push (.0 r) $1)))) (if (> (list_len l) 12) (fold (range 0 12) (list Fh) @f_first l) l)))
+fn f_before(Fh Fh)->B:(if (!= (.0 $0) (.0 $1)) (> (.0 $0) (.0 $1)) (< (@f_size (.1 $0)) (@f_size (.1 $1))))
+fn f_size(Fi)->I:(- (.3 $0) (.2 $0))
+fn f_put_step((* [Fh] B) Fh Fh)->(* [Fh] B):(if (if (.1 $0) false (@f_before $2 $1)) (tup (list_push (list_push (.0 $0) $2) $1) true) (tup (list_push (.0 $0) $1) (.1 $0)))
+fn f_first([Fh] I [Fh])->[Fh]:(match (list_get $2 $1) ((_) $0) ((h) (list_push $0 h)))
+fn f_said([S] Fh {S Bytes})->[S]:(list_push $0 (@f_one (.1 $1) $2 true))
+fn f_one(Fi {S Bytes} B)->S:
+  (let ((t (@f_text $1 $0)) (c (@f_about $1 $0 200)))
+    (@x_cat (list S "{\"name\":" (@json_str (@x_txt (@f_name $1 $0))) ",\"module\":" (@json_str (.0 $0)) ",\"head\":" (@json_str (@x_txt (@f_heading $1 $0))) ",\"id\":\"" (@sha256_hex t) "\""
+      (if $2 (@x_cat (list S ",\"bytes\":" (i64_to_str (bytes_len t)) (if (== (bytes_len c) 0) "" (@x_cat (list S ",\"about\":" (@json_str (@x_txt c))))))) "") "}")))
+fn f_find({S Bytes})->Bytes:
+  (let ((q (tup (@f_words (@x_f $0 "q.text") 0 (list Bytes)) (@f_bare (@x_f $0 "q.type")) (@x_f $0 "q.uses") (@x_f $0 "q.effects") (@x_f $0 "q.module") (@x_f $0 "q.name")))
+        (r (fold (@f_all $0 (.4 q)) (tup (list Fh) 0) @f_find_step $0 q)))
+    (str_to_bytes (@x_cat (list S "{\"found\":[" (@x_sep (fold (.0 r) (list S) @f_said $0)) "],\"of\":" (i64_to_str (.1 r)) "}"))))
+
+; --- show --------------------------------------------------------------------------------------------
+; The names that $0 uses from $1 on, outside of texts and comments
+fn f_used(Bytes I {S I})->{S I} ~ (clamp (- (bytes_len $0) $1) 0 1000000000):
+  (if (>= $1 (bytes_len $0)) $2
+    (case (@x_at $0 $1)
+      (34 (let ((e (@js_str $0 (+ $1 1)))) (if (> e $1) (@f_used $0 e $2) $2)))
+      (59 (let ((e (@mk_eol $0 $1))) (if (> e $1) (@f_used $0 e $2) $2)))
+      (64 (let ((e (@f_name_end $0 (+ $1 1)))) (if (> e $1) (@f_used $0 e (map_put $2 (@x_txt (@x_sl $0 (+ $1 1) e)) 1)) $2)))
+      (_ (@f_used $0 (+ $1 1) $2))))
+; How close file $1 is to $0: 3 the same, 2 in the same folder, 1 another one
+fn f_dir(Bytes I)->I ~ (clamp $1 0 1000000000):(if (<= $1 0) 0 (if (== (@x_at $0 (- $1 1)) 47) $1 (@f_dir $0 (- $1 1))))
+fn f_near(S S)->I:(if (== $0 $1) 3 (let ((a (str_to_bytes $0)) (b (str_to_bytes $1)) (d (@f_dir a (bytes_len a)))) (if (== (@x_sl a 0 d) (@x_sl b 0 (@f_dir b (bytes_len b)))) 2 1)))
+fn f_known({S Fh} Fi {S Bytes} {S I} S)->{S Fh}:
+  (let ((n (@x_txt (@f_name $2 $1))))
+    (if (== (get_or $3 n 0) 0) $0 (let ((k (@f_near $4 (.0 $1)))) (if (> k (.0 (get_or $0 n (tup 0 $1)))) (map_put $0 n (tup k $1)) $0))))
+fn f_users([Fi] Fi {S Bytes} Bytes)->[Fi]:(if (>= (list_len $0) 40) $0 (if (@f_uses (@f_src $2 $1) (.2 $1) (.3 $1) $3) (list_push $0 $1) $0))
+fn f_user([S] Fi {S Bytes})->[S]:(list_push $0 (@x_cat (list S "{\"name\":" (@json_str (@x_txt (@f_name $2 $1))) ",\"module\":" (@json_str (.0 $1)) "}")))
+fn f_is_it([Fi] Fi {S Bytes} Bytes)->[Fi]:(if (& (== (list_len $0) 0) (== (@f_name $2 $1) $3)) (list_push $0 $1) $0)
+fn f_use([S] S {S Fh} {S Bytes})->[S]:(match (map_get $2 $1) ((_) $0) ((h) (list_push $0 (@f_one (.1 h) $3 false))))
+; $0, the text of an object, without the bracket at its end
+fn f_open(S)->S:(let ((b (str_to_bytes $0))) (@x_txt (@x_sl b 0 (- (bytes_len b) 1))))
+fn f_show({S Bytes})->(+ S Bytes):
+  (let ((n (@x_f $0 "q.name")) (l (@f_all $0 (@x_f $0 "q.module"))) (all (@f_all $0 b"")))
+    (match (list_get (fold l (list Fi) @f_is_it $0 n) 0)
+      ((_) (err (@x_cat (list S "{\"code\":\"E_UNKNOWN_NAME\",\"message\":\"there is no such declaration\",\"declarations\":" (i64_to_str (list_len l)) "}"))))
+      ((f) (let ((t (@f_text $0 f)) (u (@f_used t 0 (map_new S I))) (k (fold all (map_new S Fh) @f_known $0 u (.0 f))) (by (fold all (list Fi) @f_users $0 (bytes_concat (str_to_bytes "@") n))) (o (@f_one f $0 false)))
+        (ok (str_to_bytes (@x_cat (list S (@f_open o) ",\"source\":" (@json_str (@x_txt (if (> (bytes_len t) 32768) (@x_sl t 0 32768) t))) ",\"bytes\":" (i64_to_str (bytes_len t)) ",\"about\":" (@json_str (@x_txt (@f_about $0 f 4000)))
+          ",\"uses\":[" (@x_sep (fold (map_keys u) (list S) @f_use k $0)) "],\"used_by\":[" (@x_sep (fold by (list S) @f_user $0)) "]}"))))))))

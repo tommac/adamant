@@ -15,7 +15,7 @@
 ; table counts as held by the maker while the task that has it is live.
 ; ============================================================================
 fn lin(Os)->Bytes:(.8 $0)
-fn wlin(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0) $1 (.9 $0) (.10 $0) (.11 $0))
+fn wlin(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0) $1 (.9 $0) (.10 $0) (.11 $0) (.12 $0))
 ; Can a table have this many bytes?
 fn lin_size(I)->B:(if (| (< $0 0) (> $0 40960)) false (== (% $0 640) 0))
 ; Place of task $1 in table $0 from $2 on, ended or not, or -1. A number is there once at most.
@@ -126,6 +126,11 @@ fn lin_held(Os I Bytes Bytes Bytes)->Os:
   (let ((t (@lin $0)) (o (@lin_at t $1 0)) (h (@cost 0 0 0 (@ld64 $4 24) (@ld64 $4 32) 0)) (s (@cost (@ld64 $4 0) (@ld64 $4 8) (@ld64 $4 16) 0 0 (@ld64 $4 40))))
     (if (< o 0) $0
       (@wlin $0 (@row_put t o 128 (@j (list Bytes (@jrn_link $2 (@sl t (w+ o 128) (w+ o 160)) $3) (@six 0 (@sl t (w+ o 160) (w+ o 208)) $4) (@six 2 (@sl t (w+ o 208) (w+ o 256)) s) (@six 2 (@sl t (w+ o 256) (w+ o 304)) h)))))))
+; The same for time that was paid for and not used: what the entry $3 tells of, $4 steps, comes back.
+fn lin_back(Os I Bytes Bytes Bytes)->Os:
+  (let ((t (@lin $0)) (o (@lin_at t $1 0)) (r (@hold_rest (@ld64 t (w+ o 248)) (@ld64 $4 40))))
+    (if (| (< o 0) (< r 0)) $0
+      (@wlin $0 (@row_put t o 128 (@j (list Bytes (@jrn_link $2 (@sl t (w+ o 128) (w+ o 160)) $3) (@six 1 (@sl t (w+ o 160) (w+ o 208)) $4) (@sl t (w+ o 208) (w+ o 248)) (@st64 r)))))))
 ; Row that gets what the task in row $2 of table $0 had, when $1 ends (1: all): that of the maker, who is live, or else of its root.
 fn lin_heir(Bytes I I)->I:
   (let ((m (if (== $1 1) 1 (@ld64 $0 (w+ (@lin_row $0 $1 0) 8))))) (@lin_row $0 (if (== m 1) (@ld64 $0 (w+ $2 16)) m) 0))

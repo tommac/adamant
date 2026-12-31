@@ -101,7 +101,7 @@ fn st_place([Bytes] Bytes)->I:
   (let ((d (@sl $1 144 176))) (if (== (@sl (@li_b $0 0) 224 256) d) 0 (if (== (@sl (@li_b $0 1) 224 256) d) 1 -1)))
 ; The ring as the kernel numbers it: volume $1, which head $0 names, and nothing in the other place
 fn st_ring(Bytes Bytes)->[Bytes]:(if (== (band (@ld64 $0 40) 1) 0) (list Bytes $1 b"") (list Bytes b"" $1))
-fn with_disk(Os [Bytes])->Os:(tup (.0 $0) (.1 $0) (.2 $0) $1 (.4 $0) (.5 $0) (.6 $0) (.7 $0) (.8 $0) (.9 $0) (.10 $0) (.11 $0))
+fn with_disk(Os [Bytes])->Os:(tup (.0 $0) (.1 $0) (.2 $0) $1 (.4 $0) (.5 $0) (.6 $0) (.7 $0) (.8 $0) (.9 $0) (.10 $0) (.11 $0) (.12 $0))
 fn st_image([Bytes] Bytes)->Bytes:(@disk_image (@with_disk (@blank) (list_push $0 $1)))
 
 ; Volume $1 at place $0. As long as no head tells which volumes count ($2), its first block comes last: a power cut in the first write of a new machine

@@ -12,6 +12,7 @@
 ;   7 MCP body   8 edited path   9 edited content   10 page status   11 MCP auth ("0" = none)
 ; A page forgets its state when it is loaded again, and with it which numbers it has given to orders, so it places none.
 fn keeps_orders()->B:false
+fn has_bench()->B:false
 ; What the arguments of a tool are checked against, and the lists for the owner and seals, for nobody, and without TLS
 fn entry_of(I)->Bytes:(@tool_entry (@tools_all) $0 10)
 fn tools_all()->Bytes:(@t_mcp_tools_res)

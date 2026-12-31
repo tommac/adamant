@@ -322,6 +322,7 @@ fn tool_id(Bytes)->I:
   (let ((t (if (& (== (@at $0 0) 97) (== (@at $0 7) 95)) (@from $0 8)
              (if (& (== (@at $0 0) 98) (== (@at $0 6) 95)) (@from $0 7) b""))))
     (if (== t (@s "task")) 60
+    (if (== t (@s "code")) 61
     (if (== t (@t_tsuf_status)) 5
     (if (== t (@t_tsuf_list)) 6
     (if (== t (@t_tsuf_get)) 7
@@ -346,7 +347,7 @@ fn tool_id(Bytes)->I:
     (if (== t (@t_tsuf_plumb)) 24
     (if (== t (@t_tsuf_kv_scan)) 25
     (if (== t (@t_tsuf_tls_cert)) 26
-    (if (| (== t (@t_tsuf_about)) (| (== t (@t_tsuf_info)) (== t (@t_tsuf_docs)))) 27 0)))))))))))))))))))))))))))
+    (if (| (== t (@t_tsuf_about)) (| (== t (@t_tsuf_info)) (== t (@t_tsuf_docs)))) 27 0))))))))))))))))))))))))))))
 ; The catalog of tools $1, {"tools":[...]}, with the entries that the caller may use at all (tool_listed).
 ; $2 = where an entry starts, $3 = what is kept so far.
 fn tools_kept(Os Bytes I Bytes)->Bytes ~ (clamp (- (bytes_len $1) $2) 0 4611686018427387904):
@@ -840,6 +841,7 @@ fn tool_more(Os I Bytes B Au)->Tr ? (& (== (@may $1 $4) 200) (== (@may_if 32 $3 
     (18 (@t_fw $0 $2 $3 $1 $4))
     (39 (@t_edit $0 $2 $3 $1 $4))
     (60 (@no_papers $0))
+    (61 (@no_bench $0))
     (_ (@tool_sys $0 $1 $2 $3 $4)))
 fn tool_sys(Os I Bytes B Au)->Tr ? (& (== (@may $1 $4) 200) (== (@may_if 32 $3 $4) 200)):
   (case $1
@@ -877,7 +879,7 @@ fn tool_call(Os I Bytes Au)->Tr ? (== (@may $1 $3) 200):
         (let ((z (@az_if $0 32 f $3))) (if (!= (.1 z) 200) z (@tool (if (| f (@needs $1 $2)) (@tasks_over (.0 z)) (.0 z)) $1 $2 f $3))))))
 ; Can row $0 with arguments $1 make something last by itself? Then what ended tasks had is given back first.
 fn needs(I Bytes)->B:
-  (case $0 ((11 13 14 16 20 36 37) true)
+  (case $0 ((11 13 14 16 20 36 37 61) true)
     (35 (let ((n (.1 (@jstr $1 (@t_jkey_op) 24)))) (! (| (== n (@s "list_caps")) (== n (@s "journal"))))))
     (33 (== (.1 (@jstr $1 (@t_jkey_op) 24)) (@s "order")))
     (60 (let ((n (.1 (@jstr $1 (@t_jkey_op) 24)))) (! (| (| (== n (@s "resume")) (== n (@s "events"))) (| (== n (@s "changes")) (== n (@s "check")))))))

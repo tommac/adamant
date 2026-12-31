@@ -30,7 +30,7 @@ if str(ROOT / "tools") not in sys.path:
 KERNEL = """kernel/core kernel/capabilities kernel/tasks kernel/supervisor kernel/plan9_ns fs/merkle_cow fs/snapshots db/kv_store crypto/sha2
 crypto/x25519_ed25519 crypto/chacha20_poly1305 crypto/tls13 net/firewall services/beacon/server services/runtime/app_vm services/mcp/control_plane""".split()
 SHARED = """wasm/lib wasm/crypto wasm/x509 wasm/text wasm/authority wasm/hal wasm/ledger wasm/journal wasm/json wasm/tools wasm/lineage wasm/orders wasm/papers
-wasm/branches wasm/handoff wasm/record wasm/catalog wasm/http""".split()
+wasm/branches wasm/code wasm/handoff wasm/record wasm/catalog wasm/http""".split()
 OWN = "bare/docs bare/text bare/site bare/tools bare/store bare/machine bare/main".split()
 SOURCES = [f"{m}.bfc" for m in KERNEL + SHARED + OWN]
 TESTS = ("wasm/tests/units.bfc", "tests/bare/units.bfc")

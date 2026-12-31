@@ -5,6 +5,7 @@
 ;   text     what has to be true in the end                      checks  up to 16 calls whose answers decide: tool, arguments, status, has, lacks
 ;   inputs   up to 16 names for what the work depends on: name, at (/web/... or /kv/...), and sha256 or version when it is pinned; type, unit, origin,
 ;            place and class are kept and shown as the maker wrote them          effects, risk, evidence   the maker's words
+;   code     what a BAIFAI module of the task has to be (code.bfc), at most 65536 bytes more
 ; What an agent writes about its own work is shown as a claim. The rest of an answer is what the machine has seen itself.
 ; ============================================================================
 
@@ -45,9 +46,9 @@ fn inputs_ok(Bytes I I [Bytes])->B ~ (clamp (- (bytes_len $0) $1) 0 461168601842
       (if (| (<= n $1) (! (@input_ok x))) false
         (let ((nm (.1 (@jstr x (@t_jkey_name) 48)))) (if (@named nm $3 0) false (@inputs_ok $0 n (+ $2 1) (list_push $3 nm)))))))
 fn goal_ok(Bytes)->B:
-  (if (| (> (bytes_len $0) 4096) (! (@only_has $0 "{\"text\":0,\"checks\":0,\"inputs\":0,\"effects\":0,\"risk\":0,\"evidence\":0}"))) false
-    (let ((t (@jstr $0 (@s "\"text\"") 2000)) (c (@arr_at $0 "checks")) (i (@arr_at $0 "inputs")))
-      (if (| (!= (.0 t) 1) (| (== (bytes_len (.1 t)) 0) (| (== c -2) (== i -2)))) false
+  (if (! (@only_has $0 "{\"text\":0,\"checks\":0,\"inputs\":0,\"effects\":0,\"risk\":0,\"evidence\":0,\"code\":0}")) false
+    (let ((t (@jstr $0 (@s "\"text\"") 2000)) (c (@arr_at $0 "checks")) (i (@arr_at $0 "inputs")) (k (@jobj $0 (@s "\"code\""))) (m (if (== (.0 k) 1) (bytes_len (.1 k)) 0)))
+      (if (| (| (> (w- (bytes_len $0) m) 4096) (if (== (.0 k) 0) false (if (== (.0 k) 1) (| (! (@has_bench)) (! (@spec_ok (.1 k)))) true))) (| (!= (.0 t) 1) (| (== (bytes_len (.1 t)) 0) (| (== c -2) (== i -2))))) false
         (if (@checks_ok $0 c 0) (@inputs_ok $0 i 0 (list_new Bytes)) false))))
 fn goal_cost(Os Bytes)->Bytes:(@cost 0 (@writes $0) (bytes_len $1) 0 0 0)
 ; Goal $2 for task $1, in place of the one that it has. $3 = row
@@ -58,7 +59,7 @@ fn goal_set(Os I Bytes I Au)->Os ? (& (@feeds $4 $1 (@lin $0)) (@pays $0 (.2 $4)
 fn goal_give(Os I Bytes I Au)->(* Os B) ? (@goals $3 $4):
   (if (& (@feeds $4 $1 (@lin $0)) (@pays $0 (.2 $4) (@goal_cost $0 $2))) (tup (@goal_set $0 $1 $2 $3 $4) true) (tup $0 false))
 fn no_goal(Os)->Tr:
-  (@flaw $0 400 "not_a_goal" (@s "goal") b"" b"" "after_repair" "goal is an object of at most 4096 bytes with text, and perhaps checks (up to 16 of tool, arguments, status, has, lacks, with tools that a branch can use and without commit), inputs (up to 16 of name, at, sha256, version for a record, type, unit, origin, place, class, each name once), effects, risk, evidence")
+  (@flaw $0 400 "not_a_goal" (@s "goal") b"" b"" "after_repair" "goal is an object of at most 4096 bytes with text, and perhaps checks (up to 16 of tool, arguments, status, has, lacks, with tools that a branch can use and without commit), inputs (up to 16 of name, at, sha256, version for a record, type, unit, origin, place, class, each name once), effects, risk, evidence, and on the image code: module, must, and perhaps open, cases, hidden, steps, ms, or only module when that one was accepted before")
 fn t_goal(Os I Bytes I Au)->Tr ? (@allowed 60 $3 $4):
   (let ((g (@jobj $2 (@s "\"goal\""))))
     (if (! (@feeds $4 $1 (@lin $0))) (@no_task $0 $1)
@@ -68,7 +69,7 @@ fn t_goal(Os I Bytes I Au)->Tr ? (@allowed 60 $3 $4):
             (@ok o (@j (list Bytes (@s "{\"ok\":true,\"task\":") (@dec $1) (@s ",\"goal\":") (@goal_json o $1) (@s "}")))))))))
 fn goal_json(Os I)->Bytes:
   (let ((o (@pap_at (@paps $0) $1 1 0)))
-    (if (< o 0) (@s "null") (@j (list Bytes (@s "{\"version\":") (@dec (@pap_num (@paps $0) o 0)) (@s ",\"sha256\":\"") (@hexb (@goal_sha $0 $1)) (@s "\",\"is\":") (@goal_of $0 $1) (@s "}")))))
+    (if (< o 0) (@s "null") (@j (list Bytes (@s "{\"version\":") (@dec (@pap_num (@paps $0) o 0)) (@s ",\"sha256\":\"") (@hexb (@goal_sha $0 $1)) (@s "\",\"is\":") (@goal_shown (@goal_of $0 $1)) (@s "}")))))
 fn no_task(Os I)->Tr:(@flaw $0 404 "no_such_task" (@named_task $1) b"" b"" "never" "principal is the number of a live seal that was made from yours; leave it out for your own")
 
 ; --- what a task may read of its inputs ------------------------------------------------------------------
@@ -108,9 +109,10 @@ fn checks_l(Os Bytes I B Bytes)->(* B Bytes) ~ (clamp (- (bytes_len $1) $2) 0 46
       (if (<= n $2) (tup false $4) (@checks_l (.0 r) $1 n (if $3 (.1 r) false) (@j (list Bytes $4 (@opt (> (bytes_len $4) 0) b"2c") (.2 r)))))))
 ; What the checks of the goal of branch $1 say about it as it is, and whether the inputs that the goal pins are still those: (all passed, JSON)
 fn checked(Os I Au)->(* B Bytes) ? (@tends $0 $1 $2):
-  (let ((g (@goal_of $0 $1)) (w (@br_view $0 $1 (@br_items $0 $1) $2)) (in (.2 (@pins_l (@br_view $0 $1 b"" $2) g (@arr_at g "inputs") b"" b"" 0))))
+  (let ((g (@goal_of $0 $1)) (w (@br_view $0 $1 (@br_items $0 $1) $2)) (cs (@code_state $0 $1 $2)) (in (.2 (@pins_l (@br_view $0 $1 b"" $2) g (@arr_at g "inputs") b"" b"" 0))))
     (if (| (== (bytes_len (.1 w)) 0) (! (@br_now $0 $1))) (tup false b"")
-      (@checks_l w g (@arr_at g "checks") (== in 0) (if (== in 0) b"" (@j (list Bytes (@s "{\"inputs_changed\":") (@dec in) (@s ",\"passed\":false}")))))))
+      (@checks_l w g (@arr_at g "checks") (& (== in 0) (< (.0 cs) 2))
+        (@j (list Bytes (@opt (!= in 0) (@j (list Bytes (@s "{\"inputs_changed\":") (@dec in) (@s ",\"passed\":false}")))) (@opt (if (!= in 0) (> (bytes_len (.1 cs)) 0) false) b"2c") (.1 cs))))))
 fn meets(Os I Au)->B:(if (@tends $0 $1 $2) (.0 (@checked $0 $1 $2)) false)
 ; The digest of all that an adoption relies on: goal, changes, generation, version, program, and what the checks answered.
 fn accept_sha(Os I Bytes)->Bytes:
@@ -118,9 +120,9 @@ fn accept_sha(Os I Bytes)->Bytes:
 fn t_check(Os I Au)->Tr ? (@tends $0 $1 $2):
   (if (! (@br_is $0 $1)) (@no_branch $0 $1)
     (if (! (@br_now $0 $1)) (@br_moved $0 $1)
-      (let ((c (@checked $0 $1 $2)))
-        (@ok $0 (@j (list Bytes (@s "{\"ok\":true,\"passed\":") (@tf (if (.0 c) 1 0)) (@s ",\"branch\":") (@br_head $0 $1) (@s ",\"goal_sha256\":\"") (@hexb (@goal_sha $0 $1)) (@s "\",\"checks\":[") (.1 c)
-          (@s "],\"acceptance\":\"") (@hexb (@accept_sha $0 $1 (.1 c))) (@s "\"}")))))))
+      (let ((z (@code_ask $0 $1 $2)) (c (@checked $0 $1 $2)))
+        (if (!= (.1 z) 200) (@job_wait (.0 z) (.1 z)) (@ok $0 (@j (list Bytes (@s "{\"ok\":true,\"passed\":") (@tf (if (.0 c) 1 0)) (@s ",\"branch\":") (@br_head $0 $1) (@s ",\"goal_sha256\":\"") (@hexb (@goal_sha $0 $1)) (@s "\",\"checks\":[") (.1 c)
+          (@s "],\"acceptance\":\"") (@hexb (@accept_sha $0 $1 (.1 c))) (@s "\"}"))))))))
 
 ; --- adoption -----------------------------------------------------------------------------------------
 ; Can caller $4 adopt branch $1 as version $2 of generation $3?
@@ -143,22 +145,26 @@ fn adopt_rec(Os Bytes Bytes Au)->(* Os B):
     (let ((t (@kv_tx $0 $1 $2 0 0 16 $3))) (tup (.0 t) (@is2xx (.1 t)))) (tup $0 false))
 ; What branch $1 changes in the live volume of $0, with the event $2: (state, did all of it fit?). Nothing of it is stored yet.
 fn adopt_put(Os I Bytes Au)->(* Os B):
-  (let ((its (@br_items $0 $1)) (rs (@adopt_recs $0 (@it_kind its 2 0 b"") 0 $3)) (v (@its_put (.1 (.0 rs)) (@it_kind its 1 0 b"") 0 -1)))
+  (let ((its (@br_items $0 $1)) (rs (@adopt_recs $0 (@it_kind its 2 0 b"") 0 $3)) (v (@its_put (.1 (.0 rs)) (bytes_concat (@it_kind its 1 0 b"") (@adopt_code $0 $1 $3)) 0 -1)))
     (if (| (! (.1 rs)) (== (bytes_len v) 0)) (tup (@why_not $0 (.0 rs)) false) (tup (@aud_ring (@wlive (.0 rs) v) $2 200) true)))
 ; Publish branch $1 in one commit, end its task, and leave a receipt. $2 = version, $3 = generation, $4 = row of the commit
 fn adopt_do(Os I I I I Au)->Tr
   ? (& (@allowed 11 $4 $5) (& (@adoptable $0 $1 $2 $3 $5) (& (== (@barred (@br_items $0 $1) 0 $0 $5) -1) (& (@tends $0 $1 $5) (@meets $0 $1 $5))))):
   (let ((w (@adopt_put $0 $1 (@adopt_text $1 $2) $5)))
-    (if (.1 w) (@adopt_store $0 (.0 w) $1 (@receipt_of $0 $1 (.2 $5) $5) $4 $5) (@br_full (.0 w) $1)))
-; Store what adopt_put made of state $0. $2 = branch, $3 = its receipt but for the generation that the commit makes, $4 = row of the commit
-fn adopt_store(Os Os I Bytes I Au)->Tr ? (@allowed 11 $4 $5):
+    (if (.1 w) (@adopt_store $0 (.0 w) $1 (@receipt_of $0 $1 (.2 $5) $5) $4 $5 (@adopt_accs $0 $1 $5)) (@br_full (.0 w) $1)))
+; Store what adopt_put made of state $0. $2 = branch, $3 = its receipt but for the generation that the commit makes, $4 = row of the commit, $6 = records of its modules
+fn adopt_store(Os Os I Bytes I Au Bytes)->Tr ? (@allowed 11 $4 $5):
   (let ((c (@commit $1 (@settled $1) $4 $5)))
     (if (!= (.1 c) 1) (@commit_failed (@why_not $0 (.0 c)) "task:adopt")
-      (@adopt_end (.0 c) $2 (@put $3 48 (@st64 (@r (.0 c) 288))) $5)))
+      (@adopt_end (.0 c) $2 (@put $3 48 (@st64 (@r (.0 c) 288))) $5 $6)))
+; The modules of branch $1 as the workbench has compiled them, and the records about them
+fn adopt_code(Os I Au)->Bytes:(if (@tends $0 $1 $2) (@code_items (.2 (@code_state $0 $1 $2)) 0 b"") b"")
+fn adopt_accs(Os I Au)->Bytes ? (@tends $0 $1 $2):
+  (@code_recs $0 (.1 (@br_view $0 $1 (@br_items $0 $1) $2)) $1 (.2 (@code_state $0 $1 $2)) 0 (.2 $2) b"")
 fn adopt_text(I I)->Bytes:(@j (list Bytes (@s "task:adopt ") (@dec $0) (@s " version ") (@dec $1)))
-; State $0, in which branch $1 is published: its task ends, and what it had goes back. $2 = receipt
-fn adopt_end(Os I Bytes Au)->Tr:
-  (let ((d (@jot_free $0 (.2 $3) 60 $1 (bytes_concat (@s "task:adopted ") (@dec $1)))) (e (@lin_after d (.0 (@lin_end (@lin d) $1 (@lin d) 0 0)))) (z (@wpaps e (bytes_concat (@pap_fewer (@paps e)) $2))))
+; State $0, in which branch $1 is published: its task ends, and what it had goes back. $2 = receipt, $4 = records
+fn adopt_end(Os I Bytes Au Bytes)->Tr:
+  (let ((d (@jot_free $0 (.2 $3) 60 $1 (bytes_concat (@s "task:adopted ") (@dec $1)))) (e (@lin_after d (.0 (@lin_end (@lin d) $1 (@lin d) 0 0)))) (z (@wpaps e (bytes_concat (@pap_fewer (@accs_put (@paps e) $4 0)) $2))))
     (@ok z (@receipt_json z (@pap_at (@paps z) $1 4 0) false)))
 fn receipt_of(Os I I Au)->Bytes ? (@tends $0 $1 $3):
   (@pap_new $1 4 $2 (@br_ver $0 $1) (@br_gen $0 $1) 0 (@j (list Bytes (@sha256 (@br_items $0 $1)) (@goal_sha $0 $1) (@accept_sha $0 $1 (.1 (@checked $0 $1 $3))) (@fit (@s (@program_sha)) 64) (@st64 (@uptime $0)) (@it_plans (@br_items $0 $1)))))
@@ -184,8 +190,8 @@ fn adopt_new(Os I I I I Au)->Tr ? (@allowed 11 $4 $5):
     (if (! (@adoptable $0 $1 $2 $3 $5)) (@adopt_why $0 $1 $2 $3 (@adopt_no $0 $1 $2 $3 $5))
       (if (!= (band (@r $0 1000) 511) 0) (@flaw $0 409 "uncommitted_changes" (@s "this session") b"" b"" "after_repair" "There are records, services or settings that nobody has checked with the branch, and adopting would publish them too. adamant_commit them first, then have the branch rebased and checked again. In Parley adamant_rollback without path drops them; on a machine it drops drafts of files only")
         (if (!= at -1) (@flaw $0 403 "more_than_you_may_write" (@it_place (@br_items $0 $1) at) b"" b"" "never" "The branch changes a name that your own seal cannot write. Drop that change with op drop, or ask your maker to adopt")
-          (if (if (@tends $0 $1 $5) (@meets $0 $1 $5) false) (@adopt_do $0 $1 $2 $3 $4 $5)
-            (@flaw $0 409 "checks_failed" (@named_task $1) b"" b"" "after_repair" "op check shows which check failed, or how many inputs are not as the goal pins them. Nothing was published. The maker can replace the goal with op goal"))))))
+          (let ((z (if (@tends $0 $1 $5) (@code_ask $0 $1 $5) (tup $0 200)))) (if (!= (.1 z) 200) (@job_wait (.0 z) (.1 z)) (if (if (@tends $0 $1 $5) (@meets $0 $1 $5) false) (@adopt_do $0 $1 $2 $3 $4 $5)
+            (@flaw $0 409 "checks_failed" (@named_task $1) b"" b"" "after_repair" "op check shows which check failed, or how many inputs are not as the goal pins them. Nothing was published. The maker can replace the goal with op goal"))))))))
 fn adopt_why(Os I I I I)->Tr:
   (case $4
     (409 (@br_moved $0 $1))
@@ -323,11 +329,12 @@ fn t_self(Os I Bytes Bytes I Au)->Tr ? (@allowed 60 $4 $5):
   (if (! (@tends $0 $1 $5)) (@no_task $0 $1)
     (if (== $3 (@s "checkpoint")) (if (@tends $0 (.2 $5) $5) (@t_checkpoint $0 $2 $4 $5) (@no_task $0 $1))
       (if (== $3 (@s "resume")) (@t_resume $0 $1 $5) (if (== $3 (@s "events")) (@t_events $0 $1 $2 $5) (if (== $3 (@s "handoff")) (@t_handoff $0 $1 $4 $5) (@t_branch $0 $1 $2 $3 $5))))))
-; The same behind a decision about row 60 that has been made: $0 = what authz returned. No other tool leads here, so nothing that a branch
+; The same, or adamant_code, behind a decision about row $1 that has been made: $0 = what authz returned. No other tool leads here, so nothing that a branch
 ; or a check calls can do any of this.
-fn t_own(Vr Bytes Au)->Tr ? (== (.1 $0) (@may 60 $2)):
-  (let ((no (@args_refused 60 $1)))
+fn t_own(Vr I Bytes Au)->Tr ? (== (.1 $0) (@may $1 $3)):
+  (let ((no (@args_refused $1 $2)))
     (if (!= (.1 $0) 200) (tup (.0 $0) (.1 $0) (.2 $0))
-      (if (> (bytes_len no) 0) (@bad (.0 $0) no) (@t_work (if (@needs 60 $1) (@tasks_over (.0 $0)) (.0 $0)) $1 60 $2))))
+      (if (> (bytes_len no) 0) (@bad (.0 $0) no)
+        (let ((o (if (@needs $1 $2) (@tasks_over (.0 $0)) (.0 $0)))) (case $1 (60 (@t_work o $2 $1 $3)) (61 (@t_code o $2 $1 $3)) (_ (@args o)))))))
 fn t_branch(Os I Bytes Bytes Au)->Tr ? (@tends $0 $1 $4):
   (if (== $3 (@s "changes")) (@t_changes $0 $1 $4) (if (== $3 (@s "try")) (@t_try $0 $1 $2 $4) (if (== $3 (@s "check")) (@t_check $0 $1 $4) (if (== $3 (@s "rebase")) (@t_rebase $0 $1 $4) (if (== $3 (@s "drop")) (@t_drop $0 $1 $2 $4) (@args $0))))))

@@ -65,7 +65,7 @@ PARLEY_LINK = { $(PARLEY_NATIVE) $(1) $(PARLEY_MAY) $< $(PARLEY_RUNTIME) $@.new 
 # Everything but the front door is the same in Parley and in the program of the image.
 MACHINE_SRC := $(addsuffix .bfc,kernel/core kernel/capabilities kernel/tasks kernel/supervisor kernel/plan9_ns fs/merkle_cow fs/snapshots db/kv_store \
   crypto/sha2 crypto/x25519_ed25519 crypto/chacha20_poly1305 crypto/tls13 net/firewall services/beacon/server services/runtime/app_vm \
-  services/mcp/control_plane wasm/lib wasm/crypto wasm/x509 wasm/text wasm/authority wasm/hal wasm/ledger wasm/journal wasm/json wasm/tools wasm/lineage wasm/orders wasm/papers wasm/branches wasm/handoff wasm/record wasm/catalog)
+  services/mcp/control_plane wasm/lib wasm/crypto wasm/x509 wasm/text wasm/authority wasm/hal wasm/ledger wasm/journal wasm/json wasm/tools wasm/lineage wasm/orders wasm/papers wasm/branches wasm/code wasm/handoff wasm/record wasm/catalog)
 PARLEY_SRC := $(MACHINE_SRC) parley/parley.bfc
 
 parley: $(PARLEY)/parley
@@ -160,8 +160,8 @@ $(BOX)/compact.bf $(BOX)/vm_host.bf $(BOX)/bf2p.bf $(BOX)/verifier.bf: $(BOX)/%.
 	mkdir -p $(BOX)
 	cp $< $(BOX)/$*.bfc
 	$(call BARE_GUEST,$(BOX)/$*.bfc,$@)
-$(BOX)/box.bf: box/main.bfc box/make.bfc $(addprefix $(BOX)/,compiler.bf compact.bf vm_host.bf bf2p.bf verifier.bf merge.bf forge.bf)
-	{ cat box/main.bfc; echo; cat box/make.bfc; } > $(BOX)/box.bfc
+$(BOX)/box.bf: box/main.bfc box/make.bfc box/find.bfc $(addprefix $(BOX)/,compiler.bf compact.bf vm_host.bf bf2p.bf verifier.bf merge.bf forge.bf)
+	{ cat box/main.bfc; echo; cat box/make.bfc; echo; cat box/find.bfc; } > $(BOX)/box.bfc
 	$(call BARE_GUEST,$(BOX)/box.bfc,$@)
 $(BARE)/box.img: $(BOX)/box.bf $(BARE)/native $(BARE)/rt.bf
 	$(BARE)/native --allow fs.read $(BOX)/box.bf $(BARE)/rt.bf $@
@@ -173,9 +173,10 @@ $(BARE)/tuned.img: fs/merkle_cow.bfc wasm/lib.bfc tests/bare/tuned.bfc $(BARE)/n
 	$(call BARE_GUEST,$(BARE)/tuned.bfc,$(BARE)/tuned.bf)
 	$(BARE)/native --plain $(BARE)/tuned.bf $(BARE)/rt.bf $(BARE)/tuned_plain.img
 	$(BARE)/native $(BARE)/tuned.bf $(BARE)/rt.bf $@
-bare-check: $(BARE)/parley.img $(BARE)/adamant.img $(BARE)/units.img $(BARE)/tuned.img $(BARE)/forge.img
+bare-check: $(BARE)/parley.img $(BARE)/adamant.img $(BARE)/units.img $(BARE)/tuned.img $(BARE)/forge.img $(BARE)/box.img
 	"$$PYTHON" -B tests/bare/tuned.py $(BARE)/tuned.img $(BARE)/tuned_plain.img $(BARE)/native $(BARE)/rt.bf $(BARE)/rt.bfc $(BARE)/tuned.bf
 	"$$PYTHON" -B tests/bare/forge.py $(BARE)/forge.img
+	"$$PYTHON" -B tests/bare/box.py $(BARE)/box.img
 	"$$PYTHON" -B tests/bare/signs.py $(BARE)/native $(BARE)/checked.txt $(BARE)/adamant.bf $(BARE)/rt.bf
 	"$$PYTHON" -B tests/bare/transcripts.py $<
 	for t in exhaust late cuts calls; do "$$PYTHON" -B tests/bare/arena.py $< $$t || exit 1; done

@@ -1,6 +1,6 @@
 """BAIFAI's own tools in the image, and what the image was made of.
 
-box/main.bfc and box/make.bfc are one program: BAIFAI's compiler, frontend, prover and interpreters (toolchain/baifai, as they are in the release that
+box/main.bfc, box/make.bfc and box/find.bfc are one program: BAIFAI's compiler, frontend, prover and interpreters (toolchain/baifai, as they are in the release that
 toolchain/lock.json names), its native compiler, and the image maker of forge/. The kernel runs it as a job (hal/arm64/jobs.S). On an image's own sources it makes
 that image again. tools/build.py has it do that, and compares every byte with what the build has made.
 """
@@ -15,7 +15,7 @@ import forge
 ROOT = el0.ROOT
 BAIFAI = tuple(f"toolchain/baifai/{n}" for n in ("compact.bfc", "bf2p.bfc", "verifier.bfc", "vm_host.bfc", "compiler.bf2.json"))
 LINKS = {"compact": (), "vm_host": (), "bf2p": ("compact",), "verifier": ("vm_host",)}     # in this order; each needs what stands behind it
-SOURCES = ("box/main.bfc", "box/make.bfc")
+SOURCES = ("box/main.bfc", "box/make.bfc", "box/find.bfc")
 FROM = ("toolchain/native.bfc", "toolchain/native_rt.bfc", "bare/merge.bfc", "bare/target.bfc", "bare/rt.bfc", *BAIFAI)
 NAME, TOOLS, ARCHIVE = "box.img", "tools.img", "sources.img"      # in a build directory
 

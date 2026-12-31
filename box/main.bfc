@@ -12,13 +12,14 @@
 ;           "last": the module that was accepted before, if there is one. Files whose name ends in .bf: modules that the source may link with !use.
 ;           -> "report" (JSON), and "module" when everything passed: compiled by the guest compiler, with the certificates of its proofs
 ;   run     function "function" of the accepted module "module" on "arguments" (JSON array), at most "steps" -> "result" (JSON), "steps"
+;   find, show   declarations of the sources in the task (find.bfc)        make   the image from its sources (make.bfc)
 ;   compile module "source" -> "module"        wire: the same for the wire form, in which the compiler's own source is kept
 ;
 ; An answer of `check` says what was found about these bytes. It rests on the compiler, prover and interpreters of BAIFAI 2.2.0 (../toolchain), and on this file.
 ; ============================================================================
 fn serve_init()->I:0
 fn serve_line(I Bytes)->(* I [(* S Bytes)] Bytes):
-  (tup 0 (list (* S Bytes)) (match (@x_do (@x_files $1 0 (map_new S Bytes))) ((e) (bytes_concat b"01" (str_to_bytes e))) ((r) (bytes_concat b"00" r))))
+  (tup 0 (list (* S Bytes)) (match (@x_do (@x_files $1 0 (map_new S Bytes))) ((e) (bytes_concat b"01" (str_to_bytes (@as_json e)))) ((r) (bytes_concat b"00" r))))
 fn cli_main([S])->(* I [(* S Bytes)] Bytes Bytes):(tup 2 (list (* S Bytes)) b"" b"")
 
 ; --- files -------------------------------------------------------------------------------------------
@@ -116,7 +117,7 @@ fn policy_part([Bytes] S Bytes)->[Bytes]:(list_push $0 (bytes_concat (@js_get $2
 fn case_run(Bytes Bytes I)->(* B I S):
   (let ((f (@js_name (@js_get $0 "call"))) (a (@js_get $0 "with")) (g (@js_get $0 "gives")) (no (@js_get $0 "refuses")))
     (match (@eval_export $1 f (@x_txt a) false false $2 1000)
-      ((e) (if (if (> (bytes_len no) 2) (@x_in (str_to_bytes e) (@x_sl no 1 (- (bytes_len no) 1)) 0) false) (tup true 0 "") (tup false 0 (@x_cat (list S "{\"case\":" (@x_txt $0) ",\"refused\":" e "}")))))
+      ((e) (if (if (> (bytes_len no) 2) (@x_in (str_to_bytes e) (@x_sl no 1 (- (bytes_len no) 1)) 0) false) (tup true 0 "") (tup false 0 (@x_cat (list S "{\"case\":" (@x_txt $0) ",\"refused\":" (@as_json e) "}")))))
       ((r) (if (if (> (bytes_len g) 0) (== (@js_tight g 0 (list Bytes)) (@js_tight (str_to_bytes (.0 r)) 0 (list Bytes))) false) (tup true (.2 r) "")
              (tup false (.2 r) (@x_cat (list S "{\"case\":" (@x_txt $0) ",\"got\":" (.0 r) "}")))))))
 ; Does $1 stand in $0, from $2 on?
@@ -129,7 +130,7 @@ fn cases(Bytes Bytes I)->Tally:(fold (@js_items $0) (tup 0 0 0 "") @case_step $1
 fn case_was([S] Bytes Bytes Bytes I)->[S]:
   (if (>= (list_len $0) 4) $0
     (let ((n (@told $1 $2 $4)) (o (@told $1 $3 $4))) (if (== n o) $0 (list_push $0 (@x_cat (list S "{\"case\":" (@x_txt $1) ",\"before\":" o ",\"now\":" n "}"))))))
-fn told(Bytes Bytes I)->S:(match (@eval_export $1 (@js_name (@js_get $0 "call")) (@x_txt (@js_get $0 "with")) false false $2 1000) ((e) e) ((r) (.0 r)))
+fn told(Bytes Bytes I)->S:(match (@eval_export $1 (@js_name (@js_get $0 "call")) (@x_txt (@js_get $0 "with")) false false $2 1000) ((e) (@as_json e)) ((r) (.0 r)))
 
 ; --- check -------------------------------------------------------------------------------------------
 fn lowered(Bytes {S Bytes})->(+ S S):
@@ -140,7 +141,20 @@ fn lowered(Bytes {S Bytes})->(+ S S):
 ; The modules that the source may name with !use
 fn link_step({S Bytes} S {S Bytes})->{S Bytes}:(let ((n (str_to_bytes $1)) (l (bytes_len n))) (if (== (@x_sl n (- l 3) l) (str_to_bytes ".bf")) (map_put $0 $1 (get_or $2 $1 b"")) $0))
 fn verdict(S S S)->Bytes:(@x_file b"" "report" (str_to_bytes (@x_cat (list S "{\"passed\":false,\"stage\":\"" $0 "\"," $1 $2 "}"))))
-fn as_json(S)->S:(if (& (> (str_len $0) 0) (== (@x_at (str_to_bytes $0) 0) 123)) $0 (@x_cat (list S "{\"message\":" (@json_str $0) "}")))
+; What whoever repairs the code needs of refusal $0: which, where, the counterexample or the values that led to it. A call stack can be a thousand calls long,
+; and digests of nodes say nothing to anybody; so of the stack there is only its depth and the innermost call.
+fn brief(Bytes)->S:
+  (let ((w (@js_get $0 "witness")) (st (@js_items (@js_get w "call_stack"))) (n (list_len st)) (top (get_or st (- n 1) b"")))
+    (@x_cat (list S "{" (@x_sep (fold (list S "entry_args" "frame_locals" "operands") (@brief_in (fold (list S "code" "alias" "message" "details") (list S) @brief_part $0) top n) @brief_part w)) "}")))
+fn brief_in([S] Bytes I)->[S]:(if (< $2 2) $0 (list_push $0 (@x_cat (list S "\"depth\":" (i64_to_str $2) ",\"in\":\"" (@js_name (@js_get $1 "alias")) "\""))))
+fn brief_part([S] S Bytes)->[S]:
+  (let ((v (@js_get $2 $1))) (if (| (== (bytes_len v) 0) (> (bytes_len v) 1500)) $0 (list_push $0 (@x_cat (list S "\"" $1 "\":" (@x_txt v))))))
+; A refusal as an object: some of them come as "E_NAME: text"
+fn as_json(S)->S:
+  (let ((b (str_to_bytes $0)) (e (@f_name_end b 0)))
+    (if (== (@x_at b 0) 123) (@brief b)
+      (if (& (== (@x_sl b 0 2) (str_to_bytes "E_")) (== (@x_at b e) 58)) (@x_cat (list S "{\"code\":\"" (@x_txt (@x_sl b 0 e)) "\",\"message\":" (@json_str (@x_txt (@mk_strip (@x_sl b (+ e 1) (bytes_len b))))) "}"))
+        (@x_cat (list S "{\"message\":" (@json_str $0) "}")))))
 fn check({S Bytes})->Bytes:
   (match (@lowered (@x_f $0 "must") $0)
     ((e) (@verdict "requirement" "\"why\":" (@as_json e)))
@@ -151,13 +165,15 @@ fn check({S Bytes})->Bytes:
         ((bf) (let ((d (@departs mw cw (@x_f $0 "open"))))
           (if (> (list_len d) 0) (@verdict "promises" "\"why\":" (@x_cat (list S "[" (@x_sep d) "]"))) (@proved $0 bf mw)))))))))
 ; What the first finding of a report of the prover says, with its counterexample
-fn first_no(Bytes)->S:(let ((w (@js_items (@js_get $0 "diagnostics")))) (if (> (list_len w) 0) (@x_txt (get_or w 0 b"")) (@as_json (@x_txt $0))))
+fn first_no(Bytes)->S:(let ((w (@js_items (@js_get $0 "diagnostics")))) (@as_json (@x_txt (if (> (list_len w) 0) (get_or w 0 b"") $0))))
+; The prover evaluates the tests too, so what it finds may be about one of them.
+fn unproven(S)->Bytes:(@verdict (if (@x_in (@js_get (str_to_bytes $0) "code") (str_to_bytes "E_TEST") 0) "tests" "proof") "\"why\":" $0)
 fn proved({S Bytes} Bytes S)->Bytes:
   (match (@verify_total_proof_gate_bf $1)
-    ((e) (@verdict "proof" "\"why\":" (@first_no (str_to_bytes e))))
+    ((e) (@unproven (@first_no (str_to_bytes e))))
     ((v) (let ((rep (str_to_bytes (.1 v))))
       (if (!= (@js_get rep "total_proven") (str_to_bytes "true"))
-        (@verdict "proof" "\"why\":" (@first_no rep))
+        (@unproven (@first_no rep))
         (@tested $0 $1 (.0 v) $2 (@js_get rep "proven_pure_fn_count"))))))
 fn test_no([S] (* S B I I S))->[S]:(if (.1 $1) $0 (list_push $0 (@x_cat (list S "{\"test\":\"" (.0 $1) "\",\"output\":" (@json_str (.4 $1)) "}"))))
 fn test_steps(I (* S B I I S))->I:(+ $0 (+ (.2 $1) (.3 $1)))
@@ -183,6 +199,8 @@ fn x_do({S Bytes})->(+ S Bytes):
     ("run" (let ((r (@eval_export (@x_f $0 "module") (@x_s $0 "function") (@x_s $0 "arguments") false false (@x_32 (@x_f $0 "steps") 0) 1000)?)) (ok (@x_file (@x_file b"" "result" (str_to_bytes (.0 r))) "steps" (@x_st (.2 r))))))
     ("compile" (let ((w (@lowered (@x_f $0 "source") $0)?) (m (@selfhost.compile_wire_to_bf (str_to_bytes w))?)) (ok (@x_file b"" "module" m))))
     ("make" (@make $0))
+    ("find" (ok (@x_file b"" "found" (@f_find $0))))
+    ("show" (ok (@x_file b"" "found" (@f_show $0)?)))
     ("wire" (let ((m (@selfhost.compile_wire_to_bf (@x_f $0 "source"))?)) (ok (@x_file b"" "module" m))))
     (_ (err "{\"code\":\"E_TASK\",\"message\":\"unknown task\"}")))
 !use "compiler.bf" (@selfhost.compile_wire_to_bf @selfhost.run_bf_tests)

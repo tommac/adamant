@@ -179,7 +179,7 @@ fn no_papers(Os)->Tr:
   (@flaw $0 409 "not_kept_here" (@s "branch, goal") b"" b"" "never" "This build forgets its state when it stops, so it keeps no goals, branches and checkpoints. Parley does")
 ; Can the caller call tool $1 at all? In a branch only what br_row lets through, and orders as plans.
 fn br_lists(Os I)->B:
-  (if (! (@br_is $0 (@r $0 976))) true (case $1 ((60 27 22) true) (_ (@br_row $1 (@s "{}")))))
+  (if (! (@br_is $0 (@r $0 976))) true (case $1 ((60 61 27 22) true) (_ (@br_row $1 (@s "{}")))))
 ; What the caller reads: its branch when it works in one, else the machine
 fn br_eye(Os)->Os:
   (let ((a (@asker $0)) (n (.2 a))) (if (& (@br_is $0 n) (@br_now $0 n)) (if (@tends $0 n a) (@br_view $0 n (@br_items $0 n) a) $0) $0))

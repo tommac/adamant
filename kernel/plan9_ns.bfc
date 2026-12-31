@@ -173,7 +173,8 @@ fn authz_row 1:
   (sel (== $0 56) (@authz_cell 255 0   80)    ; an ACP operation with a seal for one path: frames compare no names
   (sel (== $0 57) (@authz_cell 1   1   128)   ; search in files: MCP tool id 57
   (sel (== $0 60) (@authz_cell 0   0   144)   ; what a task does about itself and those made from it: MCP tool id 60
-  0))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+  (sel (== $0 61) (@authz_cell 0   0   144)   ; find, check, run and rebuild BAIFAI code that the caller can read, at its cost: MCP tool id 61
+  0)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
 
 ; $0 = authz_row, $1 = the caller's capability word (cap_pack)
 ; $2 = caller (0 nobody, 1 owner, 2 seal, 3 bootstrap token) | TLS << 2 | namespaces with uncommitted changes << 8

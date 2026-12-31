@@ -17,7 +17,7 @@ fn with_args(Bytes Bytes)->Bytes:
 
 fn about_budgets()->Bytes:
   (@s "A seal has six numbers that say what it has left. adamant_status shows them under you, list_caps for the seals made from yours. A number that is not shown has no limit.
-seals: places for live seals made from it; a place comes back when that seal ends. writes: durable steps, one for each call that makes something durable. bytes: names and contents that became durable, copies in snapshots too. orders and amount: orders placed outside and the sum of their amounts. steps: work of remote jobs.
+seals: places for live seals made from it; a place comes back when that seal ends. writes: durable steps, one for each call that makes something durable. bytes: names and contents that became durable, copies in snapshots too. orders and amount: orders placed outside and the sum of their amounts. steps: work of jobs, one for each millisecond.
 budget, with mint_cap, takes numbers from yours and gives them to the new seal; op give adds more later. What is not named has no limit if your own number has none, except 8 seals (none without the right ADMIN), 0 orders and 0 amount; if yours has a limit it is 0. When a seal ends, what it has left comes back to its maker, and what it spent and holds counts there. So for every seal of the owner, what is left, spent and held below it is always what the owner gave.
 Whoever makes something durable pays. A call that you cannot pay for changes nothing and answers budget_spent, with the number that is short and what it needed. Reading and ending a seal cost nothing.
 write limits writing to one part of /web or /kv, for example /kv/stock/, while the seal goes on reading what its trees open.")
