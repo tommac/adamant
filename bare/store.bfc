@@ -10,8 +10,9 @@
 ; 128 bytes: "ADMNTHD1", number, length of the record, time of the machine in microseconds, Unix time at its birth in ms or 0, number that the kernel gives
 ; the ring volume, zeros, and an HMAC over these 96 bytes and the head of the record, which has the HMAC over the rest.
 ;
-; Everything that lasts is one step: volumes that changed go to places that the head in force doesn't name, flush, and are compared with what is there; then the
-; next head goes over the older one, flush, compared too; then the floor is raised. One request can make the kernel commit twice, into both volumes of its ring; only the last one is written, at the place
+; Everything that lasts is one step: volumes that changed go to places that the head in force doesn't name, and the next head goes over the older one, all but its
+; first 512 bytes, which are zero until then; flush, and compared with what is there; then its first block, flush, compared too; then the floor is raised. So a head
+; whose first sector is right is there as a whole, also after a power cut: the supervisor looks at no more of it when it raises the floor at the next start. One request can make the kernel commit twice, into both volumes of its ring; only the last one is written, at the place
 ; that the head in force doesn't name, whatever its number is. Whoever is answered has the third step. A power cut leaves the head before or the head after, each with its volume, tasks,
 ; journal, orders and papers. The floor is number and HMAC of the newest head, kept by the supervisor apart from the disk, so that an older disk is refused.
 ; Bit 62 tells it from the floor of version 1.2.1, which names a volume: such a disk is taken over, and never again after the first head. A machine whose floor
@@ -127,9 +128,9 @@ fn st_there(Os Os I I)->B eff(fs.write) ~ (clamp (- 11 $2) 0 11):
 fn st_keep(Km Os I)->(* I Km) eff(fs.read fs.write):
   (if (| (@same (.0 $0) $1) (!= (@r $1 32) 1)) (tup 0 (tup $1 (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0)))
     (let ((o (@rec_sealed $1)) (n (+ (.1 $0) 1)) (at (+ 12 (band n 1)))
-          (h (@hd_make (.4 $0) n o $2 (.3 $0))) (w (@st_live $0 $1)) (nx (tup o n (.2 $0) (.3 $0) (.4 $0) (.1 w) (.6 $0) (.7 $0))))
-      (if (if (.0 w) (if (@st_put (.0 $0) $1 2 (== (.1 $0) 0)) (if (== (.1 w) (.5 $0)) true (if (@st_do "@flush" b"") (@st_there (.0 $0) $1 2 (.1 w)) false)) false) false)
-        (if (if (if (@st_write at h) (@st_do "@flush" b"") false) (@st_sure at h) false) (let ((_f (@st_do "@floor" (@hd_floor h)))) (tup 0 nx))
+          (h (@hd_make (.4 $0) n o $2 (.3 $0))) (z (bytes_len h)) (rest (@put h 0 (@zeros (if (< z 512) z 512)))) (first (@sl h 0 (if (< z 4096) z 4096))) (w (@st_live $0 $1)) (nx (tup o n (.2 $0) (.3 $0) (.4 $0) (.1 w) (.6 $0) (.7 $0))))
+      (if (if (.0 w) (if (if (@st_put (.0 $0) $1 2 (== (.1 $0) 0)) (@st_write at rest) false) (if (@st_do "@flush" b"") (if (@st_sure at rest) (if (== (.1 w) (.5 $0)) true (@st_there (.0 $0) $1 2 (.1 w))) false) false) false) false)
+        (if (if (if (@st_write at first) (@st_do "@flush" b"") false) (@st_sure at first) false) (let ((_f (@st_do "@floor" (@hd_floor h)))) (tup 0 nx))
           ; The head may be there. It must not come into force later under a number that somebody else gets.
           (if (if (@st_write at (@zeros 4096)) (@st_do "@flush" b"") false) (tup 1 $0) (tup 2 nx)))
         (tup 1 $0))))

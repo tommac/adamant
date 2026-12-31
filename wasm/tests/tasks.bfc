@@ -10,6 +10,9 @@ fn C()->I:(@cap_child (@W) 511 255 1)
 test bits:(do
   (assert (== (fold (range 0 9) 0 @one_bit) 9))
   (assert (== (fold (range 24 8) 0 @one_bit) 8)))
+test under:(do
+  (assert (@term_under 0 0 0)) (assert (@term_under 0 1 0)) (assert (@term_under 1 1 1)) (assert (! (@term_under 1 0 0))) (assert (! (@term_under 1 0 1))) (assert (! (@term_under 1 1 0)))
+  (assert (@term_write 536805675 1)) (assert (! (@term_write 536805739 1))) (assert (! (@term_write 536805679 1))) (assert (! (@term_write 570360107 1))) (assert (@term_write 570360107 0)))
 test less:(do
   (assert (== (@ask (@W) (@C)) 200))
   (assert (== (@ask (@W) (@cap_child -1 511 255 1)) 403))
@@ -119,7 +122,11 @@ test terms:(do
   (assert (@task_terms 267 1 0 0))
   (assert (! (@task_terms 331 1 0 0)))
   (assert (! (@task_terms 271 1 0 0)))
-  (assert (! (@task_terms (+ 267 268435456) 1 0 0)))
+  (assert (! (@task_terms (+ 267 536870912) 1 0 0)))
+  (assert (@task_terms (+ 299 268435456) 1 0 0))
+  (assert (@task_terms (+ 299 452984832) 1 1 1))
+  (assert (@task_terms (+ 361 436207616) 0 1 0))
+  (assert (! (@task_terms (+ 361 536870912) 0 1 0)))
   (assert (@task_terms (+ 267 251658240) 1 1 1))
   (assert (! (@task_terms (+ 267 251658240) 1 1 0)))
   (assert (! (@task_terms 267 0 1 1)))

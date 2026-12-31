@@ -176,7 +176,8 @@ fn authz_row 1:
   (sel (== $0 61) (@authz_cell 0   0   144)   ; find, check, run and rebuild BAIFAI code that the caller can read, at its cost: MCP tool id 61
   (sel (== $0 62) (@authz_cell 16  32  16)    ; give work to other machines, do work for them, carry their texts: MCP tool id 62
   (sel (== $0 63) (@authz_cell 16  64  16)    ; which machines those are: tool 62 with op admit or remove
-  0)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+  (sel (== $0 64) (@authz_cell 0   0   16)    ; make a task without row 35: only one that was given places for others gets here, and pays with them
+  0))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
 
 ; $0 = authz_row, $1 = the caller's capability word (cap_pack)
 ; $2 = caller (0 nobody, 1 owner, 2 seal, 3 bootstrap token) | TLS << 2 | namespaces with uncommitted changes << 8

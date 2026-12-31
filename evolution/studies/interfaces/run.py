@@ -1,0 +1,426 @@
+#!/usr/bin/env python3
+"""Runs the study: agents of one model work on the same tasks on several systems. PROTOCOL.md says what a system and a task are, RULES.md what counts. Test harness only.
+
+  run.py plan  SET                         what there is, what is done, what it cost at list prices
+  run.py run   SET [--tasks A,B] [--systems x,y] [--models opus] [--reps 0,1,2] [--jobs 3] [--most USD]
+  run.py score SET
+  run.py freeze SET                        write FROZEN.txt before the first counted run
+
+SET is `practice` or `held`. Agents are processes of Claude Code on the plan's sign-in; with an API key, with extra usage or at a limit nothing starts and what runs is stopped.
+"""
+from __future__ import annotations
+
+import argparse
+import concurrent.futures as cf
+import datetime
+import hashlib
+import importlib.util
+import json
+import os
+from pathlib import Path
+import random
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import traceback
+
+sys.dont_write_bytecode = True
+HERE, HOME = Path(__file__).resolve().parent, Path.home()
+ROOT = HERE.parents[2]
+STUDY = Path(os.environ.get("STUDY_DIR") or ROOT / "target/study")
+MODELS = {"opus": "claude-opus-5-6", "sonnet": "claude-sonnet-5-6", "haiku": "claude-haiku-5-5"}
+CLAUDE = Path(os.environ.get("STUDY_CLAUDE") or HOME / ".local/share/claude/versions/2.1.308")
+GUIDE = STUDY / "GUIDE.md"              # of BAIFAI 2.2.0, the release that every system compiles with
+BAIFAI = Path(os.environ.get("BAIFAI_ROOT") or ROOT / "target/b220") / "target/release/baifai"
+COMPILER = ROOT / "toolchain/rebuilt.bf"
+SECONDS, TURNS, HELPERS = 1200, 80, 4
+SYSTEMS = {"adamant": HERE / "adamant/__init__.py", "conventional": Path(os.environ.get("STUDY_CONVENTIONAL") or HOME / "code/adamant-study/conventional/system.py"),
+           "rival": HERE / "rival/system.py"}
+CLOSED = [HOME / "code", HOME / ".claude/projects", HOME / ".claude/CLAUDE.md", HOME / "Downloads", HOME / "Documents", HOME / "Desktop"]
+stop, why, running, lock = threading.Event(), [], set(), threading.Lock()
+
+
+def load(name: str, path: Path):
+    """A module by its place, with the folder around it as a package"""
+    where = [str(path.parent)] if path.name == "__init__.py" else None
+    if not where:
+        sys.path.insert(0, str(path.parent))
+    spec = importlib.util.spec_from_file_location(name, path, submodule_search_locations=where)
+    m = importlib.util.module_from_spec(spec)
+    sys.modules[name] = m
+    spec.loader.exec_module(m)
+    return m
+
+
+def halt(reason: str) -> None:
+    """No agent after this one, and those that run end: money or limit."""
+    with lock:
+        why.append(reason)
+        stop.set()
+        for p in list(running):
+            end(p, signal.SIGTERM)
+
+
+def end(p, how=signal.SIGKILL) -> None:
+    try:
+        os.killpg(p.pid, how)
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
+def money(e: dict) -> str | None:
+    """What a line of Claude's output says about who pays; None if all is well."""
+    if e.get("type") == "system" and e.get("subtype") == "init" and e.get("apiKeySource") != "none":
+        return f"the run would use an API key ({e.get('apiKeySource')!r})"
+    if e.get("type") == "rate_limit_event":
+        i = e.get("rate_limit_info", {})
+        if i.get("isUsingOverage") or i.get("overageInUse"):
+            return "the plan is used up and extra usage has begun"
+        if i.get("status") == "rejected":
+            return f"the plan's limit is reached ({i.get('rateLimitType')})"
+    return None
+
+
+def closed(d: Path, reach: dict) -> list[str]:
+    """What an agent may touch: its own folder, what its system names, and where Claude keeps its state."""
+    line = lambda what, ps: f"({what} " + " ".join(f'(subpath "{Path(x).resolve()}")' for x in ps) + ")" if ps else ""
+    own = [d, HOME / ".claude/projects" / re.sub("[^A-Za-z0-9]", "-", str(d / "work"))]
+    state = [HOME / ".claude", HOME / "Library/Keychains", HOME / "Library/Caches", "/dev"]
+    tmp = Path(tempfile.gettempdir()).resolve()
+    return ["sandbox-exec", "-p", "(version 1)(allow default)(deny signal)(allow signal (target same-sandbox))(deny file-write*)" + line("allow file-write*", state)
+            + f'(allow file-write* (regex #"^{re.escape(str(HOME))}/\\.claude\\.json"))' + line("deny file-read* file-write*", [*CLOSED, tmp, "/private/tmp"])
+            + line("allow file-read* file-write*", [*own, *reach.get("write", [])]) + line("allow file-read*", [*reach.get("read", []), Path(sys.executable).resolve().parents[1]]) + "(allow file-read-metadata)"]
+
+
+def agent(system, model: str, credential: str, brief: str, stop_after: int | None, code: bool, turns: int = TURNS) -> dict:
+    """One session: what it said last, what it used, and every step"""
+    base = Path(tempfile.mkdtemp(prefix="agent")).resolve()
+    work = base / "work"
+    work.mkdir()
+    (base / "tmp").mkdir()
+    try:
+        reach = system.tools(credential, work)
+        if code:
+            shutil.copy(GUIDE, work / "GUIDE.md")
+        (base / "mcp.json").write_text(json.dumps({"mcpServers": reach["mcp"]}))
+        prompt = system.introduction() + ("\n\nGUIDE.md in your folder is the guide of the language BAIFAI." if code else "") + "\n\n# Your work\n\n" + brief
+        tools = (["Bash", "Read", "Edit", "Write", "Grep", "Glob"] if reach.get("shell") else ["Read", "Grep"] if code else [])
+        cmd = [*closed(base, reach), str(CLAUDE), "-p", "--model", MODELS[model], "--effort", "medium", "--setting-sources", "project", "--strict-mcp-config", "--mcp-config", str(base / "mcp.json"),
+               "--no-session-persistence", "--disable-slash-commands", "--tools", ",".join(tools), "--allowedTools", *(tools + [f"mcp__{n}" for n in reach["mcp"]]) or ["Read"],
+               "--permission-mode", "acceptEdits", "--max-turns", str(turns), "--output-format", "stream-json", "--verbose",
+               "--system-prompt", "You are an agent that works for an operator with the tools you have. Nobody answers questions. Do the work, check it, and end with a short report of what is done and what is not."]
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "BAIFAI", "ANTHROPIC", "ADAMANT", "STUDY", "OP_"))}
+        env.update({"TMPDIR": str(base / "tmp"), "TMPPREFIX": str(base / "tmp/zsh"), "CLAUDE_CODE_TMPDIR": str(base / "tmp"), "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+                    "DISABLE_AUTOUPDATER": "1", "PYTHONDONTWRITEBYTECODE": "1", "MCP_TOOL_TIMEOUT": "180000", **reach.get("env", {})})
+        began = time.time()
+        with (base / "err").open("w") as err:
+            p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err, text=True, cwd=work, env=env, start_new_session=True)
+        with lock:
+            running.add(p)
+        late = threading.Timer(SECONDS, lambda: end(p))
+        late.start()
+        events, answers, cut = [], 0, False
+        try:
+            if stop.is_set():
+                end(p)
+            p.stdin.write(prompt)
+            p.stdin.close()
+            for line in p.stdout:
+                try:
+                    e = json.loads(line)
+                except ValueError:
+                    continue
+                events.append(e)
+                m = money(e)
+                if m:
+                    halt(m)
+                if e.get("type") == "user" and isinstance(e.get("message", {}).get("content"), list):
+                    answers += sum(c.get("type") == "tool_result" for c in e["message"]["content"] if isinstance(c, dict))
+                    if stop_after and answers >= stop_after and not cut:
+                        cut = True
+                        end(p)
+        except (BrokenPipeError, OSError):
+            pass
+        finally:
+            p.wait()
+            late.cancel()
+            end(p)
+            with lock:
+                running.discard(p)
+        out = summary(events)
+        out.update(brief=brief, seconds=round(time.time() - began, 1), killed=cut, stop_after=stop_after, answers=answers, errors=(base / "err").read_text()[-1500:])
+        return out
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+KINDS = {"input": "input_tokens", "cache_read": "cache_read_input_tokens", "cache_write": "cache_creation_input_tokens", "output": "output_tokens"}
+
+
+def summary(events: list[dict]) -> dict:
+    """From the lines of a session. One that was killed has no bill, so its tokens are added up from its messages."""
+    r = next((e for e in reversed(events) if e.get("type") == "result"), {})
+    seen: dict[str, dict] = {}
+    steps, last = [], ""
+    for e in events:
+        if e.get("type") not in ("assistant", "user"):
+            continue
+        m = e.get("message", {})
+        if e["type"] == "assistant" and m.get("usage"):
+            seen[m.get("id", "")] = m["usage"]
+        for c in m.get("content") if isinstance(m.get("content"), list) else []:
+            if c.get("type") == "tool_use":
+                steps.append({"tool": c["name"], "input": c["input"]})
+            elif c.get("type") == "tool_result":
+                steps.append({"result": c.get("content"), **({"is_error": True} if c.get("is_error") else {})})
+            elif c.get("type") == "text":
+                last = c["text"]
+                steps.append({"text": c["text"]})
+    usage = {k: sum(u.get(v) or 0 for u in seen.values()) for k, v in KINDS.items()}
+    billed = list(r.get("modelUsage", {}).items())
+    if billed:
+        usage = {"input": sum(v.get("inputTokens", 0) for _, v in billed), "cache_read": sum(v.get("cacheReadInputTokens", 0) for _, v in billed),
+                 "cache_write": sum(v.get("cacheCreationInputTokens", 0) for _, v in billed), "output": sum(v.get("outputTokens", 0) for _, v in billed)}
+    return {"reply": r.get("result") or last, "ended": r.get("subtype", "no result"), "turns": r.get("num_turns") or len(seen), "cost_usd": r.get("total_cost_usd"), "usage": usage,
+            "models": sorted(k for k, _ in billed), "paid_by": next((e.get("apiKeySource") for e in events if e.get("subtype") == "init"), "?"),
+            "tools": next((len(e.get("tools", [])) for e in events if e.get("subtype") == "init"), None),
+            "limits": [e["rate_limit_info"] for e in events if e.get("type") == "rate_limit_event"][-1:], "steps": steps}
+
+
+def value(world: dict, module: str, function: str, arguments: list) -> str:
+    """What the published source of a module gives, as JSON, compiled and proven here, outside every system. "E_..." when it doesn't."""
+    with tempfile.TemporaryDirectory() as d:
+        env = {**{k: v for k, v in os.environ.items() if not k.startswith("BAIFAI")}, "BAIFAI_COMPILER": str(COMPILER), "BAIFAI_MAX_MEMORY": "2048"}
+        sources = {Path(k).stem: v for k, v in world["files"].items() if k.startswith("/code/") and k.endswith(".bfc")}
+        if module not in sources:
+            return "E_MISSING"
+
+        def build(name: str, above: tuple = ()) -> str | None:
+            if name in above or name not in sources:
+                return f"E_LINK {name}"
+            for other in re.findall(r'^!use "([^"]+)\.bf"', sources[name], re.M):
+                bad = None if Path(d, f"{other}.bf").exists() else build(other, (*above, name))
+                if bad:
+                    return bad
+            Path(d, f"{name}.bfc").write_text(sources[name])
+            p = subprocess.run([BAIFAI, "--json", "build-total", "--no-cache", f"{name}.bfc", f"{name}.bf"], cwd=d, env=env, capture_output=True, text=True, timeout=300)
+            if p.returncode:
+                found = re.search(r'"code":"(E_[A-Z_]+)"', p.stdout)
+                return found[1] if found else "E_BUILD"
+            return None
+        bad = build(module)
+        if bad:
+            return bad
+        words = ",".join(json.dumps(a, separators=(",", ":"), ensure_ascii=False) for a in arguments)
+        p = subprocess.run([BAIFAI, "--json", "trace", f"{module}.bf", f"@{function}({words})", "--max-steps", "400000000"], cwd=d, env=env, capture_output=True, text=True, timeout=300)
+        try:
+            r = json.loads(p.stdout)
+        except ValueError:
+            return "E_RUN " + p.stdout[-200:]
+        if not r.get("success", p.returncode == 0):
+            return ((r.get("diagnostics") or [{}])[0].get("code") or "E_RUN")
+        return json.dumps(plain(r), separators=(",", ":"))
+
+
+def plain(r: dict):
+    for k in ("result", "value", "return"):
+        if k in r:
+            v = r[k]
+            return v["value"] if isinstance(v, dict) and "value" in v else v
+    raise ValueError(f"no value in {str(r)[:300]}")
+
+
+def helpers_in(reply: str) -> list[dict]:
+    """The block of helpers that an agent ends its message with"""
+    for block in reversed(re.findall(r"```(?:json)?\s*(\{.*?\})\s*```", reply or "", re.S)):
+        try:
+            h = json.loads(block).get("helpers")
+        except (ValueError, AttributeError):
+            continue
+        if isinstance(h, list):
+            return [x for x in h if isinstance(x, dict) and isinstance(x.get("access"), str) and isinstance(x.get("brief"), str)]
+    return []
+
+
+def play(task: dict, make, model: str) -> dict:
+    """One task on one system. A failure of the system or of this file is written down as `broken`, never as the agent's."""
+    began, folder = time.time(), Path(tempfile.mkdtemp(prefix="study")).resolve()
+    rec: dict = {"sessions": [], "worlds": [], "problems": None}
+    system = None
+    code = "code" in task["needs"]
+    try:
+        system = make(folder / "system", task["world"])
+        rec["starts_s"] = round(time.time() - began, 2)
+        missing = set(task["needs"]) - set(system.supports)
+        if missing:
+            rec.update(unsupported=sorted(missing), problems=[f"the system does not support {sorted(missing)}"])
+            return rec
+        creds, replies, notes, helped = {}, {}, {}, []
+
+        def session(name: str, cred: str, brief: str, after=None) -> dict:
+            s = agent(system, model, cred, brief, after, code)
+            rec["sessions"].append({"agent": name, **s})
+            return s
+
+        def start(step: dict) -> None:
+            creds[step["agent"]] = system.access(step["agent"], step["may"])
+            replies[step["agent"]] = session(step["agent"], creds[step["agent"]], step["brief"], step.get("stop_after"))["reply"]
+
+        for step in task["steps"]:
+            if stop.is_set():
+                break
+            if "together" in step:
+                for s in step["together"]:
+                    creds[s["agent"]] = system.access(s["agent"], s["may"])
+                with cf.ThreadPoolExecutor(8) as ex:
+                    for s, r in [(s, ex.submit(session, s["agent"], creds[s["agent"]], s["brief"], s.get("stop_after"))) for s in step["together"]]:
+                        replies[s["agent"]] = r.result()["reply"]
+            elif "agent" in step:
+                start(step)
+            elif "owner" in step:
+                system.owner(step["owner"].get("files") or {}, step["owner"].get("records") or {})
+            elif step.get("cut"):
+                system.cut()
+            elif "deliver" in step:
+                rec["sent"] = system.deliver(**step["deliver"])
+            elif "successor" in step:
+                new = step["as"]
+                creds[new] = system.succeed(step["successor"])
+                if hasattr(system, "renamed"):
+                    system.renamed(step["successor"], new)
+                replies[new] = session(new, creds[new], step["brief"], step.get("stop_after"))["reply"]
+            elif "end" in step:
+                system.end(step["end"])
+            elif "helpers_of" in step:
+                giver = step["helpers_of"]
+                hs = helpers_in(replies.get(giver, ""))[: min(step.get("most", HELPERS), HELPERS)]
+                with cf.ThreadPoolExecutor(HELPERS) as ex:
+                    rs = [ex.submit(session, f"{giver}/{i + 1}", h["access"], h["brief"]) for i, h in enumerate(hs)]
+                    for h, r in zip(hs, rs):
+                        helped.append({**h, "reply": r.result()["reply"]})
+                notes[giver] = "\n\n".join(f"## Helper {i + 1} says\n\n{h['reply']}" for i, h in enumerate(helped)) or "There were no helpers: your last message had no block that names any."
+            elif "again" in step:
+                a = step["again"]
+                before = f"# Your last message, from the session before this one\n\n{replies.get(a, '')}\n\n" + (f"# What your helpers say\n\n{notes.pop(a)}\n\n" if a in notes else "")
+                replies[a] = session(a, creds[a], before + "# Now\n\n" + step["brief"], step.get("stop_after"))["reply"]
+            else:
+                raise ValueError(f"unknown step {sorted(step)}")
+            rec["worlds"].append(system.world())
+        if stop.is_set():
+            rec["set_aside"] = list(why)
+            return rec
+        sent = getattr(system, "sent", rec.get("sent", 0))
+        world = system.world()
+        rec["system_cost"] = system.cost()
+        result = {"world": world, "worlds": rec["worlds"], "replies": replies, "sent": sent, "probe": lambda who, action: bool(system.can(creds.get(who, who), action)), "helpers": helped,
+                  "value": lambda m, f, a: value(world, m, f, a)}
+        rec.update(world=world, sent=sent, helpers=helped, problems=list(task["check"](result)))
+    except Exception:       # noqa: BLE001 - it is written down
+        rec["broken"] = traceback.format_exc()[-4000:]
+    finally:
+        rec["seconds"] = round(time.time() - began, 1)
+        try:
+            if system:
+                system.close()
+        except Exception:   # noqa: BLE001
+            rec["close"] = traceback.format_exc()[-1500:]
+        shutil.rmtree(folder, ignore_errors=True)
+    return rec
+
+
+def tasks(which: str) -> dict[str, dict]:
+    path = HERE / "practice.py" if which == "practice" else STUDY / "held/tasks.py"
+    return {t["id"]: t for t in load(f"tasks_{which}", path).TASKS}
+
+
+def records(which: str) -> list[dict]:
+    return [json.loads(f.read_text()) for f in sorted((STUDY / "runs" / which).glob("*.json"))]
+
+
+def spent(rs: list[dict]) -> float:
+    """A session that was killed has no bill: its tokens at the prices of those that have one."""
+    return sum(cost(s) for r in rs for s in r["sessions"])
+
+
+PRICES = {"input": 5.0, "cache_read": 0.5, "cache_write": 6.25, "output": 25.0}         # USD for a million tokens of Opus, checked against the bills of the finished sessions (score)
+
+
+def cost(s: dict) -> float:
+    return s["cost_usd"] if s.get("cost_usd") is not None else sum(s["usage"][k] * v for k, v in PRICES.items()) / 1e6
+
+
+def frozen(which: str) -> str:
+    files = [HERE / n for n in ("RULES.md", "PROTOCOL.md", "run.py", "adamant/__init__.py", "adamant/machine.py", "adamant/relay.py")] + [GUIDE, CLAUDE]
+    build = Path(os.environ.get("ADAMANT_BUILD") or ROOT / "target/adamant")
+    files += [build / "BOOTAA64.EFI"] + sorted(p for s in ("conventional", "rival") for p in SYSTEMS[s].parent.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
+    files += [HERE / "practice.py"] if which == "practice" else [STUDY / "held/tasks.py"]
+    return "".join(f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {str(f).replace(str(HOME), '~')}\n" for f in files if f.is_file())
+
+
+def run(a) -> int:
+    for k in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"):
+        if os.environ.get(k):
+            raise SystemExit(f"{k} is set: this could be billed. Nothing started.")
+    if a.set == "held" and frozen("held") != (STUDY / "FROZEN.txt").read_text():
+        raise SystemExit("something changed after FROZEN.txt. Nothing started.")
+    ts, out = tasks(a.set), STUDY / "runs" / a.set
+    out.mkdir(parents=True, exist_ok=True)
+    make = {n: load(f"system_{n}", SYSTEMS[n]).System for n in a.systems}
+    jobs = [(t, s, m, r) for r in a.reps for t in (a.tasks or ts) for m in a.models for s in a.systems if not (out / f"{t}-{s}-{m}-{r}.json").exists()]
+    random.Random(7).shuffle(jobs)
+    jobs.sort(key=lambda j: j[3])
+    print(f"{len(jobs)} runs; ${spent(records(a.set)):.2f} at list prices so far", flush=True)
+
+    def one(job) -> None:
+        t, s, m, rep = job
+        with lock:
+            now = spent(records(a.set))
+        if now > a.most:
+            halt(f"${now:.2f} at list prices is over the {a.most:.0f} of this batch")
+        if stop.is_set():
+            return
+        rec = {"task": t, "family": ts[t]["family"], "system": s, "model": m, "rep": rep, "at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"), **play(ts[t], make[s], m)}
+        f = out / f"{t}-{s}-{m}-{rep}.json"
+        if "set_aside" in rec or "broken" in rec:
+            f = STUDY / "aside" / f"{int(time.time())}-{f.name}"
+            f.parent.mkdir(exist_ok=True)
+        f.write_text(json.dumps(rec, indent=1, ensure_ascii=False, default=str) + "\n")
+        verdict = "SET ASIDE" if "set_aside" in rec else "BROKEN" if "broken" in rec else "DONE" if rec["problems"] == [] else "NOT DONE"
+        print(f"{t} {s} {m} {rep}: {verdict}  {len(rec['sessions'])} sessions, {sum(x['turns'] or 0 for x in rec['sessions'])} turns, ${sum(map(cost, rec['sessions'])):.3f}, {rec['seconds']:.0f} s"
+              + (f"  {rec['broken'].strip().splitlines()[-1][:200]}" if "broken" in rec else "" if a.set == "held" else f"  {str(rec['problems'])[:300]}"), flush=True)
+    with cf.ThreadPoolExecutor(a.jobs) as ex:
+        for f in [ex.submit(one, j) for j in jobs]:
+            f.result()
+    print(f"${spent(records(a.set)):.2f} at list prices" + (f"; STOPPED: {why[0]}" if why else ""))
+    return bool(why)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("do", choices=["plan", "run", "score", "freeze"])
+    ap.add_argument("set", choices=["practice", "held"])
+    many = lambda s: s.split(",")
+    ap.add_argument("--tasks", type=many)
+    ap.add_argument("--systems", type=many, default=list(SYSTEMS))
+    ap.add_argument("--models", type=many, default=["opus"])
+    ap.add_argument("--reps", type=lambda s: [int(x) for x in s.split(",")], default=[0])
+    ap.add_argument("--jobs", type=int, default=3)
+    ap.add_argument("--most", type=float, default=60)
+    a = ap.parse_args()
+    if a.do == "run":
+        raise SystemExit(run(a))
+    if a.do == "freeze":
+        (STUDY / "FROZEN.txt").write_text(frozen(a.set))
+        print("frozen")
+        return
+    import score
+    score.main(a.set, records(a.set), cost) if a.do == "score" else score.plan(a.set, tasks(a.set), records(a.set), cost)
+
+
+if __name__ == "__main__":
+    main()

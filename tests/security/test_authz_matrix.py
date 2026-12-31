@@ -342,14 +342,14 @@ def test_h05_matrix_cleartext_walks_rest_acp_services():
 def test_h09_every_row_of_the_matrix_has_a_request():
     """A row nobody tests, or a tool that no row describes, is a hole in the table above."""
     open_rows = {1, 2, 3, 4, 5, 27, 28, 29, 30, 31, 52}
-    elsewhere = {37, 50, 56, 60, 61} | (set() if "node" in Machine.OWN_TOOLS else {62, 63})     # test_h09_rows_with_their_own_tests, test_credentials.py, test_drafts.py
+    elsewhere = {37, 50, 56, 60, 61, 64} | (set() if "node" in Machine.OWN_TOOLS else {62, 63})     # test_h09_rows_with_their_own_tests, test_credentials.py, test_drafts.py, test_parts.py
     rows = {n for n in range(256) if P.authz_row(n)}
     tested = {r for op in SPEC for r in op.rows} | open_rows | elsewhere
     check(rows == tested, f"untested rows {sorted(rows - tested)}, rows that do not exist {sorted(tested - rows)}")
     for n in rows:
         flags = P.authz_row(n) >> 24 & 255
         check(bool(flags & 2) == (n in open_rows), f"row {n}: open without a credential: {bool(flags & 2)}")
-        if not flags & 2 and not flags & 1 and n not in (56, 60, 61):  # 56 is only asked about a seal for one path, and refuses each; 60 is about the seal itself, and 61 reads what the seal may read
+        if not flags & 2 and not flags & 1 and n not in (56, 60, 61, 64):  # 64 is only asked about a task that has places for others, and costs one; 56 is only asked about a seal for one path, and refuses each; 60 is about the seal itself, and 61 reads what the seal may read
             check(P.authz_row(n) & 0x1FF, f"row {n} asks for no right")
     m = Machine()
     m.claim()

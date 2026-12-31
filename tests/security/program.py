@@ -222,7 +222,7 @@ class Machine(H.Machine):
         macs = lambda b, first, n: b"".join(b[i + n - 32 : i + n] for i in range(first, len(b), n))  # noqa: E731
         h[136:176] = vol[24:32] + vol[224:256]
         key = hmac.new(self.nvram[port.SEAL][1][8:40], b"ADAMANT-KEY-REC\0", hashlib.sha256).digest()
-        h[264:296] = hmac.new(key, b"PARLEY-RECORD" + h[128:264] + macs(t, 0, 640) + j[:72] + o[:8] + macs(o, 8, 512), hashlib.sha256).digest()
+        h[264:296] = hmac.new(key, b"PARLEY-RECORD" + h[128:264] + macs(t, 0, 760) + j[:72] + o[:8] + macs(o, 8, 512), hashlib.sha256).digest()
         h[96:128] = hmac.new(key, b"ADAMANT-HEAD\0" + h[:96] + h[128:296], hashlib.sha256).digest()
         self.disk[at : at + len(h)] = h
         self.nvram[port.FLOOR] = (7, struct.pack("<Q", number | 1 << 62) + h[96:128])

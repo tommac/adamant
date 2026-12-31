@@ -252,8 +252,9 @@ seal_head_ok:
     ret
 
 // Firmware without SetVariable at run time leaves the floor behind the last commit. Catch up here, where the
-// boot services can still write it: the newest authentic superblock on any disk is one this instance completed,
-// because a superblock is written only after its payload is durable. Best effort, never lowers anything.
+// boot services can still write it: the newest authentic head on any disk is one this instance completed, because its
+// first sector, which is all that seal_head_ok reads, is written only after the rest of it and its volumes are durable
+// (st_keep in bare/store.bfc). Best effort, never lowers anything.
 seal_floor_from_disk:
     stp  x29, x30, [sp, #-112]!
     stp  x25, x26, [sp, #16]

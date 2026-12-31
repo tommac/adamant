@@ -17,7 +17,7 @@ The program has no copies of the 82 functions. In their places are jumps into a 
 | `target.bfc` | what differs from BAIFAI's own native backend: how a program starts, and the file it becomes |
 | `rt.bfc` | what differs from BAIFAI's own native runtime: memory of a fixed size, traps, the disk, and the calls of the supervisor (listed at its top) |
 | `merge.bfc` | puts these declarations in the places of those with the same names; a name that isn't there stops the build |
-| `store.bfc` | order of the writes: volume, flush, head, flush |
+| `store.bfc` | order of the writes: volume and head without its first sector, flush, first block of the head, flush |
 | `machine.bfc` | the messages: start, and one HTTP request (both described at its top) |
 | `docs.bfc` | search in the documents of a site that has `/agents/catalog.json`, for anonymous MCP clients |
 | `tools.bfc`, `main.bfc` | the tools that this build has, and the entry points |

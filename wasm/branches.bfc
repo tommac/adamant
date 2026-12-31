@@ -12,7 +12,7 @@
 ; Text of the receipt of an adopted branch: SHA-256 of its changes, of its goal, and of all that the adoption relied on (accept_sha), which program
 ; that was (64), uptime (8), and the orders that the branch had planned.
 ; ============================================================================
-fn br_is(Os I)->B:(if (< $1 16) false (== (@lin_of $0 $1 544) 1))
+fn br_is(Os I)->B:(if (< $1 16) false (== (@lin_of $0 $1 688) 1))
 ; Is this the copy that a branch works on?
 fn in_copy(Os)->B:(== (@r $0 32) 3)
 ; What the caller's word is worth here: the one of a branch nothing, except on its copy.
@@ -170,11 +170,11 @@ fn br_store(Os I I Bytes I Bytes Bytes Au)->Os ? (& (@tends $0 $1 $7) (& (@br_is
   (let ((v (w+ (@br_ver $0 $1) 1)) (o (@wrote (@jot $0 $1 $4 v $5 $6))))
     (@wpaps o (@pap_put (@paps o) (@pap_new $1 3 $2 v (@uptime o) 0 $3))))
 ; The branch of a task that has just been made: nothing is changed.
-fn br_open(Os I I Au)->Os ? (& (@allowed 35 $2 $3) (@feeds $3 $1 (@lin $0))):
-  (let ((t (@lin $0)) (o (@lin_at t $1 0))) (@wpaps (@wlin $0 (@row_put t o 544 (@st64 1))) (@pap_put (@paps $0) (@pap_new $1 3 (@r $0 288) 0 (@uptime $0) 0 b""))))
+fn br_open(Os I I Au)->Os ? (& (@makes $2 $3) (@feeds $3 $1 (@lin $0))):
+  (let ((t (@lin $0)) (o (@lin_at t $1 0))) (@wpaps (@wlin $0 (@row_put t o 688 (@st64 1))) (@pap_put (@paps $0) (@pap_new $1 3 (@r $0 288) 0 (@uptime $0) 0 b""))))
 
 ; For the task that mint_cap has made in this step, whose maker is the caller
-fn br_first(Os I I Au)->Os ? (@allowed 35 $2 $3):(if (@feeds $3 $1 (@lin $0)) (@br_open $0 $1 $2 $3) $0)
+fn br_first(Os I I Au)->Os ? (@makes $2 $3):(if (@feeds $3 $1 (@lin $0)) (@br_open $0 $1 $2 $3) $0)
 fn no_papers(Os)->Tr:
   (@flaw $0 409 "not_kept_here" (@s "branch, goal") b"" b"" "never" "This build forgets its state when it stops, so it keeps no goals, branches and checkpoints. Parley does")
 ; Can the caller call tool $1 at all? In a branch only what br_row lets through, and orders as plans.

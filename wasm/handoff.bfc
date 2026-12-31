@@ -54,8 +54,10 @@ fn goal_cost(Os Bytes)->Bytes:(@cost 0 (@writes $0) (bytes_len $1) 0 0 0)
 ; Goal $2 for task $1, in place of the one that it has. $3 = row
 fn goal_set(Os I Bytes I Au)->Os ? (& (@feeds $4 $1 (@lin $0)) (@pays $0 (.2 $4) (@goal_cost $0 $2))):
   (let ((v (w+ (@pap_num (@paps $0) (@pap_at (@paps $0) $1 1 0) 0) 1)) (o (@wrote (@jot $0 (.2 $4) $3 $1 (@goal_cost $0 $2) (bytes_concat (@s "task:goal ") (@dec $1))))) (t (@lin o)))
-    (@wpaps (@wlin o (@row_put t (@lin_at t $1 0) 552 (@sha256 $2))) (@pap_put (@paps o) (@pap_new $1 1 v (@uptime o) 0 0 $2))))
+    (@wpaps (@wlin o (@row_put t (@lin_at t $1 0) 696 (@sha256 $2))) (@pap_put (@paps o) (@pap_new $1 1 v (@uptime o) 0 0 $2))))
 ; For the task that mint_cap has made in this step: (state, could the caller pay?)
+; For the task that mint_cap has made in this step. Whoever makes tasks may give a goal, so the question is always answered with yes.
+fn goal_first(Os I Bytes I Au)->(* Os B):(if (@goals $3 $4) (@goal_give $0 $1 $2 $3 $4) (tup $0 false))
 fn goal_give(Os I Bytes I Au)->(* Os B) ? (@goals $3 $4):
   (if (& (@feeds $4 $1 (@lin $0)) (@pays $0 (.2 $4) (@goal_cost $0 $2))) (tup (@goal_set $0 $1 $2 $3 $4) true) (tup $0 false))
 fn no_goal(Os)->Tr:
@@ -227,7 +229,7 @@ fn checkpoint_put(Os Bytes I Au)->Tr ? (& (@allowed 60 $2 $3) (@tends $0 (.2 $3)
       (if (! (@pays $0 n c)) (let ((o (@unpaid $0 n c))) (tup o 402 (@t_err_budget o)))
         (let ((o (@checkpoint_set $0 $1 k c $2 $3))) (@ok o (@j (list Bytes (@s "{\"ok\":true,\"checkpoint\":") (@dec k) (@s ",\"event\":") (@dec (@ld64 (.9 o) 64)) (@s "}"))))))))
 fn checkpoint_set(Os Bytes I Bytes I Au)->Os ? (& (@allowed 60 $4 $5) (& (@tends $0 (.2 $5) $5) (@pays $0 (.2 $5) $3))):
-  (let ((n (.2 $5)) (o (@wrote (@jot $0 n $4 $2 $3 (@s "task:checkpoint"))))) (@wpaps o (@pap_put (@paps o) (@pap_new n 2 $2 (@uptime o) (@ld64 (.9 o) 64) (@lin_of o n 536) $1))))
+  (let ((n (.2 $5)) (o (@wrote (@jot $0 n $4 $2 $3 (@s "task:checkpoint"))))) (@wpaps o (@pap_put (@paps o) (@pap_new n 2 $2 (@uptime o) (@ld64 (.9 o) 64) (@lin_of o n 680) $1))))
 
 ; --- handing on -------------------------------------------------------------------------------------------
 fn hand_cost(Os)->Bytes:(@cost 0 (@writes $0) 0 0 0 0)
@@ -236,13 +238,13 @@ fn next_seal(Os I)->I:(@hand_on (@lin_of $0 $1 120) (@r $0 16))
 ; From here on another seal acts for task $1, and the one until now for nobody.
 fn task_hand(Os I I Au)->Os ? (& (& (@allowed 60 $2 $3) (@tends $0 $1 $3)) (& (> (@next_seal $0 $1) 0) (@pays $0 (.2 $3) (@hand_cost $0)))):
   (let ((n (@next_seal $0 $1)) (o (@w (@wrote (@jot $0 (.2 $3) $2 $1 (@hand_cost $0) (bytes_concat (@s "task:handoff ") (@dec $1)))) 16 n)) (t (@lin o)) (a (@lin_at t $1 0)))
-    (@wlin o (@row_put (@row_put t a 120 (@st64 n)) a 536 (@st64 (w+ (@ld64 t (w+ a 536)) 1)))))
+    (@wlin o (@row_put (@row_put t a 120 (@st64 n)) a 680 (@st64 (w+ (@ld64 t (w+ a 680)) 1)))))
 fn t_handoff(Os I I Au)->Tr ? (& (@allowed 60 $2 $3) (@tends $0 $1 $3)):
   (if (! (@pays $0 (.2 $3) (@hand_cost $0))) (let ((o (@unpaid $0 (.2 $3) (@hand_cost $0)))) (tup o 402 (@t_err_budget o)))
     (if (<= (@next_seal $0 $1) 0) (@bad $0 (@t_err_internal))
       (let ((o (@task_hand $0 $1 $2 $3)) (t (@lin o)) (a (@lin_at t $1 0)))
         (@ok (@aud_ring o (bytes_concat (@s "task:handoff ") (@dec $1)) 200)
-          (@j (list Bytes (@s "{\"ok\":true,\"task\":") (@dec $1) (@s ",\"assignment\":") (@dec (@ld64 t (w+ a 536))) (@s ",\"seal\":\"")
+          (@j (list Bytes (@s "{\"ok\":true,\"task\":") (@dec $1) (@s ",\"assignment\":") (@dec (@ld64 t (w+ a 680))) (@s ",\"seal\":\"")
             (@seal_new o (@ld64 t (w+ a 24)) (bor (shl (@ld64 t (w+ a 120)) 32) (@ld64 t (w+ a 32))) (@lin_text t (w+ a 56)))
             (@s "\",\"hint\":\"The seal until now acts for nobody any more. Give this one to the agent that continues; its first call is adamant_task op resume. Drafts and uncommitted records of the old process are not handed on, a branch is\"}")))))))
 
@@ -282,8 +284,8 @@ fn made_l(Bytes Bytes I I I Bytes)->Bytes ~ (clamp (- (bytes_len $0) $3) 0 46116
   (if (| (>= $3 (bytes_len $0)) (> $4 15)) (@from $5 1)
     (if (& (== (@ld64 $0 (w+ $3 8)) $2) (== (@ld64 $0 (w+ $3 112)) 1))
       (let ((n (@ld64 $0 $3)) (b (@pap_at $1 n 3 0)))
-        (@made_l $0 $1 $2 (+ $3 640) (+ $4 1) (@j (list Bytes $5 (@s ",{\"task\":") (@dec n) (@opt (>= b 0) (@j (list Bytes (@s ",\"version\":") (@dec (@pap_num $1 b 1)) (@s ",\"generation\":") (@dec (@pap_num $1 b 0))))) (@row_json $0 $3) (@s "}")))))
-      (@made_l $0 $1 $2 (+ $3 640) $4 $5)))
+        (@made_l $0 $1 $2 (+ $3 760) (+ $4 1) (@j (list Bytes $5 (@s ",{\"task\":") (@dec n) (@opt (>= b 0) (@j (list Bytes (@s ",\"version\":") (@dec (@pap_num $1 b 1)) (@s ",\"generation\":") (@dec (@pap_num $1 b 0))))) (@row_json $0 $3) (@s "}")))))
+      (@made_l $0 $1 $2 (+ $3 760) $4 $5)))
 ; The branches that task $1 has adopted and whose receipts are still there. $2 = next paper
 fn took_l(Bytes I I Bytes)->Bytes ~ (clamp (- (bytes_len $0) $2) 0 4611686018427387904):
   (if (>= $2 (bytes_len $0)) (@from $3 1)
@@ -295,7 +297,7 @@ fn resume_pins(Os Bytes)->(* Bytes Bytes I):(@pins_l $0 $1 (@arr_at $1 "inputs")
 ; Task $1 as its row in the table says it
 fn resume_task(Os I)->Bytes:
   (let ((t (@lin $0)) (a (@lin_at t $1 0)))
-    (@j (list Bytes (@s "{\"number\":") (@dec $1) (@s ",\"assignment\":") (@dec (@ld64 t (w+ a 536))) (@s ",\"maker\":") (@dec (@ld64 t (w+ a 8))) (@s ",\"root\":") (@dec (@ld64 t (w+ a 16))) (@s ",\"rights\":") (@dec (band (@ld64 t (w+ a 24)) 511))
+    (@j (list Bytes (@s "{\"number\":") (@dec $1) (@s ",\"assignment\":") (@dec (@ld64 t (w+ a 680))) (@s ",\"maker\":") (@dec (@ld64 t (w+ a 8))) (@s ",\"root\":") (@dec (@ld64 t (w+ a 16))) (@s ",\"rights\":") (@dec (band (@ld64 t (w+ a 24)) 511))
       (@s ",\"ns_mask\":") (@dec (bits (@ld64 t (w+ a 24)) 24 8)) (@s ",\"expires_uptime_s\":") (@dec (@ld64 t (w+ a 32))) (@s ",\"uptime_s\":") (@dec (@uptime $0)) (@row_json t a) (@s "}"))))
 ; The last checkpoint of task $1, with its references looked up in $2: (JSON, how many of them have changed)
 fn resume_point(Os I Os)->(* Bytes I):

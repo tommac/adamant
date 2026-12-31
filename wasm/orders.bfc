@@ -36,12 +36,12 @@ fn ord_room(Bytes Bytes)->Bytes:(if (== (bytes_len $0) 0) (@zeros 8) (@ord_drop 
 fn rec_said(Os Bytes)->Bytes:(let ((v (@running $0)) (i (@kv_find v $1))) (if (< i 0) b"" (@rec_data v i)))
 ; Is $3 what the record $2 says, and is that one of those that task $1 may order from?
 fn recipient(Os I Bytes Bytes)->B:
-  (let ((w (@lin_says $0 $1 408)))
+  (let ((w (@lin_says $0 $1 480)))
     (if (| (== (bytes_len w) 0) (| (== (bytes_len $3) 0) (> (bytes_len $3) 128))) false
       (if (@in_write w 2 $2) (if (@utf8_ok $3 0) (== (@rec_said $0 $2) $3) false) false)))
 ; The kernel's answer to an order of caller $1 for recipient $3, whom record $2 names, with amount $4 and valid until $5.
 fn orders_to(Os Au Bytes Bytes I I)->I:
-  (@order_admit $4 (@lin_of $0 (.2 $1) 464) (@uptime $0) $5 (@lin_of $0 (.2 $1) 32) (if (@recipient $0 (.2 $1) $2 $3) 1 0))
+  (@order_admit $4 (@lin_of $0 (.2 $1) 608) (@uptime $0) $5 (@lin_of $0 (.2 $1) 32) (if (@recipient $0 (.2 $1) $2 $3) 1 0))
 ; Has task $1 placed nothing with id $2, and is there a place for one more? Only a build that keeps orders over a restart has any.
 fn unplaced(Os I Bytes)->B:
   (if (! (@keeps_orders)) false (if (>= (@ord_id (@ods $0) $1 $2 8) 0) false (< (bytes_len (@ord_room (@ods $0) (@lin $0))) 32776)))
@@ -52,7 +52,7 @@ fn ord_cost(Os I)->Bytes:(@cost 0 (@writes $0) 0 1 $1 0)
 fn unix(Os I)->I:(let ((b (@r $0 2184))) (if (== b 0) 0 (w+ b $1)))
 ; Of order row $1, always the same.
 fn ord_text(Os Bytes)->Bytes:
-  (@j (list Bytes (@s "{\"adamant_order\":") (@dec (@ld64 $1 0)) (@s ",\"machine\":\"") (@hexb (@rb $0 352 32)) (@s "\",\"to\":\"") (@esc (@lin_text $1 136))
+  (@j (list Bytes (@s "{\"adamant_order\":") (@dec (@ld64 $1 0)) (@s ",\"machine\":\"") (@hexb (@rb $0 2336 32)) (@s "\",\"to\":\"") (@esc (@lin_text $1 136))
     (@s "\",\"amount\":") (@dec (@ld64 $1 40)) (@s ",\"unit\":\"") (@coin $1 56) (@s "\",\"what\":\"") (@esc (@lin_text $1 272)) (@s "\",\"valid_until\":") (@dec (@unix $0 (@ld64 $1 72))) (@s "}")))
 ; What is signed: a prefix that nothing else has, so no other signature of this key is an order.
 fn ord_msg(Bytes)->Bytes:(@j (list Bytes (@s "ADAMANT-ORDER-v1") b"00" (@st32 (bytes_len $0)) $0))
@@ -106,7 +106,7 @@ fn order_place(Os Bytes Bytes Bytes I I Bytes I Au)->Os
   ? (& (@allowed 33 $7 $8) (& (== (@orders_to $0 $8 $1 $2 $4 $5) 200) (& (@pays $0 (.2 $8) (@ord_cost $0 $4)) (@unplaced $0 (.2 $8) $6)))):
   (let ((me (.2 $8)) (n (w+ (if (== (bytes_len (@ods $0)) 0) 0 (@ld64 (@ods $0) 0)) 1)) (c (@ord_cost $0 $4)) (x (@j (list Bytes (@s "factotum:order ") (@dec n) (@s " to /kv/") $1)))
         (o (@wrote (@jot_hold $0 me n c x))) (t (@ord_room (@ods $0) (@lin $0))))
-    (@aud_ring (@wods o (@j (list Bytes (@st64 n) (@from t 8) (@st64 n) (@st64 me) (@st64 (@lin_of $0 me 16)) (@st64 1) (@st64 me) (@st64 $4) (@st64 0) (@st64 (@lin_of $0 me 472))
+    (@aud_ring (@wods o (@j (list Bytes (@st64 n) (@from t 8) (@st64 n) (@st64 me) (@st64 (@lin_of $0 me 16)) (@st64 1) (@st64 me) (@st64 $4) (@st64 0) (@st64 (@lin_of $0 me 616))
       (@st64 (@uptime $0)) (@st64 $5) (@st64 (bytes_len $1)) (@fit $1 48) (@st64 (bytes_len $2)) (@fit $2 128) (@st64 (bytes_len $3)) (@fit $3 96) (@st64 (bytes_len $6)) (@fit $6 48) (@zeros 80)))) x 200))
 ; The first task from $1 up that is live in table $2, by the makers that table $0 names, or the root.
 fn heir_of(Bytes I Bytes)->I ~ (clamp $1 0 4611686018427387904):

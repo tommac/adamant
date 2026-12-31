@@ -134,12 +134,13 @@ def world(m: Machine) -> tuple:
             m.state("ST_FW_DENY_IP"), m.state_bytes("ST_ROOT_VERIFIER", 32), m.state("ST_AUTH_MODE"), m.state_bytes("ST_TLS_P256_PRIV", 32))
 
 
-def every_power_cut(m: Machine, action, own_key: bool = True, commits: bool = True) -> tuple[tuple, tuple]:
+def every_power_cut(m: Machine, action, own_key: bool = True, commits: bool = True, after=None) -> tuple[tuple, tuple]:
     """Cut the power after every step of `action` and boot: the machine has to be in the old or the new state.
 
-    A step is a write, a flush or a firmware variable. Of what was still in the volatile cache, nothing, everything or
-    only the last write reaches the disk. own_key=False: before its first commit an instance has a new
+    A step is a write, a flush or a firmware variable. Of what was still in the volatile cache, nothing, everything,
+    only the last write, or everything with just the first sector of the last write reaches the disk: a disk promises whole sectors of 512 bytes, not blocks. own_key=False: before its first commit an instance has a new
     TLS key and a new one-time token every boot. commits=False: the action writes a volume that commits nothing.
+    `after` gets each machine that has started again, and whether the volume of the action was on its disk.
     """
     nvram0, before = dict(m.nvram), {}
     first = Machine(bytearray(m.disk), dict(nvram0))
@@ -154,14 +155,14 @@ def every_power_cut(m: Machine, action, own_key: bool = True, commits: bool = Tr
     journal, m.sim.journal, m.sim.nvme_io_fault = m.sim.journal, None, None
     new, gen = world(m), m.state("ST_COW_GEN64", 8)
     check(new != old, "the action changed nothing" if commits else "nothing is uncommitted, so nothing is tested")
-    check(len(journal) > 5 and journal[-1][0] != "write", f"it ended with a write that nobody flushed: {journal[-1][:2]}")
+    check(len(journal) > (1 if after else 5) and journal[-1][0] != "write", f"it ended with a write that nobody flushed: {journal[-1][:2]}")
     known: dict[bytes, tuple] = {}
     outcomes = []
     step = 1 if m.sim.backend == "hvf" else 6
     for k in range(len(journal) + 1):
         if k % step and k < len(journal) - 5:
             continue
-        for kept in ("none", "all", "last"):
+        for kept in ("none", "all", "last", "torn"):
             image, cache, nvram = dict(before), [], dict(nvram0)
             for ev in journal[:k]:
                 if ev[0] == "write":
@@ -171,7 +172,11 @@ def every_power_cut(m: Machine, action, own_key: bool = True, commits: bool = Tr
                     cache = []
                 else:
                     nvram[ev[1]] = ev[2:]
-            image.update({"none": [], "all": cache, "last": cache[-1:]}[kept])
+            if kept == "torn" and cache:
+                lba, data = cache[-1]
+                image.update(cache[:-1])
+                cache = [(lba, data[:512] + image[lba][512:])]
+            image.update({"none": [], "all": cache, "last": cache[-1:], "torn": cache}[kept])
             key = hashlib.sha256(repr(sorted(nvram.items())).encode() + b"".join(image[lba] for lba in sorted(image))).digest()
             where = f"power cut after step {k} of {len(journal)}, {kept} of the cache kept"
             if key not in known:
@@ -181,6 +186,8 @@ def every_power_cut(m: Machine, action, own_key: bool = True, commits: bool = Tr
                 check(mode(b) == (1, 0), f"{where}: storage {mode(b)}")
                 check(not any(op == 1 for op, _, _ in b.sim.nvme_log), f"{where}: recovery wrote to the disk")
                 known[key] = (world(b), b.state("ST_COW_GEN64", 8) == gen)
+                if after:
+                    after(b, where)
             got, written = known[key]
             if not commits:
                 check(got == old, f"{where}: something was committed")
@@ -188,7 +195,7 @@ def every_power_cut(m: Machine, action, own_key: bool = True, commits: bool = Tr
                 continue
             check(got == new or (got == old if own_key else got[:6] + got[7:8] == old[:6] + old[7:8]), f"{where}: neither the old nor the new state")
             outcomes.append(got == new)
-    check(not any(outcomes[:3]) and all(outcomes[-3:]), "an unmade change appeared, or an acknowledged one was lost")
+    check((after and not commits) or not any(outcomes[:4]) and all(outcomes[-4:]), "an unmade change appeared, or an acknowledged one was lost")
     return old, new
 
 
@@ -955,6 +962,20 @@ def test_m15_a_write_the_device_dropped_is_noticed():
 
 
 # --- M-16: all or nothing
+def test_c05_power_cut_in_a_head_of_several_blocks():
+    """The firmware raises the floor to the newest head whose first sector is right. With tasks a head has more than one block,
+    and one whose first block came first made the machine refuse its own disk."""
+    m = owned(2)
+    for n in range(8):
+        r = m.mcp("factotum", {"op": "mint_cap", "ns_mask": 2, "rights": 11, "branch": True, "goal": {"text": f"Task {n}: " + "x" * 600}}, token=OWNER)
+        check(not r.error, f"no task: {r}")
+    size = max(struct.unpack_from("<Q", m.disk, (20480 + 8192 * i) * 4096 + 16)[0] for i in (0, 1))
+    check(size > 3 * 4096, f"the head has only {size} bytes")
+    kv(m, value="x")
+    old, new = every_power_cut(m, lambda: commit(m))
+    check(old != new, "nothing was committed")
+
+
 def test_m16_power_cut_at_every_step_of_a_commit():
     m = owned()
     m.mcp("put_file", {"path": "/index.html", "content": "after"}, token=OWNER)

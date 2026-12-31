@@ -145,8 +145,10 @@ Limits of drafts and paths:
   value at boot (`[IMAGE] sha256=`); it equals `payload_sha256` in
   `proof/build_record.json`. It tells you which image runs only as far as you trust
   the image and the console: there is no measured boot.
-- `AdamantFloor` holds the generation and the MAC of the newest committed volume, so
-  that no older volume counts, and none that failed under the same number. If the
+- `AdamantFloor` holds the number and the MAC of the newest head on the disk, so
+  that no older one counts, and none that failed under the same number. A head names the
+  volume in force. Its first sector is written last, after everything else has been
+  flushed, so a power cut leaves either the head before or the whole new one. If the
   firmware cannot store it at run time, the next boot does, and until then the status shows
   `"rollback_floor_pending":true`.
 - The verifier of the owner token and the P-256 key are encrypted

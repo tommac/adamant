@@ -674,16 +674,16 @@ fn l_told(S)->(+ S I) eff(fs.read fs.write net clock):(@l_wrote (.1 (@l_os $0)))
 ; Balance of table $0: number $3 of the six in the rows of root $1, from row $2 on: left, spent and held, added to $4.
 fn t_sum(Bytes I I I I)->I ~ (clamp (- (bytes_len $0) $2) 0 4611686018427387904):
   (if (>= $2 (bytes_len $0)) $4
-    (let ((f (+ $2 (* 8 $3)))) (@t_sum $0 $1 (+ $2 640) $3 (if (== (@ld64 $0 (+ $2 16)) $1) (+ $4 (+ (@ld64 $0 (+ f 160)) (+ (@ld64 $0 (+ f 208)) (@ld64 $0 (+ f 256))))) $4))))
+    (let ((f (+ $2 (* 8 $3)))) (@t_sum $0 $1 (+ $2 760) $3 (if (== (@ld64 $0 (+ $2 16)) $1) (+ $4 (+ (@ld64 $0 (+ f 160)) (+ (@ld64 $0 (+ f 208)) (@ld64 $0 (+ f 256))))) $4))))
 ; Live rows that $1 made. $2 = next row
 fn t_kids(Bytes I I I)->I ~ (clamp (- (bytes_len $0) $2) 0 4611686018427387904):
-  (if (>= $2 (bytes_len $0)) $3 (@t_kids $0 $1 (+ $2 640) (+ $3 (if (& (== (@ld64 $0 (+ $2 8)) $1) (== (@ld64 $0 (+ $2 112)) 1)) 1 0))))
+  (if (>= $2 (bytes_len $0)) $3 (@t_kids $0 $1 (+ $2 760) (+ $3 (if (& (== (@ld64 $0 (+ $2 8)) $1) (== (@ld64 $0 (+ $2 112)) 1)) 1 0))))
 ; From row $1 on: every root has in its rows what the owner gave it, no number is below 0 but the -1 of no limit, and a live row holds one place for
 ; each live task that it made. $2 = number of the six, or 6. The first row that is wrong, or -1.
 fn t_balance(Bytes I I)->I ~ (clamp (- (* 7 (bytes_len $0)) (+ (* 7 $1) $2)) 0 4611686018427387904):
   (if (>= $1 (bytes_len $0)) -1
     (let ((n (@ld64 $0 $1)) (f (+ $1 (* 8 $2))) (g (@ld64 $0 (+ f 304))))
-      (if (> $2 5) (if (& (== (@ld64 $0 (+ $1 112)) 1) (!= (@ld64 $0 (+ $1 256)) (@t_kids $0 n 0 0))) $1 (@t_balance $0 (+ $1 640) 0))
+      (if (> $2 5) (if (& (== (@ld64 $0 (+ $1 112)) 1) (!= (@ld64 $0 (+ $1 256)) (@t_kids $0 n 0 0))) $1 (@t_balance $0 (+ $1 760) 0))
         (if (| (< (@ld64 $0 (+ f 160)) -1) (| (< (@ld64 $0 (+ f 208)) 0) (< (@ld64 $0 (+ f 256)) 0))) $1
           (if (& (& (== (@ld64 $0 (+ $1 16)) n) (>= g 0)) (!= (@t_sum $0 n 0 $2 0) g)) $1 (@t_balance $0 $1 (+ $2 1)))))))
 ; Does table $0 say of the live nodes from $2 on that they have left what the model says?
@@ -716,7 +716,7 @@ fn t_chain(Bytes Bytes I I Bytes Bytes)->Bytes ~ (clamp (- (bytes_len $0) $3) 0 
 ; How many tasks of table $2 have the chain value that the journal says, or -1 when one has not. $3 = offset, $4 = so far
 fn t_chains(Bytes Bytes Bytes I I)->I ~ (clamp (- (bytes_len $2) $3) 0 4611686018427387904):
   (if (>= $3 (bytes_len $2)) $4
-    (if (== (@sl $2 (+ $3 128) (+ $3 160)) (@t_chain $0 $1 (@ld64 $2 $3) 72 (@sl $0 0 32) b"")) (@t_chains $0 $1 $2 (+ $3 640) (+ $4 1)) -1))
+    (if (== (@sl $2 (+ $3 128) (+ $3 160)) (@t_chain $0 $1 (@ld64 $2 $3) 72 (@sl $0 0 32) b"")) (@t_chains $0 $1 $2 (+ $3 760) (+ $4 1)) -1))
 fn lineage(Jb)->(+ S S) eff(fs.read fs.write net clock):
   (let ((_a (@play $0 "A new\nA kv_put {'key':'n','value':'1','commit':true}|'durable':true\nA snapshot_create {}|'isError':false")?) (d (@cat (.1 $0) "/m"))
         (w (@l_told d)?) (m (@l_run d (list_new Nd) (.2 $0) 0 100 w)?) (lv (@l_all d m (@l_ask d (@nd m 1) "factotum" "{'op':'list_caps'}") 0 0)?)
@@ -1037,7 +1037,7 @@ fn mo_same(Bytes [Mo] I [Nd])->I ~ (clamp (- (+ 1 (list_len $1)) $2) 0 461168601
            (if (& (& (== (@ld64 $0 o) n) (== (@ld64 $0 (+ o 8)) (.0 x))) (& (& (== (@ld64 $0 (+ o 24)) (.3 x)) (== (@ld64 $0 (+ o 40)) (.2 x))) (& (== (@ld64 $0 (+ o 48)) (.4 x)) (| (!= (.3 x) 1) (== (@ld64 $0 (+ o 32)) (@m_held $3 (.0 x))))))) (@mo_same $0 $1 (+ $2 1) $3) n))))
 ; What row $1 of the machine's table holds against the unknown orders that name it: the first task where they differ, or -1.
 fn mo_holds(Bytes Bytes I)->I ~ (clamp (- (bytes_len $0) $2) 0 4611686018427387904):
-  (if (>= $2 (bytes_len $0)) -1 (let ((n (@ld64 $0 $2)) (h (@mo_held $1 n 8 0 0))) (if (& (== (.0 h) (@ld64 $0 (+ $2 280))) (== (.1 h) (@ld64 $0 (+ $2 288)))) (@mo_holds $0 $1 (+ $2 640)) n)))
+  (if (>= $2 (bytes_len $0)) -1 (let ((n (@ld64 $0 $2)) (h (@mo_held $1 n 8 0 0))) (if (& (== (.0 h) (@ld64 $0 (+ $2 280))) (== (.1 h) (@ld64 $0 (+ $2 288)))) (@mo_holds $0 $1 (+ $2 760)) n)))
 fn mo_held(Bytes I I I I)->(* I I) ~ (clamp (- (bytes_len $0) $2) 0 4611686018427387904):
   (if (>= $2 (bytes_len $0)) (tup $3 $4) (if (& (== (@ld64 $0 (+ $2 24)) 1) (== (@ld64 $0 (+ $2 32)) $1)) (@mo_held $0 $1 (+ $2 512) (+ $3 1) (+ $4 (@ld64 $0 (+ $2 40)))) (@mo_held $0 $1 (+ $2 512) $3 $4)))
 ; Task $3 orders $5 with id $4. The machine says yes or no; if yes, the text is the one that it signed for this id before, or a new number.

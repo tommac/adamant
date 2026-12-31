@@ -268,7 +268,9 @@ fn t_err_edit_none()->Bytes:(@s "{\"ok\":false,\"error\":\"old_text_not_found\",
 fn t_err_edit_many()->Bytes:(@s "{\"ok\":false,\"error\":\"old_text_not_unique\",\"places\":")
 fn t_err_edit_many2()->Bytes:(@s ",\"hint\":\"nothing was changed; give more of the text around the place, or all: true\",\"status\":409}")
 ; The topics are those that the entry of adamant_about in this build's catalog names.
-fn t_err_topic()->Bytes:(let ((e (@entry_of 27)) (p (w+ (@find e (@s "\"enum\":") 0) 7))) (@j (list Bytes (@s "{\"ok\":false,\"error\":\"unknown_topic\",\"topics\":") (@sl e p (@val_end e p)) (@s ",\"status\":404}"))))
+; The topics that adamant_about has in this build, as its entry in the catalog lists them
+fn topics()->Bytes:(let ((e (@entry_of 27)) (p (w+ (@find e (@s "\"enum\":") 0) 7))) (@sl e p (@val_end e p)))
+fn t_err_topic()->Bytes:(@j (list Bytes (@s "{\"ok\":false,\"error\":\"unknown_topic\",\"topics\":") (@topics) (@s ",\"status\":404}")))
 fn t_err_drafts()->Bytes:(@s "{\"ok\":false,\"error\":\"drafts_of_others\",\"hint\":\"a restart drops the drafts of others, which adamant_list_files shows with source staged; let them commit first, or repeat with discard_drafts true (needs COMMIT (8) and ADMIN (64) on /web)\",\"status\":409}")
 fn t_err_arg1()->Bytes:(@s "{\"ok\":false,\"error\":\"unknown_argument\",\"argument\":")
 fn t_err_arg2()->Bytes:(@s ",\"accepted\":[")

@@ -676,13 +676,20 @@ fn factotum_row(Bytes)->I:
     (if (== (.0 f) 0) 22
       (if (== n (@s "pubkeys")) 22 (if (| (== n (@s "sign")) (| (== n (@s "order")) (| (== n (@s "orders")) (== n (@s "receipt"))))) 33 (if (| (== n (@s "sign_p256_csr")) (== n (@s "sign_p256"))) 34
       (if (| (== n (@s "mint_cap")) (| (== n (@s "revoke_cap")) (| (== n (@s "list_caps")) (| (== n (@s "journal")) (| (== n (@s "give")) (== n (@s "settle"))))))) 35 (if (== n (@s "revoke_all")) 36 (if (== n (@s "export_private_key")) 1 0))))))))
+; The row for the caller in state $0: 64 in place of 35 for a task without ADMIN that was given places for others. With those it makes tasks, ends them,
+; lists them and gives them more. The journal and the end of an order stay with row 35.
+fn fac_row(Os Bytes)->I:
+  (let ((f (@factotum_row $1)) (n (.1 (@jstr $1 (@t_jkey_op) 24))))
+    (if (if (== f 35) (& (& (! (| (== n (@s "journal")) (== n (@s "settle")))) (>= (@r $0 976) 16)) (& (== (band (@r $0 960) 64) 0) (> (@lin_of $0 (@r $0 976) 304) 0))) false) 64 f))
 ; Make a seal, end one with all that was made from it, list them, or read what they did.
-fn t_seals(Os Bytes I Au)->Tr ? (@allowed 35 $2 $3):
+fn t_seals(Os Bytes I Au)->Tr ? (@makes $2 $3):
   (let ((n (.1 (@jstr $1 (@t_jkey_op) 24))))
     (if (== n (@s "revoke_cap")) (@t_revoke_cap $0 $1 $2 $3) (if (== n (@s "list_caps")) (@t_caps $0 $2 $3)
-      (if (== n (@s "journal")) (@t_journal $0 $1 $2 $3) (if (== n (@s "give")) (@t_give $0 $1 $2 $3) (if (== n (@s "settle")) (@t_settle $0 $1 $2 $3) (@t_mint $0 $1 $2 $3)))))))
+      (if (== n (@s "give")) (@t_give $0 $1 $2 $3) (if (| (== n (@s "journal")) (== n (@s "settle"))) (@t_told $0 $1 $2 $3 n) (@t_mint $0 $1 $2 $3))))))
+fn t_told(Os Bytes I Au Bytes)->Tr:
+  (if (@allowed 35 $2 $3) (if (== $4 (@s "journal")) (@t_journal $0 $1 $2 $3) (@t_settle $0 $1 $2 $3)) (@bad $0 (@t_err_cap_403)))
 ; A seal for another agent, never more than the caller has itself; with a "path" it covers what that names and nothing else.
-fn t_mint(Os Bytes I Au)->Tr ? (@allowed 35 $2 $3):
+fn t_mint(Os Bytes I Au)->Tr ? (@makes $2 $3):
   (let ((w (@wish $0 $1)) (m (@wish_work $0 $1)))
     (if (!= (.0 m) 0) (@work_no $0 (.0 m))
       (if (== (.0 w) 1) (@t_task $0 (.1 w) (.2 w) (.3 w) (.4 w) (.5 w) $2 $3 (.1 m) (.2 m)) (@wish_err $0 (.0 w)))))
@@ -700,7 +707,7 @@ fn wish_err(Os I)->Tr:
     (2 (@bad $0 (@t_err_mint_path)))
     (3 (@bad $0 (@t_err_cap_403)))
     (4 (@bad $0 (@s "{\"ok\":false,\"error\":\"not_the_owner\",\"hint\":\"for says who asked the owner. Seals made from yours keep what the owner said\"}")))
-    (5 (@bad $0 (@s "{\"ok\":false,\"error\":\"no_such_condition\",\"hint\":\"write and order.to are parts of /web or /kv as in path, order.to one of /kv; order has to, max from 1 on and unit, 1 to 8 letters or digits\"}")))
+    (5 (@bad $0 (@s "{\"ok\":false,\"error\":\"no_such_condition\",\"hint\":\"write is a part of /web or /kv as in path or an array of them, together 120 bytes at most, order.to the same in /kv; order has to, max from 1 on and unit, 1 to 8 letters or digits\"}")))
     (_ (@args $0)))
 ; What arguments $1 ask for, cut down to what the caller has: (1, capability word, expiry, path or empty, what it gets, its conditions), or
 ; 0 = wrong arguments, 2 = the path names no part of /web or /kv or another tree than ns_mask, 3 = the caller's own seal does not
@@ -711,7 +718,7 @@ fn wish(Os Bytes)->Ws:
   (let ((pj (@jstr $1 (@t_jkey_path) 48)) (path (.1 pj)) (tr (@limit_tree path)) (lim (!= (.0 pj) 0))
         (nj (@ju $1 (@t_jkey_nsmask) 10)) (ns (if (== (.0 nj) 1) (.1 nj) (if lim tr 1)))
         (rt (@jn $1 (@t_jkey_rights) 1 511)) (tj (@ju $1 (@t_jkey_ttl) 10)) (ttl (.1 tj)) (exp (if (== (.0 tj) 1) (w+ ttl (@uptime $0)) 0))
-        (fj (@jstr $1 (@s "\"for\"") 48)) (bj (@budget_arg $1)) (tm (@terms_arg $1 (.1 fj))))
+        (fj (@jstr $1 (@s "\"for\"") 48)) (bj (@budget_arg $1)) (tm (@terms_arg $1 (.1 fj) (@lin_says $0 (@r $0 976) 352))))
     (if (& lim (== tr 0)) (@wish_no 2)
       (if (| (== (.0 nj) 2) (| (== (.0 fj) 2) (== (.0 bj) 2))) (@wish_no 0)
         (if (& (== (.0 fj) 1) (!= (@r $0 976) 1)) (@wish_no 4) (if (& lim (!= ns tr)) (@wish_no 2)
@@ -720,27 +727,37 @@ fn wish(Os Bytes)->Ws:
               (if (& lim (== (@cap_limit_ok wd tr 1) 0)) (@wish_no 3) (if (== (.0 tm) 2) (@wish_no 5)
                 (tup 1 wd e (if lim path b"") (@given $0 (.1 bj) (== (band wd 64) 64)) (.1 tm)))))))))))
 ; "write": a path, and "order": {"to": a path of /kv, "max": the largest amount, "unit": what it counts}: (1, conditions of the row), or
-; (2, empty). $1 = who asked for the task
-fn terms_arg(Bytes Bytes)->(* I Bytes):
-  (let ((w (@jstr $0 (@s "\"write\"") 48)) (o (@jobj $0 (@s "\"order\""))) (to (@jstr (.1 o) (@s "\"to\"") 48)) (mx (@ju (.1 o) (@s "\"max\"") 16)) (un (@jstr (.1 o) (@s "\"unit\"") 8)))
-    (if (| (== (.0 w) 2) (& (== (.0 w) 1) (== (@limit_tree (.1 w)) 0))) (tup 2 b"")
+; (2, empty). $1 = who asked for the task, $2 = `write` of the caller, which a task gets that names none
+fn terms_arg(Bytes Bytes Bytes)->(* I Bytes):
+  (let ((w (@paths_arg $0 "write" $2)) (o (@jobj $0 (@s "\"order\""))) (to (@paths_arg (.1 o) "to" b"")) (mx (@ju (.1 o) (@s "\"max\"") 16)) (un (@jstr (.1 o) (@s "\"unit\"") 8)))
+    (if (| (== (.0 w) 2) (> (bytes_len (.1 w)) 120)) (tup 2 b"")
       (if (== (.0 o) 0) (tup 1 (@terms (.1 w) b"" 0 b"" $1))
-        (if (| (| (!= (.0 o) 1) (!= (@jcount (.1 o) 1 0) 3)) (| (| (!= (.0 to) 1) (!= (@limit_tree (.1 to)) 2)) (| (| (!= (.0 mx) 1) (! (@order_size (.1 mx)))) (| (!= (.0 un) 1) (! (@unit_ok (.1 un) 0)))))) (tup 2 b"")
+        (if (| (| (!= (.0 o) 1) (!= (@jcount (.1 o) 1 0) 3)) (| (| (!= (.0 to) 1) (| (> (bytes_len (.1 to)) 120) (! (@all_kv (.1 to) 0)))) (| (| (!= (.0 mx) 1) (! (@order_size (.1 mx)))) (| (!= (.0 un) 1) (! (@unit_ok (.1 un) 0)))))) (tup 2 b"")
           (tup 1 (@terms (.1 w) (.1 to) (.1 mx) (.1 un) $1))))))
+; Member $1 of arguments $0, a path or an array of at least one, or else $2: (0 not there, 1, 2 not one; the paths with a line end between them)
+fn paths_arg(Bytes S Bytes)->(* I Bytes):
+  (let ((w (@jstr $0 (@j (list Bytes b"22" (@s $1) b"22")) 48)) (a (@arr_at $0 $1)))
+    (if (== (.0 w) 0) (tup 0 $2) (if (== (.0 w) 1) (if (== (@limit_tree (.1 w)) 0) (tup 2 b"") w) (if (< a 0) (tup 2 b"") (@paths_all $0 a b"")))))
+fn paths_all(Bytes I Bytes)->(* I Bytes) ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
+  (if (@arr_done $0 $1) (tup (if (== (bytes_len $2) 0) 2 1) $2)
+    (let ((e (@val_end $0 $1)) (n (@arr_next $0 e)) (x (@str_of (@sl $0 $1 e))))
+      (if (| (<= n $1) (| (== (@limit_tree x) 0) (> (bytes_len $2) 120))) (tup 2 b"") (@paths_all $0 n (if (== (bytes_len $2) 0) x (@j (list Bytes $2 b"0a" x)))))))
+fn all_kv(Bytes I)->B ~ (clamp (- (+ (bytes_len $0) 1) $1) 0 4611686018427387904):
+  (if (>= $1 (bytes_len $0)) true (if (@has $0 $1 (@s "/kv/")) (let ((e (@w_end $0 $1))) (if (< e $1) false (@all_kv $0 (+ e 1)))) false))
 fn unit_ok(Bytes I)->B ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
   (if (>= $1 (bytes_len $0)) (> $1 0) (let ((c (@at $0 $1)) (l (bor c 32))) (if (| (@is_dig c) (& (>= l 97) (<= l 122))) (@unit_ok $0 (+ $1 1)) false)))
 ; The seal with word $1 and expiry $2, limited to path $3 or not (empty), if the kernel admits its task, the caller can give what it is to get, $4,
 ; and its conditions $5 are possible.
 ; $8 = it works in a branch, $9 = its goal or empty, for which the caller pays
-fn t_task(Os I I Bytes Bytes Bytes I Au B Bytes)->Tr ? (@allowed 35 $6 $7):
+fn t_task(Os I I Bytes Bytes Bytes I Au B Bytes)->Tr ? (@makes $6 $7):
   (let ((v (@admits $0 $1 $2 $7)))
     (if (!= v 200) (@mint_no $0 v)
-      (if (! (@terms_fit $0 (.2 $7) $1 $5)) (tup $0 403 (@s "{\"ok\":false,\"error\":\"condition_without_effect\",\"hint\":\"With write, a seal has only rights of 1, 2, 8 and 256 on trees of 1, 2, 4 and 8. With order it has those or 64, and it cannot write its recipients: leave out right 2, or name a write path apart from order.to. Orders of a seal are within those of its maker\",\"status\":403}"))
+      (if (! (@terms_fit $0 (.2 $7) $1 $5)) (tup $0 403 (@s "{\"ok\":false,\"error\":\"condition_without_effect\",\"hint\":\"With write, a seal has only rights of 1, 2, 8, 32 and 256 on trees of 1, 2, 4, 8 and 16, and it stays within the write paths of its maker. With order it has those or 64, and it cannot write its recipients: leave out right 2, or name a write path apart from order.to. Orders of a seal are within those of its maker\",\"status\":403}"))
         (if (! (@affords $0 (.2 $7) $4)) (let ((o (@ungiven $0 (.2 $7) $4))) (tup o 402 (@t_err_budget o)))
           (@t_made $0 (@audit (@task_add $0 $1 $2 $3 $4 $5 $6 $7) "factotum:mint_cap" 200) $1 $2 $3 $6 $7 $8 $9)))))
 ; The task that state $1 has and $0 had not, with its branch and its goal, or nothing of all that when the caller can't pay for the goal
-fn t_made(Os Os I I Bytes I Au B Bytes)->Tr ? (@allowed 35 $5 $6):
-  (let ((b (if $7 (@br_first $1 (@r $1 16) $5 $6) $1)) (g (if (> (bytes_len $8) 0) (@goal_give b (@r b 16) $8 $5 $6) (tup b true))) (o (.0 g)) (n (@r o 16)) (ext (bor (shl n 32) $3)) (t (@lin o)))
+fn t_made(Os Os I I Bytes I Au B Bytes)->Tr ? (@makes $5 $6):
+  (let ((b (if $7 (@br_first $1 (@r $1 16) $5 $6) $1)) (g (if (> (bytes_len $8) 0) (@goal_first b (@r b 16) $8 $5 $6) (tup b true))) (o (.0 g)) (n (@r o 16)) (ext (bor (shl n 32) $3)) (t (@lin o)))
     (if (! (.1 g)) (let ((u (@unpaid b (.2 $6) (@goal_cost b $8)))) (tup (@why_not $0 u) 402 (@t_err_budget u)))
       (@ok o (@j (list Bytes (@t_fac_mnt1) (@seal_new o $2 ext $4)
         (@t_fac_mnt2) (@dec (bits $2 24 8)) (@t_fac_mnt3) (@dec (bits $2 0 16)) (@t_fac_mnt4) (@dec (@r o 8))
@@ -824,7 +841,7 @@ fn t_cert(Os Bytes B I Au)->Tr ? (& (@allowed 26 $3 $4) (== (@may_if 32 $2 $4) 2
               (@j (list Bytes (@t_tlsc_ok1) (@dec cc) (@t_tlsc_ok2) (@dec n) (@t_tlsc_ok3)))))))))
 ; Row of the authorization matrix for method or tool $1 with arguments $2.
 fn tool_row(Os I Bytes)->I:
-  (case $1 (10 (@config_row $0 $2)) (22 (let ((f (@factotum_row $2))) (sel (< f 22) 22 f))) (62 (@node_row $2)) (_ $1))
+  (case $1 (10 (@config_row $0 $2)) (22 (let ((f (@fac_row $0 $2))) (sel (< f 22) 22 f))) (62 (@node_row $2)) (_ $1))
 ; Configuration and commit by REST answer with the status, the commit with the files too.
 fn told_status(Tr I)->Tr:(if (== (.1 $0) 200) (@ok (.0 $0) (@status (.0 $0) $1)) $0)
 fn t_config(Os Bytes S I Au)->Tr ? (@allowed 10 $3 $4):(@told_status (@op_config $0 $1 $2 $3 $4) 0)
@@ -859,6 +876,7 @@ fn tool_sys(Os I Bytes B Au)->Tr ? (& (== (@may $1 $4) 200) (== (@may_if 32 $3 $
     (33 (@t_orders_or $0 $2 $1 $4))
     (34 (@t_p256 $0 $2 $1 $4))
     (35 (@t_seals $0 $2 $1 $4))
+    (64 (@t_seals $0 $2 $1 $4))
     (36 (@t_revoke $0 $1 $4))
     (37 (@t_rotate $0 $2 "mcp:adamant_configure" $1 $4))
     (_ (@tool_read $0 $1 $2 $4)))
@@ -876,7 +894,7 @@ fn tool_read(Os I Bytes Au)->Tr:
     (_ (let ((t (@jstr $2 (@t_jkey_topic) 48)) (a (@about (.1 t))))
          (if (== (.0 t) 2) (@args $0) (if (== (bytes_len a) 0) (@bad $0 (@t_err_topic)) (@ok $0 a))))))
 ; Tool whose arguments row $0 takes: the reverse of tool_row.
-fn row_tool(I)->I:(sel (== $0 37) 10 (sel (& (>= $0 33) (<= $0 36)) 22 (sel (== $0 63) 62 $0)))
+fn row_tool(I)->I:(sel (== $0 37) 10 (sel (| (== $0 64) (& (>= $0 33) (<= $0 36))) 22 (sel (== $0 63) 62 $0)))
 ; A tool that does not know an argument does nothing at all. `"commit": true` is the act of adamant_commit: decided before the
 ; tool stages anything. Not for a new owner token (row 37), which is always committed. $1 = row that was allowed.
 fn tool_call(Os I Bytes Au)->Tr ? (== (@may $1 $3) 200):
@@ -887,7 +905,7 @@ fn tool_call(Os I Bytes Au)->Tr ? (== (@may $1 $3) 200):
 ; Can row $0 with arguments $1 make something last by itself? Then what ended tasks had is given back first.
 fn needs(I Bytes)->B:
   (case $0 ((11 13 14 16 20 36 37 61 63) true)
-    (35 (let ((n (.1 (@jstr $1 (@t_jkey_op) 24)))) (! (| (== n (@s "list_caps")) (== n (@s "journal"))))))
+    ((35 64) (let ((n (.1 (@jstr $1 (@t_jkey_op) 24)))) (! (| (== n (@s "list_caps")) (== n (@s "journal"))))))
     (33 (== (.1 (@jstr $1 (@t_jkey_op) 24)) (@s "order")))
     (60 (let ((n (.1 (@jstr $1 (@t_jkey_op) 24)))) (! (| (| (== n (@s "resume")) (== n (@s "events"))) (| (== n (@s "changes")) (== n (@s "check")))))))
     (62 (let ((n (.1 (@jstr $1 (@t_jkey_op) 24)))) (! (| (== n (@s "nodes")) (== n (@s "outbox"))))))

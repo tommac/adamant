@@ -67,16 +67,16 @@ ACTIONS = {
     "t_cert": ["(@allowed 26 $3 $4)", FLAG.format(32, "$2", "$4")],
     "attest": ["(@allowed 33 $2 $3)"],
     "t_p256": ["(@allowed 34 $2 $3)"],
-    "t_mint": ["(@allowed 35 $2 $3)"],
-    "t_task": ["(@allowed 35 $6 $7)"],
-    "t_give": ["(@allowed 35 $2 $3)"],
+    "t_mint": ["(@makes $2 $3)"],
+    "t_task": ["(@makes $6 $7)"],
+    "t_give": ["(@makes $2 $3)"],
     "t_revoke": ["(@allowed 36 $1 $2)"],
-    "task_add": ["(@allowed 35 $6 $7)", "(== (@admits $0 $1 $2 $7) 200)", "(@affords $0 (.2 $7) $4)", "(@terms_fit $0 (.2 $7) $1 $5)"],
-    "task_give": ["(@allowed 35 $4 $5)", "(@feeds $5 $1 (@lin $0))", "(@pays $0 (.2 $5) $2)"],
-    "task_end": ["(@allowed 35 $3 $4)", "(@governs $4 $1 (@lin $0))"],
+    "task_add": ["(@makes $6 $7)", "(== (@admits $0 $1 $2 $7) 200)", "(@affords $0 (.2 $7) $4)", "(@terms_fit $0 (.2 $7) $1 $5)"],
+    "task_give": ["(@makes $4 $5)", "(@feeds $5 $1 (@lin $0))", "(@pays $0 (.2 $5) $2)"],
+    "task_end": ["(@makes $3 $4)", "(@governs $4 $1 (@lin $0))"],
     "tasks_end": ["(@allowed 36 $1 $2)"],
-    "t_revoke_cap": ["(@allowed 35 $2 $3)"],
-    "t_caps": ["(@allowed 35 $1 $2)"],
+    "t_revoke_cap": ["(@makes $2 $3)"],
+    "t_caps": ["(@makes $1 $2)"],
     "t_journal": ["(@allowed 35 $2 $3)"],
     # An entry of the journal charges the task that it names, which has to have that much left.
     "jot": ["(@pays $0 $1 $4)"],
@@ -99,7 +99,7 @@ ACTIONS = {
     "br_keep": ["(@tends $0 $1 $7)"],
     "br_store": ["(@tends $0 $1 $7)", "(@br_is $0 $1)", "(@pays $0 $1 $5)"],
     "br_plan": ["(@tends $0 $3 $6)", "(== (.2 $2) $3)", "(== (@plan_status $1 $2 $4 $5) 200)", "(@pays $0 $3 (@plan_cost (@br_items $0 $3) $4 $5))"],
-    "br_open": ["(@allowed 35 $2 $3)", "(@feeds $3 $1 (@lin $0))"],
+    "br_open": ["(@makes $2 $3)", "(@feeds $3 $1 (@lin $0))"],
     "t_changes": ["(@tends $0 $1 $2)"],
     "t_resume": ["(@tends $0 $1 $2)"],
     "t_events": ["(@tends $0 $1 $3)"],
@@ -140,7 +140,7 @@ ACTIONS = {
     "adopt_accs": ["(@tends $0 $1 $2)"],
 }
 # The rules themselves. The last ones accept one of several operations; the number behind one of `drafts` is what else has to hold.
-OPERATIONS = {"commits": (11, 13, 14, 32, 37), "publishes": (11, 32), "runs": (24, 51, 52), "goals": (35, 60)}
+OPERATIONS = {"commits": (11, 13, 14, 32, 37), "publishes": (11, 32), "runs": (24, 51, 52), "makes": (35, 64)}
 DRAFTS = {8: 0, 9: 1, 39: 0}
 RULES = {
     "decision": "(@authz_decide (@authz_row $0) (.0 $1) (.1 $1))",
@@ -154,9 +154,12 @@ RULES = {
     "admits": "(if (@task_place (.2 $3) (@lin_stay (@lin $0) 0 0)) (@task_admit (.0 $3) $1 (@r $0 968) $2 (.2 $3) (w+ (@r $0 16) 1) (@lin_of $0 (.2 $3) 40) (@lin_stay (@lin $0) 0 0)) 507)",
     "pays": "(== (@lacks $0 $1 $2 0) -1)",
     "affords": "(== (@lacks $0 $1 $2 1) -1)",
+    "goals": "(if (@makes $0 $1) true (@allowed 60 $0 $1))",
+    "terms_fit": "(if (@under (@lin_says $0 $1 352) (@lin_text $3 0)) (@orders_fit $0 $1 $2 $3) false)",
+    "under": "(let ((h (> (bytes_len $1) 0))) (@term_under (if (> (bytes_len $0) 0) 1 0) (if h 1 0) (if (if h (@paths_in $0 $1 0) false) 1 0)))",
     "writes_to": "(if (< (.2 $1) 16) true (@in_write (@lin_says $0 (.2 $1) 352) $2 $3))",
-    "orders_to": "(@order_admit $4 (@lin_of $0 (.2 $1) 464) (@uptime $0) $5 (@lin_of $0 (.2 $1) 32) (if (@recipient $0 (.2 $1) $2 $3) 1 0))",
-    "recipient": "(let ((w (@lin_says $0 $1 408))) (if (| (== (bytes_len w) 0) (| (== (bytes_len $3) 0) (> (bytes_len $3) 128))) false "
+    "orders_to": "(@order_admit $4 (@lin_of $0 (.2 $1) 608) (@uptime $0) $5 (@lin_of $0 (.2 $1) 32) (if (@recipient $0 (.2 $1) $2 $3) 1 0))",
+    "recipient": "(let ((w (@lin_says $0 $1 480))) (if (| (== (bytes_len w) 0) (| (== (bytes_len $3) 0) (> (bytes_len $3) 128))) false "
                  "(if (@in_write w 2 $2) (if (@utf8_ok $3 0) (== (@rec_said $0 $2) $3) false) false)))",
     "plan_status": "(@orders_to $0 $1 (.2 $2) $3 (.3 $2) (@order_until $0 (.5 $2) $1))",
     "unplaced": "(if (! (@keeps_orders)) false (if (>= (@ord_id (@ods $0) $1 $2 8) 0) false (< (bytes_len (@ord_room (@ods $0) (@lin $0))) 32776)))",
@@ -166,7 +169,7 @@ RULES = {
                     "(@ed_ok (@rcpt_key (@lin_text w 136)) $4 (@rcpt_msg (@rcpt_text (@ord_text $0 w) $2 $3)))) false)",
     "tends": "(if (== $1 (.2 $2)) (>= (@lin_at (@lin $0) $1 0) 0) (@governs $2 $1 (@lin $0)))",
     "above": "(if (== $1 (.2 $2)) false (@governs $2 $1 (@lin $0)))",
-    "br_is": "(if (< $1 16) false (== (@lin_of $0 $1 544) 1))",
+    "br_is": "(if (< $1 16) false (== (@lin_of $0 $1 688) 1))",
     "br_word": "(let ((w (@r $0 960))) (if (if (@in_copy $0) false (@br_is $0 (@r $0 976))) (band w -4278255616) w))",
     "in_copy": "(== (@r $0 32) 3)",
     "adoptable": "(== (@adopt_no $0 $1 $2 $3 $4) 200)",

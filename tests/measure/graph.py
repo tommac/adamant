@@ -5,7 +5,7 @@ The graph is 12 leaves of equal weight, 3 nodes that join 4 of them, and a root.
 `any` lets the authority choose for each piece. Every machine is a virtual one of its own, in a process of its own, on the processor of this Mac; the courier between them
 is this file, on the same Mac, so the way between two machines takes no time worth mentioning. A network adds its round trip twice to each piece.
 
-    ADAMANT_SIM=hvf python tests/measure/graph.py [--weights 0,20000,200000,2000000] [--runs 3] [--out FILE]
+    ADAMANT_SIM=hvf python tests/measure/graph.py [--weights 0,20000,100000,200000] [--runs 3] [--out FILE]
 """
 from __future__ import annotations
 
@@ -53,9 +53,9 @@ class Remote:
         self.process, self.lock, self.bytes = ctx.Process(target=machine, args=(far,), daemon=True), threading.Lock(), 0
         self.process.start()
 
-    def call(self, name: str, **kw):
+    def call(self, method: str, /, **kw):
         with self.lock:
-            self.conn.send((name, kw))
+            self.conn.send((method, kw))
             state, value = self.conn.recv()
         if state != "ok":
             raise RuntimeError(value)
@@ -75,7 +75,7 @@ class Net:
         me = self.lead.node(op="nodes")["this"]
         for name, r in self.nodes.items():
             this = r.node(op="nodes")["this"]
-            assert self.lead.node(op="admit", name=name, public_key=this["public_key"], image_sha256=this["image_sha256"], roles=["works"], data=["arguments"], ms=60000, at_once=8).get("ok")
+            assert self.lead.node(op="admit", name=name, public_key=this["public_key"], image_sha256=this["image_sha256"], roles=["works"], data=["/web/code/*", "arguments"], ms=60000, at_once=8).get("ok")
             assert r.node(op="admit", name="lead", public_key=me["public_key"], image_sha256=me["image_sha256"], roles=["gives"], ms=60000).get("ok")
 
     def close(self) -> None:
@@ -112,14 +112,13 @@ def run(net: Net, way: str, seed: int, weight: int) -> dict:
     threads = [threading.Thread(target=courier, args=(n,), daemon=True) for n in net.nodes]
     for t in threads:
         t.start()
-    left = net.lead.call("ask", tool="task", op="resume")["task"]["spent"]["steps"] if False else None
     started = time.perf_counter()
     while "root" not in done:
         moving = False
         ready = [p for p in (*parts, *needs) if p not in done and p not in open_ and all(x in done for x in needs.get(p, ()))]
         for p in ready:
             fn, args = parts.get(p) or ("join", [done[x] for x in needs[p]] + [7] * (4 - len(needs[p])))
-            r = net.lead.node(wait=False, op="place", module="graph", function=fn, arguments=args, where=way, payload=True, ms=max(2000, weight // 20))
+            r = net.lead.node(wait=False, op="place", module="graph", function=fn, arguments=args, where=way, payload=True, ms=max(2000, min(60000, weight // 20)), steps=min(100_000_000, 1_000_000 + 40 * weight))
             calls += 1
             if r.get("state") == "given":
                 open_[p], places[p] = r["number"], r["where"]
@@ -128,11 +127,13 @@ def run(net: Net, way: str, seed: int, weight: int) -> dict:
                     todo[item["to"]].put(item)
                 moving = True
             elif "result" in r:
+                if "--show" in sys.argv:
+                    print(r)
                 done[p], places[p] = r["result"], r.get("where", "here")
                 took += r.get("took_ms", 0)
                 moving = True
-            elif r.get("state") == "working" or r.get("error") in ("busy", "machine_busy", "too_many_pieces"):
-                here[p] = r
+            elif r.get("state") == "working" or r.get("error") in ("busy", "machine_busy", "too_many_pieces", "too_much_out", "nowhere_now"):
+                here[p] = r             # asked again later: 8 pieces of one task out at a time, one job at a time here
                 if way == "here":
                     break               # one job at a time: the next question waits for this one
             else:
@@ -166,9 +167,10 @@ def run(net: Net, way: str, seed: int, weight: int) -> dict:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--weights", default="0,20000,200000,2000000")
+    ap.add_argument("--weights", default="0,20000,100000,200000")
     ap.add_argument("--runs", type=int, default=3)
     ap.add_argument("--out", type=Path)
+    ap.add_argument("--show", action="store_true")
     a = ap.parse_args()
     os.environ["ADAMANT_SIM"] = "hvf"
     net, rows, seed = Net(2), [], 1000

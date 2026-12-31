@@ -43,14 +43,15 @@ in which one of them exists without the others.
 | 120 | assignment | number of the seal that acts for this task now, see "Handing a task on" |
 | 128 | journal head | 32 bytes, the chain over the entries of this task |
 | 160, 208, 256, 304 | left, spent, held, given | six numbers each, see below |
-| 352 | `write` | a path below which it may write, length and 48 bytes |
-| 408 | `order` | path of the recipients, largest amount of one order (464), unit (472) |
-| 480 | `for` | who asked the owner for it; roots only |
-| 536 | generation of the assignment | from 1 |
-| 544 | reserved | 64 bytes, zero |
-| 608 | MAC of the row | 32 bytes |
+| 352 | `write` | paths below which it may write, with a line end between them, length and 120 bytes |
+| 480 | `order` | paths of the recipients in the same way, largest amount of one order (608), unit (616) |
+| 624 | `for` | who asked the owner for it; roots only |
+| 680 | generation of the assignment | from 1 |
+| 688 | branch | 1 = it works in one |
+| 696 | goal | SHA-256, 32 bytes, or zero |
+| 728 | MAC of the row | 32 bytes |
 
-640 bytes a task, 64 tasks. The last 8 places are the owner's, so nobody can lock the owner out.
+760 bytes a task, 64 tasks. The last 8 places are the owner's, so nobody can lock the owner out.
 
 ### The journal
 
@@ -91,7 +92,8 @@ its three numbers to the nearest live maker, so the sum stays.
 
 ## Conditions
 
-- `write` is a path. The task reads what its seal opens and writes only below that path.
+- `write` is a path or several, together at most 120 bytes; so is `order.to`. The task reads what its seal opens and writes only below these paths, and so does every task made from it.
+- A task makes others with ADMIN on `/factotum`, or without it when its maker gave it `seals`. It can end, list and feed the ones made from it, and nothing else that ADMIN opens.
 - `order` names a path of `/kv` for recipients, the largest amount of one order, and the unit. A task whose seal could write a
   recipient itself can't have it.
 

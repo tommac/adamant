@@ -23,8 +23,11 @@ fn allowed(I I Au)->B:(& (== $1 $0) (== (@may $1 $2) 200))
 ; A commit: asked for by itself (11), of a snapshot (13, 14), as the `commit` flag (32), of a new owner token (37).
 fn commits(I Au)->B:
   (case $0 (11 (== (@may $0 $1) 200)) (13 (== (@may $0 $1) 200)) (14 (== (@may $0 $1) 200)) (32 (== (@may $0 $1) 200)) (37 (== (@may $0 $1) 200)) (_ false))
+; Making tasks, and what belongs to that: with ADMIN on /factotum (35), or as a task that its maker gave places for others (64). Each one costs a place.
+fn makes(I Au)->B:(case $0 (35 (== (@may $0 $1) 200)) (64 (== (@may $0 $1) 200)) (_ false))
+; The same, or a task about itself (60).
+fn goals(I Au)->B:(if (@makes $0 $1) true (@allowed 60 $0 $1))
 ; Those that publish drafts.
-fn goals(I Au)->B:(case $0 (35 (== (@may $0 $1) 200)) (60 (== (@may $0 $1) 200)) (_ false))
 fn publishes(I Au)->B:(case $0 (11 (== (@may $0 $1) 200)) (32 (== (@may $0 $1) 200)) (_ false))
 ; A run of a deployed service: by the plumber (24), as a private (51) or as a public one (52).
 fn runs(I Au)->B:(case $0 (24 (== (@may $0 $1) 200)) (51 (== (@may $0 $1) 200)) (52 (== (@may $0 $1) 200)) (_ false))
