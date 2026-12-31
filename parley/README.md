@@ -105,9 +105,7 @@ Once per new machine Parley runs `/bin/mkdir -m 700`, because BAIFAI cannot yet 
   could have used, is gone from BAIFAI (`BFC-NATIVE-TARGETS-033`).
 - **Memory:** about 0.06 GB after the first answer, up to about 0.26 GB in ordinary use and up to about 0.42 GB when the machine is full
   (`BFC-HOST-ARENA-021`).
-- **Not on the bare-metal image.** There, MCP is still assembly inside Beacon at `POST /mcp`. The backend that makes the image's checked
-  ARM64 code compiles integer functions only and has no byte strings or lists (`BFC-NATIVE-BYTES-019`). The one that builds Parley writes
-  programs for macOS.
+- **The bare-metal image has the same tools, not the same door.** There the same BAIFAI sources answer at `POST /mcp` over TLS, as the program at EL0 ([`bare/`](../bare/README.md)).
 - **Only on the same computer.** An agent elsewhere needs a connection that carries standard input and output, such as SSH.
 - Seals expire by the computer's clock. Setting it back makes them last longer.
 - Private-key arithmetic is not constant time. Drafts and audit entries since the last commit are lost when the process ends. What made

@@ -117,7 +117,7 @@ a:hover { text-decoration: underline; }
 </head>
 <body>
   <main>
-    <span class="badge">Experimental &bull; Adamant OS 1.2 &bull; BAIFAI policy, AArch64 assembly &bull; 0B C / 0B Rust &bull; Native TLS 1.3</span>
+    <span class="badge">Experimental &bull; Adamant OS 1.2 &bull; BAIFAI, TLS in AArch64 assembly &bull; 0B C / 0B Rust &bull; Native TLS 1.3</span>
     <h1>Zero-Shell Bare-Metal Cloud OS</h1>
     <p class="lead">
       This instance runs directly on bare-metal ARM64 hardware without Linux, C, Rust, SSH, or a human shell.

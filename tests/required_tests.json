@@ -59,6 +59,7 @@
     "service_entries",
     "tcp_bare_acks_from_the_right_edge_count",
     "tcp_closing_ends_when_our_fin_is_acknowledged",
+    "tcp_connections_stay_open_within_limits",
     "tcp_established_segments_need_an_acceptable_ack",
     "tcp_handshake_needs_the_ack_of_our_syn",
     "tcp_never_sends_past_the_peer_window",

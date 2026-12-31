@@ -202,7 +202,12 @@ def test_d06_the_workbench_has_a_queue_and_an_end():
 
 def test_d07_the_image_makes_itself_again():
     m = Machine(jobs=1024)
-    r = m.code("rebuild", ms=120000, kind="development")
+    order = {"ms": 120000, "kind": "development"}
+    with m.sim.cpu.unmarked():              # the running image goes before the job when it starts, and that is when nothing stands before it any more
+        for _ in range(100):
+            if m.code("rebuild", wait=False, **order).get("before_it") == 0:
+                break
+    r = m.code("rebuild", **order)
     made = {n: x["sha256"] for n, x in r["made"].items()}
     check(len(made) > 10 and "running" in made, f"{list(made)}")
     if (BUILD / "units").exists():          # the image for tests has another program than the one its sources make

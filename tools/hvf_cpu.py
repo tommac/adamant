@@ -4,6 +4,7 @@ W^X, guard pages, exceptions and EL0 are enforced by hardware instead of being m
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 import ctypes
 import hashlib
 import mmap
@@ -72,6 +73,7 @@ class HvfCpu:
         self.mem_hooks: list[tuple[int, int, int, object]] = []
         self.intr_hooks: list[object] = []
         self.patched: dict[int, int] = {}
+        self.longest = 0                             # microseconds that a run may take, 0 = as asked for
         self.regs = [0] * 36                       # x0-x30, SP_EL1, SP_EL0, PC, CPSR, SP_EL2
         self.regs[34] = 0x3C9 if el == 2 else 0x3C5    # EL2h or EL1h, DAIF masked
         self.proc: subprocess.Popen | None = None
@@ -220,6 +222,22 @@ class HvfCpu:
             self.patched[addr] = struct.unpack("<I", self.mem_read(addr, 4))[0]
             self.mem_write(addr, struct.pack("<I", 0xD4000003 | (HOOK_SMC << 5)))
 
+    @contextmanager
+    def unmarked(self):
+        """The memory without the instructions that patch_hook() has put into it, for a guest that reads its own code. No hook ends a run meanwhile, only its time, which is short."""
+        def put(words: dict[int, int]) -> None:
+            for addr, word in words.items():
+                self.mem_write(addr, struct.pack("<I", word))
+                at = ctypes.addressof(ctypes.c_char.from_buffer(self.view, self._find(addr, 4)))
+                ctypes.CDLL(None).sys_icache_invalidate(ctypes.c_void_p(at), ctypes.c_size_t(4))
+        put(self.patched)
+        self.longest = 20_000
+        try:
+            yield
+        finally:
+            put(dict.fromkeys(self.patched, 0xD4000003 | (HOOK_SMC << 5)))
+            self.longest = 0
+
     def _emulate(self, addr: int) -> None:
         insn = self.patched[addr]
         r = self.regs
@@ -266,7 +284,7 @@ class HvfCpu:
         budget = timeout or max(8_000_000, count // 100)   # microseconds of wall time: enough on a busy host, the idle hook ends a run first
         while not self.stop:
             self.sync_dma()
-            rep = self._call(1, 0, budget)
+            rep = self._call(1, 0, min(budget, self.longest or budget))
             kind, code, esr, far, ipa = rep[0], rep[1], rep[2], rep[3], rep[4]
             self.regs[:] = rep[6:]
             self.sync_dma()

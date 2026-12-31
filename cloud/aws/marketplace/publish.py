@@ -32,8 +32,8 @@ def build_changeset(ami_id: str, role_arn: str, version_title: str = "1.2.0") ->
                 "DetailsDocument": {
                     "ProductTitle": "Adamant OS 1.2 (Experimental) — Zero-Shell Bare-Metal Cloud OS (ARM64)",
                     "ShortDescription": (
-                        "Experimental, not for production. Bare-metal ARM64 operating system without Linux or a shell, made of BAIFAI policy functions "
-                        "and a larger part of handwritten assembly: TLS 1.3 web/API server, key-value database, and MCP/ACP agent control."
+                        "Experimental, not for production. Bare-metal ARM64 operating system without Linux or a shell, written in BAIFAI, "
+                        "with TLS and its cryptography in handwritten assembly: TLS 1.3 web/API server, key-value database, and MCP/ACP agent control."
                     ),
                 },
             },
@@ -41,7 +41,7 @@ def build_changeset(ami_id: str, role_arn: str, version_title: str = "1.2.0") ->
                 "ChangeType": "AddDeliveryOptions",
                 "Entity": {"Type": "AmiProduct@1.0", "Identifier": "$CreateProduct.Entity.Identifier"},
                 "DetailsDocument": {
-                    "Version": {"VersionTitle": version_title, "ReleaseNotes": "Experimental release, not for production. The compiled policy functions are checked in Lean 4; the assembly around them is not."},
+                    "Version": {"VersionTitle": version_title, "ReleaseNotes": "Experimental release, not for production. The compiled policy functions are checked in Lean 4; the code around them is not."},
                     "DeliveryOptions": [
                         {
                             "Details": {

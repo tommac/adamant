@@ -14,7 +14,8 @@
  "proven": "the policy functions of the kernel: their ARM64 bytes compute what their BAIFAI source says and keep its promises (Lean). kernel/tasks.bfc and kernel/nodes.bfc: at the level of their source, by BAIFAI's strict gate, without Lean.",
  "tested_not_proven": [
   "the program at EL0 (wasm/, bare/, box/): its privileged steps each ask a proven rule, which is checked in its source by wasm/gate.py; its machine code comes from BAIFAI's native backend, about which nothing is proven",
-  "drivers, TCP, TLS 1.3 and its cryptography, page tables and exceptions, which are assembly",
+  "the supervisor at EL1 (metal/): start-up, page tables, exceptions, drivers, TCP/IP, and what runs the program and the jobs. It is BAIFAI, compiled by the same backend with an overlay for kernel mode; what it decides are calls of proven functions",
+  "TLS 1.3 and its cryptography, which are assembly: 1.8% of the executable bytes",
   "that everything works on hardware: no run on Graviton belongs to this record"
  ],
  "assumptions": [
@@ -24,7 +25,8 @@
  ],
  "not_done": {
   "thirty_days_unattended": "needs thirty days",
-  "assessment_of_the_cryptography_by_somebody_outside": "needs somebody outside; until then the cryptography stays assembly",
+  "assessment_of_the_cryptography_by_somebody_outside": "needs somebody outside; until then TLS and the cryptography stay assembly, and the image is not all BAIFAI",
+  "several_cores": "one processor runs everything. A task graph is spread over machines, not over cores",
   "graviton": "needs money and the operator's yes",
   "release_1_3": "the operator's decision",
   "sixty_four_mebibytes_at_rest": "127 MiB are reserved; a full volume of 6 MiB is held in several copies while it is replaced",
