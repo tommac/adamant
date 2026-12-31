@@ -50,6 +50,7 @@ Every step that needs a right names it as a precondition; [`wasm/gate.py`](../wa
 | `make bare-check` | runtime, assembler and tools against independent ones |
 | `wasm/gate.py`, `wasm/tests/authorization.py` | no effect without its decision, and breaking a decision is noticed |
 | `wasm/build.py`, `wasm/check.py` | the version for a browser against the image |
+| `tests/bare/takeover.py --from TREE` | the image of an earlier release writes a disk, this one takes it over, and each refuses what the other has made old. Passes with release 1.2.1 |
 | `tools/release_gate.py` | everything that a release needs, checked once more from the files |
 
 No source may change while one of these runs. The browser version refuses orders, branches and compute.
