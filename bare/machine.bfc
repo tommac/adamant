@@ -8,12 +8,12 @@
 ;       2 ours, but this machine is new and nothing on it counts, 16 + STORAGE_REASON it is refused; then root key (32), rollback floor (40), instance id
 ;       -> lines for the console
 ;   'H' flags (1), uptime in us (8), IPv4 address of the sender (4), with flag 4 the facts (64), HTTP request  -> the 64 bytes, HTTP response
-;       flags: 1 it came over TLS, 2 more of it can come, 4 facts follow, 8 the firmware's rollback floor is behind
+;       flags: 1 it came over TLS, 2 more of it can come, 4 facts follow, 8 the firmware's rollback floor is behind, 16 its connection may stay open
 ;       facts: page descriptors checked, cores, TLS handshakes, records received, records sent, packets dropped, times that the program was lost, IPv6 packets
 ;   'T' -> the 64 bytes, P-256 key of TLS (32), number of certificates (4), 1 = they are the owner's (4), length of their list (8), the list
 ;   'I' instance id, when it came later
 ; The 64 bytes tell the supervisor: executive state word, power operation that was asked for, blocked address and mask, limit of new connections, 1 = the TLS
-; identity is another one: ask for it, bytes that the request must have before it can be answered (then there is no response), and one that is 0.
+; identity is another one: ask for it, bytes that the request must have before it can be answered (then there is no response), and 1 = the response says that the connection stays open.
 ; ============================================================================
 
 ; Orders are in the head, so none is lost or numbered twice.
@@ -51,9 +51,9 @@ fn st_bad(B Bytes)->B:(| $0 (== $1 b"3f"))
 ; A disk without heads has the log of the ring volume with the higher generation.
 fn st_logs([Bytes])->Bytes eff(fs.read):(@st_log (if (> (@ld64 (@li_b $0 1) 24) (@ld64 (@li_b $0 0) 24)) 1 0))
 
-; $1 = the TLS identity is another one, $2 = bytes that the request must have
-fn km_facts(Os I I)->Bytes:
-  (@j (list Bytes (@st64 (@x21 $0)) (@st64 (@r $0 256)) (@st64 (@r $0 144)) (@st64 (@r $0 152)) (@st64 (@r $0 168)) (@st64 $1) (@st64 $2) (@zeros 8)))
+; $1 = the TLS identity is another one, $2 = bytes that the request must have, $3 = the connection stays open
+fn km_facts(Os I I I)->Bytes:
+  (@j (list Bytes (@st64 (@x21 $0)) (@st64 (@r $0 256)) (@st64 (@r $0 144)) (@st64 (@r $0 152)) (@st64 (@r $0 168)) (@st64 $1) (@st64 $2) (@st64 $3)))
 ; Ten wrong credentials for each address, one more every four seconds. The machine counts for the one that asks now (1520, 1528), and the rows are here.
 ; Place of the row of address $1, else of a new one, else of the one counted longest ago. $2 = place looked at, $3 = that of the oldest so far
 fn pe_row(Bytes I I I)->I ~ (clamp (- (bytes_len $0) $2) 0 4611686018427387904):
@@ -68,8 +68,8 @@ fn pe_out(Bytes Os I I)->Bytes:
     (@j (list Bytes (@sl $0 0 $3) (@st64 $2) (@st64 (@r $1 1520)) (@st64 (@r $1 1528)) (if (> (bytes_len $0) (+ $3 24)) (@from $0 (+ $3 24)) b""))))
 fn km_ask(Km Bytes)->(* Km Bytes) eff(fs.read fs.write):
   (let ((f (@at $1 1)) (told (== (band f 4) 4)) (rq (@from $1 (if told 78 14))) (n (if (== (band f 2) 2) (@km_need rq (band f 1)) 0)))
-    (if (> n 0) (tup $0 (@km_facts (.0 $0) 0 n))
-      (let ((ip (@ld32 $1 10)) (at (@pe_row (.6 $0) ip 0 0)) (o (if told (@w (@wb (.0 $0) 2192 (@sl $1 14 78)) 2256 (bits f 3 1)) (.0 $0)))
+    (if (> n 0) (tup $0 (@km_facts (.0 $0) 0 n 0))
+      (let ((ip (@ld32 $1 10)) (at (@pe_row (.6 $0) ip 0 0)) (o (if told (@w (@w (@wb (.0 $0) 2192 (@sl $1 14 78)) 2256 (bits f 3 1)) 344 (bits f 4 1)) (.0 $0)))
             (r (@km_does (@km_os $0 (@pe_in o (.6 $0) ip at)) (band f 1) (@km_now $0 (@ld64 $1 2)) rq)) (k (.0 r)))
         (tup (tup (.0 k) (.1 k) (.2 k) (.3 k) (.4 k) (.5 k) (@pe_out (.6 k) (.0 k) ip at) (.7 k)) (.1 r)))))
 ; Bytes that request $0 must have before it can be answered, 0 when it can. $1 = TLS. What is refused is refused at once.
@@ -79,7 +79,7 @@ fn km_need(Bytes I)->I:
       (if (== (@http_cleartext_refused (@tls_path (@sl $0 (.4 h) (w+ (.4 h) (.5 h)))) (bits (.11 h) 16 8) $1) 1) 0
         (if (== (@http_body_state (.2 h) (w- n (.1 h))) 0) (w+ (.1 h) (.2 h)) 0))))
 fn km_tls(Os)->Bytes:
-  (@j (list Bytes (@km_facts $0 0 0) (@rb $0 448 32) (@st32 (@r $0 240)) (@st32 (@r $0 232)) (@st64 (bytes_len (.4 $0))) (.4 $0)))
+  (@j (list Bytes (@km_facts $0 0 0 0) (@rb $0 448 32) (@st32 (@r $0 240)) (@st32 (@r $0 232)) (@st64 (bytes_len (.4 $0))) (.4 $0)))
 fn km_same_tls(Os Os)->B:(& (== (.4 $0) (.4 $1)) (== (@rb $0 448 32) (@rb $1 448 32)))
 fn km_id(Km Bytes)->Km:(let ((n (bytes_len $1)) (k (sel (> n 38) 38 n))) (@km_os $0 (@wb (@w (.0 $0) 48 k) 56 (@fit $1 38))))
 ; Nothing is left of an earlier message with several calls (../wasm/calls.bfc)
@@ -139,4 +139,4 @@ fn km_os(Km Os)->Km:(tup $1 (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) (.7 
 fn km_dx(Km Dx)->Km:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) $1)
 fn km_507(Km S)->(* Km Bytes):(let ((e (@early (.0 $0) 507 (@s $1)))) (@km_said (@km_os $0 (@nobody (.0 e))) (.1 e) (.0 $0)))
 ; $2 = the state before
-fn km_said(Km Bytes Os)->(* Km Bytes):(tup (@km_os $0 (@st_slim (@wuart (.0 $0) b"") 0)) (bytes_concat (@km_facts (.0 $0) (if (@km_same_tls $2 (.0 $0)) 0 1) 0) $1))
+fn km_said(Km Bytes Os)->(* Km Bytes):(tup (@km_os $0 (@st_slim (@wuart (.0 $0) b"") 0)) (bytes_concat (@km_facts (.0 $0) (if (@km_same_tls $2 (.0 $0)) 0 1) 0 (if (@stays_open (.0 $0) (@dec_run $1 9 12 0)) 1 0)) $1))

@@ -218,7 +218,7 @@ fn e_ins(S [Op] I)->I:
     (case $0
       ("add" (@e_add 0 0 $1 d n 2)) ("adds" (@e_add 0 1 $1 d n 2)) ("sub" (@e_add 1 0 $1 d n 2)) ("subs" (@e_add 1 1 $1 d n 2)) ("cmp" (@e_add 1 1 $1 31 d 1)) ("cmn" (@e_add 0 1 $1 31 d 1))
       ("adc" (@e_three 436207616 $1)) ("adcs" (@e_three 973078528 $1)) ("sbc" (@e_three 1509949440 $1)) ("sbcs" (@e_three 2046820352 $1))
-      ("and" (@e_log 0 0 $1 d n 2)) ("orr" (@e_log 1 0 $1 d n 2)) ("eor" (@e_log 2 0 $1 d n 2)) ("ands" (@e_log 3 0 $1 d n 2)) ("bic" (@e_log 0 1 $1 d n 2))
+      ("and" (@e_log 0 0 $1 d n 2)) ("orr" (@e_log 1 0 $1 d n 2)) ("eor" (@e_log 2 0 $1 d n 2)) ("ands" (@e_log 3 0 $1 d n 2)) ("bic" (@e_log 0 1 $1 d n 2)) ("bics" (@e_log 3 1 $1 d n 2))
       ("tst" (@e_log 3 0 $1 31 d 1)) ("mvn" (@e_if (& (== k 2) (@e_r $1 1 w)) (@e_log 1 1 $1 d 31 1)))
       ("mov" (@e_mov $1)) ("movz" (@e_movw 1384120320 $1)) ("movk" (@e_movw 1920991232 $1)) ("movn" (@e_movw 310378496 $1))
       ("lsl" (@e_sh 0 $1)) ("lsr" (@e_sh 1 $1)) ("asr" (@e_sh 2 $1)) ("ror" (@e_sh 3 $1))

@@ -336,6 +336,21 @@ fn tcp_slot_expired 4:
           (sel (> tx 0) (sel slow_tx 2 0)
             (sel silent 2 (sel slow_rx 2 0)))))))
 
+; May a connection stay open for another request behind the answer that it gets now? $0 = free slots, $1 = answers after which it has stayed open so far,
+; $2 = slots that its source holds, this one included. Seven slots stay free, and more for a source that holds several: tcp_over_share still lets it
+; connect four times more. After 100 answers a client has to connect again.
+fn tcp_keep 3:
+  (sel (< $1 99) (sel (<= (w+ $2 12) (<< $0 1)) 1 0) 0)
+
+; Has a connection waited too long for another request? $0 = state | tx_len<<8 | rx_len<<32, $1 = answers after which it has stayed open | bytes of a
+; record that has begun << 8, $2 = ticks since the peer last sent something in sequence, $3 = ticks per second (0 = no clock: never)
+; Returns 1 = say goodbye. The client is told 5 s and gets 6, so that a request on its way still finds the connection open.
+; One that has begun a request falls under tcp_slot_expired.
+fn tcp_kept_over 4:
+  (let ((waits (sel (== $0 2) (sel (> $1 0) (< $1 256) false) false))
+        (late (sel (> $3 0) (>= $2 (w* $3 6)) false)))
+    (sel waits (sel late 1 0) 0))
+
 ; Retransmission and persist timer: 250 ms doubling up to 8 s.
 ; $0 = expirations without progress | limit<<8, $1 = ticks since the last transmission, $2 = ticks per second
 ; Returns 0 = wait, 1 = send again, 2 = the limit is reached: give the slot up

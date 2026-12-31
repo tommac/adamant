@@ -1498,3 +1498,37 @@ def test_l04_a_restore_and_a_rollback_keep_the_trail():
     check(cf.audit_verify(vol, now, head, keys(m)), "the chain broke")
     m.reboot()
     check(cf.audit_verify(*trail(m), keys(m)), "the chain broke at the reboot")
+
+
+def test_m17_a_full_volume_can_be_kept_eight_times_and_replaced_each_time():
+    """The most that a machine may hold at once: nearly 6 MiB published, eight kept states that share nothing with it or with each other, and as much again as drafts."""
+    m = Machine()
+    if m.sim.backend == "unicorn":
+        raise Skip("takes hours without the hvf backend")
+    m.claim()
+    n, size = 52, 110000
+    text = lambda turn, i: chr(97 + (i + turn) % 26) * size  # noqa: E731
+
+    def fill(turn: int) -> None:
+        for i in range(n):
+            r = m.mcp("put_file", {"path": f"/f{i}", "content": text(turn, i)}, token=m.token)
+            check(not r.error, f"turn {turn}, file {i}: {r}")
+
+    fill(0)
+    check(not m.mcp("commit", token=m.token).error, "the first commit")
+    for turn in range(1, 9):
+        r = m.mcp("snapshot_create", token=m.token)
+        check(not r.error, f"snapshot {turn}: {r}")
+        fill(turn)
+        r = m.mcp("commit", token=m.token)
+        check(not r.error and r.data["published"] == n, f"commit {turn}: {r}")
+    check(m.http("GET", "/f3")[2] == text(8, 3).encode(), "the last state")
+    m.reboot()
+    for slot in (0, 7, 3):
+        r = m.mcp("snapshot_restore", {"slot": slot}, token=m.token)
+        check(not r.error, f"restore {slot}: {r}")
+        for i in (0, n - 1):
+            check(m.http("GET", f"/f{i}")[2] == text(slot, i).encode(), f"file {i} of snapshot {slot}")
+    m.reboot()
+    check(m.http("GET", "/f9")[2] == text(3, 9).encode(), "the restored state after a restart")
+    check(m.prg("PRG_STOPS") == 0 and m.prg("PRG_LOST") == 0, "the program was stopped")

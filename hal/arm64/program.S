@@ -1291,7 +1291,32 @@ http_check_complete:
     ldr  w10, [x10]
     cbz  w10, 1f
     orr  w9, w9, #8
-1:  mov  w10, #'H'
+1:  str  w9, [x25, #PRG_KEEP]
+    ldrb w9, [x27, #TCS_IS_TLS]
+    cbz  w9, 3f
+    mov  x0, #0                 // free slots
+    mov  x2, #0                 // slots of this source
+    ldr  w13, [x27, #TCS_PEER_IP]
+    mov  x9, #ST_TCP_TABLE
+    add  x9, x19, x9
+    mov  w10, #TCP_MAX_SLOTS
+2:  ldp  w11, w12, [x9, #TCS_STATE]     // and TCS_PEER_IP
+    cmp  w11, #0
+    cinc x0, x0, eq
+    ccmp w12, w13, #0, ne
+    cinc x2, x2, eq
+    add  x9, x9, #TCP_SLOT_SIZE
+    subs w10, w10, #1
+    b.ne 2b
+    sub  x9, x27, x19
+    add  x9, x19, x9, lsr #1
+    ldrb w1, [x9, #TCX_KEPT]
+    invoke tcp_keep
+    ldr  w9, [x25, #PRG_KEEP]
+    orr  w9, w9, w0, lsl #4     // it may stay open for another request
+    str  w9, [x25, #PRG_KEEP]
+3:  ldr  w9, [x25, #PRG_KEEP]
+    mov  w10, #'H'
     strb w10, [x24]
     strb w9, [x24, #1]
     add  x10, x24, #14
@@ -1364,7 +1389,7 @@ http_say_busy:
     ret
 
 // The answer that http_check_complete got, to x2, and what it says to the drivers. x0 = its bytes; more than HTTP_RESP_MAX = nothing
-// was copied. A request that was stopped gets a fixed answer.
+// was copied. A request that was stopped gets a fixed answer. x1 = 1: the answer says that the connection stays open, which http_check_complete allowed.
 beacon_handle_http:
     stp  x29, x30, [sp, #-48]!
     stp  x22, x23, [sp, #16]
@@ -1372,8 +1397,15 @@ beacon_handle_http:
     staddr x22, ST_PROGRAM
     mov  x24, x2
     ldr  x23, [x22, #PRG_ANSWER_LEN]
+    str  xzr, [sp, #40]
     cbz  x23, 7f
     bl   prog_take_facts
+    ldr  x9, [x22, #(PRG_FACTS + 56)]
+    ldr  w10, [x22, #PRG_KEEP]
+    ubfx w10, w10, #4, #1
+    cmp  x9, #1
+    csel w10, w10, wzr, eq
+    str  x10, [sp, #40]
     sub  x23, x23, #PRG_FACTS_BYTES
     mov  x9, #HTTP_RESP_MAX
     cmp  x23, x9
@@ -1394,6 +1426,7 @@ beacon_handle_http:
     mov  x23, x2
     bl   mem_copy_bytes
 9:  mov  x0, x23
+    ldr  x1, [sp, #40]
     ldr  x24, [sp, #32]
     ldp  x22, x23, [sp, #16]
     ldp  x29, x30, [sp], #48

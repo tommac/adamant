@@ -58,5 +58,7 @@ the program starts again from the disk. A call that runs too long is ended by th
 - The program's own cryptography is not checked for constant time. Arithmetic with private keys is therefore done by the supervisor's assembly, and tags are compared without a branch on their bytes. HMAC keys of seals and storage are used here.
 - Snapshots are kept in memory as well as on the disk.
 - Without a clock, the time that the machine was off doesn't count for seals.
+- The memory of a program has a fixed size and three parts: two halves for small values, of which one is in use, and an area for byte strings from 64 KiB on, which are not moved. The image's program has
+  88 MiB, jobs 128 to 1,024. A short piece of a big byte string is copied by a collection; a long one keeps all of it.
 - The garbage collector runs only when one of the program's functions is entered. A quarter of half the heap is all that may be made in between.
 - `native --plain` leaves the fast routines out. Nothing proves that they do the same; 160,000 calls are compared.

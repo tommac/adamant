@@ -311,7 +311,7 @@ def test_r3_results_of_services_are_uncommitted_and_block_nobody():
     m.claim()
     m.deploy("/api/count", 2, public=True, kv_key="hits", kv_read=True, kv_write=True)
     m.mcp("commit", token=m.token)
-    web, kv = m.seal(NS_WEB, WRITE | COMMIT), m.seal(NS_KV, COMMIT)
+    web, kv, kvr = m.seal(NS_WEB, WRITE | COMMIT), m.seal(NS_KV, COMMIT), m.seal(NS_KV, READ)
     dirty = lambda: (m.state("SVP_DIRTY") & 0xFF, m.mcp("status").data["staged_dirty"])  # noqa: E731
     check(dirty() == (0, False), f"after a commit: {dirty()}")
     check(m.http("GET", "/api/count")[0] == 200 and dirty() == (0, True), f"after a call: {dirty()}")
@@ -320,23 +320,32 @@ def test_r3_results_of_services_are_uncommitted_and_block_nobody():
     check(not m.mcp("commit", token=web).error and dirty() == (0, False), "a seal for /web may commit")
     m.http("GET", "/api/count")
     m.mcp("kv_put", {"key": "x", "value": "1"}, token=m.token)
-    check(m.mcp("commit", token=web).status == 403 and not m.mcp("commit", token=kv).error, "a put by a caller is another matter")
+    for seal in (web, kv):
+        check(not m.mcp("commit", token=seal).error and m.mcp("kv_get", {"key": "x"}, token=kvr).data["found"] is False, "a commit elsewhere published the draft of a caller")
     m.reboot()
     check(m.mcp("kv_get", {"key": "hits"}, token=m.token).data["value"] == "2", "the committed record is lost")
+    check(m.mcp("kv_get", {"key": "x"}, token=m.token).data["found"] is False, "a draft outlived the restart")
 
 
 def test_r6_a_restart_without_a_commit_is_a_rollback():
+    """A record that somebody has not committed is their draft, and a restart would drop it: whoever restarts has to say so and may do it only with COMMIT and ADMIN."""
     for commit in (False, True):
         m = Machine()
         m.claim()
-        power, both = m.seal(NS_SYS, UPGRADE), m.seal(NS_SYS | NS_KV, UPGRADE | COMMIT)
+        power, both = m.seal(NS_SYS, UPGRADE), m.seal(NS_SYS | NS_KV | NS_WEB, UPGRADE | COMMIT | ADMIN)
         m.mcp("kv_put", {"key": "draft", "value": "x"}, token=m.token)
-        for token in (power, m.seal(NS_SYS, UPGRADE | COMMIT)):
-            check(m.mcp("system_power", {"action": "reboot", "commit": commit}, token=token).status == 403, f"commit={commit}: dropped the changes of others")
-            check(m.http("POST", "/_adamant/power", {"action": "reboot", "commit": commit}, token=token)[0] == 403, f"REST, commit={commit}")
+        for token in (power, m.seal(NS_SYS, UPGRADE | COMMIT), m.seal(NS_SYS | NS_KV, UPGRADE | COMMIT), both):
+            for drop in (False, True):
+                if drop and token is both:
+                    continue
+                args = {"action": "reboot", "commit": commit, **({"discard_drafts": True} if drop else {})}
+                want = (403, 404) if drop or commit and token is power else (409,)         # 404: the seal has no part in /web or /kv
+                got = m.mcp("system_power", args, token=token).status, m.http("POST", "/_adamant/power", args, token=token)[0]
+                check(got[0] in want and got[1] == got[0], f"commit={commit}, discard={drop}: {got} instead of {want}: dropped the changes of others")
         m.sim.step_os(2_000_000)
         check(not m.sim.psci_calls, "it went down")
-        check(not m.mcp("system_power", {"action": "reboot", "commit": commit}, token=both).error, "a seal that covers the change")
+        check(m.mcp("kv_get", {"key": "draft"}, token=m.token).data["value"] == "x", "the draft is gone")
+        check(not m.mcp("system_power", {"action": "reboot", "commit": commit, "discard_drafts": True}, token=both).error, "a seal that covers the change")
     m = Machine()
     m.claim()
     m.mcp("commit", token=m.token)

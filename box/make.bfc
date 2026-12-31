@@ -55,7 +55,7 @@ fn mk_use(Mo S Mk)->Mo:(fold (@mk_all $2 $1) $0 @mk_source $2)
 fn mk_archive(Mk)->Bytes:
   (.0 (fold (list S "kernel " "program " "policy " "forge " "box " "hal " "from ") (tup (@x_file b"" "recipe" (@x_f $0 "recipe")) (map_new S B)) @mk_use $0))
 fn mk_give(Bytes Bytes Mk)->Bytes:(@x_file $0 (@x_txt $1) (@mk_f $2 $1))
-fn mk_err(S S)->S:(@x_cat (list S "{\"code\":\"E_MAKE\",\"what\":\"" $0 "\",\"why\":" (@as_json $1) "}"))
+fn mk_err(S S)->S:(@x_cat (list S "{\"code\":\"E_MAKE\",\"message\":\"" $0 " can't be made\",\"details\":" (@as_json $1) "}"))
 fn mk_try(S (+ S Mk))->(+ S Mk):(match $1 ((e) (err (@mk_err $0 e))) ((m) (ok m)))
 fn mk_made(Bytes S Mk)->Bytes:(let ((b (@x_f $2 $1))) (bytes_concat $0 (str_to_bytes (@x_cat (list S (@sha256_hex b) " " (i64_to_str (bytes_len b)) " " $1 "\n")))))
 ; The tools: BAIFAI's own, in the order in which each needs those before it

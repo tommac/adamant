@@ -144,6 +144,40 @@ gicd_settle:
 2:  mov  w0, #1
     ret
 
+// There is nothing to do since x26. Sleeps for as long as idle_us says, until the timer wakes the processor; its interrupt stays pending, masked, and is taken here.
+// x0 = 1 when it slept. Without the timer's interrupt it never does.
+.global idle_sleep
+idle_sleep:
+    stp  x29, x30, [sp, #-16]!
+    ldr  w0, [x19, #ST_TIMER_IRQ]
+    cbz  w0, 9f
+    ldr  x10, [x19, #ST_TIMER_HZ]
+    mov  x11, #1000
+    udiv x10, x10, x11          // ticks of a millisecond
+    mrs  x9, cntvct_el0
+    subs x9, x9, x26
+    csel x9, xzr, x9, lo
+    udiv x0, x9, x10
+    invoke idle_us
+    cbz  x0, 9f
+    ldr  x10, [x19, #ST_TIMER_HZ]
+    mul  x9, x0, x10
+    movz x11, #0x4240
+    movk x11, #0xF, lsl #16     // 1,000,000
+    udiv x9, x9, x11
+    mrs  x10, cntvct_el0
+    add  x9, x9, x10
+    msr  cntv_cval_el0, x9
+    mov  x9, #1
+    msr  cntv_ctl_el0, x9
+    isb
+    dsb  sy
+    wfi
+    bl   timer_taken
+    mov  x0, #1
+9:  ldp  x29, x30, [sp], #16
+    ret
+
 // Take the interrupt that is pending, with the timer off. w0 = its number, 1023 = there is none any more.
 timer_taken:
     msr  cntv_ctl_el0, xzr

@@ -181,6 +181,11 @@ so replace the certificate.
   numbers follow RFC 6528, resets and unexpected SYNs RFC 5961. Fragments, IPv6
   extension headers and wrong checksums are dropped. ARP and DHCP answers count
   only if they were asked for.
+- A connection stays open for another request only when the client asked for it and
+  its last request was not refused. Every request is authorized by itself. Such a
+  connection ends after 6 seconds without a request or after 100 answers, a source
+  keeps at most 6 of them, and 7 of the 16 slots stay free
+  (`tcp_keep`, `tcp_kept_over`).
 - There are 16 connections and no SYN cookies: a flood can delay new
   connections. The DHCP lease is not renewed. An attacker on the same link who
   answers first, or who can read the metadata traffic, can still give the machine

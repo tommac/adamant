@@ -875,6 +875,7 @@ bare_metal_entry:
 
     mov  w24, #0                // idle poll counter
     mov  w25, #0                // packets
+    mrs  x26, cntvct_el0        // when there last was something to do
 
 // ============================================================================
 // Adamant OS Zero-Shell AI Service Loop (Quota Scheduler + Post-TX PSCI Power)
@@ -894,6 +895,7 @@ os_main_loop:
 
 01: bl   ena_poll_rx
     cbz  w1, 1f
+    mrs  x26, cntvct_el0
     add  w25, w25, #1           // a job gets a slice after 64 packets even if there is always one more
     tst  w25, #0x3f
     b.ne 02f
@@ -923,16 +925,21 @@ os_main_loop:
 
 1:  bl   job_slice
     cbz  x0, 10f
+    mrs  x26, cntvct_el0
     bl   tcp_periodic_tick
     mov  w0, #0
-    b    12f
+    bl   delay_us
+    b    os_main_loop
 10: // Pump pending ACK-paced TCP TX windows and run the network timers (net_rx_packet runs them under load)
     add  w24, w24, #1
     tst  w24, #0x3f
     b.ne 11f
     bl   tcp_periodic_tick
 11: mov  w0, #20
-12: bl   delay_us
+    bl   delay_us
+    bl   idle_sleep
+    cbz  x0, os_main_loop
+    bl   tcp_periodic_tick      // rounds are rare now
     b    os_main_loop
 
 // ============================================================================

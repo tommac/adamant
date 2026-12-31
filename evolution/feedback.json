@@ -563,6 +563,60 @@
       "observation": "A refused module comes back as text that begins with a code. A test that fails while the prover runs it is not told apart from a promise that isn't proven, some refusals are plain text and not JSON, and refusals carry whole call stacks and digests that the reader can't use. The workbench of Adamant cuts and sorts them itself (`brief` in `box/main.bfc`).",
       "proposal": "Each refusal has a field `kind` with one of `refuted` (and the values), `unproven` (and the open case), `test_failed` (and expected and found) and `limit` (and which, and how much was used).",
       "acceptance_test": "Four modules, one for each kind, get four kinds. A fifth, whose promise is false but where the search for values ends early, is `unproven` and never `refuted`."
+    },
+    {
+      "iteration": 34,
+      "id": "BFC-TEXT-LENGTH-067",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "Whoever wrote the modules with planted faults (`evolution/studies/interfaces/trust.py`, an agent of its own, compiler 2.2.0) could not prove that `\"x\"` has at most 5 characters, nor that a text that is not `\"\"` has more than 0.",
+      "proposal": "The length of a constant text or byte string is a constant, that of a concatenation the sum, and `(== s \"\")` and `(== (str_len s) 0)` are the same fact.",
+      "acceptance_test": "`fn f(I)->S ! (<= (str_len $ret) 5):\"x\"` and `fn g(S S)->S ? (> (str_len $1) 0) ! (> (str_len $ret) 0):(if (== $0 \"\") $1 $0)` are proven, and the same with 0 instead of 5 is refuted."
+    },
+    {
+      "iteration": 34,
+      "id": "BFC-LIST-LENGTH-068",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "`! (== (list_len $ret) (list_len $1))` over a `map` is refused, with the advice to write a recursion instead. The same author met it in the first module that returns one number per order.",
+      "proposal": "Facts of the language: `map` and `scan` keep the length, `filter` does not raise it, `range` and `tabulate` have the length of their count.",
+      "acceptance_test": "A `map` over a list with that postcondition is proven, and a `filter` with it is refuted with a list."
+    },
+    {
+      "iteration": 34,
+      "id": "BFC-CALL-AS-VALUE-069",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "`(if (== (@sum r) $0) r ...)` under `! (== (@sum $ret) $0)` is refused although the branch has just tested it, so the most natural promise for splitting an amount, that the parts come to the whole, can't be made without a certificate.",
+      "proposal": "The call of a function that is pure and total counts as one unknown value, the same for the same arguments.",
+      "acceptance_test": "The branch above is proven, and the same with `(@sum (list I 1))` in the test is not."
+    },
+    {
+      "iteration": 34,
+      "id": "BFC-REMAINDER-RANGE-070",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "`(- q (% q p))` with `q >= 1` and `p >= 1` can't overflow, but the prover asks for a saturating minus, which then costs a path of its own.",
+      "proposal": "`0 <= a % b <= min(a, b - 1)` for `a >= 0` and `b >= 1` as a fact, and a saturating operator stays one range until something asks for more.",
+      "acceptance_test": "That expression is proven with a bare `-`, in a function with a recursion too."
+    },
+    {
+      "iteration": 34,
+      "id": "BFC-CALL-FROM-OUTSIDE-071",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "Nothing runs a function on given values: `trace` takes only tests. The comparison of 10 modules with their references on 11,348 inputs had to write a test for every input, and this repository does the same in `wasm/check.py`.",
+      "proposal": "`baifai call FILE.bf NAME --inputs FILE.jsonl` with one result or one refusal per line.",
+      "acceptance_test": "1,000 inputs for a function of two integers and a text give 1,000 lines in one run, and an input outside the precondition gives a refusal that names it."
+    },
+    {
+      "iteration": 34,
+      "id": "BFC-LOSSY-ESCAPE-072",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "The helper that writes a text into JSON put a blank for every control character without a short form, as the assembly had done before it. Its type is `Bytes -> Bytes` and its tests used no such character, so nothing said that it loses something. A record came back changed, and a right module was refused because a hidden case reached it with a blank.",
+      "proposal": "A promise that two functions undo each other, `roundtrip esc unesc`, that is tested with values made by the compiler and proven where that is possible.",
+      "acceptance_test": "The old helper is refused with a text that holds character 1, and the new one passes."
     }
   ],
   "baifai_evolution_receipt_id": "8c5474942e0c8eaf73aba38ead1445227b0b9bd18dc1212affa79a3071519fab",

@@ -11,12 +11,6 @@
 .equ NET_RST_REFILL,        2
 .equ NET_RST_BURST,         64
 
-// Per-slot extension record (TCX_*) of the TCP slot at \slot
-.macro slot_ext reg, slot
-    sub  \reg, \slot, x19
-    add  \reg, x19, \reg, lsr #1
-.endm
-
 read_be16:
     ldrb w9, [x0, #0]
     ldrb w10, [x0, #1]
@@ -741,7 +735,40 @@ net_timers:
     b.eq 7f
     b.hi 6f
 
-    ldrb w23, [x25, #TCS_SEND_FIN]
+    ldrb w23, [x24, #TCX_KEPT]
+    cbz  w23, 4f
+    mov  w0, #TCP_MAX_SLOTS
+    sub  w0, w0, w28
+    bl   tls13_slot_ptr
+    ldr  w1, [x0, #TLSS_ENC_LEN]
+    orr  x1, x23, x1, lsl #8
+    ldr  w0, [x25, #TCS_STATE]
+    ldrb w9, [x25, #TCS_SEND_FIN]
+    orr  w0, w0, w22, lsl #8
+    orr  w0, w0, w9, lsl #8
+    ldr  w9, [x25, #TCS_RX_LEN]
+    orr  x0, x0, x9, lsl #32
+    ldr  x2, [x24, #TCX_HEARD]
+    sub  x2, x26, x2
+    mov  x3, x27
+    invoke tcp_kept_over
+    cbz  x0, 4f
+    mov  w0, #TCP_MAX_SLOTS
+    sub  w0, w0, w28
+    ldr  x3, [x19, #ST_WS_BASE]
+    mov  x9, #WS_TCP_TX_OFF
+    add  x3, x3, x9
+    add  x3, x3, x0, lsl #17
+    bl   tls13_goodbye
+    mov  w9, w1
+    mov  x1, x2
+    mov  w2, w9
+    mov  x0, x25
+    mov  w3, #1
+    bl   tcp_queue_buffer
+    b    8f
+
+4:  ldrb w23, [x25, #TCS_SEND_FIN]
     orr  w9, w22, w23
     cbz  w9, 8f                 // no response queued
     ldr  x1, [x25, #TCS_LAST_TICK]
@@ -1889,6 +1916,10 @@ net_rx_tcp:
     str  wzr, [x25, #TCS_TX_LEN]    // all of it, FIN included
     str  wzr, [x25, #TCS_TX_SENT]
     strb wzr, [x25, #TCS_SEND_FIN]
+    ldrb w9, [x24, #TCX_KEPT]
+    cbz  w9, 6f
+    mrs  x9, cntvct_el0
+    str  x9, [x24, #TCX_SINCE]      // the time for another request begins now, however long the answer took
     b    6f
 5:  tbz  w27, #19, 6f
     ldr  w9, [x28, #SEG_WND]    // a window update is not a duplicate ACK
@@ -2001,7 +2032,8 @@ net_rx_tcp:
     str  x2, [sp, #72]
     cbz  w0, 89f
     cmp  w0, #1
-    cset w3, ne                 // FIN behind the last segment, except after the handshake flight
+    cset w3, ne                 // FIN behind the last segment, except after the handshake flight and when another request may follow
+    csel w3, w3, w23, ne
     b.eq 82f
     str  wzr, [x25, #TCS_RX_LEN]
     b    82f

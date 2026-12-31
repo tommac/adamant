@@ -51,6 +51,12 @@ test scheduler_supervisor_and_ab_boot:
   (do
     (assert (== (@sched_pick 5 0) 1))
     (assert (== (@sched_pick 5 1) 4))
+    (assert (== (@idle_us 0) 0))
+    (assert (== (@idle_us 1) 0))
+    (assert (== (@idle_us 2) 250))
+    (assert (== (@idle_us 999) 250))
+    (assert (== (@idle_us 1000) 1000))
+    (assert (== (@idle_us 9223372036854775807) 1000))
     (assert (== (@sched_should_preempt 9 10 1) 1))
     (assert (== (@sched_should_preempt 9 10 0) 0))
     ; Supervisor rolls back to previous verified .bf generation when max_restarts exceeded

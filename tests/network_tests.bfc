@@ -440,6 +440,31 @@ test tcp_slots_expire:
       (assert (== (@tcp_challenge_ok 1 499 hz) 0))
       (assert (== (@tcp_challenge_ok 1 500 hz) 1))))
 
+test tcp_connections_stay_open_within_limits:
+  (let ((hz 1000)
+        (begun (<< 5 8)))
+    (do
+      ; seven slots stay free, one source keeps six of sixteen, and 100 answers are the most
+      (assert (== (@tcp_keep 7 0 1) 1))
+      (assert (== (@tcp_keep 6 0 1) 0))
+      (assert (== (@tcp_keep 10 0 6) 1))
+      (assert (== (@tcp_keep 9 0 7) 0))
+      (assert (== (@tcp_keep 15 98 1) 1))
+      (assert (== (@tcp_keep 15 99 1) 0))
+      ; a source that keeps six may connect four times more
+      (assert (== (@tcp_over_share 9 7) 0))
+      ; 6 s without a sign of another request
+      (assert (== (@tcp_kept_over 2 1 5999 hz) 0))
+      (assert (== (@tcp_kept_over 2 1 6000 hz) 1))
+      (assert (== (@tcp_kept_over 2 99 6000 hz) 1))
+      ; never one that has not answered yet, has something to send, has begun a request, or is closing; never without a clock
+      (assert (== (@tcp_kept_over 2 0 60000 hz) 0))
+      (assert (== (@tcp_kept_over (bor 2 (<< 1 8)) 1 60000 hz) 0))
+      (assert (== (@tcp_kept_over (bor 2 (<< 1 32)) 1 60000 hz) 0))
+      (assert (== (@tcp_kept_over 2 (bor begun 1) 60000 hz) 0))
+      (assert (== (@tcp_kept_over 3 1 60000 hz) 0))
+      (assert (== (@tcp_kept_over 2 1 60000 0) 0))))
+
 test tcp_never_sends_past_the_peer_window:
   (do
     (assert (== (@tcp_tx_window_step 50000 0 0 65535) 1360))

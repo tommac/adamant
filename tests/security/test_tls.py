@@ -62,12 +62,12 @@ class Keys:
 class Client:
     """One connection. `alert` is the last alert the server sent, `closed` whether it has sent its FIN."""
 
-    def __init__(self, m, seed: int = 1, sid: bytes = b"\x77" * 32):
+    def __init__(self, m, seed: int = 1, sid: bytes = b"\x77" * 32, src: int | None = None):
         self.m, self.sid = m, sid
         self.priv = hashlib.sha256(b"client %d" % seed).digest()
         self.pub = x25519(self.priv, (9).to_bytes(32, "little"))
         self.random = hashlib.sha256(b"random %d" % seed).digest()
-        self.tcp = m.tcp(443)
+        self.tcp = m.tcp(443, **({"src_ip": src} if src else {}))
         self.tcp.connect()
         self.wire = b""
         self.rx: Keys | None = None
@@ -709,6 +709,142 @@ def test_h18_session_secrets_are_wiped_when_the_client_is_gone():
         check(not m.slots(), f"{how} did not end the connection")
         ws = m.workspace(at, 0x8000)
         check(not any(k in ws for k in keys), f"a session secret is left after {how}")
+
+
+# --- several requests on one connection ---------------------------------------------------------------------------------
+
+def ask(c: Client, path: str = "/.well-known/adamant.json", token: str | None = None, body: dict | None = None, stay: str | None = "keep-alive", cut: int = 0) -> tuple[int, dict[str, str], bytes]:
+    """One request on this connection and its answer. `cut` bytes of it stay behind."""
+    data = json.dumps(body).encode() if body is not None else b""
+    lines = [f"{'POST' if body is not None else 'GET'} {path} HTTP/1.1", "Host: adamant.local"]
+    lines += [f"Authorization: Bearer {token}"] if token else []
+    lines += [f"Connection: {stay}"] if stay else []
+    lines += ["Content-Type: application/json", f"Content-Length: {len(data)}"] if body is not None else []
+    raw = ("\r\n".join(lines) + "\r\n\r\n").encode() + data
+    c.data = b""
+    c.send(c.seal(23, raw[: len(raw) - cut]))
+    if not c.data:
+        return 0, {}, b""
+    head, _, rest = c.data.partition(b"\r\n\r\n")
+    first, *fields = head.decode().split("\r\n")
+    said = {k.lower(): v.strip() for k, _, v in (f.partition(":") for f in fields)}
+    check(len(rest) == int(said["content-length"]), "the answer is not whole")
+    return int(first.split()[1]), said, rest
+
+
+def test_n01_a_connection_stays_open_when_the_client_asks():
+    m = Machine()
+    c, before = Client(m).open(), handshakes(m)
+    for i in range(5):
+        st, head, _ = ask(c)
+        check(st == 200 and head["connection"] == "keep-alive" and head["keep-alive"] == "timeout=5", f"answer {i}: {st} {head}")
+        check(not c.closed and c.alert is None, "it says goodbye all the same")
+    check(handshakes(m) == before and len(m.slots()) == 1, "another connection or handshake")
+    for stay in (None, "close", "keep-alive, x", "Keep-Alivex"):
+        st, head, _ = ask(c, stay=stay)
+        check(st == 200 and head["connection"] == "close" and "keep-alive" not in head, f"{stay}: {st} {head}")
+        c.served(f"Connection: {stay}")
+        c = Client(m, 2).open()
+    c.drop()
+    m.sim.run_for(0.2)
+    st, head, _ = m.http("GET", "/", tls=False, headers={"Connection": "keep-alive"})
+    check(head["connection"] == "close", "a connection without TLS stays open")
+
+
+def test_n02_every_request_shows_its_right_again():
+    m = Machine()
+    owner = m.claim()
+    seal = m.seal(2, 1)
+    call = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "adamant_kv_scan", "arguments": {"prefix": ""}}}
+    c = Client(m).open()
+    st, head, body = ask(c, "/mcp", seal, call)
+    check(st == 200 and b'"isError":true' not in body.replace(b" ", b"") and head["connection"] == "keep-alive", f"with the seal: {st} {head} {body[:200]}")
+    st, _, body = ask(c, "/mcp", None, call)            # what the last request showed counts for nothing
+    check(st == 401 or b'"isError":true' in body.replace(b" ", b""), f"without a credential on the same connection: {st} {body[:300]}")
+    c = c if not c.closed else Client(m, 2).open()
+    check(ask(c, "/mcp", seal, call)[0] == 200, "with it once more")
+    check(not m.mcp("factotum", {"op": "revoke_all"}, owner).error, "revoke_all")
+    st, _, body = ask(c, "/mcp", seal, call)
+    check(st == 401 or b'"isError":true' in body.replace(b" ", b""), f"a revoked seal works on a connection that was open: {st} {body[:300]}")
+
+
+def test_n03_a_refused_request_ends_the_connection():
+    m = Machine()
+    m.claim()
+    for path, body, st in (("/nowhere/at/all", None, 404), ("/_adamant/commit", {}, 401)):
+        c = Client(m).open()
+        check(ask(c)[1]["connection"] == "keep-alive", "the first one")
+        got, head, _ = ask(c, path, None, body)
+        check(got == st and head["connection"] == "close" and c.closed and c.alert == 0, f"{path}: {got} {head} closed {c.closed}")
+    c = Client(m, 3).open()
+    c.data = b""
+    c.send(c.seal(23, GET + GET))                       # two at once: the second would be read as a body
+    check(b" 400 " in c.data[:20] and c.closed, f"two requests in one: {c.data[:60]!r}")
+
+
+def test_n04_it_ends_after_a_while_and_says_so():
+    m = Machine()
+    c = Client(m).open()
+    at = session(m, "TLSS_STATE")
+    check(ask(c)[1]["connection"] == "keep-alive", "the first one")
+    keys = [c.tx.secret, c.tx.key, c.rx.secret, c.rx.key]
+    check(all(k in m.workspace(at, 0x8000) for k in keys), "the test looks in the wrong place")
+    m.scale_clock(20)
+    c.tcp.take()
+    m.sim.run_for(0.15)                                 # 3 s of the machine
+    check(len(m.slots()) == 1 and not c.tcp.take(), "it ends before its time")
+    m.sim.run_for(0.4)
+    said = c.tcp.take()
+    check(said and any(s.flags & 1 for s in said) and not any(s.flags & 4 for s in said), f"no FIN but {said}")
+    c.wire += b"".join(dict((s.seq, s.data) for s in said if s.data).values())
+    c.parse()
+    check(c.alert == 0 and c.protected_alert, "it does not say goodbye")
+    check(not any(k in m.workspace(at, 0x8000) for k in keys), "keys are left")
+    # a request that was begun gets the time that every request gets
+    m = Machine()
+    c = Client(m).open()
+    check(ask(c)[0] == 200, "the first one")
+    ask(c, cut=10)
+    m.scale_clock(20)
+    m.sim.run_for(0.4)                                  # 8 s
+    check(len(m.slots()) == 1, "a request that has begun is cut off after 6 s")
+    m.sim.run_for(0.3)
+    check(not m.slots(), "a request that never ends holds the connection")
+
+
+def test_n05_a_hundred_answers_six_connections_for_one_source_nine_in_all():
+    m = Machine()
+    c = Client(m).open()
+    for i in range(100):
+        st, head, _ = ask(c)
+        check(st == 200 and head["connection"] == ("keep-alive" if i < 99 else "close"), f"answer {i + 1}: {head}")
+    c.served("the last one")
+    m.sim.run_for(0.1)
+    kept = []
+    for i in range(12):
+        c = Client(m, 10 + i, src=0x0A000005 if i < 8 else 0x0A000006 + i).open()
+        if ask(c)[1]["connection"] == "keep-alive":
+            kept.append(i)
+            check(not c.closed, "it says that it stays")
+        else:
+            check(c.closed, "it says close and stays")
+    check(kept == [0, 1, 2, 3, 4, 5, 8, 9, 10], f"these stay open: {kept}")       # six of one source, and nine in all
+    alive(m)
+
+
+def test_n06_a_client_that_says_goodbye_with_its_request():
+    m = Machine()
+    c = Client(m).open()
+    raw = b"GET /.well-known/adamant.json HTTP/1.1\r\nHost: adamant.local\r\nConnection: keep-alive\r\n\r\n"
+    c.send(c.seal(23, raw) + c.seal(21, b"\1\0"))
+    check(b" 200 " in c.data[:20] and c.closed, "close_notify behind the request")
+    c = Client(m, 2).open()
+    check(ask(c)[1]["connection"] == "keep-alive", "the first one")
+    c.send(c.seal(21, b"\1\0"))
+    check(c.closed and c.alert == 0, "close_notify between two requests")
+    m.sim.run_for(0.1)
+    check(not m.slots(), "a slot is left")
+    alive(m)
 
 
 # --- robustness --------------------------------------------------------------------------------------------------------

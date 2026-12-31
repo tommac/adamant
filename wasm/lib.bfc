@@ -119,11 +119,11 @@ fn unhex(Bytes)->(* I Bytes):
       (tup (bytes_len out) out)
       (tup -1 b"")))
 
-; JSON string escaping as buf_put_json_escaped: other control bytes -> space.
+; Text inside a JSON string. Control characters without a short form of their own become \u00XX, so that whoever reads a value and writes it back changes nothing.
 fn esc1(I)->Bytes:
   (case $0
     (34 (@s "\\\"")) (92 (@s "\\\\")) (10 (@s "\\n")) (13 (@s "\\r")) (9 (@s "\\t"))
-    (_ (@s " ")))
+    (_ (bytes_concat (@s "\\u00") (@hexb (@b1 $0)))))
 fn is_esc(I)->B:(| (< $0 32) (| (== $0 34) (== $0 92)))
 fn esc_run(Bytes I I I Bytes)->Bytes ~ (clamp (- $2 $1) 0 4611686018427387904):
   (if (>= $1 $2) (bytes_concat $4 (@sl $0 $3 $2))

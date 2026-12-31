@@ -18,6 +18,12 @@ fn sched_pick 2:
 fn sched_next_cursor 1:
   (band (w+ $0 1) 15)
 
+; How long the machine may sleep when it has nothing to do, in microseconds; 0 = it goes on asking its network card without a pause.
+; $0 = milliseconds since there was something. Whoever is in the middle of a conversation doesn't wait for a sleeping machine, and a sleep is so short
+; that the card has room for what arrives in it.
+fn idle_us 1:
+  (sel (>= $0 1000) 1000 (sel (>= $0 2) 250 0))
+
 ; End of a worker's slice. The kernel single-steps EL0 code, so $0 counts retired instructions exactly:
 ; $0 = instructions already counted, $1 = limit, $2 = running_el0 (0/1). Returns 1 when the worker must stop now.
 fn sched_should_preempt 3:

@@ -1270,6 +1270,22 @@ tls_finished_key:               // x0 = traffic secret, x1 = out32
     mov  x3, #0
     b    tls_expand32
 
+// The connection has waited long enough for another request. w0 = slot, x3 = its wire buffer; returns as tls13_on_tcp_data does
+tls13_goodbye:
+    sub  sp, sp, #96
+    stp  x29, x30, [sp, #0]
+    stp  x22, x23, [sp, #16]
+    stp  x24, x25, [sp, #32]
+    stp  x26, x27, [sp, #48]
+    str  x28, [sp, #64]
+    mov  x25, x3
+    mov  w27, #0
+    bl   crypto_dit_on
+    bl   tls13_slot_ptr
+    mov  x26, x0
+    mov  w0, #0
+    b    tls_say_end
+
 // --- Entry point ---
 // TCP payload for a :443 slot. w0 = slot (0..15), x1 = payload, w2 = its length, x3 = the slot's 4 MiB wire buffer
 // Returns w0 = 0 need more, 1 send w1 bytes and keep the connection, 2 send w1 bytes (a response) and close,
@@ -1396,6 +1412,10 @@ tls13_on_tcp_data:
     mov  w3, #1                 // is_tls = 1 (sets HSTS header!)
     bl   beacon_handle_http
     mov  w23, w0
+    ldr  w9, [x26, #TLSS_FLAGS]
+    tst  w9, #4                 // the client has said goodbye behind its request
+    csel w1, w1, wzr, eq
+    str  w1, [sp, #80]          // 1 = the answer says that another request may follow
     mov  w9, #HTTP_RESP_MAX     // sealed, anything larger would leave this slot's TX buffer
     cmp  w23, w9
     mov  w0, #(256 + 80)
@@ -1422,6 +1442,7 @@ tls13_on_tcp_data:
     add  x0, x0, x9
     bl   http_say_busy
     mov  w23, w0
+    str  wzr, [sp, #80]
 603:mov  w24, #0
 61: bl   tls_tx_ready
     sub  w22, w23, w24
@@ -1442,7 +1463,20 @@ tls13_on_tcp_data:
     add  w24, w24, w22
     cmp  w24, w23
     b.lo 61b
-    mov  w0, #0                 // close_notify, so the client can tell the end from a cut
+    ldr  w9, [x26, #TLSS_FLAGS]
+    ldr  w10, [sp, #80]
+    ubfx w9, w9, #3, #1         // TLSF_DEAD
+    bics wzr, w10, w9
+    b.eq 62f
+    bl   tls_tcp_slot
+    slot_ext x9, x0
+    ldrb w10, [x9, #TCX_KEPT]
+    add  w10, w10, #1
+    strb w10, [x9, #TCX_KEPT]
+    mov  w0, #1
+    mov  w1, w27
+    b    99f
+62: mov  w0, #0                 // close_notify, so the client can tell the end from a cut
     bl   tls_emit_alert
     mov  w22, #2
     b    85f
@@ -1458,6 +1492,7 @@ tls13_on_tcp_data:
     b    71f
 
 70: and  w0, w0, #255
+tls_say_end:
 71: bl   tls_emit_alert
 80: mov  w22, #3
 85: // Closed. The keys go now, not when the slot is used again.

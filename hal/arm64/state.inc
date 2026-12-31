@@ -281,6 +281,7 @@
 .equ TCX_SND_MAX,           0x0218          // u32 highest SND.NXT so far (SND_NXT goes back to retransmit)
 .equ TCX_MAX_WND,           0x021C          // u16 largest window the peer offered
 .equ TCX_PROBES,            0x021E          // u8 window probes since its window last opened
+.equ TCX_KEPT,              0x021F          // u8 answers after which the connection has stayed open for another request
 
 // 16 Concurrent Dual-Port (:80 HTTP & :443 TLS 1.3 HTTPS) TCP Slots at 0x1400 (64B each = 1024B)
 .equ ST_TCP_TABLE,          0x1400
@@ -468,6 +469,7 @@
 .equ PRG_GRACE,             0x57C           // u32 times that it may still go on for a millisecond, because the collector is at the state
 .equ PRG_STOPS,             0x580           // u32 messages that took too long
 .equ PRG_TTBR,              0x588           // u64 page tables that it runs under, 0 = the kernel's
+.equ PRG_KEEP,              0x590           // u32 flags of the last request that it got; bit 4 = its connection may stay open
 
 // A job (jobs.S): the same fields for its registers and its time, and these. 0x5E0 bytes
 .equ ST_JOB,                0x6800
@@ -557,6 +559,12 @@
     add  x12, x12, :lo12:bf_\symbol
     add  x12, x12, x20
     blr  x12
+.endm
+
+// Per-slot extension record (TCX_*) of the TCP slot at \slot
+.macro slot_ext reg, slot
+    sub  \reg, \slot, x19
+    add  \reg, x19, \reg, lsr #1
 .endm
 
 // Translate with the page tables at \tables from now on. Both have the kernel's code, its stack and its state at the same places.

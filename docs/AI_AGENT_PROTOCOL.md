@@ -119,6 +119,18 @@ that a caller can correct carry a `hint`.
 - Without `calls` it says where the caller stands: its task, the published files with the text of the short ones, and the records. What is empty or `0` is left out there.
 - An answer of more than 32,000 bytes is replaced by its length, and has to be asked for alone.
 
+### One connection for several messages
+Over TLS, a request with `Connection: keep-alive` gets an answer with the same field, `Keep-Alive: timeout=5`, and the connection stays open for the next
+request. That saves the handshake, which is most of the time of a short call. Without the field the connection ends with the answer, as before.
+
+- Every request shows its credential again. Nothing about the last one is kept, so a seal that has been revoked is refused at the next request.
+- The machine closes the connection after 6 seconds without a request, after 100 answers, and after an answer with a status from 400 on. It says so with
+  `Connection: close` or, when it has waited, with TLS's `close_notify`.
+- One address keeps at most 6 connections, and 7 of the machine's 16 stay free. Beyond that the answer says `close`.
+- One request at a time: the next one after the answer to the last.
+
+A JSON string may hold every character but U+0000. Control characters come back as `\u00XX`. `adamant_code` takes byte strings as `{"bytes": "<hex>"}`.
+
 ### Names of files
 
 A file has the name that a browser asks for, such as `/hours.txt`. Every tool also takes the name that the namespace has for it, `/web/hours.txt`, which is how `write` limits, references and

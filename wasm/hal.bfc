@@ -29,7 +29,7 @@ type Os = (* Bytes Bytes Bytes [Bytes] Bytes Bytes Bytes Bytes Bytes Bytes Bytes
 ;   552 acme_token_len   560 acme_value_len   568 acme_token (120)   688 acme_value (256)
 ;   944 KV versions reserved on disk
 ;   Caller of the request being handled: 952 class (0 nobody, 1 owner, 2 seal, 3 bootstrap)
-;   960 capability word   968 expiry   976 principal   984 request number   992 trusted channel   336 seat of the seal   328 calls of adamant_do that are through while one waits
+;   960 capability word   968 expiry   976 principal   984 request number   992 trusted channel   344 the connection may stay open: 1 = says the host, 2 = and the request asks for it   336 seat of the seal   328 calls of adamant_do that are through while one waits
 ;   1000 namespaces with uncommitted changes, 256 = results of services   1008 refusals not recorded   1016, 1024 their budget
 ;   1040 superblock key   1072 sealing key   1104 audit key   1136 seal key   1168 owner token verifier
 ;   1200 audit head   1232 random generator key   1264 image SHA-256 (each 32)

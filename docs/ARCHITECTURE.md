@@ -124,6 +124,11 @@ flowchart TD
 new L0 root, disables unused `TTBR1_EL1` walks (`TCR_EL1.EPD1 = 1`), and sets
 **`SCTLR_EL1.WXN = 1`**. One CPU runs everything; no code starts a second one.
 
+The kernel asks its network card for packets, without a pause while there is work and for 2 ms after it. Then it sleeps between two questions:
+250 µs, and 1 ms after a second of silence (`idle_us` in `kernel/scheduler.bfc`). The interrupt of the CPU's timer wakes it; on a machine where that
+interrupt does not arrive at boot it never sleeps. The network card's own interrupts are not used: on a server they need the interrupt controller's
+translation tables (ITS), and nothing here could test them. `tests/measure/speed.py --rest` measures the share of a processor that an idle machine takes.
+
 ---
 
 ## 4. Storage, ACID Database, & Built-In Server Functions

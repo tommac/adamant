@@ -73,11 +73,14 @@ fn js_get(Bytes S)->Bytes:(let ((l (@js_items $0)) (i (@js_has l (str_to_bytes (
 ; The name in a JSON string: letters, digits, _ and . only
 fn js_name(Bytes)->S:(let ((n (bytes_len $0))) (if (| (< n 3) (| (> n 130) (! (fold (range 1 (- n 2)) true @js_plain $0)))) "" (@x_txt (@x_sl $0 1 (- n 1)))))
 fn js_plain(B I Bytes)->B:(& $0 (let ((c (@x_at $2 $1))) (| (& (>= c 97) (<= c 122)) (| (& (>= c 48) (<= c 57)) (| (& (>= c 65) (<= c 90)) (| (== c 95) (== c 46)))))))
-; $0 without the space between its parts
+; $0 without the space between its parts, and each string written the way in which the evaluator writes it: "\u00e9" and "é" are one value
 fn js_tight(Bytes I [Bytes])->Bytes ~ (clamp (- (bytes_len $0) $1) 0 1000000000):
   (let ((a (@js_ws $0 $1)))
     (if (>= a (bytes_len $0)) (@x_join $2)
-      (let ((e (if (== (@x_at $0 a) 34) (@js_str $0 (+ a 1)) (+ a 1)))) (if (<= e $1) b"" (@js_tight $0 e (list_push $2 (@x_sl $0 a e)))))))
+      (let ((e (if (== (@x_at $0 a) 34) (@js_str $0 (+ a 1)) (+ a 1)))) (if (<= e $1) b"" (@js_tight $0 e (list_push $2 (@js_same (@x_sl $0 a e))))))))
+fn js_same(Bytes)->Bytes:
+  (if (if (== (@x_at $0 0) 34) (@x_in $0 b"5c" 0) false) (match (@json_parse_string $0 0) ((_) $0) ((p) (str_to_bytes (@json_str (.0 p))))) $0)
+test same_strings:(do (assert (== (@js_tight (str_to_bytes "[ \"\\u00e9\\u0001\\/\", 5 ]") 0 (list Bytes)) (str_to_bytes "[\"é\\u0001/\",5]"))) (assert (== (@js_tight (str_to_bytes "\"a b\"") 0 (list Bytes)) (str_to_bytes "\"a b\""))))
 
 ; A value as this program writes it: a tuple is an array. The evaluator writes {"tuple":[...]} and takes both, by the type that it expects.
 fn plain(S)->Bytes:(let ((b (str_to_bytes $0))) (@plain_l b 0 0 b"" (list Bytes)))
@@ -280,6 +283,6 @@ fn x_do({S Bytes})->(+ S Bytes):
 !use "compact.bf" (@lower_source)
 !use "bf2p.bf" (@expand_bf2p @needs_bf2p)
 !use "verifier.bf" (@verify_total_proof_gate_bf)
-!use "vm_host.bf" (@eval_export @json_str @sha256_hex)
+!use "vm_host.bf" (@eval_export @json_parse_string @json_str @sha256_hex)
 !use "forge.bf" (@m_do @tool)
 !use "merge.bf" (@merge)

@@ -530,6 +530,19 @@ def test_k06_who_writes_records_only_can_drop_them():
     check(ok(m.mcp("rollback", token=one))["dropped"] == 1 and ok(m.mcp("kv_get", {"key": "far"}, token=keys))["found"], "and drops no others")
 
 
+def test_k07_a_value_comes_back_as_it_was_written():
+    """Characters without a short form in JSON used to come back as blanks: whoever read a record and wrote it back had changed it."""
+    m = Machine()
+    m.claim()
+    odd = "".join(map(chr, range(1, 32))) + ' "\\/\x7f\u00e9\u2028\U0001f600'
+    ok(m.mcp("kv_put", {"key": "odd", "value": odd, "commit": True}, token=m.token))
+    check(ok(m.mcp("kv_get", {"key": "odd"}, token=m.token))["value"] == odd, "kv_get")
+    check([t["value"] for t in ok(m.mcp("kv_scan", {"prefix": "odd"}, token=m.token))["tuples"]] == [odd], "kv_scan")
+    r = ok(m.mcp("do", {"calls": [{"do": "kv_get", "key": "odd"}]}, token=m.token))
+    check(r["answers"][0]["value"] == odd, f"adamant_do: {r}")
+    check(m.mcp("kv_put", {"key": "nul", "value": "a\0b"}, token=m.token).error, "U+0000 in a string")
+
+
 def test_k02_a_commit_names_only_what_its_caller_may_read():
     m = prepare()
     ok(m.mcp("commit", token=m.token))

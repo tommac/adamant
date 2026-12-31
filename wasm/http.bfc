@@ -173,6 +173,13 @@ fn mime_text(I)->Bytes:
     (6 (@t_mime_png)) (7 (@t_mime_ico)) (8 (@t_mime_woff2)) (9 (@t_mime_txt)) (10 (@t_mime_pdf))
     (11 (@t_mime_zip)) (12 (@t_mime_xml)) (13 (@t_mime_webp)) (14 (@t_mime_wasm)) (15 (@t_mime_jpg))
     (_ (@t_mime_bin)))
+; Does the connection stay open behind an answer with status $1? Only when the host allows it, the request asks for it and was not refused.
+fn stays_open(Os I)->B:(& (== (@r $0 344) 2) (< $1 400))
+; $1 = head of a request that is whole
+fn asks_to_stay(Os Bytes)->Os:
+  (if (== (@r $0 344) 0) $0
+    (let ((h (@lower $1)) (p (@hdr_pos h (@t_hdr_connection))))
+      (@w $0 344 (if (if (< p 0) false (@has h p (@s "keep-alive\r"))) 2 1))))
 ; $1 reply word, $2 mime, $3 content length, $4 etag (0 = none), $5 location or content-range.
 fn headers(Os I Bytes I I Bytes)->Bytes:
   (let ((st (bits $1 0 16)) (act (bits $1 16 8)) (m (bits $1 25 8)) (x (@x21 $0))
@@ -196,7 +203,7 @@ fn headers(Os I Bytes I I Bytes)->Bytes:
       (@opt (== (bits m 6 1) 1) (@t_hdr_cors))
       (if (== (bits m 5 1) 1) (@t_cc_nostore)
         (case (bits x 58 2) (0 (@t_cc_300)) (1 (@t_cc_3600)) (2 (@t_cc_nocache)) (_ (@t_cc_immut))))
-      (@t_hdr_conn_close))))
+      (if (@stays_open $0 st) (@t_hdr_conn_keep) (@t_hdr_conn_close)))))
 ; Headers plus the body when the reply word asks for one.
 fn reply(Os I Bytes Bytes I)->Rp:
   (let ((h (@headers $0 $1 $2 (bytes_len $3) $4 b"")))
@@ -489,7 +496,7 @@ fn exchange_1(Os Bytes I)->Rp:
           (if (== (@beacon_host_redirect (@host_kind (@sl raw (.8 h) (w+ (.8 h) (.9 h))) (@has_docs $0)) $2 (if (@is_acme p) 1 0)) 1)
             (tup $0 (@headers $0 (@beacon_reply_pack 301 2 0 (@beacon_headers 301 1 0 $2)) b"" 0 0
               (@with_q (bytes_concat (@t_https_baifai) p) qc)))
-            (let ((c (@identify $0 (@sl raw (.6 h) (w+ (.6 h) (.7 h))))))
+            (let ((c (@identify (@asks_to_stay $0 raw) (@sl raw (.6 h) (w+ (.6 h) (.7 h))))))
               (if (== (.1 c) 429) (@early (.0 c) 429 (@t_err_tries)) (@route (.0 c) rq body)))))))))
 ; $1 = raw request, $2 = 1 when it came over the trusted channel: the page, or the relay to it. Nobody is the
 ; caller before a credential was accepted, nor after the answer.
