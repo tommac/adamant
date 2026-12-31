@@ -50,7 +50,6 @@ fn clampi(I I I)->I:(if (< $0 $1) $1 (if (> $0 $2) $2 $0))
 fn st_bad(B Bytes)->B:(| $0 (== $1 b"3f"))
 ; A disk without heads has the log of the ring volume with the higher generation.
 fn st_logs([Bytes])->Bytes eff(fs.read):(@st_log (if (> (@ld64 (@li_b $0 1) 24) (@ld64 (@li_b $0 0) 24)) 1 0))
-fn wuart(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) $1 (.6 $0) (.7 $0) (.8 $0) (.9 $0) (.10 $0) (.11 $0) (.12 $0))
 
 ; $1 = the TLS identity is another one, $2 = bytes that the request must have
 fn km_facts(Os I I)->Bytes:
@@ -83,10 +82,12 @@ fn km_tls(Os)->Bytes:
   (@j (list Bytes (@km_facts $0 0 0) (@rb $0 448 32) (@st32 (@r $0 240)) (@st32 (@r $0 232)) (@st64 (bytes_len (.4 $0))) (.4 $0)))
 fn km_same_tls(Os Os)->B:(& (== (.4 $0) (.4 $1)) (== (@rb $0 448 32) (@rb $1 448 32)))
 fn km_id(Km Bytes)->Km:(let ((n (bytes_len $1)) (k (sel (> n 38) 38 n))) (@km_os $0 (@wb (@w (.0 $0) 48 k) 56 (@fit $1 38))))
+; Nothing is left of an earlier message with several calls (../wasm/calls.bfc)
+fn new_msg(Os)->Os:(if (== (@r $0 328) 0) $0 (@w $0 328 0))
 ; One request: the machine after it, and the answer. When it can't be stored it is asked again with commits that fail, so that the answer says so.
 ; $1 = TLS, $2 = time of the machine, $3 = request
 fn km_does(Km I I Bytes)->(* Km Bytes) eff(fs.read fs.write):
-  (let ((a (@exchange (@told (if (== (bytes_len (.12 (.0 $0))) 0) (.0 $0) (@km_bench (.0 $0) 0)) $1 $2) $3 $1)) (w (@r (.0 a) 2264)))
+  (let ((a (@exchange (@told (@new_msg (if (== (bytes_len (.12 (.0 $0))) 0) (.0 $0) (@km_bench (.0 $0) 0))) $1 $2) $3 $1)) (w (@r (.0 a) 2264)))
     (if (== w 0) (if (== (.1 a) (@for_docs)) (@km_docs $0 $1 $2 $3 (.0 a)) (@km_keep $0 $1 $2 $3 a))
       (if (== w 100) (@km_keep $0 $1 $2 $3 (@km_work $1 $2 $3 a 8))
       ; The job at work is not wanted any more (nodes.bfc).

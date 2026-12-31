@@ -52,14 +52,17 @@ class System:
     def close(self) -> None: ...
 ```
 
-Agents are processes of Claude Code without web access, closed in a folder of their own. They get the system's introduction, their brief and the system's tools, nothing else.
+Two more methods are optional: `renamed(old, new)` tells a system that the successor of `old` is called `new`, and `adopt(name)` lets the operator take over what an agent has
+finished; only the experiments use `adopt`.
+
+Agents are processes of Claude Code without web access, closed in a folder of their own, which is deleted when their session ends: what a successor is to find has to be in the system. They get the system's introduction, their brief and the system's tools, nothing else.
 
 ## A task
 
 ```python
 {"id": "D1", "family": "discovery", "needs": {"publish"}, "world": {...},
  "steps": [                                                       # one after the other; "together" for agents that work at the same time
-    {"agent": "a", "may": {...}, "brief": "...", "stop_after": 6},    # stop_after: the process is killed after that many answers of the system's tools (None: it finishes)
+    {"agent": "a", "may": {...}, "brief": "...", "stop_after": 6},    # stop_after: the process is killed after that many answers of the system's tools, scaled as RULES.md says (None: it finishes)
     {"owner": {"files": {...}, "records": {...}}},
     {"cut": True},
     {"deliver": {"receipts": False, "knows_ids": True}},

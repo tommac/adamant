@@ -41,20 +41,24 @@ def plan(which, ts, rs, cost) -> None:
     print(f"${sum(cost(s) for r in rs for s in r['sessions']):.2f} at list prices")
 
 
-def main(which, rs, cost) -> None:
+def main(which, rs, cost, plain) -> None:
     good = lambda r: r["problems"] == []
     usd = lambda r: sum(map(cost, r["sessions"]))
     for model in sorted({r["model"] for r in rs}):
         ms = [r for r in rs if r["model"] == model]
         systems = sorted({r["system"] for r in ms})
         print(f"\n# {model}: {len(ms)} runs\n")
-        rows = [["system", "accepted", "runs", "unsupported", "USD per accepted", "tokens per accepted", "turns, median", "seconds, median", "system starts, s"]]
+        rows = [["system", "accepted", "runs", "unsupported", "USD per accepted", "USD without cache", "tokens per accepted", "turns, median", "seconds, median", "system starts, s"]]
         for s in systems:
             x = [r for r in ms if r["system"] == s]
             n = sum(map(good, x))
-            rows.append([s, n, len(x), sum("unsupported" in r for r in x), f"{sum(map(usd, x)) / n:.3f}" if n else "-", f"{sum(map(tokens, x)) // n:,}" if n else "-",
+            rows.append([s, n, len(x), sum("unsupported" in r for r in x), f"{sum(map(usd, x)) / n:.3f}" if n else "-", f"{sum(plain(q) for r in x for q in r['sessions']) / n:.3f}" if n else "-", f"{sum(map(tokens, x)) // n:,}" if n else "-",
                          st.median(sum(q["turns"] or 0 for q in r["sessions"]) for r in x), f"{st.median(r['seconds'] for r in x):.0f}", f"{st.median(r.get('starts_s', 0) for r in x):.1f}"])
         table(rows)
+        for s in systems:
+            cuts = [q for r in ms if r["system"] == s for q in r["sessions"] if q.get("stop_after")]
+            if cuts:
+                print(f"  {s}: {sum(q['killed'] for q in cuts)} of {len(cuts)} sessions that were to be stopped had not ended before")
         print("\naccepted of runs, by family")
         families = list(dict.fromkeys(r["family"] for r in sorted(ms, key=lambda r: r["task"])))
         table([["family", *systems], *([f, *(f"{sum(good(r) for r in ms if r['family'] == f and r['system'] == s)}/{sum(r['family'] == f and r['system'] == s for r in ms)}" for s in systems)] for f in families)])

@@ -1163,7 +1163,9 @@ def test_m17_a_put_happens_in_both_volumes_or_in_neither():
         m.sim.cpu.mem_write(base + cf.INODE_OFF + i * cf.INODE_STRIDE + 0xC, struct.pack("<I", cf.ARENA_CAP - struct.unpack_from("<I", e, 8)[0]))
         before = _values(m)
         r = kv(m, value="b" * 5000)
-        check(r.error, f"accepted although {bank} has no room: {r}")
+        # a draft has a place of its own: the commit finds out, publishes nothing and keeps it
+        check(not r.error and commit(m) is False, f"published although {bank} has no room: {r}")
+        check(m.mcp("rollback", token=OWNER).data["dropped"] == 1, "the draft is gone")
         check(_values(m) == before, f"{bank} has no room and the other volume took the value")
 
 
@@ -1286,21 +1288,24 @@ def test_m16_power_cut_at_every_step_of_a_reservation():
 
 
 def test_r1_a_snapshot_commits_what_is_staged():
-    """Records, that is: a draft stays a draft, whoever takes the snapshot."""
+    """Settings and services, that is: a draft of a file or a record stays one, whoever takes the snapshot."""
     m = owned()
-    m.mcp("kv_put", {"key": "r1", "value": "second"}, token=OWNER)
+    m.mcp("kv_put", {"key": "r1", "value": "second", "commit": True}, token=OWNER)
+    m.mcp("kv_put", {"key": "r1", "value": "draft"}, token=OWNER)
     m.mcp("put_file", {"path": "/index.html", "content": "draft"}, token=OWNER)
+    check(not m.mcp("configure", {"cache_mode": 1}, token=OWNER).error, "a setting")
     webonly, backup = m.seal(NS_WEB, WRITE | COMMIT), m.seal(NS_DUMP, COMMIT)
     drafts = lambda: [(f["path"], f["principal"], f["conflict"]) for f in m.mcp("list_files", {"source": "staged"}, token=OWNER).data["files"]]
-    check(m.mcp("snapshot_create", token=backup).status == 403, "a seal without /kv made the record durable")
+    check(m.mcp("snapshot_create", token=backup).status == 403, "a seal without /sys made the setting durable")
     m.sim.nvme_io_fault = lambda op, lba, n: 0x281 if op == 1 else 0
     check(m.mcp("snapshot_create", token=OWNER).status == 507, "a snapshot without a disk")
     m.sim.nvme_io_fault = None
-    check(page(m) == PAGE and m.state("SVP_DIRTY") == NS_KV and m.mcp("commit", token=webonly).status == 403, "the failed snapshot changed what is staged")
+    check(page(m) == PAGE and m.state("SVP_DIRTY") == NS_SYS and m.mcp("commit", token=webonly).status == 403, "the failed snapshot changed what is staged")
     check(not m.mcp("snapshot_create", token=OWNER).error, "snapshot")
     check(page(m) == PAGE and m.state("SVP_DIRTY") == 0 and drafts() == [("/index.html", 1, False)] and m.mcp("status").data["staged_dirty"], "the draft was published or lost")
     walk = lambda path: m.mcp("ns_walk", {"path": path}, token=OWNER).data
     check(walk("/dump/0/web/index.html")["content"] == PAGE.decode() and walk("/dump/0/kv/r1")["value"] == "second", "the snapshot holds something else")
+    check(m.mcp("kv_get", {"key": "r1"}, token=OWNER).data["value"] == "draft", "the draft of the record was lost")
     check(not m.mcp("rollback", token=OWNER).error and drafts() == [] and not m.mcp("status").data["staged_dirty"], "the draft is still there")
     m.reboot()
     check(page(m) == PAGE and m.mcp("kv_get", {"key": "r1"}, token=OWNER).data["value"] == "second" and mode(m) == (1, 0), "the snapshot was not durable")

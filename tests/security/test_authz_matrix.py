@@ -96,9 +96,9 @@ SPEC = [
     Op("mcp configure commit", mcp("configure", csp_strict=True, commit=True), ADMIN | COMMIT, Y, (10, 32)),
     Op("mcp configure firewall", mcp("configure", firewall_enabled=True), ADMIN, Y | N, (10, 38)),
     Op("mcp commit", mcp("commit"), COMMIT, 0, (11,), any_ns=STAGED | F | N),
-    Op("mcp commit other", mcp("commit", principal=999), COMMIT | ADMIN, W, (11, 55)),
-    Op("mcp rollback", mcp("rollback"), WRITE, W, (12,)),
-    Op("mcp rollback other", mcp("rollback", principal=999), WRITE | COMMIT | ADMIN, W, (12, 55)),
+    Op("mcp commit other", mcp("commit", principal=999), COMMIT | ADMIN, W | K, (11, 55)),
+    Op("mcp rollback", mcp("rollback"), WRITE, 0, (12,), any_ns=W | K),
+    Op("mcp rollback other", mcp("rollback", principal=999), WRITE | COMMIT | ADMIN, W | K, (12, 55)),
     Op("mcp snapshot_create", mcp("snapshot_create"), COMMIT, D, (13,)),
     Op("mcp snapshot_restore", mcp("snapshot_restore", slot=0), COMMIT | ADMIN, W | K | D | S, (14,), last=True),
     Op("mcp kv_get", mcp("kv_get", key="k"), READ, K, (15,)),
@@ -147,9 +147,9 @@ SPEC = [
     Op("rest config commit", rest("POST", "/config", {"cache_mode": 2, "commit": True}), ADMIN | COMMIT, Y, (10, 32)),
     Op("rest config firewall", rest("POST", "/config", {"firewall_enabled": True}), ADMIN, Y | N, (10, 38)),
     Op("rest commit", rest("POST", "/commit", {}), COMMIT, 0, (11,), any_ns=STAGED | F | N),
-    Op("rest commit other", rest("POST", "/commit", {"principal": 999}), COMMIT | ADMIN, W, (11, 55)),
-    Op("rest rollback", rest("POST", "/rollback", {}), WRITE, W, (12,)),
-    Op("rest rollback other", rest("POST", "/rollback", {"principal": 999}), WRITE | COMMIT | ADMIN, W, (12, 55)),
+    Op("rest commit other", rest("POST", "/commit", {"principal": 999}), COMMIT | ADMIN, W | K, (11, 55)),
+    Op("rest rollback", rest("POST", "/rollback", {}), WRITE, 0, (12,), any_ns=W | K),
+    Op("rest rollback other", rest("POST", "/rollback", {"principal": 999}), WRITE | COMMIT | ADMIN, W | K, (12, 55)),
     Op("rest put kv", rest("PUT", "/kv/r", b"5"), WRITE, K, (16,)),
     Op("rest get kv", rest("GET", "/kv/k"), READ, K, (15,)),
     Op("rest power", rest("POST", "/power", {"action": "reboot", "commit": False}), UPGRADE, Y, (20,), last=True),
@@ -443,7 +443,13 @@ TOOL = {"deploy": "service_deploy", "power": "system_power", "rcpu": "rcpu_eval"
 
 def listed(m: Machine, **kw) -> list[str]:
     st, _, body = m.http("POST", "/mcp", {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, **kw)
-    return [t["name"].removeprefix("adamant_") for t in json.loads(body)["result"]["tools"]]
+    tools = json.loads(body)["result"]["tools"]
+    names = [t["name"].removeprefix("adamant_") for t in tools]
+    if names != ["do", "about"]:
+        return names
+    # The short list for a seal: adamant_do with one line for each way to call another tool
+    lines = tools[0]["description"].split("may be left out:\n")[1].split("\n")
+    return ["about", "do"] + list(dict.fromkeys(line.split()[0] for line in lines))
 
 
 def usable(rights: int, ns: int) -> set[str]:
@@ -473,7 +479,7 @@ def test_h09_tools_list_shows_what_the_seal_can_use():
     # What others have staged stops a commit for a while; the tool stays in the list
     committer = forge(m, word(WRITE | COMMIT, W))
     before = listed(m, token=committer)
-    check(not m.mcp("kv_put", {"key": "other", "value": "1"}, token=m.token).error, "staging a record")
+    check(not m.mcp("configure", {"cache_mode": 1}, token=m.token).error, "changing a setting")
     check(m.mcp("commit", token=committer).status == 403 and listed(m, token=committer) == before and "commit" in before, "the list follows what is staged")
     # No seal: the public tools, also for one that is over
     check(len(listed(m, token=seal)) == 25 + len(m.MORE_TOOLS | m.OWN_TOOLS), "a seal with everything")
@@ -497,23 +503,25 @@ def test_h09_whoever_staged_a_change_may_commit_it():
 
 
 def test_h09_commit_needs_every_namespace_that_is_staged():
-    """A seal commits what its own namespaces cover, never records, services or settings of others outside them. A rollback
-    concerns nothing but the caller's own drafts, so it needs no such cover and leaves the rest alone."""
+    """A seal commits what its own namespaces cover, never services or settings outside them. A record that somebody else has not
+    committed is their draft: it neither stands in the way nor gets published. A rollback concerns nothing but the caller's own drafts."""
     m = prepare()
-    web, both = forge(m, word(WRITE | COMMIT, W)), forge(m, word(WRITE | COMMIT, W | K))
+    web, both = forge(m, word(WRITE | COMMIT, W)), forge(m, word(WRITE | COMMIT, W | Y))
     ways = {
         "mcp commit": lambda t: m.mcp("commit", token=t).status,
         "mcp flag": lambda t: m.mcp("put_file", {"path": "/own.txt", "content": "x", "commit": True}, token=t).status,
         "rest commit": lambda t: m.http("POST", "/_adamant/commit", {}, token=t)[0],
         "acp commit": lambda t: m.acp(6, token=t)[0],
     }
-    check(not m.mcp("kv_put", {"key": "other", "value": "1"}, token=forge(m, word(WRITE, K))).error, "staging the record of another agent")
+    check(not m.mcp("kv_put", {"key": "other", "value": "1"}, token=forge(m, word(WRITE, K))).error, "a draft of another agent")
+    check(ways["mcp commit"](web) == 200 and not m.mcp("kv_get", {"key": "other"}, token=m.token).data["found"], "the draft of another agent stood in the way, or got published")
+    check(not m.mcp("configure", {"cache_mode": 1}, token=forge(m, word(ADMIN, Y))).error, "changing a setting")
     before, gen = m.digest(), m.state("ST_NVME_COMMITS", 8)
     for name, way in ways.items():
-        check(way(web) == 403, f"{name} by a /web seal went through with a /kv change staged")
+        check(way(web) == 403, f"{name} by a /web seal went through with a change of /sys that nobody has committed")
         check(m.digest() == before and m.state("ST_NVME_COMMITS", 8) == gen, f"{name}: refused, but it had an effect")
     for name, st in (("mcp", m.mcp("rollback", token=web).status), ("rest", m.http("POST", "/_adamant/rollback", {}, token=web)[0])):
-        check(st == 200 and m.digest() == before, f"{name} rollback: {st}, or it touched the record of another agent")
+        check(st == 200 and m.digest() == before, f"{name} rollback: {st}, or it touched the setting")
     for name in ("mcp flag", "mcp commit", "rest commit", "acp commit"):
         check(ways[name](both) == 200, f"{name} by a seal that covers both was refused")
     check(ways["mcp commit"](web) == 200, "nothing foreign is staged any more")

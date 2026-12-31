@@ -356,8 +356,8 @@ fn adm_read(Os Bytes I I)->Rp:
            (if (< o 0) (@json $0 nf (@t_err_not_found))
              (if (! (@fits (@ld32 v (w+ o 12)))) (@json $0 (@code wd 507) (@t_err_too_large))
                (@reply $0 wd (@mime_text (@ld32 v (w+ o 4))) (@rec_data v o) (@ld64 v (w+ o 16)))))))
-      (_ (let ((k (@from $1 3)) (o (if (@covers $0 2 k) (@kv_find (.1 $0) k) -1)))
-           (if (< o 0) (@json $0 nf (@t_err_not_found)) (@json $0 wd (@kv_json $0 (.1 $0) o true)))))))
+      (_ (let ((w (@kv_seen $0 (@from $1 3))))
+           (if (< (.1 w) 0) (@json $0 nf (@t_err_not_found)) (@json $0 wd (@kv_json $0 (.0 w) (.1 w) (.2 w))))))))
 
 ; --- binary ACP (POST /_acp) -----------------------------------------------------------------------
 ; Request: magic, u32 operation, u32 flags, seal word, seal extension, two arguments, 0, payload length, payload, and
@@ -380,8 +380,8 @@ fn acp_op(Os I Bytes Bytes Au)->Ar ? (== (@may $1 $4) 200):
   (let ((a0 (@ld64 $2 32)) (a1 (@ld64 $2 40)) (n (bytes_len $3)))
     (case $1
       (5 (tup $0 200 (@r $0 136) (@j (list Bytes (@rb $0 176 8) (@zeros 8) (@rb $0 192 8) (@rb $0 184 8) (@rb $0 352 16)))))
-      (15 (let ((o (@kv_find (.1 $0) $3)))
-           (if (< o 0) (@acp_err $0 404) (tup $0 200 (@ld32 (.1 $0) (w+ o 4)) (@rec_data (.1 $0) o)))))
+      (15 (let ((w (@rec_view $0 $3)) (v (.0 w)) (o (.1 w)))
+           (if (< o 0) (@acp_err $0 404) (tup $0 200 (@ld32 v (w+ o 4)) (@rec_data v o)))))
       (16 (@acp_put $0 $2 $3 (@ld32 $2 12) $1 $4))
       (23 (if (| (| (< a0 1) (> a0 7)) (& (!= n 0) (!= n 8))) (@acp_err $0 400)
            (tup (@audit $0 "acp:rcpu_eval" 200) 200 (@evaluate a0 a1 (@ld64 $3 0) $1 $4) b"")))
@@ -424,7 +424,6 @@ fn mcp(Os Rq Bytes)->Rp:
     (if (@br_is $0 (.2 a))
       (if (& (== (.4 $1) 1) (@br_goes id (.2 q))) (let ((t (@br_asked $0 row (.1 q)))) (@json (.0 t) (@mcp_route_v2 (.3 $1) id 1 1) (@mcp_told q t))) (@mcp_on $0 q $1 row a))
       (@mcp_on $0 q $1 row a)))
-fn br_goes(I I)->B:(& (& (> $0 4) (!= $1 0)) (case $0 (27 false) (28 false) (29 false) ((60 61 62) false) (_ true)))
 fn mcp_told(Mq Tr)->Bytes:(@wrap (@j (list Bytes (@t_rpc_open) (.3 $0) (@t_rpc_res_key) (@t_mcp_res_open))) $1)
 ; On the machine itself. $3 = row
 fn mcp_on(Os Mq Rq I Au)->Rp:
@@ -433,7 +432,7 @@ fn mcp_on(Os Mq Rq I Au)->Rp:
 ; $0 = what authz said about row $4, 60 to 63, which no other tool has, $1 = request, $2 = HTTP method, $3 = TLS
 fn mcp_own(Vr Mq I I I Au)->Rp ? (== (.1 $0) (@may $4 $5)):
   (let ((wd (@mcp_route_v2 $2 (.0 $1) (sel (== (.1 $0) 401) 0 1) $3)))
-    (if (@mcp_runs wd (.0 $1) (.2 $1)) (let ((t (@t_own $0 $4 (.1 $1) $5))) (@json (.0 t) wd (@mcp_told $1 t))) (@mcp_say (.0 $0) $1 wd $2 $3)))
+    (if (@mcp_runs wd (.0 $1) (.2 $1)) (let ((t (if (== (.0 $1) 65) (@do_calls $0 (.1 $1)) (@t_own $0 $4 (.1 $1) $5)))) (@json (.0 t) wd (@mcp_told $1 t))) (@mcp_say (.0 $0) $1 wd $2 $3)))
 ; The same for row $4
 fn mcp_do(Vr Mq I I I Au)->Rp ? (== (.1 $0) (@may $4 $5)):
   (let ((o (.0 $0)) (q $1) (wd (@mcp_route_v2 $2 (.0 q) (sel (== (.1 $0) 401) 0 1) $3)))

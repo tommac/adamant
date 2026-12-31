@@ -221,7 +221,7 @@ fn wk_carries(Os I B I Bytes I Au I)->Bytes ? (@allowed 62 $5 $6) ~ (clamp $7 0 
 ; "where": any, here, away or the name of a machine; "copies": 1 or 2, the first answer counts; "ms", "steps"; "ttl_s"; "again": number of a piece of one's own that got no answer
 type Wh = (* I Bytes I I I I I B)
 fn place_args(Bytes)->Wh:
-  (let ((w (@jstr $0 (@s "\"where\"") 24)) (c (@jn $0 (@s "\"copies\"") 1 2)) (ms (@jn $0 (@s "\"ms\"") 2000 60000)) (st (@jn $0 (@s "\"steps\"") 1000000 100000000)) (l (@jn $0 (@t_jkey_ttl) 600 86400)) (g (@jn $0 (@s "\"again\"") 0 2147483647)) (y (@jb $0 (@s "\"payload\""))))
+  (let ((w (@jstr $0 (@s "\"where\"") 24)) (c (@jn $0 (@s "\"copies\"") 1 2)) (ms (@jn $0 (@s "\"ms\"") 2000 60000)) (st (@jn $0 (@s "\"steps\"") 20000000 100000000)) (l (@jn $0 (@t_jkey_ttl) 600 86400)) (g (@jn $0 (@s "\"again\"") 0 2147483647)) (y (@jb $0 (@s "\"payload\""))))
     (tup (if (| (== (.0 w) 2) (| (| (< c 1) (< ms 1)) (| (| (< st 1) (< l 1)) (| (< g 0) (== y 2))))) 0 1) (if (== (.0 w) 1) (.1 w) (@s "any")) c ms st l g (== y 1)))
 ; "op":"place" with module, function and arguments
 fn t_spread(Os Bytes I Au)->Tr ? (@allowed 62 $2 $3):

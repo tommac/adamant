@@ -88,32 +88,35 @@ that a caller can correct carry a `hint`.
 | `adamant_put_file` | `/web` (`bit 0`) | `WRITE` (`2`) | Draft a whole file. `if_etag` refuses unless the file is still the version that was read |
 | `adamant_edit_file` | `/web` (`bit 0`) | `READ\|WRITE` (`3`) | Replace `old` by `new` in a file. `old` has to occur exactly once, unless `all` is `true` (`409` otherwise). The result is a draft |
 | `adamant_delete_file` | `/web` (`bit 0`) | `WRITE` (`2`) | Draft the removal of a file |
-| `adamant_kv_get` | `/kv` (`bit 1`) | `READ` (`1`) | Read a record and its 32-bit version. `uncommitted_by` is there while the value is not committed, and names the principal who wrote it |
-| `adamant_kv_put` | `/kv` (`bit 1`) | `WRITE` (`2`) | Write or Compare-And-Swap (`409` on version mismatch) |
+| `adamant_kv_get` | `/kv` (`bit 1`) | `READ` (`1`) | Read a record and its 32-bit version, the caller's own draft first. `uncommitted_by` is there while the value is not committed, and names the principal who wrote it |
+| `adamant_kv_put` | `/kv` (`bit 1`) | `WRITE` (`2`) | Draft a record, or Compare-And-Swap (`409` on version mismatch) |
 | `adamant_kv_scan` | `/kv` (`bit 1`) | `READ` (`1`) | List records by prefix, each as `adamant_kv_get` shows it |
 | `adamant_service_deploy`| `/srv` (`bit 5`) | `EXEC` (`4`); `public`: `ADMIN`; `plumb`: `EXEC` on `/plumb`; `kv_read`, `kv_write`: `READ`, `WRITE` on `/kv` | Mount a handler at `/api/<name>`. `module_sha256` has to be the digest of its code; for handler 8 it is that of an accepted module, and `ADMIN` is needed |
-| `adamant_snapshot_create`| `/dump` (`bit 2`) and every tree with uncommitted records, services or settings | `COMMIT` (`8`) | Commit them, and keep the published state in one of 8 slots. `records` names those that became durable. Drafts stay drafts |
+| `adamant_snapshot_create`| `/dump` (`bit 2`) and every tree with uncommitted results of services, services or settings | `COMMIT` (`8`) | Commit them, and keep the published state in one of 8 slots. `records` names those that became durable. Drafts of files and records stay drafts |
 | `adamant_snapshot_restore`| `/web`, `/kv`, `/dump`, `/srv`, and `/sys` if it has uncommitted settings | `COMMIT\|ADMIN` (`72`) | Return files, records and services to slot `<slot>`. Drafts stay drafts; `your_drafts` counts the caller's, which the next commit publishes |
-| `adamant_commit` | `/web` if the caller has drafts, and every tree with uncommitted records, services or settings | `COMMIT` (`8`); with `principal` also `ADMIN` on `/web` | Publish the caller's drafts, all or none, and write, flush and read back. `published` counts the files, `files` and `records` name what was committed, as far as the caller may read it, `durable` says whether it is on the disk |
-| `adamant_rollback` | `/web` | `WRITE` (`2`); with `principal` `COMMIT\|ADMIN` (`72`) | Drop the caller's drafts, or with `path` one of them |
+| `adamant_commit` | `/web` or `/kv`, wherever the caller has drafts, and every tree with uncommitted services or settings | `COMMIT` (`8`); with `principal` also `ADMIN` on `/web` and `/kv` | Publish the caller's drafts, all or none, and write, flush and read back. `published` counts the files, `files` and `records` name what was committed, as far as the caller may read it, `durable` says whether it is on the disk |
+| `adamant_rollback` | `/web` or `/kv` | `WRITE` (`2`); with `principal` `COMMIT\|ADMIN` (`72`) on both | Drop the caller's drafts, or with `path` or `key` one of them |
 | `adamant_configure` | `/sys` (`bit 7`), for the firewall also `/net` | `ADMIN` (`64`); `rotate_token`: owner only | CSP, cache policy, firewall, ACME HTTP-01, or a new owner token |
 | `adamant_firewall_rule` | `/net` (`bit 4`) | `ADMIN` (`64`) | IPv4 CIDR block and SYN burst limit |
 | `adamant_audit_logs` | `/sys` (`bit 7`) | `READ` (`1`) | Read the hash-chained audit ring. An event names the path or key it was about, if the reader may read that tree |
-| `adamant_system_power` | `/sys` (`bit 7`) | `UPGRADE` (`128`)| Commit, then `reboot` or `shutdown`. With `"commit": false` it discards what is uncommitted. While others have drafts it answers `409`, unless `discard_drafts` is `true`, which needs `COMMIT` and `ADMIN` on `/web`. `ab_upgrade` answers `501`: the machine cannot verify an image |
+| `adamant_system_power` | `/sys` (`bit 7`) | `UPGRADE` (`128`)| Commit, then `reboot` or `shutdown`. With `"commit": false` it discards what is uncommitted. While others have drafts it answers `409`, unless `discard_drafts` is `true`, which needs `COMMIT` and `ADMIN` on `/web` and `/kv`. `ab_upgrade` answers `501`: the machine cannot verify an image |
 
 ### Drafts
 
-A changed file is a draft and belongs to the principal who changed it, until that principal commits. Nobody is served a draft.
-The draft remembers the ETag of the file it was made from. If somebody published another version meanwhile, the commit answers
-`409` `draft_conflict` with the path and publishes nothing. To resolve it, read the live file and store your version again with
-`if_etag` set to its ETag, or drop the draft with `adamant_rollback` and `path`. A file that already is what the draft wants is
-no conflict. Records, services and settings have no drafts: they are in force at once, and Compare-And-Swap keeps writers apart. A
-record shows `uncommitted_by` until somebody commits: whoever does so makes all of them durable, and the answer names them with their
-authors (`0` is a service that a stranger called).
+A changed file or record is a draft and belongs to the principal who changed it, until that principal commits. Nobody else is served a
+draft. It remembers the version that it was made from: the ETag of a file, the number of a record. If somebody published another version
+meanwhile, the commit answers `409` `draft_conflict` with the `path` or `key` and publishes nothing. To resolve it, read what is
+published and write your version again, a file with `if_etag` set to its ETag, or drop the draft with `adamant_rollback` and `path` or
+`key`. What already is as the draft wants it is no conflict. Compare-And-Swap (`cas_mode`, `expected_version`) is judged by what the
+caller sees, its own draft included, and once more by the commit. All drafts share 3 MiB for the texts, and a seal can use half of the
+128 files and of the 64 records.
+
+A record that the caller has drafted shows `uncommitted_by`. So does one that a service stored: such a result is in force for everybody at
+once, and the next commit makes it last, whoever makes it (`0` is a service that a stranger called). Services and settings
+have no drafts either: they are in force at once.
 
 `"commit": true` on any tool is the same act as `adamant_commit`. The caller also needs `COMMIT` and every tree that has
-uncommitted records, services or settings, whoever changed them, and without them the call is refused with `403` or `404`
-before anything changes.
+uncommitted services or settings, whoever changed them, and without them the call is refused with `403` or `404` before anything changes.
 A commit that the disk does not confirm answers `507`, or `503` if the volume was refused at boot. After a `507` the new state
 may still be on the disk: commit again, or restart, before you rely on either.
 

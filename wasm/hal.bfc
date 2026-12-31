@@ -29,14 +29,14 @@ type Os = (* Bytes Bytes Bytes [Bytes] Bytes Bytes Bytes Bytes Bytes Bytes Bytes
 ;   552 acme_token_len   560 acme_value_len   568 acme_token (120)   688 acme_value (256)
 ;   944 KV versions reserved on disk
 ;   Caller of the request being handled: 952 class (0 nobody, 1 owner, 2 seal, 3 bootstrap)
-;   960 capability word   968 expiry   976 principal   984 request number   992 trusted channel
+;   960 capability word   968 expiry   976 principal   984 request number   992 trusted channel   336 seat of the seal   328 calls of adamant_do that are through while one waits
 ;   1000 namespaces with uncommitted changes, 256 = results of services   1008 refusals not recorded   1016, 1024 their budget
 ;   1040 superblock key   1072 sealing key   1104 audit key   1136 seal key   1168 owner token verifier
 ;   1200 audit head   1232 random generator key   1264 image SHA-256 (each 32)
 ;   1296 SHA-256 of the seven service handlers (224)   1520, 1528 credential attempts left, since
 ;   1544 ticks per second   1552 MAC of the volume of generation 296 (32)   ;   Path that limits the caller's seal: 1584 length, 0 = none, 1592 the path (48)
 ;   1640 files that the last commit published
-;   1648 who wrote record i since the last commit, principal + 1, 0 = it is committed (64 slots)
+;   1648 whose act wrote record i of the running volume since the last commit (a service's), principal + 1, 0 = it is committed (64 slots)
 ;   2160 last request that made something last, + 1: all that one request makes last is stored in one write
 ;   2168 last request that could not pay, + 1, << 3 | which of the six numbers was too small (lineage.bfc)   2176 how much of it was needed
 ;   2184 Unix time at uptime 0, or 0: not known   2272 key of this machine, expanded (64)   2336 its public key (32)
@@ -47,6 +47,7 @@ fn wregs(Os Bytes)->Os:(tup $1 (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) (
 fn w(Os I I)->Os:(@wregs $0 (@put64 (.0 $0) $1 $2))
 fn wb(Os I Bytes)->Os:(@wregs $0 (@put (.0 $0) $1 $2))
 fn wlive(Os Bytes)->Os:(tup (.0 $0) $1 (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0) (.8 $0) (.9 $0) (.10 $0) (.11 $0) (.12 $0))
+fn wuart(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) $1 (.6 $0) (.7 $0) (.8 $0) (.9 $0) (.10 $0) (.11 $0) (.12 $0))
 fn wdrafts(Os Bytes)->Os:(tup (.0 $0) (.1 $0) $1 (.3 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0) (.8 $0) (.9 $0) (.10 $0) (.11 $0) (.12 $0))
 fn wdisk(Os I Bytes)->Os:
   (match (list_set (.3 $0) $1 $2)
@@ -353,6 +354,7 @@ fn vol_put(Bytes I Bytes Bytes I Bytes)->(* Bytes I I I):
 ; --- drafts --------------------------------------------------------------------
 ; A file that a principal has changed is that principal's until it is committed. A draft is a record like any other, in .2,
 ; with more in it: 28 flags (1 = it removes the file, 2 = the file existed), 176 principal, 184 the ETag the file had then.
+; Drafts of KV records (kr_) are in the KV table of .2 in the same way: 176 principal, 184 the version the record had then, 0 = there was none.
 ; Drafts of principal $1: the one of file $2 or -1. $3 = next record.
 fn dr_at(Bytes I Bytes I)->I ~ (clamp (- 128 $3) 0 128):
   (if (>= $3 128) -1
@@ -366,10 +368,35 @@ fn dr_sum(Bytes I I I I I)->(* I I) ~ (clamp (- 128 $3) 0 128):
     (let ((o (w+ 256 (w* $3 192))))
       (if (& (!= o $2) (@dr_of $0 o $1)) (@dr_sum $0 $1 $2 (+ $3 1) (w+ $4 1) (w+ $5 (@al8 (@ld32 $0 (w+ o 12)))))
         (@dr_sum $0 $1 $2 (+ $3 1) $4 $5))))
-fn drafts_own(Os I)->I:(.0 (@dr_sum (.2 $0) $1 -1 0 0 0))
-fn drafts_of_others(Os I)->I:(if (== (bytes_len (.2 $0)) 0) 0 (w- (@ino_count (.2 $0)) (@drafts_own $0 $1)))
+fn drafts_n(Bytes)->I:(if (== (bytes_len $0) 0) 0 (w+ (@ino_count $0) (@kv_count $0)))
+fn files_own(Os I)->I:(.0 (@dr_sum (.2 $0) $1 -1 0 0 0))
+fn drafts_own(Os I)->I:(.0 (@kr_sum (.2 $0) $1 -1 0 (@files_own $0 $1) 0))
+fn drafts_of_others(Os I)->I:(w- (@drafts_n (.2 $0)) (@drafts_own $0 $1))
 ; $1 = all drafts there are now.
-fn new_drafts(Os Bytes)->Os:(@dirt (@wdrafts $0 (if (== (@ino_count $1) 0) b"" $1)))
+fn new_drafts(Os Bytes)->Os:(@dirt (@wdrafts $0 (if (== (@drafts_n $1) 0) b"" $1)))
+; The draft of record $2 that principal $1 has, or -1. $3 = next record.
+fn kr_at(Bytes I Bytes I)->I ~ (clamp (- 64 $3) 0 64):
+  (if (>= $3 64) -1
+    (let ((o (w+ 24832 (w* $3 256))))
+      (if (if (== (@ld64 $0 (w+ o 176)) $1) (@rec_hit $0 o 16 $2) false) o (@kr_at $0 $1 $2 (+ $3 1)))))
+fn rec_draft(Os I Bytes)->I:(if (== (bytes_len (.2 $0)) 0) -1 (@kr_at (.2 $0) $1 $2 0))
+; Drafts of records of principal $1 and their aligned bytes, added to $4 and $5, without the one at $2. $3 = next record.
+fn kr_sum(Bytes I I I I I)->(* I I) ~ (clamp (- 64 $3) 0 64):
+  (if (| (>= $3 64) (== (bytes_len $0) 0)) (tup $4 $5)
+    (let ((o (w+ 24832 (w* $3 256))))
+      (if (& (!= o $2) (@dr_of $0 o $1)) (@kr_sum $0 $1 $2 (+ $3 1) (w+ $4 1) (w+ $5 (@al8 (@ld32 $0 (w+ o 12)))))
+        (@kr_sum $0 $1 $2 (+ $3 1) $4 $5))))
+; How many of them make a record that there was not. $2 = next record.
+fn kr_new(Bytes I I I)->I ~ (clamp (- 64 $2) 0 64):
+  (if (| (>= $2 64) (== (bytes_len $0) 0)) $3
+    (let ((o (w+ 24832 (w* $2 256)))) (@kr_new $0 $1 (+ $2 1) (if (& (@dr_of $0 o $1) (== (@ld64 $0 (w+ o 184)) 0)) (w+ $3 1) $3))))
+; The highest version that a draft of record $1 has, whoever made it, or $3. $2 = next record.
+fn kr_top(Bytes Bytes I I)->I ~ (clamp (- 64 $2) 0 64):
+  (if (| (>= $2 64) (== (bytes_len $0) 0)) $3
+    (let ((o (w+ 24832 (w* $2 256))) (n (@ld32 $0 (w+ o 4)))) (@kr_top $0 $1 (+ $2 1) (if (& (> n $3) (@rec_hit $0 o 16 $1)) n $3))))
+; Record $1 as the caller sees it: (volume, record or -1). The caller's draft, or else the live record.
+fn rec_view(Os Bytes)->(* Bytes I):
+  (let ((d (@rec_draft $0 (@r $0 976) $1))) (if (< d 0) (tup (.1 $0) (@kv_find (.1 $0) $1)) (tup (.2 $0) d)))
 ; File $1 as the caller sees it: (volume, record or -1). The caller's draft, or else the live file.
 fn draft_view(Os Bytes)->(* Bytes I):
   (let ((d (@draft $0 (@r $0 976) $1)))
@@ -390,32 +417,47 @@ fn draft_store(Os Bytes Bytes I I I Au)->(* Os I I) ? (& (@drafts $3 $5 $6) (& (
         (base (if keep (@ld64 v (w+ d 184)) (if (< l 0) 0 (@ld64 (.1 $0) (w+ l 16))))))
     (if (& (== $3 1) (== saw 0)) (tup $0 404 0)
       (if (& (== $3 1) (== was 0)) (tup (@new_drafts $0 (@rec_del v d 192)) 200 0)
-        (let ((h (@dr_sum v me d 0 1 (@al8 (bytes_len $2)))))
+        (let ((h (@dr_sum v me d 0 1 (.1 (@kr_sum v me -1 0 0 (@al8 (bytes_len $2)))))))
           (if (== (@draft_quota_ok (.0 h) (.1 h) (@r $0 952)) 0) (tup $0 507 0)
             (let ((p (@vol_put v d $1 $2 (bor was $3) (bytes_concat (@st64 me) (@st64 base)))))
               (if (! (@is2xx (.1 p))) (tup $0 (.1 p) 0)
                 (tup (@new_drafts $0 (.0 p)) (sel (== saw 1) 200 201) (.2 p)))))))))
-; Drop drafts of principal $1: of the file $2 when .0 of it is 1, else all of them: (state, how many there were).
-fn dr_none(Bytes I)->Bytes:(@vp_join (@vp_keep (@from (@dr_zero (@sl $0 0 24832) $1 0) 256) (@sl $0 0 61696) $0))
-; The first 24,832 bytes $0 of the drafts without the records of principal $1. $2 = next record.
+; All drafts $0 without those of principal $1.
+fn dr_none(Bytes I)->Bytes:(let ((h (@kr_zero (@dr_zero (@sl $0 0 61696) $1 0) $1 0))) (@vp_join (@vp_keep (@sl h 256 24832) h $0)))
+; The first bytes $0 of the drafts without the records of principal $1. $2 = next record.
+fn kr_zero(Bytes I I)->Bytes ~ (clamp (- 64 $2) 0 64):
+  (if (>= $2 64) $0
+    (let ((o (w+ 24832 (w* $2 256)))) (@kr_zero (if (@dr_of $0 o $1) (@put $0 o (@zeros 256)) $0) $1 (+ $2 1))))
+; The same without the files of that principal.
 fn dr_zero(Bytes I I)->Bytes ~ (clamp (- 128 $2) 0 128):
   (if (>= $2 128) $0
     (let ((o (w+ 256 (w* $2 192)))) (@dr_zero (if (@dr_of $0 o $1) (@put $0 o (@zeros 192)) $0) $1 (+ $2 1))))
-fn draft_drop(Os I (* I Bytes) I Au)->(* Os I) ? (& (@allowed 12 $3 $4) (@owns $1 $4)):(@undraft $0 $1 $2)
+; Drop drafts of principal $1: of the file $2 when .0 of it is 1, of the record when it is 2, else all of them: (state, how many there were).
+; The versions that dropped drafts of records had are not given out again: somebody may still name one of them as what they have read.
+fn draft_drop(Os I (* I Bytes) I Au)->(* Os I) ? (& (@allowed 12 $3 $4) (@owns $1 $4)):
+  (let ((d (@undraft $0 $1 $2))) (if (| (== (.1 d) 0) (== (.0 $2) 1)) d (tup (@kv_raise (.0 d)) (.1 d))))
 fn undraft(Os I (* I Bytes))->(* Os I):
-  (let ((n (if (== (.0 $2) 0) (@drafts_own $0 $1) (if (< (@draft $0 $1 (.1 $2)) 0) 0 1))))
+  (let ((o (case (.0 $2) (1 (@draft $0 $1 (.1 $2))) (2 (@rec_draft $0 $1 (.1 $2))) (_ 0))) (n (if (== (.0 $2) 0) (@drafts_own $0 $1) (if (< o 0) 0 1))))
     (if (== n 0) (tup $0 0)
-      (tup (@new_drafts $0 (if (== (.0 $2) 0) (if (== n (@ino_count (.2 $0))) b"" (@dr_none (.2 $0) $1)) (@rec_del (.2 $0) (@draft $0 $1 (.1 $2)) 192))) n)))
+      (tup (@new_drafts $0 (if (!= (.0 $2) 0) (@rec_del (.2 $0) o (if (== (.0 $2) 1) 192 256)) (if (== n (@drafts_n (.2 $0))) b"" (@dr_none (.2 $0) $1)))) n)))
 ; May the draft at $1 be published, or did somebody else change the file?
 fn draft_is_current(Os I)->B:
   (let ((v (.2 $0)) (l (@ino_find (.1 $0) (@rec_name v $1 24))) (fl (@ld32 v (w+ $1 28))))
     (== (@draft_publish_ok (bor (bits fl 1 1) (bor (sel (< l 0) 0 2) (shl (band fl 1) 2))) (@ld64 v (w+ $1 184))
           (if (< l 0) 0 (@ld64 (.1 $0) (w+ l 16))) (@ld64 v (w+ $1 16))) 1))
-; First draft of principal $1 that may not, or -1.
+; The same for the draft of a record: its version says whether anybody else changed it; a record that has this value already is no conflict.
+fn rec_is_current(Os I)->B:
+  (let ((v (.2 $0)) (l (@kv_find (.1 $0) (@rec_name v $1 16))) (was (@ld64 v (w+ $1 184))) (now (if (< l 0) 0 (@ld32 (.1 $0) (w+ l 4)))))
+    (== (@draft_publish_ok (bor (sel (== was 0) 0 1) (sel (< l 0) 0 2)) was now (if (< l 0) -1 (if (== (@rec_data v $1) (@rec_data (.1 $0) l)) now -1))) 1))
+; First draft of a record of principal $1 that may not, or -1.
+fn kr_conflict(Os I I)->I ~ (clamp (- 64 $2) 0 64):
+  (if (>= $2 64) -1
+    (let ((o (w+ 24832 (w* $2 256)))) (if (if (@dr_of (.2 $0) o $1) (! (@rec_is_current $0 o)) false) o (@kr_conflict $0 $1 (+ $2 1)))))
+; First draft of a file that may not, or -1.
 fn dr_conflict(Os I I)->I ~ (clamp (- 128 $2) 0 128):
   (if (>= $2 128) -1
     (let ((o (w+ 256 (w* $2 192)))) (if (if (@dr_of (.2 $0) o $1) (! (@draft_is_current $0 o)) false) o (@dr_conflict $0 $1 (+ $2 1)))))
-; The first 24,832 bytes $0 of a volume without the files that the drafts of principal $2 in $1 remove or replace. $3 = next record.
+; The first bytes $0 of a volume without the files that the drafts of principal $2 in $1 remove or replace. $3 = next record.
 fn dr_out(Bytes Bytes I I)->Bytes ~ (clamp (- 128 $3) 0 128):
   (if (>= $3 128) $0
     (let ((o (w+ 256 (w* $3 192))) (l (if (@dr_of $1 o $2) (@ino_find $0 (@rec_name $1 o 24)) -1))) (@dr_out (if (< l 0) $0 (@put $0 l (@zeros 192))) $1 $2 (+ $3 1))))
@@ -428,21 +470,37 @@ fn dr_in(Bytes Bytes I I Bytes I [Bytes])->(* Bytes [Bytes]) ~ (clamp (- 128 $3)
         (let ((n (@rec_name $1 o 24)) (d (@rec_data $1 o)) (z (@al8 (bytes_len d))) (c (@rec_count $4 0 192 128 0 0)))
           (if (! (@is2xx (@file_admit c n false (bytes_len d) (w+ $5 z)))) (tup b"" (list_new Bytes))
             (@dr_in $0 $1 $2 (+ $3 1) (@put $4 (@rec_free $4 0 192 128 0) (@file_rec n d $5 0 (@zeros 16))) (w+ $5 z) (list_push $6 (@fit d z))))))))
+; The same for records.
+fn kr_out(Bytes Bytes I I)->Bytes ~ (clamp (- 64 $3) 0 64):
+  (if (>= $3 64) $0
+    (let ((o (w+ 24832 (w* $3 256))) (l (if (@dr_of $1 o $2) (@kv_find $0 (@rec_name $1 o 16)) -1))) (@kr_out (if (< l 0) $0 (@put $0 l (@zeros 256))) $1 $2 (+ $3 1))))
+; First bytes $0 of a volume without the records that the drafts of principal $3 in $2 replace, with those drafts. $4 = next one, $5 = where the contents end,
+; $6 = those contents. A record gets the version of its draft, or keeps that of live volume $1 when it is higher: somebody else has stored the same value.
+fn kr_in(Bytes Bytes Bytes I I I [Bytes])->(* Bytes [Bytes]) ~ (clamp (- 64 $4) 0 64):
+  (if (>= $4 64) (tup $0 $6)
+    (let ((o (w+ 24832 (w* $4 256))))
+      (if (! (@dr_of $2 o $3)) (@kr_in $0 $1 $2 $3 (+ $4 1) $5 $6)
+        (let ((n (@rec_name $2 o 16)) (d (@rec_data $2 o)) (z (@al8 (bytes_len d))) (l (@kv_find $1 n)) (w (@ld32 $2 (w+ o 4))) (was (if (< l 0) 0 (@ld32 $1 (w+ l 4))))
+              (at (@rec_free $0 24832 256 64 0)))
+          (if (| (< at 0) (> (w+ $5 z) 6160384)) (tup b"" (list_new Bytes))
+            (@kr_in (@put $0 at (@kv_row n (sel (> was w) was w) $5 (bytes_len d) (@zeros 80))) $1 $2 $3 (+ $4 1) (w+ $5 z) (list_push $6 (@fit d z))))))))
 ; A volume, whose first bytes are $0 and whose contents volume $1 has, with the drafts of principal $3 in $2
 fn dr_apply(Bytes Bytes Bytes I)->(* Bytes [Bytes]):
-  (let ((v (@vp_keep (@from (@dr_out (@sl $0 0 24832) $2 $3 0) 256) $0 $1))) (@dr_in (.0 v) $2 $3 0 (@sl (.0 v) 256 24832) (@used (.0 v)) (.1 v)))
+  (let ((h (@kr_out (@dr_out $0 $2 $3 0) $2 $3 0)) (v (@vp_keep (@sl h 256 24832) h $1)) (w (@dr_in (.0 v) $2 $3 0 (@sl (.0 v) 256 24832) (@used (.0 v)) (.1 v))))
+    (if (== (bytes_len (.0 w)) 0) w (@kr_in (.0 w) $1 $2 $3 0 (@used (.0 w)) (.1 w))))
 ; Commit, with the drafts of principal $1: all of it happens, or none of it and the drafts are still drafts. (state, status, text):
-; 200 and register 1640 = files; 409 somebody else changed one of them; 507 no room; 0 the volume could not be written.
+; 200 and register 1640 = files; 409 somebody else changed one of the files or records; 507 no room; 0 the volume could not be written.
 fn draft_publish(Os I I Au)->(* Os I Bytes) ? (& (@commits $2 $3) (& (@publishes $2 $3) (@owns $1 $3))):
   (let ((n (@drafts_own $0 $1)) (o (@w $0 1640 0)) (live (@settled o)))
     (if (== n 0) (let ((c (@commit o live $2 $3))) (tup (.0 c) (sel (== (.1 c) 1) 200 0) b""))
-      (let ((x (@dr_conflict o $1 0)))
-        (if (>= x 0) (tup o 409 (@j (list Bytes (@t_err_conflict1) (@esc (@rec_name (.2 o) x 24)) (@t_err_conflict2))))
+      (let ((x (@dr_conflict o $1 0)) (y (@kr_conflict o $1 0)))
+        (if (| (>= x 0) (>= y 0)) (tup o 409 (if (>= x 0) (@j (list Bytes (@t_err_conflict1) (@esc (@rec_name (.2 o) x 24)) (@t_err_conflict2)))
+                                                (@j (list Bytes (@t_err_conflict3) (@esc (@rec_name (.2 o) y 16)) (@t_err_conflict4)))))
           (let ((v (@dr_apply (.0 live) (.1 o) (.2 o) $1)))
             (if (== (bytes_len (.0 v)) 0) (tup o 507 (@t_err_quota))
               (let ((c (@commit o v $2 $3)))
                 (if (== (.1 c) 0) (tup (.0 c) 0 b"")
-                  (tup (@w (.0 (@undraft (.0 c) $1 (tup 0 b""))) 1640 n) 200 b"")))))))))
+                  (tup (@w (.0 (@undraft (.0 c) $1 (tup 0 b""))) 1640 (@files_own o $1)) 200 b"")))))))))
 
 ; --- commit ----------------------------------------------------------------------------
 ; Volume $1 is on the disk as bank $2 and runs: no older one is accepted from now on, and of its own generation no other,
@@ -521,15 +579,47 @@ fn kv_decide(Bytes Bytes I I I I)->(* I I):
 ; Volume $0 with key $1 = value $2 at version $3; the policy has admitted it.
 fn kv_store(Bytes Bytes Bytes I)->Bytes:
   (let ((o (@kv_find $0 $1)) (p (if (< o 0) (@vp_of (@fit $0 61696) $0) (@vp_cut $0 o 256))) (slot (if (< o 0) (@rec_free (.0 p) 24832 256 64 0) o)))
-    (@vp_add p slot
-      (@fit (@j (list Bytes (@st32 1) (@st32 $3) (@st32 (@used (.0 p))) (@st32 (bytes_len $2)) (@st32 (bytes_len $1)) (@zeros 12) $1)) 256) $2))
-; Put a record into the running volume: (state, status, version). (kv_put_tx)
+    (@vp_add p slot (@kv_row $1 $3 (@used (.0 p)) (bytes_len $2) (@zeros 80)) $2))
+; Record of key $0 at version $1, whose $3 bytes lie at $2 of the arena. $4 = its last 80 bytes: what makes it a draft
+fn kv_row(Bytes I I I Bytes)->Bytes:
+  (bytes_concat (@fit (@j (list Bytes (@st32 1) (@st32 $1) (@st32 $2) (@st32 $3) (@st32 (bytes_len $0)) (@zeros 12) $0)) 176) $4)
+; Version $1 may be given out: (state, 1), or (state, 0): what the last volume reserved is used up, and no more could be.
+fn kv_issue(Os I)->(* Os I):(if (| (!= (@r $0 32) 1) (== (@kv_reserved_ok $1 (@r $0 944)) 1)) (tup $0 1) (@reserve (@w $0 304 $1)))
+fn kv_no(Os)->I:(if (< (@lacked $0) 0) 507 402)
+fn kv_top(Os I)->Os:(let ((top (@r $0 304))) (@w $0 304 (sel (> $1 top) $1 top)))
+; What storing $2 bytes under key $1 as a draft of principal $5 would do: (status, version it gets or, when refused, the one there is, version it is based on,
+; its place among the drafts). $3 = cas_mode, $4 = expected version: that of the draft, or that of the live record, on which the draft is based from then on.
+; A seal gets half of the 64 places, as it gets half of those for files. A version is higher than those of the live record and of every draft of it, so it
+; names one value.
+fn rec_plan(Os Bytes I I I I)->(* I I I I):
+  (let ((v (.2 $0)) (clean (@key_ok $1)) (l (if (== clean 1) (@kv_find (.1 $0) $1) -1)) (d (if (== clean 1) (@rec_draft $0 $5 $1) -1))
+        (now (if (< l 0) 0 (@ld32 (.1 $0) (w+ l 4)))) (ver (if (< d 0) now (@ld32 v (w+ d 4)))) (live (& (== $3 1) (& (> now 0) (== $4 now))))
+        (h (@kr_sum v $5 d 0 1 (w+ (.1 (@dr_sum v $5 -1 0 0 0)) (@al8 $2))))
+        (room (if (== (@draft_quota_ok (w* 2 (.0 h)) (.1 h) (@r $0 952)) 0) false (<= (w- (w+ (@used v) (@al8 $2)) (@slack v d)) 6160384)))
+        (word (bor (bor (band (bytes_len $1) 65535) (shl clean 16))
+                   (bor (bor (sel (& (< l 0) (< d 0)) 0 131072) (shl (w+ (@kv_count (.1 $0)) (@kr_new v $5 0 0)) 18)) (sel room 67108864 0))))
+        (st (@kv_validate_put word $2 $3 (sel (| live (== ver $4)) 1 0)))
+        (nv (@kv_version_after (@kr_top v $1 0 now) (@r $0 312))) (slot (if (< d 0) (@rec_free v 24832 256 64 0) d)))
+    (if (! (@is2xx st)) (tup st ver 0 slot)
+      (if (| (== nv 0) (< slot 0)) (tup 507 ver 0 slot) (tup st nv (if (| live (< d 0)) now (@ld64 v (w+ d 184))) slot))))
+; The drafts $0 with record $1 = $2 of principal $3 at $4, as version $5 based on version $6.
+fn rec_drafted(Bytes Bytes Bytes I I I I)->Bytes:
+  (let ((p (if (== (@ld32 $0 $4) 0) (@vp_of (@fit $0 61696) $0) (@vp_cut $0 $4 256))))
+    (@vp_add p $4 (@kv_row $1 $5 (@used (.0 p)) (bytes_len $2) (@j (list Bytes (@st64 $3) (@st64 $6) (@zeros 64)))) $2))
+; Make or replace the caller's draft of record $1 = $2 as rec_plan says: (state, status, version).
+fn rec_stage(Os Bytes Bytes I I I Au)->(* Os I I) ? (& (@allowed 16 $5 $6) (& (@reaches $6 2 $1) (@writes_to $0 $6 2 $1))):
+  (let ((w (@rec_plan $0 $1 (bytes_len $2) $3 $4 (.2 $6))))
+    (if (! (@is2xx (.0 w))) (tup $0 (.0 w) (.1 w))
+      (let ((c (@kv_issue $0 (.1 w))))
+        (if (== (.1 c) 0) (tup (.0 c) (@kv_no (.0 c)) 0)
+          (tup (@new_drafts (@kv_top (.0 c) (.1 w)) (@rec_drafted (.2 $0) $1 $2 (.2 $6) (.3 w) (.1 w) (.2 w))) (.0 w) (.1 w))))))
+; Put a record into the running volume, for everybody at once: what services and an adoption do. (state, status, version). (kv_put_tx)
 fn kv_tx(Os Bytes Bytes I I I Au)->(* Os I I) ? (& (@allowed 16 $5 $6) (& (@reaches $6 2 $1) (@writes_to $0 $6 2 $1))):
   (let ((a (@kv_decide (.1 $0) $1 (bytes_len $2) $3 $4 (@r $0 312))) (ver (.1 a)))
     (if (! (@is2xx (.0 a))) (tup $0 (.0 a) ver)
-      (let ((c (if (| (!= (@r $0 32) 1) (== (@kv_reserved_ok ver (@r $0 944)) 1)) (tup $0 1) (@reserve (@w $0 304 ver)))) (os (.0 c)))
-        (if (== (.1 c) 0) (tup os (if (< (@lacked os) 0) 507 402) 0)
-          (let ((lv (@kv_store (.1 os) $1 $2 ver)) (top (@r os 304)) (o1 (@w (@w (@wlive os lv) 304 (sel (> ver top) ver top)) 112 (@kv_count lv))))
+      (let ((c (@kv_issue $0 ver)) (os (.0 c)))
+        (if (== (.1 c) 0) (tup os (@kv_no os) 0)
+          (let ((lv (@kv_store (.1 os) $1 $2 ver)) (o1 (@w (@wlive (@kv_top os ver) lv) 112 (@kv_count lv))))
             (tup (@dirty (@w o1 (@kv_by (@kv_find lv $1)) (w+ (@r os 976) 1))) (.0 a) ver))))))
 
 ; --- services: routes bound to handlers of this image ---------------------------------

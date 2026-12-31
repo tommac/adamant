@@ -181,7 +181,7 @@ A trial shows what the tried requests did. It does not show that the branch is r
   its evidence has changed, the branch with its conflicts, orders whose end is unknown, the live tasks that it made and the branches that it adopted, and what to do next, most pressing first.
 - **`events`** lists the durable steps of the task after a number, and what its makers did to it.
 
-Drafts and uncommitted records of the old process are not handed on. Nothing of a conversation is kept: no transcript and no reasoning.
+Drafts of the old process, of files and records, are not handed on. Nothing of a conversation is kept: no transcript and no reasoning.
 
 A failure has one form in all of this: what is wrong, which object, what was expected and what is there, whether a retry can help, and the smallest repair
 that the caller may make.

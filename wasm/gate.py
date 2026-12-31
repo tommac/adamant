@@ -49,6 +49,7 @@ ACTIONS = {
     "snap_create": ["(@allowed 13 $1 $2)"],
     "snap_restore": ["(@allowed 14 $2 $3)"],
     "kv_tx": ["(@allowed 16 $5 $6)", "(@reaches $6 2 $1)", "(@writes_to $0 $6 2 $1)"],
+    "rec_stage": ["(@allowed 16 $5 $6)", "(@reaches $6 2 $1)", "(@writes_to $0 $6 2 $1)"],
     "svc_deploy": ["(@allowed 17 $9 $10)", *(FLAG.format(op, flag, "$10") for op, flag in ((53, "$4"), (53, "(@keeps_state $2)"), (54, "$5"), (15, "$6"), (16, "$7")))],
     "svc_run": ["(@runs $3 $4)"],
     "evaluate": ["(@allowed 23 $3 $4)"],
@@ -115,6 +116,11 @@ ACTIONS = {
     # The workbench works for whoever pays for its time first; a branch and what it has passed are for its task and those above it.
     "t_code": ["(@allowed 61 $2 $3)"],
     "job_put": ["(@pays $0 (.2 $7) (@job_cost $3))"],
+    # What was compiled goes into force with a commit of the caller, who can write every file of it, and only what has passed.
+    "pub_put": ["(== (@may 8 $3) 200)"],
+    "pub_walk": ["(== (@may 8 $3) 200)", "(== (@may 11 $3) 200)"],
+    "pub_do": ["(== (@may 8 $3) 200)", "(== (@may 11 $3) 200)", "(== (.0 (@pub_state $1 $2 $3)) 1)"],
+    "pub_mods": ["(== (@may 8 $3) 200)"],
     # Other machines. Nothing goes to one without the operator's word for it and for all that is in it, and before it is paid for. Only a text that an admitted
     # machine signed does anything, and only what its place in the rules allows. A value counts once the workbench here has found that it keeps the promise.
     "t_node": ["(== (@may $2 $3) 200)"],
@@ -217,17 +223,21 @@ ONLY = {
     "own_grant": {"first", "svc_keep", "serve_put", "serve_commit"},
     "caller": {"nobody", "seal_accept", "root_text", "seat", "br_as"},
     "wdrafts": {"new_drafts", "fresh", "br_copy", "br_settle"},
-    "new_drafts": {"draft_store", "undraft"},
+    "new_drafts": {"draft_store", "rec_stage", "undraft"},
     "undraft": {"draft_drop", "draft_publish"},
-    "dr_apply": {"draft_publish", "br_settle"},
+    "dr_apply": {"draft_publish", "br_settle", "pub_view"},
     "wlive": {"commit_bank", "reserved", "kv_tx", "svc_deploy", "svc_probe", "live64", "snap_create", "recover", "aud_ring", "br_view", "br_copy", "br_settle", "adopt_put",
-              "look_task"},                # which gives no state away, only the text of a question
+              "look_task",                 # which gives no state away, only the text of a question
+              "pub_view"},                 # nor does this: it is for reading files only
     "live64": {"svc_run", "svc_keep"},
     # In the image's program the volumes are on the disk: st_slim drops their copies in memory, st_fetch reads a snapshot again, which snap_load authenticates
     "wdisk": {"on_disk", "snap_create", "refusals_save", "st_slim", "st_fetch"},
     "on_disk": {"commit_bank", "reserved"},
     "reserved": {"reserve"},
-    "reserve": {"kv_tx"},
+    "reserve": {"kv_issue"},
+    "kv_issue": {"kv_tx", "rec_stage"},
+    # Records that are in force for everybody at once: what a service stores, and what an adoption commits in the same step
+    "kv_tx": {"svc_keep", "serve_put", "adopt_rec"},
     "wcert": {"t_cert", "restore_certs"},
     "wlin": {"task_add", "task_give", "lin_after", "lin_book", "lin_gave", "lin_held", "ord_done", "with_head", "fresh", "rec_sealed", "br_open", "goal_set", "task_hand", "lin_back"},
     "lin_after": {"task_end", "tasks_end", "tasks_over", "adopt_end"},
@@ -256,7 +266,9 @@ ONLY = {
     "p256_sign": {"t_p256"},
     "goal_set": {"goal_give"},
     "wpaps": {"br_store", "br_open", "goal_set", "checkpoint_set", "adopt_end", "lin_after", "with_head", "rec_sealed", "serve_book", "wk_give", "nd_set", "wk_end", "wk_take", "wk_drop",
-              "ml_send", "ml_goes", "ml_listen", "far_send", "far_put"},
+              "ml_send", "ml_goes", "ml_listen", "far_send", "far_put", "pub_end"},
+    "pub_end": {"pub_do"},
+    "pub_do": {"pub_walk"},
     "br_copy": {"br_view"},
     "br_as": {"br_view"},
     "adopt_recs": {"adopt_put"},
@@ -272,8 +284,8 @@ ONLY = {
     "lin_back": {"jot_back"},
     "adopt_code": {"adopt_put"},
     "adopt_accs": {"adopt_do"},
-    "code_recs": {"adopt_accs"},
-    "accs_put": {"adopt_end"},
+    "code_recs": {"adopt_accs", "pub_do"},
+    "accs_put": {"adopt_end", "pub_end"},
     "acc_put": {"accs_put"},
     "run_task": {"q_run", "serve_ask", "wk_here", "wk_do", "t_stop"},
     # A piece is done only by the way through wk_done, which looks at what the workbench said.

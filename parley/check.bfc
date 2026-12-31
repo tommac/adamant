@@ -69,6 +69,46 @@ fn script(Cx [Bytes] I)->(+ S I) eff(fs.read fs.write net clock) ~ (clamp (- (li
 fn play(Jb S)->(+ S S) eff(fs.read fs.write net clock):
   (let ((n (@script (tup (map_new S Pl) (@cat (.1 $0) "/m") b"") (@lines (@s $1) 0 (list_new Bytes)) 0)?)) (ok (@cat (@i2 n) " steps")))
 
+; Several calls in one message: the same rules as for each by itself, everything or nothing for the disk, and the whole message again when another process was first
+fn CALLS()->S:"A new
+A do {'calls':[{'do':'put_file','path':'/a','content':'one'},{'do':'kv_put','key':'a','value':'1'},{'do':'commit'},{'do':'get_file','path':'/a'}]}|'ok':true,'done':4,'answers':[
+A do {'calls':[{'do':'kv_get','key':'a'},{'do':'nothing'}]}|'done':0,'answers':[{'call':2,'error':'unknown_call','do':'nothing'
+A do {'calls':[{'do':'kv_put','key':'b','value':'1','commit':true},{'do':'get_file','path':'/none'},{'do':'kv_put','key':'c','value':'1','commit':true}]}|'ok':false,'done':1,'answers':[
+A kv_get {'key':'b'}|'value':'1'
+A kv_get {'key':'c'}|'found':false
+A do {'calls':[{'do':'get_file','path':'/none'},{'do':'kv_put','key':'c','value':'1','commit':true}],'go_on':true}|'ok':true,'done':2
+A do {'calls':[{'do':'do','calls':[]}]}|unknown_call
+A do {'calls':[{'do':'tls_cert'}]}|unknown_call
+A do {'calls':[{'do':'code','op':'find'}]}|unknown_call
+A do {}|'status':{
+A do {}|'records':{
+B new
+B do {'calls':[{'do':'kv_put','key':'a','value':'2'},{'do':'commit'},{'do':'kv_get','key':'a'}]}|'value':'2'
+A do {'calls':[{'do':'kv_get','key':'a'},{'do':'put_file','path':'/a','content':'two'},{'do':'commit'}]}|'done':3
+B do {'calls':[{'do':'get_file','path':'/a'}]}|two
+A kv_put {'key':'mine','value':'x'}|'committed':false
+A service_deploy {'route':'/api/take','handler_op':7,'module_sha256':'eb460a7b596f74f02f3ce1ef389d8dd1d4eb0f38ce6c4c573a16380cf898ab10','kv_key':'stock/lamp','plumb':true,'kv_read':true,'kv_write':true}|'committed':false
+A do {'calls':[{'do':'kv_get','key':'a'},{'do':'rollback'}]}|'isError':true
+A do {'calls':[{'do':'rollback'}]}|'isError':false
+A status {}|'drafts':0
+A do {'calls':[{'do':'kv_put','key':'mine','value':'y'},{'do':'rollback'},{'do':'commit'}]}|'done':3
+A kv_get {'key':'mine'}|'found':false
+A factotum {'op':'mint_cap','rights':11,'ns_mask':3,'budget':{'writes':2,'bytes':500}}|cap_
+R seal
+R > {'jsonrpc':'2.0','id':1,'method':'tools/list'}|nkv_put {key
+R > {'jsonrpc':'2.0','id':1,'method':'tools/list'}|!snapshot_create
+R do {'calls':[{'do':'kv_put','key':'r1','value':'1','commit':true},{'do':'kv_put','key':'r2','value':'1','commit':true},{'do':'kv_put','key':'r3','value':'1','commit':true}]}|'budget':'writes'
+R kv_get {'key':'r2'}|'value':'1'
+R kv_get {'key':'r3'}|'uncommitted_by':16
+R do {}|'task':{
+R do {'calls':[{'do':'snapshot_create'}]}|'done':0
+A factotum {'op':'give','principal':16,'budget':{'writes':2}}|'isError':false
+R do {'calls':[{'do':'task','op':'handoff'},{'do':'kv_get','key':'a'}]}|'ok':true,'done':1
+R kv_get {'key':'a'}|unauthorized
+N none
+N do {'calls':[{'do':'kv_get','key':'a'}]}|unauthorized
+N do {}|unauthorized
+"
 fn MESSAGES()->S:"A new
 A > {'jsonrpc':'2.0','id':1,'method':'initialize','params':{'protocolVersion':'2025-06-18'}}|'protocolVersion':'2025-06-18'
 A > {'jsonrpc':'2.0','id':1,'method':'initialize','params':{'protocolVersion':'2025-03-26'}}|'protocolVersion':'2025-11-25'
@@ -171,21 +211,39 @@ A commit {}|'isError':false
 B get_file {'path':'/c'}|'content':'c'
 B get_file {'path':'/a'}|'content':'from B'
 A kv_put {'key':'own','value':'mine'}|'committed':false
+B kv_get {'key':'own'}|'found':false
+B put_file {'path':'/b','content':'b','commit':true}|'committed':true
+A kv_get {'key':'own'}|'value':'mine'
+A commit {}|'records':[{'key':'own','principal':1}],'committed':true,'durable':true
+B kv_get {'key':'own'}|'value':'mine'
+A kv_put {'key':'own','value':'second'}|'committed':false
+A kv_put {'key':'own2','value':'2'}|'committed':false
+B kv_put {'key':'own','value':'from B','commit':true}|'committed':true
+A commit {}|draft_conflict
+A commit {}|'key':'own'
+A kv_get {'key':'own'}|'value':'second'
+B kv_get {'key':'own2'}|'found':false
+A rollback {'key':'own'}|'isError':false
+A rollback {'key':'own'}|'isError':true
+A kv_get {'key':'own'}|'value':'from B'
+A commit {}|'records':[{'key':'own2','principal':1}],'committed':true
+A service_deploy {'route':'/api/take','handler_op':7,'module_sha256':'eb460a7b596f74f02f3ce1ef389d8dd1d4eb0f38ce6c4c573a16380cf898ab10','kv_key':'stock/lamp','plumb':true,'kv_read':true,'kv_write':true}|'committed':false
 A put_file {'path':'/a','content':'from A'}|'committed':false
+A kv_put {'key':'own','value':'mine'}|'committed':false
 B put_file {'path':'/b','content':'from B','commit':true}|'committed':true
 A commit {}|other_session_committed
 A put_file {'path':'/d','content':'d','commit':true}|other_session_committed
 A get_file {'path':'/d','source':'staged'}|'isError':true
 A get_file {'path':'/a','source':'staged'}|'content':'from A'
 A rollback {'path':'/a'}|'isError':false
-A kv_get {'key':'own'}|'value':'mine'
-A rollback {}|'isError':false
-A kv_get {'key':'own'}|'found':false
+A rollback {'key':'own'}|'isError':false
+A kv_get {'key':'own'}|'value':'from B'
 A kv_put {'key':'own','value':'mine'}|'committed':false
+A commit {}|other_session_committed
 A kv_get {'key':'own'}|'value':'mine'
-B kv_get {'key':'own'}|'found':false
 A rollback {}|'isError':false
-A kv_get {'key':'own'}|'found':false
+A kv_get {'key':'own'}|'value':'from B'
+A commit {}|'records':[],'committed':true
 A put_file {'path':'/a','content':'from A','commit':true}|'committed':true,'durable':true
 C new
 C get_file {'path':'/a'}|'content':'from A'
@@ -267,11 +325,12 @@ A kv_get {'key':'k'}|!uncommitted_by
 B kv_get {'key':'k'}|'value':'1'}
 A put_file {'path':'/s/3','content':'c'}|'isError':false
 A kv_put {'key':'k2','value':'2'}|'committed':false
-A snapshot_create {}|'records':[{'key':'k2','principal':1}]}
-A kv_get {'key':'k2'}|!uncommitted_by
-A snapshot_restore {'slot':0}|'restored':0,'your_drafts':1,'generation':
+A snapshot_create {}|'records':[]}
+A kv_get {'key':'k2'}|'uncommitted_by':1
+A snapshot_restore {'slot':0}|'restored':0,'your_drafts':2,'generation':
 A get_file {'path':'/s/3','source':'staged'}|'content':'c'
-A commit {}|'files':['/s/3'],'records':[],'committed':true
+A kv_get {'key':'k2'}|'value':'2','uncommitted_by':1
+A commit {}|'files':['/s/3'],'records':[{'key':'k2','principal':1}],'committed':true
 A commit {}|'files':[],'records':[],'committed':true
 A status {}|!service_handlers
 A status {'full':false}|!service_handlers
@@ -330,10 +389,10 @@ R kv_put {'key':'n','value':'2'}|'isError':true
 R get_file {'path':'/a'}|'isError':true
 R > {'jsonrpc':'2.0','id':1,'method':'resources/read','params':{'uri':'adamant://web/a'}}|'error':{'code':-32003
 R > {'jsonrpc':'2.0','id':1,'method':'resources/list'}|!web
-R > {'jsonrpc':'2.0','id':1,'method':'tools/list'}|adamant_kv_get
-R > {'jsonrpc':'2.0','id':1,'method':'tools/list'}|!adamant_kv_put
-R > {'jsonrpc':'2.0','id':1,'method':'tools/list'}|!adamant_get_file
-R > {'jsonrpc':'2.0','id':1,'method':'tools/list'}|!adamant_factotum
+R > {'jsonrpc':'2.0','id':1,'method':'tools/list'}|nkv_get {key}
+R > {'jsonrpc':'2.0','id':1,'method':'tools/list'}|!kv_put {key
+R > {'jsonrpc':'2.0','id':1,'method':'tools/list'}|!get_file {path
+R > {'jsonrpc':'2.0','id':1,'method':'tools/list'}|!factotum {
 R ns_walk {'path':'/web/a'}|!namespace
 R commit {}|'isError':true
 R rollback {}|'isError':true
@@ -344,7 +403,7 @@ R status {'full':true}|'instance_id':'redacted'
 T torn
 T kv_get {'key':'n'}|unauthorized
 T status {}|'isError':false
-T > {'jsonrpc':'2.0','id':1,'method':'tools/list'}|!adamant_kv_get
+T > {'jsonrpc':'2.0','id':1,'method':'tools/list'}|!kv_get {key
 T > {'jsonrpc':'2.0','id':1,'method':'initialize'}|wrong, expired or revoked
 N none
 N kv_get {'key':'n'}|unauthorized
@@ -1242,15 +1301,15 @@ C kv_put {'key':'c','value':'1'}|'kept':true
 C kv_put {'key':'d','value':'1'}|'budget':'writes'
 C kv_get {'key':'d'}|!'value':'1'
 A kv_put {'key':'draft','value':'mine'}|'committed':false
-A task {'op':'adopt','principal':16,'version':5,'generation':5}|uncommitted_changes
-A rollback {}|'isError':false
-A task {'op':'adopt','principal':16,'version':5,'generation':5}|'repeated':false,'adopted':{'task':16,'by':1,'version':5,'generation':5,'published':7
+A task {'op':'adopt','principal':16,'version':5,'generation':5}|'repeated':false,'adopted':{'task':16,'by':1,'version':5,'generation':5,'published':6
 A kv_get {'key':'stock/a'}|'value':'7'
 A get_file {'path':'/index.html'}|two
 A get_file {'path':'/new.txt'}|by B
-A kv_get {'key':'draft'}|!mine
+A kv_get {'key':'draft'}|'value':'mine','uncommitted_by':1
+C kv_get {'key':'draft'}|!mine
+A rollback {}|'isError':false
 B kv_get {'key':'stock/a'}|unauthorized
-A task {'op':'adopt','principal':16,'version':5,'generation':5}|'repeated':true,'adopted':{'task':16,'by':1,'version':5,'generation':5,'published':7
+A task {'op':'adopt','principal':16,'version':5,'generation':5}|'repeated':true,'adopted':{'task':16,'by':1,'version':5,'generation':5,'published':6
 A task {'op':'adopt','principal':16,'version':4,'generation':5}|already_adopted
 D task {'op':'adopt','principal':16,'version':5,'generation':5}|'isError':true
 A task {'op':'changes','principal':16}|no_such_task
@@ -1264,12 +1323,15 @@ C kv_get {'key':'a'}|'value':'1'
 A kv_put {'key':'a','value':'2','commit':true}|'durable':true
 C kv_get {'key':'b'}|'conflicts':['/kv/a']
 C task {'op':'rebase'}|'conflicts':['/kv/a']
-A task {'op':'adopt','principal':17,'version':4,'generation':7}|base_moved
+A task {'op':'adopt','principal':17,'version':4,'generation':6}|base_moved
 C task {'op':'drop','at':'/kv/none'}|no_such_change
 C task {'op':'drop','at':'none'}|'isError':true
 C task {'op':'drop','at':'/kv/a'}|'changes':2
 C task {'op':'rebase'}|'rebased':true
 C kv_get {'key':'a'}|'value':'2'
+A service_deploy {'route':'/api/take','handler_op':7,'module_sha256':'eb460a7b596f74f02f3ce1ef389d8dd1d4eb0f38ce6c4c573a16380cf898ab10','kv_key':'stock/lamp','plumb':true,'kv_read':true,'kv_write':true}|'committed':false
+A task {'op':'adopt','principal':17,'version':6,'generation':8}|uncommitted_changes
+A rollback {}|'isError':false
 D factotum {'op':'mint_cap','rights':3,'ns_mask':3,'branch':true,'write':'/kv/stock/','budget':{'writes':5,'bytes':900}}|'id':19
 E seal
 E kv_put {'key':'stock/b','value':'1'}|'kept':true
@@ -1678,14 +1740,14 @@ fn spends(Jb)->(+ S S) eff(fs.read fs.write net clock):
 
 ; ---- runner ----
 fn case1(S Jb)->(+ S S) eff(fs.read fs.write net clock):
-  (case $0 ("messages" (@play $1 (@MESSAGES))) ("mail" (@play $1 (@MAIL))) ("resources" (@play $1 (@RESOURCES))) ("sessions" (@play $1 (@SESSIONS))) ("drafts" (@play $1 (@DRAFTS))) ("edits" (@play $1 (@EDITS))) ("paths" (@play $1 (@PATHS))) ("seals" (@play $1 (@SEALS))) ("power" (@play $1 (@POWER))) ("tasks" (@play $1 (@TASKS))) ("serves" (@play $1 (@SERVES))) ("lineage" (@lineage $1)) ("budgets" (@play $1 (@BUDGETS))) ("journal" (@play $1 (@JOURNAL))) ("long" (@long $1)) ("mints" (@mints $1)) ("full" (@full $1)) ("old" (@old $1)) ("way" (@way $1)) ("orders" (@play $1 (@ORDERS))) ("receipts" (@receipts $1)) ("market" (@market $1)) ("many" (@many $1)) ("rush" (@rush $1)) ("buys" (@buys $1)) ("branches" (@play $1 (@BRANCHES))) ("handoff" (@play $1 (@HANDOFF))) ("trials" (@trials $1)) ("adopts" (@adopts $1)) ("shop" (@shop $1)) ("shops" (@shops $1)) ("spend" (@spend $1)) ("spends" (@spends $1))
+  (case $0 ("messages" (@play $1 (@MESSAGES))) ("mail" (@play $1 (@MAIL))) ("resources" (@play $1 (@RESOURCES))) ("sessions" (@play $1 (@SESSIONS))) ("calls" (@play $1 (@CALLS))) ("drafts" (@play $1 (@DRAFTS))) ("edits" (@play $1 (@EDITS))) ("paths" (@play $1 (@PATHS))) ("seals" (@play $1 (@SEALS))) ("power" (@play $1 (@POWER))) ("tasks" (@play $1 (@TASKS))) ("serves" (@play $1 (@SERVES))) ("lineage" (@lineage $1)) ("budgets" (@play $1 (@BUDGETS))) ("journal" (@play $1 (@JOURNAL))) ("long" (@long $1)) ("mints" (@mints $1)) ("full" (@full $1)) ("old" (@old $1)) ("way" (@way $1)) ("orders" (@play $1 (@ORDERS))) ("receipts" (@receipts $1)) ("market" (@market $1)) ("many" (@many $1)) ("rush" (@rush $1)) ("buys" (@buys $1)) ("branches" (@play $1 (@BRANCHES))) ("handoff" (@play $1 (@HANDOFF))) ("trials" (@trials $1)) ("adopts" (@adopts $1)) ("shop" (@shop $1)) ("shops" (@shops $1)) ("spend" (@spend $1)) ("spends" (@spends $1))
     ("race" (@race $1)) ("born" (@born $1)) ("crash" (@crash $1)) ("damage" (@damage $1)) ("fuzz" (@fuzz $1)) ("environ" (@environ $1)) (_ (err "no such case")))
 fn dir_of(Bytes I)->S ~ (clamp $1 0 4611686018427387904):(if (<= $1 0) "" (if (== (@at $0 $1) 47) (@txt (@sl $0 0 $1)) (@dir_of $0 (- $1 1))))
 fn one(S S S)->Bytes eff(fs.read fs.write net clock):
   (let ((b (@s $2)) (e (@find b b"3a" 0)) (n (@txt (@sl b 0 e))) (sd (@u64 (@from b (+ e 1)))) (d (@cat5 $1 "/" n (@i2 sd) "")) (t (clock_now)) (_m (@px (@cat "/bin/mkdir\t-p\t" d) b""))
         (r (@case1 n (tup $0 d sd))) (ms (@cat3 " " (@i2 (- (clock_now) t)) " ms: ")))
     (@s (match r ((x) (@cat5 "FAIL " $2 ms x "\n")) ((x) (@cat5 "ok   " $2 ms x "\n")))))
-fn ALL()->S:"messages:1\nmail:1\nresources:1\nsessions:1\ndrafts:1\nedits:1\npaths:1\nseals:1\npower:1\ntasks:1\nbudgets:1\nlineage:1\nlineage:2\nlineage:3\nlineage:4\njournal:1\nlong:1\nfull:1\nold:1\nway:1\norders:1\nreceipts:1\nmarket:1\nmarket:2\nmarket:3\nmany:1\nrush:1\nbuys:1\nbuys:2\nbuys:3\nbuys:4\nbranches:1\nserves:1\nhandoff:1\ntrials:1\ntrials:2\ntrials:3\ntrials:4\nadopts:1\nadopts:2\nadopts:3\nadopts:4\nshop:1\nshops:1\nspend:1\nspends:1\nspends:2\nspends:3\nspends:4\nrace:1\nborn:1\ndamage:1\ndamage:2\nmints:1\nmints:2\nmints:3\nmints:4\nfuzz:1\nfuzz:2\nenviron:1\ncrash:1\ncrash:2\ncrash:3\ncrash:4\ncrash:5\ncrash:6\ncrash:7\ncrash:8\n"
+fn ALL()->S:"messages:1\nmail:1\nresources:1\nsessions:1\ndrafts:1\ncalls:1\nedits:1\npaths:1\nseals:1\npower:1\ntasks:1\nbudgets:1\nlineage:1\nlineage:2\nlineage:3\nlineage:4\njournal:1\nlong:1\nfull:1\nold:1\nway:1\norders:1\nreceipts:1\nmarket:1\nmarket:2\nmarket:3\nmany:1\nrush:1\nbuys:1\nbuys:2\nbuys:3\nbuys:4\nbranches:1\nserves:1\nhandoff:1\ntrials:1\ntrials:2\ntrials:3\ntrials:4\nadopts:1\nadopts:2\nadopts:3\nadopts:4\nshop:1\nshops:1\nspend:1\nspends:1\nspends:2\nspends:3\nspends:4\nrace:1\nborn:1\ndamage:1\ndamage:2\nmints:1\nmints:2\nmints:3\nmints:4\nfuzz:1\nfuzz:2\nenviron:1\ncrash:1\ncrash:2\ncrash:3\ncrash:4\ncrash:5\ncrash:6\ncrash:7\ncrash:8\n"
 fn cli_main([S])->(* I [FW] Bytes Bytes) eff(fs.read fs.write net clock):
   (let ((exe (@env0 "@exe:")) (bin (@dir_of (@s exe) (bytes_len (@s exe)))) (quiet (list_new FW)))
     (case (get_or $0 1 "")

@@ -1,0 +1,98 @@
+; ============================================================================
+; Several calls in one message (adamant_do), and the short list of what a seal can call.
+; Each call is one like any other: it is looked up, decided, counted, paid for and written down by itself, with what the caller may do at that moment. Nothing
+; here allows anything. The first one that is refused ends the message, unless go_on is true; what was done before it stays done, and the answer says how much that was.
+; A message in which a call is unknown or malformed does nothing.
+; ============================================================================
+
+; State, number of calls that are through, their answers, bytes that JSON inside JSON adds to those, and how it goes on:
+; 0 with the next call, 1 one was refused, 2 one waits for the workbench, 3 the credential of the caller has ended or the machine goes down
+type Dn = (* Os I Bytes I I)
+
+; The members of object $0 but "do", as an object. $1 = position after '{' or ',', $2 = so far
+fn but_do(Bytes I Bytes)->Bytes ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
+  (let ((p (@jws $0 $1)))
+    (if (!= (@at $0 p) 34) $2
+      (let ((e (@name_end $0 (w+ p 1))) (v (@js $0 (@jws $0 (w+ (@jws $0 e) 1)) 0 0 0 (list_new Bytes))) (x (@jws $0 v))
+            (l (if (== (@sl $0 p e) (@s "\"do\"")) $2 (@j (list Bytes $2 (@opt (> (bytes_len $2) 0) b"2c") (@sl $0 p v))))))
+        (if (== (@at $0 x) 44) (@but_do $0 (+ x 1) l) l))))
+fn call_args(Bytes)->Bytes:(@j (list Bytes b"7b" (@but_do $0 1 b"") b"7d"))
+; Name of the tool in call $0, without adamant_, and its number, 0 = there is none
+fn call_name(Bytes)->Bytes:(if (!= (@at $0 0) 123) b"" (let ((n (.1 (@jstr $0 (@s "\"do\"") 40)))) (if (@has n 0 (@s "adamant_")) (@from n 8) n)))
+fn call_id(Bytes)->I:(let ((n (@call_name $0)) (k (if (== (bytes_len n) 0) 0 (@tool_id (bytes_concat (@s "adamant_") n))))) (if (| (== k 65) (! (@has_tool k))) 0 k))
+
+; What is wrong with a call in array $1 of $0 before anything is done, empty = nothing. $2 = its number
+fn calls_flaw(Os Bytes I I)->Bytes ~ (clamp (- (bytes_len $1) $2) 0 4611686018427387904):
+  (if (@arr_done $1 $2) b""
+    (let ((e (@val_end $1 $2)) (n (@arr_next $1 e)) (c (@sl $1 $2 e)) (k (@call_id c)) (no (if (== k 0) (@no_call (@call_name c)) (@args_refused k (@call_args c)))))
+      (if (> $3 32) (@s "{\"error\":\"too_many_calls\",\"hint\":\"At most 32 in one message\"}")
+        (if (> (bytes_len no) 0) (@j (list Bytes (@s "{\"call\":") (@dec $3) b"2c" (@from no 1))) (if (<= n $2) b"" (@calls_flaw $0 $1 n (+ $3 1)))))))
+fn no_call(Bytes)->Bytes:
+  (@j (list Bytes (@s "{\"error\":\"unknown_call\",\"do\":\"") (@esc $0) (@s "\",\"hint\":\"Each element of calls is an object with do, the name of a call, and its arguments next to it, like {\\\"do\\\":\\\"kv_get\\\",\\\"key\\\":\\\"a\\\"}\"}")))
+
+; One call: tool $1 with the arguments $2
+fn called(Os I Bytes)->Tr:
+  (let ((row (@tool_row $0 $1 $2)) (a (@asker $0)))
+    (if (! (@has_row $0 row $2)) (@args $0)
+      (if (== $1 27) (@told_about $0 $2)
+        (if (if (@br_is $0 (.2 a)) (@br_goes $1 1) false) (@br_asked $0 row $2)
+          (if (@own_row row) (@t_own (@authz $0 row a) row $2 a) (@tool_if (@authz $0 row a) row $2 a))))))
+fn told_about(Os Bytes)->Tr:
+  (let ((t (@jstr $1 (@t_jkey_topic) 48)) (x (if (== (.0 t) 2) b"" (@about_here (.1 t))))) (if (== (bytes_len x) 0) (tup $0 404 (@t_err_topic)) (@ok $0 x)))
+; Is whoever asked in state $0 still that in state $1? A seal ends when it is handed on, revoked or over, the owner token when it is replaced.
+fn still(Os Os)->B:
+  (if (!= (@r $1 256) 0) false
+    (if (!= (@r $1 952) 2) (& (== (@r $0 24) (@r $1 24)) (== (@rb $0 1168 32) (@rb $1 1168 32)))
+      (if (!= (@r $0 8) (@r $1 8)) false (== (@task_acts $1 (@r $1 336) (@r $1 960) (@r $1 968) (@limit $1)) (@r $1 976)))))
+
+; An answer in the list of answers: an object as it is, everything else as a string
+fn as_item(Bytes)->Bytes:(if (== (@at $0 0) 123) $0 (@j (list Bytes b"22" (@esc $0) b"22")))
+fn too_long(I)->Bytes:(@j (list Bytes (@s "{\"ok\":true,\"too_long\":") (@dec $0) (@s ",\"hint\":\"This was done. Its answer did not fit beside the others: ask for it by itself\"}")))
+; What $0 becomes with the answer $2 of a call, state $1 after it, status $3; $4 = goes on after a refusal
+fn answered(Dn Os Bytes I B)->Dn:
+  (let ((x (@as_item $2)) (e (@esc x)) (d (w+ (.3 $0) (w- (bytes_len e) (bytes_len x)))) (big (| (> d 100000) (> (w+ (w+ (bytes_len (.2 $0)) (bytes_len x)) d) 3600000)))
+        (y (if big (@too_long (bytes_len x)) x)) (l (@j (list Bytes (.2 $0) (@opt (> (bytes_len (.2 $0)) 0) b"2c") y))) (n (if big (w+ (.3 $0) 100) d)))
+    (if (& (!= $3 200) (! $4)) (tup $1 (.1 $0) l n 1) (tup $1 (w+ (.1 $0) 1) l n (if (@still (.0 $0) $1) 0 3))))
+; The call $1. One that waits for the workbench leaves in the state how far the message was: the image asks again on that state (../bare/machine.bfc). One that needs a
+; snapshot which is not in memory is asked again from the start, once.
+fn one_call(Dn Bytes B)->Dn:
+  (let ((o (@bump (.0 $0) 984)) (t (@called o (@call_id $1) (@call_args $1))) (w (@r (.0 t) 2264)))
+    (if (>= w 100) (tup (@far_on (.0 t) (.1 $0) (.2 $0)) (.1 $0) (@j (list Bytes (.2 $0) (@opt (> (.1 $0) 0) b"2c") (@as_item (.2 t)))) (.3 $0) 2)
+      (if (> w 0) (@answered $0 (.0 t) (@s "{\"ok\":false,\"error\":\"one_snapshot\",\"hint\":\"A message reads one snapshot. Ask for this one by itself\"}") 507 $2)
+        (@answered $0 (.0 t) (.2 t) (.1 t) $2))))
+fn far_on(Os I Bytes)->Os:(@wuart (@w $0 328 $1) $2)
+; Array $1 from the element at $2 on
+fn calls_l(Dn Bytes I B)->Dn ~ (clamp (- (bytes_len $1) $2) 0 4611686018427387904):
+  (if (@arr_done $1 $2) $0
+    (let ((e (@val_end $1 $2)) (n (@arr_next $1 e)) (r (@one_call $0 (@sl $1 $2 e) $3)))
+      (if (| (<= n $2) (!= (.4 r) 0)) r (@calls_l r $1 n $3))))
+; Place of element $2 of the array at $1
+fn arr_nth(Bytes I I)->I ~ (clamp $2 0 4611686018427387904):(if (| (<= $2 0) (@arr_done $0 $1)) $1 (@arr_nth $0 (@arr_next $0 (@val_end $0 $1)) (- $2 1)))
+; How many bytes the text $0 grows by inside a string
+fn grows(Bytes)->I:(w- (bytes_len (@esc $0)) (bytes_len $0))
+
+; $0 = what the decision about row 60 was: any valid credential
+fn do_calls(Vr Bytes)->Tr:(if (!= (.1 $0) 200) (tup (.0 $0) (.1 $0) (.2 $0)) (@t_calls (.0 $0) $1))
+fn t_calls(Os Bytes)->Tr:
+  (let ((no (@args_refused 65 $1)) (at (@arr_at $1 "calls")) (go (== (@jb $1 (@s "\"go_on\"")) 1)))
+    (if (> (bytes_len no) 0) (@bad $0 no)
+      (if (== at -1) (@t_start $0)
+        (let ((bad (if (< at 0) (@no_call b"") (@calls_flaw $0 $1 at 1))) (k (@r $0 328)) (had (if (> k 0) (.5 $0) b"")))
+          (if (> (bytes_len bad) 0) (@bad $0 (@j (list Bytes (@s "{\"ok\":false,\"done\":0,\"answers\":[") bad (@s "],\"hint\":\"call is its number, counted from 1. None of the calls was made\",\"status\":400}"))))
+            (@calls_end (@calls_l (tup (if (> k 0) (@far_on $0 0 b"") $0) k had (@grows had) 0) $1 (@arr_nth $1 at k) go)))))))
+fn calls_end(Dn)->Tr:
+  (let ((k (@dec (.1 $0))) (l (.2 $0)))
+    (case (.4 $0)
+      (0 (@ok (.0 $0) (@j (list Bytes (@s "{\"ok\":true,\"done\":") k (@s ",\"answers\":[") l (@s "]}")))))
+      (2 (@ok (.0 $0) (@j (list Bytes (@s "{\"ok\":true,\"done\":") k (@s ",\"state\":\"working\",\"ask_again_ms\":200,\"answers\":[") l (@s "],\"hint\":\"The last answer is of a call that is still at work. Send that one again, with those after it, not the ones that are done\"}")))))
+      (3 (@ok (.0 $0) (@j (list Bytes (@s "{\"ok\":true,\"done\":") k (@s ",\"answers\":[") l (@s "],\"hint\":\"Your credential ended with the last of these, or the machine goes down. Calls after it were not made\"}")))))
+      (_ (tup (.0 $0) 409 (@j (list Bytes (@s "{\"ok\":false,\"done\":") k (@s ",\"answers\":[") l (@s "],\"hint\":\"The last answer is a refusal. The calls before it are done, those after it were not made\"}")))))))
+
+; --- where the caller stands: its task, the files and the records that it may see, in one answer -------------------------------------
+fn start_part(Os S Bytes S)->Bytes:
+  (let ((t (@called $0 (@tool_id (bytes_concat (@s "adamant_") $2)) (@s $3))) (n (bytes_len (.2 t))))
+    (if (!= (.1 t) 200) b"" (@j (list Bytes (@s ",\"") (@s $1) (@s "\":") (if (> n 32000) (@too_long n) (.2 t))))))
+fn t_start(Os)->Tr:
+  (@ok $0 (@j (list Bytes (@s "{\"ok\":true")
+    (if (& (== (@r $0 952) 2) (@keeps_orders)) (@start_part $0 "task" (@s "task") "{\"op\":\"resume\"}") (@start_part $0 "status" (@s "status") "{}"))
+    (@start_part $0 "files" (@s "list_files") "{\"texts\":1000}") (@start_part $0 "records" (@s "kv_scan") "{}") (@s "}"))))

@@ -46,7 +46,7 @@ table in [`wasm/lineage.bfc`](../wasm/lineage.bfc).
 - **`revoke_cap`** ends one task and everything made from it. A task can end itself and what was made from it, never its maker or a
   sibling. The answer for a stranger's number is the same as for one that never existed.
 - **Nothing brings a task back.** The table is not part of the volume, so neither a rollback nor a restored snapshot changes it. A process
-  that is running takes it over before its next answer, also while it has uncommitted records.
+  that is running takes it over before its next answer, also while it has drafts.
 - **Bounds:** 64 live tasks, 16 steps from the owner. Past them minting is refused.
 - **What lasts is written down.** `journal` shows a task the durable steps of itself and of what was made from it: when, who, what, with
   which result and at what cost. The entry becomes durable together with its step, so no crash separates them, and no rollback or

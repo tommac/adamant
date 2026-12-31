@@ -43,11 +43,12 @@ For a single request, pass the message as the argument: `parley '{"jsonrpc":"2.0
 - An argument that a tool does not know is refused by name, instead of being ignored.
 - `adamant_status` is short; `"full": true` adds the Merkle root, the counters and the digests of the service handlers.
 
-Several processes can serve one machine at the same time. A draft remembers the version of the file that it was made from. When
-somebody has published another version meanwhile, the commit answers `409 draft_conflict` with the path and changes nothing. Changes to
-other files do not disturb a draft. For records and services the first commit wins: a process that has written one before somebody else
-committed gets `other_session_committed`, nothing of it is written, and `adamant_rollback` without a path shows it the new state. For
-counters and the like, use `cas_mode` 1 with `expected_version`.
+Several processes can serve one machine at the same time. Files and records that are not committed are drafts of the process that wrote
+them. A draft remembers the version that it was made from. When somebody has published another version meanwhile, the commit answers
+`409 draft_conflict` with the path or key and changes nothing. Changes under other names do not disturb a draft. For services the first
+commit wins: a process that has deployed or called one before somebody else committed gets `other_session_committed`, nothing of it is
+written, and `adamant_rollback` without `path` and `key` shows it the new state. For counters and the like, use `cas_mode` 1 with
+`expected_version`.
 
 To give another agent less than you have, mint a seal with `adamant_factotum` (`op: mint_cap`) and start its Parley with the seal in
 `PARLEY_SEAL`. With `path` instead of `ns_mask` the seal is limited to one part of `/web` or `/kv`, for example `/kv/orders/`.

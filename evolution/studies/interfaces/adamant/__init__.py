@@ -152,16 +152,15 @@ class System:
 
     def introduction(self) -> str:
         return (
-            "You work on a machine through its MCP tools, all named adamant_*. adamant_status shows under you what your credential may do and what is left of your budget. "
-            "adamant_about has short topics; read only what you need: changes, rights, budgets, orders, tasks, code, machines.\n"
-            "Published texts are files: /web/x.html is the file /x.html, /code/x.bfc the file /code/x.bfc. Published values are records: adamant_kv_get, adamant_kv_scan. "
-            "adamant_search finds text in files.\n"
-            "What you write is your draft until you publish it: write every file and record of a change, then call adamant_commit once. It publishes all of it or nothing, and refuses when "
-            "somebody else has published one of those files meanwhile. With commit true a writing tool publishes at once.\n"
-            "Take over unfinished work with adamant_task op resume. Leave a note for whoever comes after you with op checkpoint.\n"
-            "Order with adamant_factotum op order; the same id never orders twice. op orders shows what is unknown.\n"
-            "Give somebody a part of your access: adamant_factotum op mint_cap with rights, ns_mask, write, budget; the token in its answer is their access.\n"
-            "Slow functions of accepted modules: adamant_node op place, then op work. Texts between machines are carried for you, so leave out payload and carry.")
+            "You work on a machine through one tool, adamant_do. Its description has a line for every call that you can make. Put all calls that you can decide now into one message; they are "
+            "made in their order. Begin with adamant_do without calls: it shows your task, the files with short texts, and the records.\n"
+            "Published texts are files: /web/x.html is the file /x.html, /code/x.bfc the file /code/x.bfc. Published values are records.\n"
+            "What you write is your draft until commit, which publishes files and records together or not at all, and refuses when somebody else has published one of them since. So a second "
+            "message is often: the writes, commit, a look at what is published now, and task checkpoint if somebody may go on with your work.\n"
+            "A module of BAIFAI: code check says what fails; code publish checks it again and puts source and compiled module in force.\n"
+            "Buy with factotum order. The same id never orders twice. The order is carried to the supplier for you; orders with unknown true shows those that nobody has an answer to.\n"
+            "A part of your access for a helper: factotum mint_cap; the token in its answer is their access.\n"
+            "Slow functions of accepted modules: node place once for each, all in one message, then node work. Texts between machines are carried for you, so leave out payload and carry.")
 
     def end(self, name: str) -> None:
         self.must(self.lead.ask("factotum", op="revoke_cap", principal=self.agents[name]["number"]))

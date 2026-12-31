@@ -304,8 +304,11 @@ def test_d10_requests_at_the_same_time_never_promise_more_than_there_is():
         m.sim.run_for(0.002)
     check(sorted(got.values()) == [0, 3, 3, 3], f"three of four get theirs: {got}")
     check(m.ask("kv_get", key="stock/a")["value"] == "[1,9]", "what is left")
-    # somebody else's uncommitted record is not committed with it
+    # somebody else's draft stays one, and a setting that nobody has committed is not committed with it
     m.ask("kv_put", key="other", value="1")
+    check(m.ask("plumb", asks[1], dst_port=port, request=1, n=2)["answer"] == 1 and m.ask("kv_scan", source="staged")["count"] == 1, "a draft stood in the way, or was published")
+    m.ask("kv_put", key="stock/a", value="[1,9]", commit=True)
+    m.ask("configure", cache_mode=1)
     r = m.ask("plumb", asks[0], dst_port=port, request=1, n=2)
     check(r["error"] == "uncommitted_changes" and m.ask("kv_get", key="stock/a")["value"] == "[1,9]", f"{r}")
 

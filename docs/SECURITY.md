@@ -102,7 +102,7 @@ proven, and has had no independent audit:
    the namespaces and rights of every operation, and `authz_decide` applies it to
    MCP tools, the `/_adamant/*` REST routes, `/_acp`, namespace walks, RCPU, the
    Plumber, services and the `commit` flag. A commit needs every namespace that has
-   uncommitted records, services or settings. `tests/security/test_authz_matrix.py` calls every operation
+   uncommitted services or settings. `tests/security/test_authz_matrix.py` calls every operation
    of every interface with every single right or namespace missing. The table and
    the decision are proven to compute what their source says. That every action of
    the program needs such a decision is proven from its source (`wasm/gate.py`). The
@@ -113,12 +113,13 @@ proven, and has had no independent audit:
    or write one key, and only if the deployer had that right. An event sent
    through the Plumber runs with the sender's rights. What a service stores is
    uncommitted until the next commit, whoever makes it.
-7. **Drafts**: a changed file is a draft of the principal who changed it. Nobody is
+7. **Drafts**: a changed file or record is a draft of the principal who changed it. Nobody is
    served a draft, and a commit publishes only the caller's, all of them or none. A
-   draft remembers the ETag of the file it was made from; if that file was changed
+   draft remembers the version it was made from; if the file or record was changed
    meanwhile, the commit answers `409` and changes nothing (`draft_publish_ok`).
    Publishing or dropping the drafts of somebody else needs `COMMIT` and `ADMIN` on
-   `/web`. A seal has at most 64 drafts with 3 MiB together, half of the bank.
+   `/web` and `/kv`. A seal has at most 64 drafts of files and 32 of records, with
+   3 MiB together, half of the bank.
 
 Limits of drafts and paths:
 

@@ -14,6 +14,11 @@
 fn keeps_orders()->B:false
 fn has_bench()->B:false
 ; What the arguments of a tool are checked against, and the lists for the owner and seals, for nobody, and without TLS
+fn has_tool(I)->B:(> $0 0)
+fn has_row(Os I Bytes)->B:true
+fn about_here(Bytes)->Bytes:(@about $0)
+; Seals get the same list as the owner, with the entries that they can use
+fn tools_short(Os)->Bytes:b""
 fn entry_of(I)->Bytes:(@tool_entry (@tools_all) $0 10)
 fn tools_all()->Bytes:(@t_mcp_tools_res)
 fn tools_public()->Bytes:(@t_mcp_pub_tools_res)
@@ -209,7 +214,7 @@ fn refused_bar(Os)->Bytes:
 fn waiting(I I I)->Bytes:
   (@j (list Bytes (@opt (> $0 0) (bytes_concat (@dec $0) (@s " of your drafts are not live yet. ")))
     (@opt (> $1 0) (bytes_concat (@dec $1) (@s " drafts of others are not live yet. ")))
-    (@opt (!= $2 0) (@s "Records, services or settings are live but not committed yet."))))
+    (@opt (!= $2 0) (@s "Services, settings or what a service stored are live but not committed yet."))))
 fn top(Os)->Bytes:
   (let ((x (@x21 $0)) (root (@sl (.1 $0) 128 160)) (d (== (bits x 56 1) 1)) (mine (@drafts_own $0 (@me $0))))
     (@j (list Bytes
@@ -259,14 +264,16 @@ fn files_tab(Os)->Bytes:
   (@j (list Bytes (@s "<table><thead><tr><th>Path</th><th class=\"n\">Bytes</th><th>State</th><th></th></tr></thead><tbody>") (@f_rows $0 (@me $0) 0 b"") (@d_rows $0 (@me $0) 0 b"")
     (@s "</tbody></table><form class=\"stack\"><input type=\"hidden\" name=\"do\" value=\"put\"><h2>Write a file</h2><label for=\"fp\">Path</label><input id=\"fp\" name=\"path\" required placeholder=\"/hello.html\" spellcheck=\"false\" autocomplete=\"off\" value=\"") (@h (@g $0 8))
     (@s "\"><label for=\"fc\">Content</label><textarea id=\"fc\" name=\"content\" rows=\"9\" spellcheck=\"false\">\n") (@h (@g $0 9)) (@s "</textarea><button class=\"primary\">Stage file</button></form>")))
-fn kv_rows(Bytes I Bytes)->Bytes ~ (clamp (- 64 $1) 0 64):
-  (if (>= $1 64) $2
-    (let ((o (w+ 24832 (w* $1 256))))
-      (@kv_rows $0 (+ $1 1) (if (== (@ld32 $0 o) 0) $2
-        (@j (list Bytes $2 (@s "<tr><td><code>") (@h (@rec_name $0 o 16)) (@s "</code></td><td class=\"n\">") (@dec (@ld32 $0 (w+ o 4))) (@s "</td><td class=\"v\">") (@h (@cut (@rec_data $0 o) 160)) (@s "</td></tr>")))))))
+; The records as this console sees them ($2 = 1), then the drafts of others ($2 = 2). $1 = next one
+fn kv_rows(Os I I Bytes)->Bytes ~ (clamp (- 128 $1) 0 128):
+  (if (>= $1 128) $3
+    (let ((w (@kvs_at $0 (.1 $0) $1 $2)) (v (.0 w)) (o (.1 w)) (of (if (== (.2 w) 2) (@ld64 v (w+ o 176)) -1)))
+      (@kv_rows $0 (+ $1 1) $2 (if (| (< o 0) (& (== $2 2) (== of (@me $0)))) $3
+        (@j (list Bytes $3 (@s (if (== $2 2) "<tr class=\"other\"><td><code>" "<tr><td><code>")) (@h (@rec_name v o 16)) (@s "</code></td><td class=\"n\">") (@dec (@ld32 v (w+ o 4))) (@s "</td><td class=\"v\">") (@h (@cut (@rec_data v o) 160))
+          (@s "</td><td>") (if (< of 0) (@s "live") (if (== of (@me $0)) (@s "<b>changed</b>") (@j (list Bytes (@s "draft by ") (@who of) (@s " ") (@btn "theirs" "of" (@dec of) "Commit all of theirs" "quiet"))))) (@s "</td></tr>")))))))
 fn none(Bytes I S)->Bytes:(if (> (bytes_len $0) 0) $0 (@j (list Bytes (@s "<tr><td class=\"none\" colspan=\"") (@dec $1) (@s "\">") (@s $2) (@s "</td></tr>"))))
 fn kv_tab(Os)->Bytes:
-  (@j (list Bytes (@s "<table><thead><tr><th>Key</th><th class=\"n\">Version</th><th>Value</th></tr></thead><tbody>") (@none (@kv_rows (.1 $0) 0 b"") 3 "No records yet. A write is live at once and durable after a commit.")
+  (@j (list Bytes (@s "<table><thead><tr><th>Key</th><th class=\"n\">Version</th><th>Value</th><th>State</th></tr></thead><tbody>") (@none (bytes_concat (@kv_rows $0 0 1 b"") (@kv_rows $0 0 2 b"")) 4 "No records yet. A write is a draft until you commit.")
     (@s "</tbody></table><form class=\"stack\"><input type=\"hidden\" name=\"do\" value=\"kv\"><h2>Write a record</h2><label for=\"kk\">Key</label><input id=\"kk\" name=\"key\" required spellcheck=\"false\" autocomplete=\"off\" placeholder=\"answer\"><label for=\"kv\">Value</label><input id=\"kv\" name=\"value\" autocomplete=\"off\" placeholder=\"7\"><label for=\"kx\">Only if the version is (optional)</label><input id=\"kx\" name=\"ver\" inputmode=\"numeric\" pattern=\"[0-9]*\" autocomplete=\"off\"><button class=\"primary\">Write record</button></form>")))
 fn op_name(I)->Bytes:
   (case $0 (1 (@s "add param to value")) (2 (@s "count calls")) (3 (@s "mix hash")) (4 (@s "multiply")) (5 (@s "clamp param to value")) (6 (@s "keep maximum")) (7 (@s "debit if covered")) (_ (@s "read")))

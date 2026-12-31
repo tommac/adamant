@@ -134,9 +134,11 @@ Nothing was published, and nothing was lost. The editor can read the new version
 
 Version 1.1 had one staging area for everybody, and it did not work. In a trial, three agents that knew nothing about the machine were each given a small job on it, beside the unfinished work of another agent. One published that work by accident. One destroyed part of it. One did nothing in the end, because it saw no way to publish its own change alone.
 
-Records have no drafts. A write to `/kv` is in force at once, and each record has a version number, so that a writer can ask for the change to be made only if nobody else was there first. Until somebody commits, a record also shows who wrote it, because a restart would undo the write, and because the commit of one agent makes the records of all agents last.
+Records are drafts in the same way. Up to version 1.2 they were not: a write to `/kv` was in force at once, and the commit of one agent made the unfinished records of all agents last. In a trial two helpers translated words into two languages at the same time, and the first one to commit published the half that the other had written. Now a record that an agent writes is seen by nobody else until that agent commits. Each record has a version number, so that a writer can ask for the change to be made only if nobody else was there first, and the commit asks the same once more.
 
-A few things a view does not hide. Whoever may read `/web` may read all drafts in it. The status of the machine counts files and records for everybody. And that a hidden tree and a missing path take the same time to answer has not been measured; only the answers are the same, byte for byte.
+What a service stores is the exception. It answers strangers, who commit nothing, so its result is in force for everybody at once and becomes durable with the next commit, whoever makes it.
+
+A few things a view does not hide. Whoever may read `/web` may read all drafts of files in it. A drafted record is shown to its author only. The status of the machine counts files and records for everybody. And that a hidden tree and a missing path take the same time to answer has not been measured; only the answers are the same, byte for byte.
 
 ## 6. Factotum
 

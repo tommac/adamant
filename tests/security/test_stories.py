@@ -213,7 +213,7 @@ def test_q03_a_purchase_and_a_power_cut_at_every_step():
         check(r.get("ok") and r["number"] == 1 and (r["new"] or (r["text"], r["signature"]) == (placed["text"], placed["signature"])), f"{where}: asked again, the order is another one: {r}")
         check(call(id="pens2", amount=50)["error"] == "budget_spent", f"{where}: the allowance is not held")
         news.append(r["new"])
-    m.ask("kv_put", key="note", value="not published")
+    m.ask("firewall_rule", deny_ipv4=0xCB007109, deny_mask=0xFFFFFFFF)          # something that nobody has committed: it has to stay that way
     every_power_cut(m, place, commits=False, after=again)
     check(news[0] and not news[-1], f"the cuts did not go through the order: {news}")
     m.reboot()

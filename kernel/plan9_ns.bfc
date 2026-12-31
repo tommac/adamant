@@ -126,7 +126,7 @@ fn authz_row 1:
   (sel (== $0 9)  (@authz_cell 1   2   144)   ; delete file
   (sel (== $0 10) (@authz_cell 128 64  16)    ; configure
   (sel (== $0 11) (@authz_cell 187 8   240)   ; commit: the caller's drafts, and every tree in which something can be uncommitted
-  (sel (== $0 12) (@authz_cell 1   2   144)   ; rollback: the caller's drafts
+  (sel (== $0 12) (@authz_cell 3   2   208)   ; rollback: the caller's drafts, for whoever may write files or records
   (sel (== $0 13) (@authz_cell 4   8   48)    ; snapshot create
   (sel (== $0 14) (@authz_cell 39  72  48)    ; snapshot restore
   (sel (== $0 15) (@authz_cell 2   1   128)   ; kv get
@@ -169,7 +169,7 @@ fn authz_row 1:
   (sel (== $0 52) (@authz_cell 0   0   6)     ; call a public service
   (sel (== $0 53) (@authz_cell 32  64  16)    ; deploy with `public`, besides row 17
   (sel (== $0 54) (@authz_cell 64  4   16)    ; deploy with `plumb`, besides row 17
-  (sel (== $0 55) (@authz_cell 1   72  16)    ; publish or drop the drafts of somebody else, besides rows 11, 12, 32
+  (sel (== $0 55) (@authz_cell 3   72  16)    ; publish or drop the drafts of somebody else, files and records, besides rows 11, 12, 32
   (sel (== $0 56) (@authz_cell 255 0   80)    ; an ACP operation with a seal for one path: frames compare no names
   (sel (== $0 57) (@authz_cell 1   1   128)   ; search in files: MCP tool id 57
   (sel (== $0 60) (@authz_cell 0   0   144)   ; what a task does about itself and those made from it: MCP tool id 60

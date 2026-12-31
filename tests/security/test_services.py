@@ -70,7 +70,7 @@ def test_h08_a_service_touches_its_key_only_as_far_as_it_was_granted():
         ("/api/both", {"kv_key": "k", "kv_read": True, "kv_write": True}, 46, "46"),
     )
     for route, grants, result, stored in cases:
-        check(not m.mcp("kv_put", {"key": "k", "value": "41"}, token=m.token).error, "resetting the record")
+        check(not m.mcp("kv_put", {"key": "k", "value": "41", "commit": True}, token=m.token).error, "resetting the record")
         r = m.deploy(route, 1, **grants)
         check(not r.error, f"deploying {route}: {r}")
         st, out = get(m, route + "?param=5", m.token)
@@ -251,7 +251,7 @@ def test_h08_a_result_that_cannot_be_stored_is_an_error():
     m = prepare()
     check(not m.deploy("/api/count", 2, kv_key="count", kv_read=True, kv_write=True).error, "deploying")
     n = 0
-    while not m.mcp("kv_put", {"key": f"fill{n}", "value": "x"}, token=m.token).error:
+    while not m.mcp("kv_put", {"key": f"fill{n}", "value": "x", "commit": True}, token=m.token).error:
         n += 1
         check(n < 100, "the KV table never fills up")
     st, out = get(m, "/api/count", m.token)

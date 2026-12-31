@@ -17,7 +17,10 @@ their number, their families and what they need. All four are models of one prov
 ## The counted runs
 
 - 12 held-out tasks, two of each family; three systems; `claude-opus-5-6` and `claude-sonnet-5-6` at effort `medium`; three independent runs of each: 216 runs.
-- At most 80 turns and 20 minutes for a session. Agents have no web access and are closed in a folder of their own.
+- A task may stop an agent after a number of answers of its tools. Systems need different numbers of answers for the same work, so the number is scaled: times the median answers of
+  a session on that system in the practice round, over the largest such median of the three, rounded up (`pace.json`). The report says how many stops came before the session had ended by itself.
+- Every system may use three machines or workers for tasks that let others compute.
+- At most 80 turns and 20 minutes for a session, three minutes for one call of a tool. Agents have no web access and are closed in a folder of their own.
 - The runs are in a shuffled order that is fixed in `run.py`, repetition by repetition, so that a study that has to stop early has seen everything equally often.
 - If the plan's usage does not suffice, whole repetitions are left out, those of Sonnet first, and the report says so. No run is paid for apart from the plan.
 
@@ -25,7 +28,7 @@ their number, their families and what they need. All four are models of one prov
 
 - **Accepted:** the check returns no fault. Nothing else counts as a success, whatever the agent says.
 - **Cost of an accepted task:** the list price of all tokens of all sessions of a system's runs, failed ones included, divided by its accepted runs. This is the main result.
-- Beside it: accepted runs, tokens, turns, seconds, what each system itself counted.
+- Beside it: the same cost as if nothing had been cached (all input at the plain price), accepted runs, tokens, turns, seconds, what each system itself counted.
 - **A task that a system does not support** is one that it has not finished. It stays in the table.
 - **Broken:** the runner or a system failed in a way that no agent caused, such as no connection. The run is repeated at most twice. After that it counts as not accepted for that system.
 - A run that was stopped by a limit of the plan is set aside and repeated.

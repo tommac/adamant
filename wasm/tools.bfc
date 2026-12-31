@@ -33,7 +33,7 @@ fn seal_accept(Os I I Bytes Bytes)->(* Os I):
         (v (@cap_verify $1 1 (if (@same_tag (@seal_tag $0 $1 $2 $4) $3) 1 0) (@r $0 8))))
     (if (| (& (> pl 0) (== tr 0)) (== (@cap_limit_ok $1 tr (sel (> pl 0) 1 0)) 0)) (tup $0 0)
       (let ((n (if (| (== v 0) (== (@cap_alive (@m32 $2) (@uptime $0)) 0)) 0 (@task_acts $0 (ushr $2 32) $1 (@m32 $2) $4))))
-        (if (== n 0) (tup $0 0) (tup (@caller $0 2 $1 (@m32 $2) n $4) 1)))))
+        (if (== n 0) (tup $0 0) (tup (@caller (@w $0 336 (ushr $2 32)) 2 $1 (@m32 $2) n $4) 1)))))
 fn low_hex(Bytes I)->B:(& (@all_in $0 $1 48 102) (@no_upper $0 $1))
 fn no_upper(Bytes I)->B ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
   (if (>= $1 (bytes_len $0)) true (let ((c (@at $0 $1))) (if (& (> c 57) (< c 97)) false (@no_upper $0 (+ $1 1)))))
@@ -151,19 +151,28 @@ fn srv_l(Bytes I I Bytes)->Bytes ~ (clamp (- 16 $1) 0 16):
             (@t_srv_p6) (@dec (@ld32 $0 (w+ o 28)))
             (@t_srv_p4) (@dec (@ld64 $0 (w+ o 8))) (@t_srv_p5) (@dec (@ld32 $0 (w+ o 16))) (@s "}"))))))))
 fn srv_json(Os)->Bytes:(bytes_concat (@srv_l (.1 $0) 0 0 (@t_srv_open)) (@s "]}"))
-; Who wrote record $1 of the running volume since the last commit: ,"uncommitted_by":<principal>, or nothing. (buf_put_author)
-fn author(Os I)->Bytes:(let ((a (@r $0 (@kv_by $1)))) (if (== a 0) b"" (bytes_concat (@t_kv_author) (@dec (w- a 1)))))
-; Records of volume $1 whose keys start with $2 and that the caller may see. $3 = next record, $4 = how many so far, $6 = the
-; volume is the running one.
-fn kvs_l(Os Bytes Bytes I I Bytes B)->Bytes ~ (clamp (- 64 $3) 0 64):
-  (if (>= $3 64) (@j (list Bytes $5 (@t_kvs_tail) (@dec $4) (@s "}")))
-    (let ((o (w+ 24832 (w* $3 256))) (k (@rec_name $1 o 16)))
-      (if (if (== (@ld32 $1 o) 0) true (if (@has k 0 $2) (! (@covers $0 2 k)) true)) (@kvs_l $0 $1 $2 (+ $3 1) $4 $5 $6)
+; Who wrote the record at $2 of volume $1 and has not committed it: ,"uncommitted_by":<principal>, or nothing. $3 = 0 a snapshot, 1 the running volume, in which
+; only services do that, 2 the drafts. (buf_put_author)
+fn author(Os Bytes I I)->Bytes:
+  (let ((a (case $3 (0 0) (1 (@r $0 (@kv_by $2))) (_ (w+ (@ld64 $1 (w+ $2 176)) 1))))) (if (== a 0) b"" (bytes_concat (@t_kv_author) (@dec (w- a 1)))))
+; Number $2 of the records that the caller sees in volume $1: (its volume, its place or -1, $3 of author). $3 = 0 a snapshot; 1 the running volume, with the caller's
+; drafts instead of the records that they replace, and from 64 on those that replace none; 2 only the drafts, of everybody.
+fn kvs_at(Os Bytes I I)->(* Bytes I I):
+  (let ((o (w+ 24832 (w* (band $2 63) 256))) (v (if (< $2 64) $1 (.2 $0))) (n (@rec_name v o 16)))
+    (if (| (== (@ld32 v o) 0) (if (< $2 64) (== $3 2) (== $3 0))) (tup v -1 0)
+      (if (< $2 64) (let ((d (if (== $3 1) (@rec_draft $0 (@r $0 976) n) -1))) (if (< d 0) (tup v o $3) (tup (.2 $0) d 2)))
+        (tup v (if (== $3 2) o (if (& (== (@ld64 v (w+ o 176)) (@r $0 976)) (< (@kv_find $1 n) 0)) o -1)) 2))))
+; Those whose keys start with $2 and that the caller may see. $3 = next one, $4 = how many so far, $6 = as in kvs_at.
+fn kvs_l(Os Bytes Bytes I I Bytes I)->Bytes ~ (clamp (- 128 $3) 0 128):
+  (if (>= $3 128) (@j (list Bytes $5 (@t_kvs_tail) (@dec $4) (@s "}")))
+    (let ((w (@kvs_at $0 $1 $3 $6)) (v (.0 w)) (o (.1 w)) (k (if (< o 0) b"" (@rec_name v o 16))))
+      (if (if (< o 0) true (if (@has k 0 $2) (! (@covers $0 2 k)) true)) (@kvs_l $0 $1 $2 (+ $3 1) $4 $5 $6)
         (@kvs_l $0 $1 $2 (+ $3 1) (w+ $4 1)
           (bytes_concat $5 (@j (list Bytes (@opt (> $4 0) b"2c")
-            (@t_kvs_p1) (@esc k) (@t_kvs_p2) (@dec (@ld32 $1 (w+ o 4)))
-            (@t_kv_get2) (@esc (@rec_data $1 o)) b"22" (@opt $6 (@author $0 o)) (@s "}")))) $6))))
-fn kvscan_json(Os Bytes Bytes B)->Bytes:(@kvs_l $0 $1 $2 0 0 (@t_kvs_open) $3)
+            (@t_kvs_p1) (@esc k) (@t_kvs_p2) (@dec (@ld32 v (w+ o 4)))
+            (@t_kv_get2) (@esc (@rec_data v o)) b"22" (@author $0 v o (.2 w))
+            (if (== $6 2) (bytes_concat (@t_dr_conflict) (@tf (if (@rec_is_current $0 o) 0 1))) b"") (@s "}")))) $6))))
+fn kvscan_json(Os Bytes Bytes I)->Bytes:(@kvs_l $0 $1 $2 0 0 (@t_kvs_open) $3)
 fn fac_json(Os)->Bytes:
   (@j (list Bytes (@t_fac_pub1) (@dec (@r $0 8)) (@t_fac_pub2) (@hexb (@rb $0 352 32))
     (@t_fac_pub3) (@hexb (@sha256 (@spki (@rb $0 480 65))))
@@ -171,25 +180,28 @@ fn fac_json(Os)->Bytes:
 fn file_json(Bytes I Bytes)->Bytes:
   (@j (list Bytes (@t_getf_p1) (@esc $2) (@t_cat_item_p2) (@dec (@ld32 $0 (w+ $1 12)))
     (@t_cat_item_p3) (@hex64 (@ld64 $0 (w+ $1 16))) (@t_getf_p2) (@esc (@rec_data $0 $1)) (@t_cat_item_p4)))
-; Record $2 of volume $1; $3 = that is the running one.
-fn kv_json(Os Bytes I B)->Bytes:
-  (@j (list Bytes (@t_kv_get1) (@dec (@ld32 $1 (w+ $2 4))) (@t_kv_get2) (@esc (@rec_data $1 $2)) b"22" (@opt $3 (@author $0 $2)) (@s "}")))
-; Drafts of principal $1 as paths, and records that nobody has committed, as far as the caller may see them. $2 = next one.
+; Record $2 of volume $1; $3 as in author.
+fn kv_json(Os Bytes I I)->Bytes:
+  (@j (list Bytes (@t_kv_get1) (@dec (@ld32 $1 (w+ $2 4))) (@t_kv_get2) (@esc (@rec_data $1 $2)) b"22" (@author $0 $1 $2 $3) (@s "}")))
+; What the caller sees under key $1: (state, volume, record or -1 = nothing or not theirs to see, $3 of author)
+fn kv_seen(Os Bytes)->(* Bytes I I):(let ((w (@rec_view $0 $1)) (d (@rec_draft $0 (@r $0 976) $1))) (tup (.0 w) (if (@covers $0 2 $1) (.1 w) -1) (if (< d 0) 1 2)))
+; Drafts of principal $1 as paths, and records, theirs and those that services wrote, as far as the caller may see them. $2 = next one.
 fn paths_l(Os I I Bytes)->Bytes ~ (clamp (- 128 $2) 0 128):
   (if (| (>= $2 128) (== (bytes_len (.2 $0)) 0)) $3
     (let ((v (.2 $0)) (o (w+ 256 (w* $2 192))) (n (@rec_name v o 24))
           (is (if (| (== (@ld32 v o) 0) (!= (@ld64 v (w+ o 176)) $1)) false (@covers $0 1 n))))
       (@paths_l $0 $1 (+ $2 1) (if is (@j (list Bytes $3 (@opt (> (bytes_len $3) 0) b"2c") b"22" (@esc n) b"22")) $3))))
-fn recs_l(Os I Bytes)->Bytes ~ (clamp (- 64 $1) 0 64):
-  (if (>= $1 64) $2
-    (let ((o (w+ 24832 (w* $1 256))) (k (@rec_name (.1 $0) o 16)) (a (@r $0 (@kv_by o))))
-      (@recs_l $0 (+ $1 1) (if (if (== a 0) false (@covers $0 2 k))
-        (@j (list Bytes $2 (@opt (> (bytes_len $2) 0) b"2c") (@t_kvs_p1) (@esc k) (@t_dr_principal) (@dec (w- a 1)) (@s "}"))) $2))))
+fn recs_l(Os I I Bytes)->Bytes ~ (clamp (- 128 $2) 0 128):
+  (if (>= $2 128) $3
+    (let ((o (w+ 24832 (w* (band $2 63) 256))) (v (if (< $2 64) (.1 $0) (.2 $0))) (k (@rec_name v o 16))
+          (a (if (< $2 64) (@r $0 (@kv_by o)) (if (if (== (@ld32 v o) 0) false (== (@ld64 v (w+ o 176)) $1)) (w+ $1 1) 0))))
+      (@recs_l $0 $1 (+ $2 1) (if (if (== a 0) false (@covers $0 2 k))
+        (@j (list Bytes $3 (@opt (> (bytes_len $3) 0) b"2c") (@t_kvs_p1) (@esc k) (@t_dr_principal) (@dec (w- a 1)) (@s "}"))) $3))))
 ; What a commit is about to make durable: ,"files":[...] with the drafts of principal $1, not for -1, and
 ; ,"records":[{"key":...,"principal":n}], each of them for a caller $2 who may list those. (format_uncommitted)
 fn uncommitted(Os I Au)->Bytes:
   (bytes_concat (@opt (if (== $1 -1) false (== (@may 6 $2) 200)) (@j (list Bytes (@t_fl_files) (@paths_l $0 $1 0 b"") (@s "]"))))
-    (@opt (== (@may 25 $2) 200) (@j (list Bytes (@t_cmt_records) (@recs_l $0 0 b"") (@s "]")))))
+    (@opt (== (@may 25 $2) 200) (@j (list Bytes (@t_cmt_records) (@recs_l $0 $1 0 b"") (@s "]")))))
 
 ; --- operations shared by MCP, REST and ACP ------------------------------------------------
 ; Each one requires that authz has allowed it, records its event with the status it had, and reports a commit
@@ -220,10 +232,10 @@ fn op_put(Os Bytes Bytes S (* I I) I Au)->Vr ? (@drafts 0 $5 $6):
   (@file_done (if (@reaches $6 1 $1) (if (@writes_to $0 $6 1 $1) (@file_draft $0 $1 $2 0 $4 $5 $6) (tup $0 403 0)) (tup $0 404 0)) $3 $1)
 fn op_del(Os Bytes S (* I I) I Au)->Vr ? (@drafts 1 $4 $5):
   (@file_done (if (@reaches $5 1 $1) (if (< (.1 (@draft_view $0 $1)) 0) (tup $0 404 0) (if (@writes_to $0 $5 1 $1) (@file_draft $0 $1 b"" 1 $3 $4 $5) (tup $0 403 0))) (tup $0 404 0)) $2 $1)
-; Drop drafts of principal $2: of the file in $3, or all when none is given. Keys, services and settings are in force at once;
+; Drop drafts of principal $2: of the file (1) or the record (2) in $3, or all of them (0). Services and settings are in force at once;
 ; what they still have to commit stays marked. (state, 200, answer, how many)
 fn op_rollback(Os S I (* I Bytes) I Au)->Vr ? (& (@allowed 12 $4 $5) (@owns $2 $5)):
-  (let ((d (@draft_drop $0 $2 $3 $4 $5)) (o (if (== (.0 $3) 1) (@audit_on (.0 d) $1 (.1 $3) 1 200) (@audit (.0 d) $1 200))))
+  (let ((d (@draft_drop $0 $2 $3 $4 $5)) (o (if (== (.0 $3) 0) (@audit (.0 d) $1 200) (@audit_on (.0 d) $1 (.1 $3) (.0 $3) 200))))
     (tup o 200 (@j (list Bytes (@t_rollback_ok) (@dec (.1 d)) (@s "}"))) (.1 d)))
 ; "principal": whose drafts, those of caller $1 when it is absent: (2 = malformed, principal). (arg_principal)
 fn whose(Bytes Au)->(* I I):(let ((p (@ju $0 (@t_jkey_principal) 11))) (tup (.0 p) (if (== (.0 p) 1) (.1 p) (.2 $1))))
@@ -233,15 +245,16 @@ fn commit_args(Os Bytes S I Au)->Tr ? (@allowed 11 $3 $4):
     (if (== (.0 w) 2) (tup $0 400 (@t_err_bad_args))
       (let ((z (@az_if $0 55 (!= (.1 w) (.2 $4)) $4))) (if (!= (.1 z) 200) z (@op_commit (.0 z) $2 (.1 w) $3 $4)))))
 fn rollback_args(Os Bytes S I Au)->Tr ? (@allowed 12 $3 $4):
-  (let ((p (@jstr $1 (@t_jkey_path) 140)) (w (@whose $1 $4)))
-    (if (| (== (.0 p) 2) (== (.0 w) 2)) (tup $0 400 (@t_err_bad_args))
+  (let ((p (@jstr $1 (@t_jkey_path) 140)) (k (@jstr $1 (@t_jkey_key) 64)) (w (@whose $1 $4)) (one (if (== (.0 k) 1) (tup 2 (.1 k)) p)))
+    (if (| (| (== (.0 p) 2) (== (.0 w) 2)) (| (== (.0 k) 2) (& (== (.0 p) 1) (== (.0 k) 1)))) (tup $0 400 (@t_err_bad_args))
       (let ((z (@az_if $0 55 (!= (.1 w) (.2 $4)) $4)))
         (if (!= (.1 z) 200) z
-          (let ((d (@op_rollback (.0 z) $2 (.1 w) p $3 $4)))
-            (if (& (== (.0 p) 1) (== (.3 d) 0)) (tup (.0 d) 404 (@t_err_not_found)) (tup (.0 d) 200 (.2 d))))))))
+          (let ((d (@op_rollback (.0 z) $2 (.1 w) one $3 $4)))
+            (if (& (!= (.0 one) 0) (== (.3 d) 0)) (tup (.0 d) 404 (@t_err_not_found)) (tup (.0 d) 200 (.2 d))))))))
+; Store record $1 = $2 as a draft of the caller. $3 = cas_mode, $4 = expected version, $5 = event
 fn op_kv(Os Bytes Bytes I I S I Au)->Vr ? (@allowed 16 $6 $7):
-  (let ((t (if (@reaches $7 2 $1) (if (@writes_to $0 $7 2 $1) (@kv_tx $0 $1 $2 $3 $4 $6 $7) (tup $0 403 0)) (tup $0 404 0))) (st (.1 t)) (o (@audit_on (.0 t) $5 $1 2 st)))
-    (if (@is2xx st) (tup (@note o 2) st b"" (.2 t)) (tup o st (case st (402 (@t_err_budget o)) (403 (@t_err_write o)) (404 (@t_err_not_found)) (_ (@store_err st))) 0)))
+  (let ((t (if (@reaches $7 2 $1) (if (@writes_to $0 $7 2 $1) (@rec_stage $0 $1 $2 $3 $4 $6 $7) (tup $0 403 0)) (tup $0 404 0))) (st (.1 t)) (o (@audit_on (.0 t) $5 $1 2 st)))
+    (if (@is2xx st) (tup o st b"" (.2 t)) (tup o st (case st (402 (@t_err_budget o)) (403 (@t_err_write o)) (404 (@t_err_not_found)) (_ (@store_err st))) 0)))
 ; Stop ($1 = 2) or restart (3) after the answer. $2 = what happens to uncommitted changes: 0 there are none, 1 they are
 ; dropped, 2 everything is committed before. $3 = drafts of others, which are dropped.
 fn power_set(Os I I I I Au)->Tr ? (& (@allowed 20 $4 $5) (& (== (@may_if 32 (> $2 0) $5) 200) (== (@may_if 55 (> $3 0) $5) 200))):
@@ -324,6 +337,7 @@ fn tool_id(Bytes)->I:
     (if (== t (@s "task")) 60
     (if (== t (@s "code")) 61
     (if (== t (@s "node")) 62
+    (if (== t (@s "do")) 65
     (if (== t (@t_tsuf_status)) 5
     (if (== t (@t_tsuf_list)) 6
     (if (== t (@t_tsuf_get)) 7
@@ -348,16 +362,20 @@ fn tool_id(Bytes)->I:
     (if (== t (@t_tsuf_plumb)) 24
     (if (== t (@t_tsuf_kv_scan)) 25
     (if (== t (@t_tsuf_tls_cert)) 26
-    (if (| (== t (@t_tsuf_about)) (| (== t (@t_tsuf_info)) (== t (@t_tsuf_docs)))) 27 0)))))))))))))))))))))))))))))
+    (if (| (== t (@t_tsuf_about)) (| (== t (@t_tsuf_info)) (== t (@t_tsuf_docs)))) 27 0))))))))))))))))))))))))))))))
 ; The catalog of tools $1, {"tools":[...]}, with the entries that the caller may use at all (tool_listed).
 ; $2 = where an entry starts, $3 = what is kept so far.
 fn tools_kept(Os Bytes I Bytes)->Bytes ~ (clamp (- (bytes_len $1) $2) 0 4611686018427387904):
   (let ((e (@js $1 $2 0 0 0 (list_new Bytes))))
     (if (< e 0) $3
-      (let ((t (@sl $1 $2 e)) (id (@tool_id (.1 (@jstr t (@t_jkey_name) 64)))) (ok (if (@br_lists $0 id) (@tool_listed id (@r $0 960) (bor (@r $0 952) (shl (@r $0 992) 2))) 0))
+      (let ((t (@sl $1 $2 e)) (id (@tool_id (.1 (@jstr t (@t_jkey_name) 64)))) (ok (sel (@lists $0 id) 1 0))
             (k (if (== ok 1) (@j (list Bytes $3 (@opt (> (bytes_len $3) 0) b"2c") t)) $3)))
         (if (== (@at $1 e) 44) (@tools_kept $0 $1 (+ e 1) k) k))))
-fn tools_seen(Os Bytes)->Bytes:(@j (list Bytes (@s "{\"tools\":[") (@tools_kept $0 $1 10 b"") (@s "]}")))
+fn lists(Os I)->B:
+  (if (== $1 65) true (if (! (@br_lists $0 $1)) false (if (== (@tool_listed $1 (@r $0 960) (bor (@r $0 952) (shl (@r $0 992) 2))) 1) true (& (== $1 22) (> (@lin_of $0 (@r $0 976) 304) 0)))))
+; A seal gets one tool that takes several calls, with a line for each that it can make, where the build has such lines.
+fn tools_seen(Os Bytes)->Bytes:(let ((t (if (== (@r $0 952) 2) (@tools_short $0) b""))) (if (> (bytes_len t) 0) t (@tools_full $0 $1)))
+fn tools_full(Os Bytes)->Bytes:(@j (list Bytes (@s "{\"tools\":[") (@tools_kept $0 $1 10 b"") (@s "]}")))
 ; A JSON-RPC request: (number of the method or tool, 0 = none; its parameters or arguments; id can be echoed; id).
 type Mq = (* I Bytes I Bytes)
 fn rpc_none()->Mq:(tup 0 (@s "{}") 1 (@s "null"))
@@ -385,7 +403,9 @@ fn about(Bytes)->Bytes:
   (if (| (== $0 (@s "architecture")) (== $0 (@s "plan9"))) (@t_about_arch)
   (if (| (== $0 (@s "security")) (== $0 (@s "security-proofs"))) (@t_about_security)
   (if (| (== $0 (@s "protocols")) (| (== $0 (@s "mcp")) (== $0 (@s "acp")))) (@t_about_protocols)
-  (if (| (== $0 (@s "aws")) (== $0 (@s "aws-quickstart"))) (@t_about_aws) (@about_more $0))))))))
+  (if (| (== $0 (@s "aws")) (== $0 (@s "aws-quickstart"))) (@t_about_aws) (@about_tool $0 (@about_more $0)))))))))
+; ... or the whole entry of the tool with that name
+fn about_tool(Bytes Bytes)->Bytes:(if (> (bytes_len $1) 0) $1 (let ((k (if (@has $0 0 (@s "adamant_")) (@tool_id $0) 0))) (if (| (== k 0) (! (@has_tool k))) b"" (@entry_of k))))
 fn res_read(Bytes)->Bytes:
   (let ((a (@about (if (& (>= (bytes_len $0) 10) (== (@at $0 7) 58)) (@from $0 10) $0))))
     (@j (list Bytes (@t_res_read_p1) (@esc $0) (@t_res_read_p2) (@esc (if (== (bytes_len a) 0) (@t_err_topic) a)) (@t_res_read_p3))))
@@ -440,8 +460,22 @@ fn etag_arg(Bytes)->(* I I):
 fn source_arg(Bytes)->I:
   (let ((c (@jstr $0 (@t_jkey_source) 24)))
     (if (| (== (.0 c) 0) (== (.1 c) (@t_val_live))) 0 (if (== (.1 c) (@t_val_staged)) 1 2)))
+; With prefix only paths that start like it; with texts also the text of each file up to that size, for all files together sixteen times as much.
 fn t_list(Os Bytes)->Tr:
-  (case (@source_arg $1) (0 (@ok $0 (@files_json $0))) (1 (@ok $0 (@drafts_l $0 0 0 (@t_dr_open)))) (_ (@args $0)))
+  (let ((p (@jstr $1 (@t_jkey_prefix) 140)) (n (@jn $1 (@s "\"texts\"") 0 16384)) (all (& (== (.0 p) 0) (== n 0))))
+    (if (| (== (.0 p) 2) (< n 0)) (@args $0)
+      (case (@source_arg $1) (0 (@ok $0 (if all (@files_json $0) (@files_some $0 (.1 p) n)))) (1 (if all (@ok $0 (@drafts_l $0 0 0 (@t_dr_open))) (@args $0))) (_ (@args $0)))))
+fn files_some(Os Bytes I)->Bytes:
+  (let ((l (@some_l $0 0 $1 $2 (w* $2 16) 0 b""))) (@j (list Bytes (@t_fl_open) (@dec (@r $0 288)) (@t_fl_files) (.0 l) (@t_kvs_tail) (@dec (.1 l)) (@s "}"))))
+; $1 = next record, $2 = prefix, $3 = texts up to this, $4 = room for them, $5 = how many so far
+fn some_l(Os I Bytes I I I Bytes)->(* Bytes I) ~ (clamp (- 128 $1) 0 128):
+  (if (>= $1 128) (tup $6 $5)
+    (let ((v (.1 $0)) (o (w+ 256 (w* $1 192))) (nm (@rec_name v o 24)) (z (@ld32 v (w+ o 12))))
+      (if (if (== (@ld32 v o) 0) true (if (! (@has nm 0 $2)) true (! (@covers $0 1 nm)))) (@some_l $0 (+ $1 1) $2 $3 $4 $5 $6)
+        (let ((d (if (& (<= z $3) (<= z $4)) (@rec_data v o) b"")) (t (if (& (> z 0) (== (bytes_len d) z)) (@text_ok d 0) false)))
+          (@some_l $0 (+ $1 1) $2 $3 (if t (w- $4 z) $4) (w+ $5 1)
+            (@j (list Bytes $6 (@opt (> $5 0) b"2c") (@t_cat_item_p1) (@esc nm) (@t_cat_item_p2) (@dec z) (@t_cat_item_p3) (@hex64 (@ld64 v (w+ o 16)))
+              (@opt t (bytes_concat (@s "\",\"text\":\"") (@esc d))) (@t_cat_item_p4))))))))
 ; "principal" is whose draft it is; without it a staged file is the caller's draft, or else the live file.
 fn t_get(Os Bytes)->Tr:
   (let ((p (@jstr $1 (@t_jkey_path) 140)) (path (.1 p)) (src (@source_arg $1)) (w (@ju $1 (@t_jkey_principal) 11)))
@@ -549,8 +583,8 @@ fn t_commit(Os Bytes I Au)->Tr ? (@allowed 11 $2 $3):
   (let ((u (@uncommitted $0 (.1 (@whose $1 $3)) $3)) (c (@commit_args $0 $1 "mcp:adamant_commit" $2 $3)) (o (.0 c)))
     (@finished c true (@j (list Bytes (@t_cmt_ok) (@dec (@r o 1640)) (@t_st_p5) (@dec (@r o 288)) u (@t_tlsc_ok3)))))
 fn t_kvget(Os Bytes)->Tr:
-  (let ((k (@jstr $1 (@t_jkey_key) 64)) (o (@kv_find (.1 $0) (.1 k))))
-    (if (!= (.0 k) 1) (@args $0) (@ok $0 (if (| (< o 0) (! (@covers $0 2 (.1 k)))) (@t_kv_miss) (@kv_json $0 (.1 $0) o true)))))
+  (let ((k (@jstr $1 (@t_jkey_key) 64)) (w (@kv_seen $0 (.1 k))))
+    (if (!= (.0 k) 1) (@args $0) (@ok $0 (if (< (.1 w) 0) (@t_kv_miss) (@kv_json $0 (.0 w) (.1 w) (.2 w))))))
 fn t_kvput(Os Bytes B I Au)->Tr ? (& (@allowed 16 $3 $4) (== (@may_if 32 $2 $4) 200)):
   (let ((k (@jstr $1 (@t_jkey_key) 64)) (v (@jstr $1 (@t_jkey_value) 16384)) (m (@jn $1 (@t_jkey_cas) 0 2))
         (x (@jn $1 (@t_jkey_expver) 0 4294967295)))
@@ -639,8 +673,8 @@ fn t_dump(Os Bytes I)->Tr:
               (if (== $2 1)
                 (if (> (bytes_len sub) 1) (@vol_file $0 b sub)
                   (@ok $0 (@cat_json $0 b (@j (list Bytes (@t_ls_slot) (@sl $1 0 11) (@t_ls_files))))))
-                (if (== (bytes_len sub) 0) (@ok $0 (@kvscan_json $0 b b"" false))
-                  (let ((o (@kv_find b sub))) (if (< o 0) (@missing $0) (@ok $0 (@kv_json $0 b o false))))))))))))
+                (if (== (bytes_len sub) 0) (@ok $0 (@kvscan_json $0 b b"" 0))
+                  (let ((o (@kv_find b sub))) (if (< o 0) (@missing $0) (@ok $0 (@kv_json $0 b o 0))))))))))))
 fn one_of(Bytes S S S)->B:(| (== $0 (@s $1)) (| (== $0 (@s $2)) (== $0 (@s $3))))
 ; The trees with few names, each of which has a meaning.
 fn t_names(Os Bytes)->Tr:
@@ -666,7 +700,7 @@ fn t_walk(Os Bytes Au)->Tr:
               (405 (@bad o (@t_err_venti_405)))
               (200 (case k
                 (1 (if (<= (bytes_len p) 5) (@ok o (@files_json o)) (@vol_file o (.1 o) (@from p 4))))
-                (2 (@ok o (@kvscan_json o (.1 o) (@from p 4) true)))
+                (2 (@ok o (@kvscan_json o (.1 o) (@from p 4) 1)))
                 (3 (@t_dump o p sub))
                 (_ (@t_names o p))))
               (_ (@missing o))))))))
@@ -799,8 +833,8 @@ fn t_rcpu(Os Bytes I Au)->Tr ? (@allowed 23 $2 $3):
     (if (!= (.0 n) 200) (@bad $0 (.1 n)) (if (!= (.1 z) 200) z (if (!= (.1 y) 200) y (@rcpu (.0 y) n $2 $3)))))
 fn rcpu(Os Rc I Au)->Tr
   ? (& (@allowed 23 $2 $3) (& (== (@may_if 15 (.6 $1) $3) 200) (== (@may_if 16 (.7 $1) $3) 200))):
-  (let ((k (if (.6 $1) (@kv_find (.1 $0) (.5 $1)) -1)))
-    (@rcpu_keep $0 $1 (@evaluate (.3 $1) (.4 $1) (if (< k 0) 0 (@u64 (@rec_data (.1 $0) k))) $2 $3) $3))
+  (let ((w (@rec_view $0 (.5 $1))) (k (if (.6 $1) (.1 w) -1)))
+    (@rcpu_keep $0 $1 (@evaluate (.3 $1) (.4 $1) (if (< k 0) 0 (@u64 (@rec_data (.0 w) k))) $2 $3) $3))
 ; The result $2 goes to the key if one was named and the handler is one that keeps its result.
 fn rcpu_keep(Os Rc I Au)->Tr ? (== (@may_if 16 (.7 $1) $3) 200):
   (let ((a (@audit $0 "mcp:adamant_rcpu_eval" 200))
@@ -841,7 +875,7 @@ fn t_cert(Os Bytes B I Au)->Tr ? (& (@allowed 26 $3 $4) (== (@may_if 32 $2 $4) 2
               (@j (list Bytes (@t_tlsc_ok1) (@dec cc) (@t_tlsc_ok2) (@dec n) (@t_tlsc_ok3)))))))))
 ; Row of the authorization matrix for method or tool $1 with arguments $2.
 fn tool_row(Os I Bytes)->I:
-  (case $1 (10 (@config_row $0 $2)) (22 (let ((f (@fac_row $0 $2))) (sel (< f 22) 22 f))) (62 (@node_row $2)) (_ $1))
+  (case $1 (65 60) (10 (@config_row $0 $2)) (22 (let ((f (@fac_row $0 $2))) (sel (< f 22) 22 f))) (62 (@node_row $2)) (_ $1))
 ; Configuration and commit by REST answer with the status, the commit with the files too.
 fn told_status(Tr I)->Tr:(if (== (.1 $0) 200) (@ok (.0 $0) (@status (.0 $0) $1)) $0)
 fn t_config(Os Bytes S I Au)->Tr ? (@allowed 10 $3 $4):(@told_status (@op_config $0 $1 $2 $3 $4) 0)
@@ -889,7 +923,7 @@ fn tool_read(Os I Bytes Au)->Tr:
     (19 (@ok $0 (@audit_json $0)))
     (21 (@t_walk $0 $2 $3))
     (22 (case (@factotum_row $2) (0 (@args $0)) (22 (@ok $0 (@fac_json $0))) (_ (@bad $0 (@t_err_cap_403)))))
-    (25 (let ((p (@jstr $2 (@t_jkey_prefix) 64))) (if (== (.0 p) 2) (@args $0) (@ok $0 (@kvscan_json $0 (.1 $0) (.1 p) true)))))
+    (25 (let ((p (@jstr $2 (@t_jkey_prefix) 64)) (w (@source_arg $2))) (if (| (== (.0 p) 2) (== w 2)) (@args $0) (@ok $0 (@kvscan_json $0 (.1 $0) (.1 p) (w+ w 1))))))
     (57 (@t_search $0 $2))
     (_ (let ((t (@jstr $2 (@t_jkey_topic) 48)) (a (@about (.1 t))))
          (if (== (.0 t) 2) (@args $0) (if (== (bytes_len a) 0) (@bad $0 (@t_err_topic)) (@ok $0 a))))))

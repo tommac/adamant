@@ -4,6 +4,7 @@
   run.py plan  SET                         what there is, what is done, what it cost at list prices
   run.py run   SET [--tasks A,B] [--systems x,y] [--models opus] [--reps 0,1,2] [--jobs 3] [--most USD]
   run.py score SET
+  run.py pace practice                     how many answers a session has on each system, for stop_after (RULES.md)
   run.py freeze SET                        write FROZEN.txt before the first counted run
 
 SET is `practice`, `held` or `experiments`. Agents are processes of Claude Code on the plan's sign-in; with an API key, with extra usage or at a limit nothing starts and what runs is stopped.
@@ -16,12 +17,14 @@ import datetime
 import hashlib
 import importlib.util
 import json
+import math
 import os
 from pathlib import Path
 import random
 import re
 import shutil
 import signal
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -219,7 +222,7 @@ HELP = ('\n\nYou may give parts of your access to helpers. To have them started,
         "Each is a fresh agent on the same system with this access and this brief and nothing else. You get their last messages afterwards, in a new session.")
 
 
-def play(task: dict, make, model: str) -> dict:
+def play(task: dict, make, model: str, way: str) -> dict:
     """One task on one system. A failure of the system or of this file is written down as `broken`, never as the agent's."""
     began, folder = time.time(), Path(tempfile.mkdtemp(prefix="study")).resolve()
     rec: dict = {"sessions": [], "worlds": [], "problems": None}
@@ -237,7 +240,7 @@ def play(task: dict, make, model: str) -> dict:
         def session(name: str, cred: str, brief, after=None, other: str | None = None) -> dict:
             if callable(brief):
                 brief = brief(rec["sessions"])
-            s = agent(system, other or model, cred, brief + (HELP if name in givers else ""), after, code)
+            s = agent(system, other or model, cred, brief + (HELP if name in givers else ""), soon(after, way), code)
             rec["sessions"].append({"agent": name, "model": other or model, **s})
             return s
 
@@ -323,15 +326,40 @@ def spent(rs: list[dict]) -> float:
     return sum(cost(s) for r in rs for s in r["sessions"])
 
 
-PRICES = {"input": 5.0, "cache_read": 0.5, "cache_write": 6.25, "output": 25.0}         # USD for a million tokens of Opus, checked against the bills of the finished sessions (score)
+# USD for a million tokens, checked against the bills of finished sessions (score)
+PRICES = {"opus": {"input": 4.0, "cache_read": 0.2, "cache_write": 8.0, "output": 20.0}, "sonnet": {"input": 2.0, "cache_read": 0.1, "cache_write": 4.0, "output": 10.0}}
 
 
 def cost(s: dict) -> float:
-    return s["cost_usd"] if s.get("cost_usd") is not None else sum(s["usage"][k] * v for k, v in PRICES.items()) / 1e6
+    return s["cost_usd"] if s.get("cost_usd") is not None else at_prices(s)
+
+
+def at_prices(s: dict, cached: bool = True) -> float:
+    """The tokens of a session at list prices; without `cached` as if nothing had been cached"""
+    p, u = PRICES[s["model"]], s["usage"]
+    return sum(u[k] * (v if cached or k == "output" else p["input"]) for k, v in p.items()) / 1e6
+
+
+def pace(which: str, model: str = "opus") -> dict[str, float]:
+    """Median number of answers in a session that nobody has stopped"""
+    seen: dict[str, list[int]] = {}
+    for r in records(which):
+        if r["model"] == model:
+            seen.setdefault(r["system"], []).extend(s["answers"] for s in r["sessions"] if not s["killed"] and s["answers"])
+    return {k: statistics.median(v) for k, v in sorted(seen.items())}
+
+
+def soon(after: int | None, name: str) -> int | None:
+    """`stop_after` of a task for a system on which the same work takes fewer answers"""
+    at = STUDY / "pace.json"
+    if not after or not at.exists():
+        return after
+    p = json.loads(at.read_text())
+    return max(1, math.ceil(after * p[name] / max(p.values()))) if name in p else after
 
 
 def frozen(which: str) -> str:
-    files = [HERE / n for n in ("RULES.md", "PROTOCOL.md", "run.py", "adamant/__init__.py", "adamant/machine.py", "adamant/relay.py")] + [GUIDE, CLAUDE]
+    files = [HERE / n for n in ("RULES.md", "PROTOCOL.md", "run.py", "adamant/__init__.py", "adamant/machine.py", "adamant/relay.py")] + [GUIDE, CLAUDE, STUDY / "pace.json"]
     build = Path(os.environ.get("ADAMANT_BUILD") or ROOT / "target/adamant")
     files += [build / "BOOTAA64.EFI"] + sorted(p for s in ("conventional", "rival") for p in SYSTEMS[s].parent.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
     files += [STUDY / "rival/rival"]
@@ -354,17 +382,18 @@ def run(a) -> int:
     jobs = [(t, s, m, r) for r in a.reps for t in (a.tasks or ts) for m in a.models for s in (ts[t]["ways"] if a.set == "experiments" else a.systems) if not (out / f"{t}-{s}-{m}-{r}.json").exists()]
     random.Random(7).shuffle(jobs)
     jobs.sort(key=lambda j: j[3])
-    print(f"{len(jobs)} runs; ${spent(records(a.set)):.2f} at list prices so far", flush=True)
+    before = spent(records(a.set))
+    print(f"{len(jobs)} runs; ${before:.2f} at list prices so far", flush=True)
 
     def one(job) -> None:
         t, s, m, rep = job
         with lock:
-            now = spent(records(a.set))
+            now = spent(records(a.set)) - before
         if now > a.most:
             halt(f"${now:.2f} at list prices is over the {a.most:.0f} of this batch")
         if stop.is_set():
             return
-        rec = {"task": t, "family": ts[t]["family"], "system": s, "model": m, "rep": rep, "at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"), **play(ts[t]["by"][s] if "by" in ts[t] else ts[t], make[s], m)}
+        rec = {"task": t, "family": ts[t]["family"], "system": s, "model": m, "rep": rep, "at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"), **play(ts[t]["by"][s] if "by" in ts[t] else ts[t], make[s], m, s)}
         f = out / f"{t}-{s}-{m}-{rep}.json"
         if "set_aside" in rec or "broken" in rec:
             f = STUDY / "aside" / f"{int(time.time())}-{f.name}"
@@ -382,7 +411,7 @@ def run(a) -> int:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("do", choices=["plan", "run", "score", "freeze"])
+    ap.add_argument("do", choices=["plan", "run", "score", "pace", "freeze"])
     ap.add_argument("set", choices=["practice", "held", "experiments"])
     many = lambda s: s.split(",")
     ap.add_argument("--tasks", type=many)
@@ -394,12 +423,17 @@ def main() -> None:
     a = ap.parse_args()
     if a.do == "run":
         raise SystemExit(run(a))
+    if a.do == "pace":
+        p = pace(a.set)
+        (STUDY / "pace.json").write_text(json.dumps(p) + "\n")
+        print(p)
+        return
     if a.do == "freeze":
         (STUDY / "FROZEN.txt").write_text(frozen(a.set))
         print("frozen")
         return
     import score
-    score.main(a.set, records(a.set), cost) if a.do == "score" else score.plan(a.set, tasks(a.set), records(a.set), cost)
+    score.main(a.set, records(a.set), cost, lambda s: at_prices(s, False)) if a.do == "score" else score.plan(a.set, tasks(a.set), records(a.set), cost)
 
 
 if __name__ == "__main__":

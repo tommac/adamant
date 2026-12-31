@@ -72,7 +72,7 @@ Each line below is something they needed and did not have, with what the system 
 
 | Need | Before | Now |
 | :--- | :--- | :--- |
-| Work beside others without doing damage | One staging area for all. A commit published the unfinished work of others, a rollback destroyed it. | Drafts belong to their author; a commit publishes the caller's only and notices a change made meanwhile. |
+| Work beside others without doing damage | One staging area for all. A commit published the unfinished work of others, a rollback destroyed it. | Drafts of files and records belong to their author; a commit publishes the caller's only and notices a change made meanwhile. |
 | Know what it may do | Rights and expiry were invisible to the holder of a seal. | `you` in the status, and the `instructions` at the start. |
 | Pass on less than it has | Whole trees only. | A seal for one path. |
 | See what is there | One agent guessed about 2,240 file names. | `/` and every tree can be listed. |
@@ -87,12 +87,12 @@ draft and the published file, and an audit log that can be asked for a part.
 
 ---
 
-## 3. Physical 211 MiB Bare-Metal Workspace & 4-Level `W^X` MMU Layout
+## 3. Physical 127 MiB Bare-Metal Workspace & 4-Level `W^X` MMU Layout
 
 The first instructions of the image check the exception level and that the
 firmware's MMU is on; otherwise it stops before it calls the firmware. An image
 entered at EL2 continues at EL1 on tables of its own. At boot,
-`hal/arm64/boot.S` allocates a 211 MiB workspace, terminates UEFI via
+`hal/arm64/boot.S` allocates a 127 MiB workspace, terminates UEFI via
 `ExitBootServices`, self-reassembles the BAIFAI kernel twice in RAM
 (`Gen1 -> Gen2`, requiring 100% byte identity with the reference image), and
 constructs 4-level 48-bit ARMv8 page tables (`L0 -> L1 -> L2 -> L3`, 4 KiB
@@ -111,9 +111,9 @@ flowchart TD
     PT["WS + 0x0100000 .. 0x0200000 (1 MiB)<br/>Page Tables: RO+NX Once They Are in Force"]
     EL0["WS + 0x0200000 .. 0x0240000 (256 KiB)<br/>EL0: 8 KiB for the Self-Test, 4 KiB Stack, the Checked Policy Code for the Program: RO+X at EL0 Only, Unmapped Pages Between"]
     NET["WS + 0x0240000 .. 0x0A00000<br/>Scratch, TCP Receive Buffers, TLS Sessions, One Response: RW+NX"]
-    TX["WS + 0x0A00000 .. 0x4A00000<br/>16 TCP Transmit Buffers, 4 MiB Each: RW+NX"]
-    PSTK["WS + 0x4A10000 .. 0x5210000 (8 MiB)<br/>The Program's Stack at EL0: RW+NX, Unmapped Memory on Both Sides"]
-    ARENA["WS + 0x5300000 .. 0xD300000 (128 MiB)<br/>The Program's Memory at EL0: Volume, Snapshots, Drafts, Tasks: RW+NX"]
+    TX["WS + 0x0A00000 .. 0x2400000<br/>16 TCP Transmit Buffers of 128 KiB, 6 of 4 MiB for Long Answers: RW+NX"]
+    PSTK["WS + 0x2410000 .. 0x2610000 (2 MiB)<br/>The Program's Stack at EL0: RW+NX, Unmapped Memory on Both Sides"]
+    ARENA["WS + 0x2700000 .. 0x7F00000 (88 MiB)<br/>The Program's Memory at EL0: Volume, Snapshots, Drafts, Tasks: RW+NX"]
 
     EFI --> G0 --> STK --> GEN1 --> GEN2 --> CTL --> DMA --> PT --> EL0 --> NET --> TX --> PSTK --> ARENA
 ```
@@ -138,7 +138,10 @@ A commit goes to the older of two areas, is flushed, read back and compared.
 The volume is structurally checked before every use and before every commit.
 
 
-Changed files wait in a bank of their own, in the program's memory, with their author and the ETag of the file they replace.
+An answer of up to 128 KiB goes through the buffer of its connection. A longer one borrows one of six; when all are taken, the caller gets
+`503` with a text that says that the call was carried out.
+
+Changed files and records wait in a bank of their own, in the program's memory, with their author and the version that they replace.
 A commit takes the live volume, puts the caller's drafts into it and writes the result. `wasm/hal.bfc` does the bookkeeping;
 `draft_publish_ok` and `draft_quota_ok` in `fs/merkle_cow.bfc` decide.
 

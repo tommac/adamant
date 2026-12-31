@@ -200,8 +200,9 @@ def test_d04_a_volume_without_room_publishes_nothing():
 
 
 def test_d05_only_who_may_administer_the_site_decides_about_the_drafts_of_others():
-    m, mine, other = two()
-    keeper = m.seal(NS_WEB, RWC | ADMIN)
+    m, mine, other = two(NS_WEB | NS_KV)
+    keeper = m.seal(NS_WEB | NS_KV, RWC | ADMIN)
+    half = m.seal(NS_WEB, RWC | ADMIN)
     put(m, other, "/a.txt", "a")
     put(m, other, "/b.txt", "b")
     before = m.digest()
@@ -209,6 +210,7 @@ def test_d05_only_who_may_administer_the_site_decides_about_the_drafts_of_others
         check(m.mcp("rollback", args, token=mine).status == 403, f"rollback {args}")
         check(m.http("POST", "/_adamant/rollback", args, token=mine)[0] == 403, f"REST rollback {args}")
     check(m.mcp("commit", {"principal": who(other)}, token=mine).status == 403 and m.http("POST", "/_adamant/commit", {"principal": who(other)}, token=mine)[0] == 403, "commit")
+    check(m.mcp("commit", {"principal": who(other)}, token=half).status == 404 and m.mcp("rollback", {"principal": who(other)}, token=half).status == 404, "their drafts may be records too, which this seal does not reach")
     for args in ({"principal": "16"}, {"principal": -1}, {"principal": True}, {"principal": 1.5}):
         check(m.mcp("commit", args, token=keeper).status == 400 and m.mcp("rollback", args, token=keeper).status == 400, f"{args}")
     check(m.digest() == before, "a refused request changed something")
@@ -221,13 +223,13 @@ def test_d05_only_who_may_administer_the_site_decides_about_the_drafts_of_others
 def test_d06_a_restart_does_not_drop_the_work_of_others_silently():
     for commit in (False, True):
         m, mine, other = two(NS_WEB | NS_SYS)
-        power = m.seal(NS_SYS | NS_WEB, UPGRADE | COMMIT)
+        power = m.seal(NS_SYS | NS_WEB | NS_KV, UPGRADE | COMMIT)
         put(m, other, "/b.txt", "b")
         for token in (power, m.token):
             for name, r in (("mcp", m.mcp("system_power", {"action": "reboot", "commit": commit}, token=token).status),
                             ("rest", m.http("POST", "/_adamant/power", {"action": "reboot", "commit": commit}, token=token)[0])):
                 check(r == 409, f"{name}, commit={commit}: {r}")
-        check(m.mcp("system_power", {"action": "reboot", "commit": commit, "discard_drafts": True}, token=power).status == 403, "without ADMIN on /web")
+        check(m.mcp("system_power", {"action": "reboot", "commit": commit, "discard_drafts": True}, token=power).status == 403, "without ADMIN on /web and /kv")
         check(m.mcp("system_power", {"action": "reboot", "discard_drafts": 1}, token=m.token).status == 400, "discard_drafts is true or false")
         m.sim.step_os(2_000_000)
         check(not m.sim.psci_calls and len(drafts(m)) == 1, "it went down, or the draft is gone")
@@ -402,47 +404,130 @@ def test_s02_a_search_shows_what_its_caller_may_read():
 
 
 # --- whose record is not durable yet
-def test_k01_an_uncommitted_record_names_its_author():
+def test_k01_a_record_is_a_draft_until_its_author_commits():
+    """One agent never sees or publishes what another one has half finished, whichever way it was written."""
     m, mine, other = two(NS_WEB | NS_KV)
-    author = lambda k, t=None: ok(m.mcp("kv_get", {"key": k}, token=t or m.token)).get("uncommitted_by")
-    scan = lambda: {r["key"]: r.get("uncommitted_by") for r in ok(m.mcp("kv_scan", token=m.token))["tuples"]}
+    get = lambda k, t: ok(m.mcp("kv_get", {"key": k}, token=t))
+    seen = lambda k, t: (lambda d: (d["value"], d.get("uncommitted_by")) if d["found"] else None)(get(k, t))
+    scan = lambda t, **a: {r["key"]: r.get("uncommitted_by") for r in ok(m.mcp("kv_scan", a, token=t))["tuples"]}
     write = lambda k, t, v="1", **a: ok(m.mcp("kv_put", {"key": k, "value": v, **a}, token=t))
-    old = scan()
+    old = scan(m.token)
     check(set(old.values()) <= {None}, f"after a start: {old}")
     write("a", mine), write("b", other), write("c", m.token)
     check(m.http("PUT", "/_adamant/kv/d", b"1", token=other)[0] == 201 and m.acp(3, arg0=1, payload=b"e1", token=mine)[0] in (200, 201), "REST and ACP")
     want = {"a": who(mine), "b": who(other), "c": 1, "d": who(other), "e": who(mine)}
-    check({k: v for k, v in scan().items() if v} == want and {k: author(k) for k in want} == want and author("b", mine) == who(other), f"{scan()}")
-    check(json.loads(m.http("GET", "/_adamant/kv/b", token=mine)[2])["uncommitted_by"] == who(other), "over REST")
+    check(scan(m.token, source="staged") == want == scan(mine, source="staged"), "everybody sees that there are drafts, and whose")
+    for token in (mine, other, m.token):
+        n = who(token) if token != m.token else 1
+        own = {k: v for k, v in want.items() if v == n}
+        check(scan(token) == {**old, **own} and all((seen(k, token) is not None) == (k in own) for k in want), f"{n} sees {scan(token)}")
+        check(all((m.http("GET", f"/_adamant/kv/{k}", token=token)[0] == 200) == (k in own) and (m.acp(2, payload=k.encode(), token=token)[0] == 200) == (k in own) for k in want), f"{n}: over REST and ACP")
+        check({t["key"] for t in ok(m.mcp("ns_walk", {"path": "/kv"}, token=m.token))["tuples"]} == {*old, "c"}, "a walk")
     write("a", other, "2")
-    check(author("a") == who(other), "the last writer")
-    check(m.mcp("kv_put", {"key": "a", "value": "3", "cas_mode": 1, "expected_version": 77}, token=mine).status == 409 and author("a") == who(other), "a refused write")
+    check(seen("a", mine) == ("1", who(mine)) and seen("a", other) == ("2", who(other)) and seen("a", m.token) is None, "one key, two drafts")
+    check(m.mcp("kv_put", {"key": "a", "value": "3", "cas_mode": 1, "expected_version": 77}, token=mine).status == 409 and seen("a", mine) == ("1", who(mine)), "a refused write")
     disk_fails(m, True)
-    check(m.mcp("commit", token=mine).error and author("a") == who(other), "a commit that failed")
+    before = m.digest()
+    check(m.mcp("commit", token=mine).error and seen("a", mine) == ("1", who(mine)) and seen("a", m.token) is None, "a commit that failed")
     disk_fails(m, False)
-    put(m, mine, "/x.txt", "x")
-    put(m, mine, "/404.html", "x")
+    put(m, mine, "/x.txt", "x"), put(m, mine, "/404.html", "x"), put(m, other, "/y.txt", "y")
     ok(m.mcp("delete_file", {"path": "/index.html"}, token=mine))
-    put(m, other, "/y.txt", "y")
     r = ok(m.mcp("commit", token=mine))
-    check(r["published"] == 3 and sorted(r["files"]) == ["/404.html", "/index.html", "/x.txt"] and {x["key"]: x["principal"] for x in r["records"]} == {**want, "a": who(other)}, f"{r}")
-    check(set(scan().values()) == {None}, f"committed: {scan()}")
+    check(r["published"] == 3 and sorted(r["files"]) == ["/404.html", "/index.html", "/x.txt"] and {x["key"]: x["principal"] for x in r["records"]} == {"a": who(mine), "e": who(mine)}, f"{r}")
+    check(seen("a", m.token) == ("1", None) == seen("a", mine) and seen("a", other) == ("2", who(other)) and seen("b", m.token) is None and live(m, "/y.txt") is None, "exactly those of one agent")
     r = ok(m.mcp("commit", token=mine))
     check(r["published"] == 0 and r["files"] == [] and r["records"] == [], f"nothing to commit: {r}")
-    # a snapshot commits records, and says whose
-    write("a", mine, "4")
     r = ok(m.mcp("snapshot_create", token=m.token))
-    check(r["records"] == [{"key": "a", "principal": who(mine)}] and "files" not in r and author("a") is None, f"{r}")
-    check(ok(m.mcp("ns_walk", {"path": "/dump/0/kv/a"}, token=m.token)).get("value") == "4", "in the snapshot")
-    write("a", mine, "5")
-    check("uncommitted_by" not in json.dumps(ok(m.mcp("ns_walk", {"path": "/dump/0/kv"}, token=m.token))) and ok(m.mcp("ns_walk", {"path": "/kv/a"}, token=m.token))["tuples"][0]["uncommitted_by"] == who(mine), "only live records")
+    check(r.get("records", []) == [] and seen("c", m.token) == ("1", 1), f"a snapshot leaves drafts alone: {r}")
+    walk = lambda p: ok(m.mcp("ns_walk", {"path": p}, token=m.token))
+    check(walk("/dump/0/kv/a").get("value") == "1" and {t["key"] for t in walk("/dump/0/kv")["tuples"]} == {*old, "a", "e"}, "nor does it contain any")
+    write("a", mine, "5", commit=True)
     ok(m.mcp("snapshot_restore", {"slot": 0}, token=m.token))
-    check(set(scan().values()) == {None}, "after a restore")
-    write("f", mine, "6", commit=True)
-    check(author("f") is None, "with the commit flag")
-    write("f", mine, "7")
+    check(seen("a", m.token) == ("1", None) and seen("a", other) == ("2", who(other)), "after a restore")
+    write("f", mine, "6", commit=True), write("f", mine, "7")
+    check(seen("f", mine) == ("7", who(mine)) and seen("f", other) == ("6", None), "a change of one's own")
     m.reboot()
-    check(ok(m.mcp("kv_get", {"key": "f"}, token=m.token)) .get("uncommitted_by") is None and ok(m.mcp("kv_get", {"key": "f"}, token=m.token))["value"] == "6", "after a restart")
+    check(seen("f", mine) == ("6", None) and scan(m.token, source="staged") == {}, "after a restart")
+
+
+def test_k03_a_commit_never_overwrites_a_record_its_author_has_not_seen():
+    m, mine, other = two(NS_WEB | NS_KV)
+    write = lambda k, t, v, **a: m.mcp("kv_put", {"key": k, "value": v, **a}, token=t)
+    value = lambda k, t=None: ok(m.mcp("kv_get", {"key": k}, token=t or m.token)).get("value")
+    conflict = lambda: {r["key"]: r["conflict"] for r in ok(m.mcp("kv_scan", {"source": "staged"}, token=m.token))["tuples"]}
+    ok(write("stock", m.token, "10", commit=True))
+    ok(write("stock", mine, "9")), ok(write("note", mine, "one sold")), put(m, mine, "/shop.html", "9 left")
+    ok(write("stock", other, "8", commit=True))
+    check(conflict() == {"stock": True, "note": False}, f"{conflict()}")
+    before = m.digest()
+    r = m.mcp("commit", token=mine)
+    check(r.status == 409 and r.data["error"] == "draft_conflict" and r.data["key"] == "stock" and "path" not in r.data, f"{r}")
+    check(m.digest() == before and value("stock") == "8" and value("note") is None and live(m, "/shop.html") is None and value("stock", mine) == "9", "all of it or nothing")
+    check(m.mcp("rollback", {"key": "stock", "path": "/shop.html"}, token=mine).status == 400 and m.mcp("rollback", {"key": "none"}, token=mine).status == 404, "one of the two, and one that is there")
+    check(ok(m.mcp("rollback", {"key": "stock"}, token=mine))["dropped"] == 1 and value("stock", mine) == "8" and value("note", mine) == "one sold", "only that one is dropped")
+    ok(write("stock", mine, "7"))
+    r = ok(m.mcp("commit", token=mine))
+    check(value("stock") == "7" and value("note") == "one sold" and live(m, "/shop.html") == b"9 left" and r["published"] == 1, f"after reading it again: {r}")
+    # the same value is no conflict; a version that was read is one that has to hold
+    ok(write("stock", mine, "6")), ok(write("stock", other, "6", commit=True))
+    check(conflict() == {"stock": False} and not m.mcp("commit", token=mine).error, "both wanted the same")
+    v = ok(m.mcp("kv_get", {"key": "stock"}, token=mine))["version"]
+    ok(write("stock", other, "5", commit=True))
+    r = write("stock", mine, "5", cas_mode=1, expected_version=v)
+    check(r.status == 409 and value("stock", mine) == "5", f"an old version: {r}")
+    check(write("new", mine, "1", cas_mode=2).status in (200, 201) and write("new", mine, "2", cas_mode=2).error and write("new", other, "2", cas_mode=2).status in (200, 201), "only if there is none: one's own draft counts, that of others does not")
+    ok(m.mcp("commit", token=other))
+    check(m.mcp("commit", token=mine).status == 409 and value("new") == "2", "whoever commits first")
+    ok(m.mcp("rollback", token=mine))
+    check(m.mcp("commit", token=mine).data["published"] == 0, "nothing is left")
+
+
+def test_k04_a_version_names_one_value():
+    """Whatever is dropped, replaced or restarted: a version that a reader has seen never stands for another value."""
+    m, mine, other = two(NS_KV)
+    rng, seen = random.Random(11), {}
+    def look(t):
+        for r in ok(m.mcp("kv_scan", token=t))["tuples"]:
+            if r["key"] in "ab":
+                check(seen.setdefault((r["key"], r["version"]), r["value"]) == r["value"], f"{r}: version {r['version']} was {seen[r['key'], r['version']]}")
+    for n in range(150):
+        t = rng.choice([mine, other])
+        what = rng.random()
+        if what < 0.55:
+            ok(m.mcp("kv_put", {"key": rng.choice("ab"), "value": str(n)}, token=t))
+        elif what < 0.75:
+            m.mcp("rollback", {"key": rng.choice("ab")} if rng.random() < 0.5 else {}, token=t)
+        elif what < 0.97:
+            if m.mcp("commit", token=t).status == 409:
+                ok(m.mcp("rollback", token=t))
+        else:
+            m.reboot()
+        look(mine), look(other)
+    check(len(seen) > 40, f"only {len(seen)} versions")
+
+
+def test_k05_one_agent_cannot_take_the_room_of_the_others():
+    m, mine, other = two(NS_KV)
+    n = 0
+    while not (r := m.mcp("kv_put", {"key": f"m{n}", "value": "x"}, token=mine)).error:
+        n += 1
+        check(n <= 32, "more than half of the places")
+    check(n == 32 and r.status == 507, f"after {n}: {r}")
+    check(not m.mcp("kv_put", {"key": "m3", "value": "y"}, token=mine).error, "one of their own can still change")
+    check(not m.mcp("kv_put", {"key": "o", "value": "x"}, token=other).error and not m.mcp("kv_put", {"key": "p", "value": "x"}, token=m.token).error, "there is room for others")
+    check(not m.mcp("commit", token=mine).error, "and they can be published")
+
+
+def test_k06_who_writes_records_only_can_drop_them():
+    m = prepare()
+    keys = m.seal(NS_KV, RWC)
+    ok(m.mcp("kv_put", {"key": "q", "value": "1"}, token=keys)), put(m, m.token, "/q.txt", "of the owner")
+    check(m.mcp("rollback", {"path": "/q.txt"}, token=keys).status == 404 and m.mcp("rollback", {"key": "z"}, token=keys).status == 404, "nothing of theirs")
+    check(ok(m.mcp("rollback", {"key": "q"}, token=keys))["dropped"] == 1 and not ok(m.mcp("kv_get", {"key": "q"}, token=keys))["found"] and len(drafts(m)) == 1, "their own")
+    one = limited(m, "/kv/area/", RWC)
+    ok(m.mcp("kv_put", {"key": "area/x", "value": "1"}, token=one)), ok(m.mcp("kv_put", {"key": "far", "value": "1"}, token=keys))
+    check([t["key"] for t in ok(m.mcp("kv_scan", {"source": "staged"}, token=one))["tuples"]] == ["area/x"], "a seal for one path sees no other drafts")
+    check(ok(m.mcp("rollback", token=one))["dropped"] == 1 and ok(m.mcp("kv_get", {"key": "far"}, token=keys))["found"], "and drops no others")
 
 
 def test_k02_a_commit_names_only_what_its_caller_may_read():
@@ -572,6 +657,7 @@ def test_p03_the_rule_for_names():
     names = ["a", "ab", "a/b", "a/", "ab/c", "b", "a*", "a/bc", "a-1", "A"]
     for n in names:
         ok(m.mcp("kv_put", {"key": n, "value": "1"}, token=m.token))
+    ok(m.mcp("commit", token=m.token))
     keys = [t["key"] for t in ok(m.mcp("kv_scan", token=m.token))["tuples"]]
     bad = []
     for limit in ("/kv/", "/kv/*", "/kv/a", "/kv/a/", "/kv/a*", "/kv/a/*", "/kv/ab", "/kv/a**", "/kv//", "/kv/a/b", "/kv/A*"):

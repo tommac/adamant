@@ -19,6 +19,8 @@
 ; links a changed one is checked again.
 ; ============================================================================
 fn jobs(Os)->Bytes:(.12 $0)
+; The task at the root of principal $1; the owner is their own
+fn root_of(Os I)->I:(if (< $1 16) 1 (@lin_of $0 $1 16))
 fn wjobs(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0) (.8 $0) (.9 $0) (.10 $0) (.11 $0) $1)
 
 ; --- questions and answers ----------------------------------------------------------------------------
@@ -111,7 +113,7 @@ fn spec_of(Bytes)->Bytes:(let ((c (@jobj $0 (@s "\"code\"")))) (if (== (.0 c) 1)
 fn spec_name(Bytes)->Bytes:(.1 (@jstr $0 (@s "\"module\"") 32))
 fn spec_whole(Bytes)->B:(== (.0 (@jstr $0 (@s "\"must\"") 49152)) 1)
 fn spec_ms(Bytes)->I:(@jn $0 (@s "\"ms\"") 10000 60000)
-fn spec_steps(Bytes)->I:(@jn $0 (@s "\"steps\"") 1000000 100000000)
+fn spec_steps(Bytes)->I:(@jn $0 (@s "\"steps\"") 20000000 100000000)
 ; Can this be one? With nothing but its module it means the one on record.
 fn spec_ok(Bytes)->B:
   (if (| (> (bytes_len $0) 65536) (! (@only_has $0 "{\"module\":0,\"must\":0,\"open\":0,\"cases\":0,\"hidden\":0,\"steps\":0,\"ms\":0}"))) false
@@ -210,7 +212,7 @@ fn code_walk(Os Os I [Bytes] I Cs)->Cs ~ (clamp (- (list_len $3) $4) 0 461168601
     (let ((n (@nth $3 $4)) (sp (@spec_for $0 $2 n)) (src (@code_in (.1 $1) n ".bfc")) (own (== n (@spec_name (@spec_of (@goal_of $0 $2))))))
       (if (== (bytes_len src) 0) (@cs_no $5 n (@s "\"stage\":\"source\",\"why\":{\"message\":\"the branch has no such file in /code/\"}"))
         (if (if (== (bytes_len sp) 0) true (! (@spec_free $0 $2 sp))) (@cs_no $5 n (@s "\"stage\":\"requirement\",\"why\":{\"message\":\"there is none on record, or only the owner can change it: a module that was accepted keeps its requirement, and 32 modules can be on record\"}"))
-          (let ((t (@check_task $0 $1 (.2 $5) sp src own)) (ms (@spec_ms sp)) (k (@job_at (.12 $0) (@job_key (@lin_of $0 $2 16) ms 0 t) 0)))
+          (let ((t (@check_task $0 $1 (.2 $5) sp src own)) (ms (@spec_ms sp)) (k (@job_at (.12 $0) (@job_key (@root_of $0 $2) ms 0 t) 0)))
             (if (if (< k 0) true (!= (@ld64 (.12 $0) (w+ k 8)) 3)) (tup 3 (.1 $5) (.2 $5) t ms n)
               (let ((x (@job_text (.12 $0) k)) (rep (@ans_file x "report")) (m (@ans_file x "module")))
                 (if (== (bytes_len rep) 0) (@cs_no $5 n (@j (list Bytes (@s "\"stage\":\"workbench\",\"why\":") (@ans_no x))))
@@ -223,7 +225,7 @@ fn code_state(Os I Au)->Cs ? (@tends $0 $1 $2):
 ; Have the workbench look at what is still open: 200 there is nothing, or what job_ask says
 fn code_ask(Os I Au)->(* Os I) ? (@tends $0 $1 $2):
   (let ((c (@code_state $0 $1 $2)))
-    (if (| (!= (.0 c) 3) (! (@has_bench))) (tup $0 200) (let ((a (@job_ask $0 (@lin_of $0 $1 16) (.3 c) (.4 c) 0 (bytes_concat (@s "check ") (.5 c)) $2))) (tup (.0 a) (.1 a)))))
+    (if (| (!= (.0 c) 3) (! (@has_bench))) (tup $0 200) (let ((a (@job_ask $0 (@root_of $0 $1) (.3 c) (.4 c) 0 (bytes_concat (@s "check ") (.5 c)) $2))) (tup (.0 a) (.1 a)))))
 ; The compiled modules $0 as changes of the volume, and as records. $1 = next
 fn code_items([Bytes] I Bytes)->Bytes ~ (clamp (- (list_len $0) $1) 0 4611686018427387904):
   (if (>= $1 (list_len $0)) $2 (@code_items $0 (+ $1 2) (bytes_concat $2 (@it_new 1 0 (@code_path (@nth $0 $1) ".bf") (@nth $0 (+ $1 1)) 0 (@zeros 32)))))
@@ -238,6 +240,10 @@ fn code_recs(Os Bytes I [Bytes] I I Bytes)->Bytes ~ (clamp (- (list_len $3) $4) 
 fn code_view(Os Au)->Os:(if (if (< (.2 $1) 16) false (@tends $0 (.2 $1) $1)) (@desk $0 (.2 $1) $1) $0)
 ; Content of site file $1 as the caller of $0 may see it, or empty
 fn code_seen(Os Bytes)->Bytes:(let ((i (@seen_at $0 1 $1 (@asker $0)))) (if (< i 0) b"" (@rec_data (.1 $0) i)))
+; The same, but the draft of the caller first, if there is one
+fn code_mine(Os Bytes)->Bytes:
+  (if (< (@draft $0 (@r $0 976) $1) 0) (@code_seen $0 $1)
+    (let ((v (@draft_view $0 $1)) (a (@asker $0))) (if (| (< (.1 v) 0) (! (if (== (@may 7 a) 200) (@reaches a 1 $1) false))) b"" (@rec_data (.0 v) (.1 v)))))
 ; The sources that the caller of $0 may read: with $1 those below /code/src/, which stand for sources of the image, else the modules in /code/. $2 = next
 fn code_srcs(Os B I Bytes)->Bytes ~ (clamp (- 128 $2) 0 128):
   (if (>= $2 128) $3
@@ -261,14 +267,14 @@ fn q_find(Os Bytes Bytes)->Cq:
 ; op check: does "source", or the file in /code/, do what "code" asks for, or the goal of the caller? $0 = the machine, $1 = what the caller sees
 fn q_check(Os Os Bytes Au)->Cq:
   (let ((c (@jobj $2 (@s "\"code\""))) (g (@spec_of (@goal_of $0 (.2 $3)))) (a (if (== (.0 c) 1) (.1 c) g)) (n (@spec_name a)) (sp (if (@spec_whole a) a (@spec_for $0 (.2 $3) n))) (x (@jstr $2 (@s "\"source\"") 65536))
-        (src (if (== (.0 x) 1) (.1 x) (@code_seen $1 (@code_path n ".bfc")))) (bad (if (== (.0 c) 1) (! (@spec_ok (.1 c))) false)))
+        (src (if (== (.0 x) 1) (.1 x) (@code_mine $1 (@code_path n ".bfc")))) (bad (if (== (.0 c) 1) (! (@spec_ok (.1 c))) false)))
     (if (| bad (| (== (.0 c) 2) (== (.0 x) 2))) (@cq_no 400)
       (if (| (== (bytes_len sp) 0) (== (bytes_len src) 0)) (@cq_no 404) (tup 200 (@check_task $0 $1 (@code_good $0 $1 $3) sp src true) (@spec_ms sp) 0 (bytes_concat (@s "check ") n)))))
 ; The modules that the branch of the caller has changed and that passed, name and bytes by turns
 fn code_good(Os Os Au)->[Bytes]:(if (if (@br_is $0 (.2 $2)) (& (@br_now $0 (.2 $2)) (@tends $0 (.2 $2) $2)) false) (.2 (@code_state $0 (.2 $2) $2)) (@names_0))
 ; op run: function "function" of module "module" on "arguments". The module is an accepted one, or one of the caller's branch that has passed.
 fn q_run(Os Os Bytes Au)->Cq:
-  (let ((n (@jstr $2 (@s "\"module\"") 32)) (f (@jstr $2 (@s "\"function\"") 64)) (st (@jn $2 (@s "\"steps\"") 1000000 100000000)) (ms (@jn $2 (@s "\"ms\"") 2000 60000)) (fn_ (if (== (.0 f) 1) (.1 f) (.1 n))))
+  (let ((n (@jstr $2 (@s "\"module\"") 32)) (f (@jstr $2 (@s "\"function\"") 64)) (st (@jn $2 (@s "\"steps\"") 20000000 100000000)) (ms (@jn $2 (@s "\"ms\"") 2000 60000)) (fn_ (if (== (.0 f) 1) (.1 f) (.1 n))))
     (if (| (| (!= (.0 n) 1) (! (@mod_ok (.1 n)))) (| (| (== (.0 f) 2) (== (@arr_at $2 "arguments") -2)) (| (< st 1) (< ms 1)))) (@cq_no 400)
       (let ((m (@code_run $0 $1 (.1 n) $3)))
         (if (== (bytes_len m) 0) (@cq_no 404) (tup 200 (@run_task m fn_ (@arr_text $2 "arguments") st) ms 0 (@j (list Bytes (@s "run ") (.1 n) b"2e" fn_)))))))
@@ -300,15 +306,50 @@ fn digests_l(Bytes I Bytes)->Bytes ~ (clamp (- (bytes_len $0) $1) 0 461168601842
 fn made_said(Bytes)->Bytes:
   (@j (list Bytes (@s "{\"ok\":true,\"same_as_running\":") (@tf (if (== (@made_sha $0 (@s "image") 0) (@made_sha $0 (@s "running") 0)) 1 0)) (@s ",\"made\":{") (@digests_l $0 0 b"") (@s "}}")))
 
+; op publish: the source of a module, given or drafted, goes into force together with what the workbench has compiled from it, in one commit with the other drafts of the
+; caller. It has to meet the requirement on record, or that of the caller's goal, and so do the modules that link it. The caller has to be able to write each file and to commit.
+fn t_publish(Os Bytes Au)->Tr:
+  (let ((n (@jstr $1 (@s "\"module\"") 32)) (x (@jstr $1 (@s "\"source\"") 65536)) (z (@az $0 8 $2)) (y (@az (.0 z) 11 $2)))
+    (if (| (!= (.0 n) 1) (| (! (@mod_ok (.1 n))) (== (.0 x) 2))) (@args $0)
+      (if (@br_is $0 (.2 $2)) (@flaw $0 409 "in_a_branch" (@named_task (.2 $2)) b"" b"" "never" "A branch publishes nothing by itself. Put the source into it, let adamant_task op check say that it passes, and whoever made your seal adopts it")
+        (if (!= (.1 z) 200) z (if (!= (.1 y) 200) y
+          (let ((d (if (== (.0 x) 1) (@pub_put (.0 y) (@code_path (.1 n) ".bfc") (.1 x) $2) (tup (.0 y) 200 b"" 0)))) (if (@is2xx (.1 d)) (@pub_walk (.0 y) (.0 d) (.1 n) $2) (@bad (.0 d) (.2 d)))))))))
+fn pub_put(Os Bytes Bytes Au)->Vr ? (== (@may 8 $3) 200):(@op_put $0 $1 $2 "code:publish" (tup 0 0) 8 $3)
+; The machine $0 as it is when the drafts of caller $1 are published, for looking at its files. No state that goes on
+fn pub_view(Os Au)->Os:(if (== (bytes_len (.2 $0)) 0) $0 (@wlive $0 (@vp_join (@dr_apply (@sl (.1 $0) 0 61696) (.1 $0) (.2 $0) (.2 $1)))))
+; What the workbench says of module $1 with those drafts, and of all that link it
+fn pub_state(Os Bytes Au)->Cs:
+  (let ((w (@pub_view $0 $2)) (v (.1 w)))
+    (@code_walk $0 w (.2 $2) (if (== (bytes_len v) 0) (@names_0) (@due_order v (@due_all v (@running $0) (list Bytes $1) (@acc_all (@paps $0) 0 (list_new Bytes)) 32) (list_new Bytes))) 0 (tup 0 b"" (@names_0) b"" 0 b"")))
+; $0 = the machine, $1 = the same with the source as a draft
+fn pub_walk(Os Os Bytes Au)->Tr ? (& (== (@may 8 $3) 200) (== (@may 11 $3) 200)):
+  (let ((c (@pub_state $1 $2 $3)))
+    (if (== (.0 c) 3) (let ((a (@job_ask $0 (@root_of $0 (.2 $3)) (.3 c) (.4 c) 0 (bytes_concat (@s "check ") (.5 c)) $3))) (@job_wait (.0 a) (.1 a)))
+      (if (== (.0 (@pub_state $1 $2 $3)) 1) (@pub_do $0 $1 $2 $3)
+        (tup $0 409 (@j (list Bytes (@s "{\"ok\":false,\"error\":\"checks_failed\",\"modules\":[") (.1 c) (@s "],\"hint\":\"Nothing was published or drafted\",\"status\":409}")))))))
+fn pub_do(Os Os Bytes Au)->Tr ? (& (& (== (@may 8 $3) 200) (== (@may 11 $3) 200)) (== (.0 (@pub_state $1 $2 $3)) 1)):
+  (let ((c (@pub_state $1 $2 $3)) (p (@pub_mods $1 (.2 c) 0 $3)))
+    (if (!= (.1 p) 200) (tup (@audit $0 "code:publish" (.1 p)) (.1 p) (.2 p))
+      (let ((u (@uncommitted (.0 p) (.2 $3) $3)) (t (@publish (.0 p) "code:publish" (.2 $3) 11 $3)))
+        (if (!= (.1 t) 200) (tup (@audit $0 "code:publish" (.1 t)) (.1 t) (.2 t))
+          (@pub_end (.0 t) (@code_recs $0 (.1 (@pub_view $1 $3)) (.2 $3) (.2 c) 0 (.2 $3) b"")
+            (@j (list Bytes (@s "{\"ok\":true,\"modules\":[") (.1 c) (@s "],\"generation\":") (@dec (@r (.0 t) 288)) u (@t_tlsc_ok3))))))))
+; The compiled modules $1, name and bytes by turns, as drafts of the caller. $2 = next
+fn pub_mods(Os [Bytes] I Au)->Tr ? (== (@may 8 $3) 200) ~ (clamp (- (list_len $1) $2) 0 4611686018427387904):
+  (if (>= $2 (list_len $1)) (tup $0 200 b"")
+    (let ((d (@pub_put $0 (@code_path (@nth $1 $2) ".bf") (@nth $1 (+ $2 1)) $3))) (if (@is2xx (.1 d)) (@pub_mods (.0 d) $1 (+ $2 2) $3) (tup (.0 d) (.1 d) (.2 d)))))
+; It is committed: from now on these are the accepted modules. $1 = the records about them
+fn pub_end(Os Bytes Bytes)->Tr:(let ((o (@wpaps $0 (@pap_fewer (@accs_put (@paps $0) $1 0))))) (@ok o (bytes_concat $2 (@done o true))))
 ; Tool 61. $2 = row
 fn t_code(Os Bytes I Au)->Tr ? (@allowed 61 $2 $3):
   (let ((op (@jstr $1 (@t_jkey_op) 24)) (m (.1 op)))
     (if (! (@has_bench)) (@no_bench $0)
       (if (!= (.0 op) 1) (@args $0)
+       (if (== m (@s "publish")) (@t_publish $0 $1 $3)
         (let ((w (@code_view $0 $3))
               (q (if (| (== m (@s "find")) (== m (@s "show"))) (@q_find w $1 m) (if (== m (@s "check")) (@q_check $0 w $1 $3) (if (== m (@s "run")) (@q_run $0 w $1 $3) (if (== m (@s "rebuild")) (@q_make w $1) (@cq_no 400)))))))
           (case (.0 q)
             (400 (@args $0))
             (404 (@flaw $0 404 (if (== m (@s "run")) "not_accepted" "nothing_to_check") (@s "module") b"" b"" "after_repair" "run takes a module that was accepted, or one of your branch that passed op check of adamant_task. check needs a requirement (code, or that of your goal) and a source (source, or the file /code/<module>.bfc)"))
-            (_ (let ((root (if (< (.2 $3) 16) 1 (@lin_of $0 (.2 $3) 16))) (a (@job_ask $0 root (.1 q) (.2 q) (.3 q) (.4 q) $3)))
-                 (if (== (.1 a) 3) (@ok (.0 a) (@code_said m (.2 a))) (@job_wait (.0 a) (.1 a))))))))))
+            (_ (let ((a (@job_ask $0 (@root_of $0 (.2 $3)) (.1 q) (.2 q) (.3 q) (.4 q) $3)))
+                 (if (== (.1 a) 3) (@ok (.0 a) (@code_said m (.2 a))) (@job_wait (.0 a) (.1 a)))))))))))

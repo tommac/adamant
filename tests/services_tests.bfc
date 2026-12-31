@@ -103,6 +103,9 @@ test authz_commit_covers_other_agents_changes:
       (assert (== (@authz_decide (@authz_row 11) web 774) 524691))
       ; a rollback drops the caller's own drafts, whatever others have not committed; it takes WRITE and not COMMIT
       (assert (== (@authz_decide (@authz_row 12) web 774) 200))
+      ; whoever may write only records has drafts of those
+      (assert (== (@authz_decide (@authz_row 12) (@cap_pack 2 9 2 1) 6) 200))
+      (assert (== (@authz_decide (@authz_row 12) (@cap_pack 511 9 252 1) 6) 393620))
       (assert (== (@authz_decide (@authz_row 32) web 774) 524691))
       (assert (== (@authz_decide (@authz_row 11) both 774) 200))
       (assert (== (@authz_decide (@authz_row 11) -1 773) 200))
@@ -242,10 +245,12 @@ test http_heads:
     (assert (== (@http_reply_fits 101 50 150) 0)))
 
 test drafts_of_others_need_admin:
-  (let ((agent (@cap_pack 11 9 1 1)) (keeper (@cap_pack 75 9 1 1)) (elsewhere (@cap_pack 511 9 254 1)))
+  (let ((agent (@cap_pack 11 9 3 1)) (keeper (@cap_pack 75 9 3 1)) (half (@cap_pack 511 9 1 1)) (elsewhere (@cap_pack 511 9 252 1)))
     (do
       (assert (== (@authz_decide (@authz_row 55) agent 6) 459155))
       (assert (== (@authz_decide (@authz_row 55) keeper 6) 200))
+      ; they may be records as well as files
+      (assert (== (@authz_decide (@authz_row 55) half 6) 393620))
       (assert (== (@authz_decide (@authz_row 55) elsewhere 6) 393620))
       (assert (== (@authz_decide (@authz_row 55) -1 5) 200))
       ; editing reads and writes
@@ -326,13 +331,14 @@ test a_seal_with_a_path_reaches_only_operations_that_compare_names:
       (assert (== (@authz_decide (@authz_row 9) web 6) 200))
       (assert (== (@authz_decide (@authz_row 39) web 6) 200))
       (assert (== (@authz_decide (@authz_row 12) web 6) 200))
+      (assert (== (@authz_decide (@authz_row 12) kv 6) 200))
       (assert (== (@authz_decide (@authz_row 15) kv 6) 200))
       (assert (== (@authz_decide (@authz_row 16) kv 6) 200))
       (assert (== (@authz_decide (@authz_row 25) kv 6) 200))
       (assert (== (@authz_decide (@authz_row 11) kv 518) 200))
       (assert (== (@authz_decide (@authz_row 11) web 518) 524691))
       ; the drafts of others, and every ACP operation
-      (assert (== (@authz_decide (@authz_row 55) web 6) 655763))
+      (assert (== (@authz_decide (@authz_row 55) (@cap_limit (@cap_pack 511 9 3 1)) 6) 655763))
       (assert (== (@authz_decide (@authz_row 56) web 6) 655763))
       (assert (== (@authz_decide (@authz_row 56) kv 6) 655763))
       ; the rows without the flag say so also when a word has more trees than a real one can have

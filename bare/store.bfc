@@ -53,7 +53,7 @@ fn st_stubs([Bytes] I)->[Bytes] eff(fs.read) ~ (clamp (- 10 $1) 0 10):
   (if (>= $1 10) $0 (let ((b (@st_stub $1))) (@st_stubs (list_push $0 (if (== b b"3f") (@zeros 256) b)) (+ $1 1))))
 ; State $0 without what is not needed in memory, from volume $1 of its list on
 fn st_slim(Os I)->Os ~ (clamp (- 10 $1) 0 10):
-  (if (>= $1 10) (if (== (@r $0 2264) 0) $0 (@w $0 2264 0))
+  (if (>= $1 10) (let ((o (if (== (@r $0 2264) 0) $0 (@w $0 2264 0)))) (if (== (@r o 328) 0) o (@w o 328 0)))
     (let ((b (@disk $0 $1)) (a (@r $0 96)) (keep (if (< $1 2) (| (== a 0) (== a (+ $1 1))) (<= (bytes_len b) 256))))
       (@st_slim (if (| keep (== (bytes_len b) 0)) $0 (@wdisk $0 $1 (if (< $1 2) b"" (@sl b 0 256)))) (+ $1 1))))
 ; State $0 with snapshot $1 as the disk has it. Whoever uses it checks its MAC first (snap_load).

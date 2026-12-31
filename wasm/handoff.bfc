@@ -190,7 +190,7 @@ fn wanted(I I)->Bytes:(@j (list Bytes (@s "{\"version\":") (@dec $0) (@s ",\"gen
 fn adopt_new(Os I I I I Au)->Tr ? (@allowed 11 $4 $5):
   (let ((at (@barred (@br_items $0 $1) 0 $0 $5)))
     (if (! (@adoptable $0 $1 $2 $3 $5)) (@adopt_why $0 $1 $2 $3 (@adopt_no $0 $1 $2 $3 $5))
-      (if (!= (band (@r $0 1000) 511) 0) (@flaw $0 409 "uncommitted_changes" (@s "this session") b"" b"" "after_repair" "There are records, services or settings that nobody has checked with the branch, and adopting would publish them too. adamant_commit them first, then have the branch rebased and checked again. In Parley adamant_rollback without path drops them; on a machine it drops drafts of files only")
+      (if (!= (band (@r $0 1000) 511) 0) (@flaw $0 409 "uncommitted_changes" (@s "this session") b"" b"" "after_repair" "There are services or settings that nobody has checked with the branch, and adopting would publish them too. adamant_commit them first, then have the branch rebased and checked again. In Parley adamant_rollback without path or key drops them")
         (if (!= at -1) (@flaw $0 403 "more_than_you_may_write" (@it_place (@br_items $0 $1) at) b"" b"" "never" "The branch changes a name that your own seal cannot write. Drop that change with op drop, or ask your maker to adopt")
           (let ((z (if (@tends $0 $1 $5) (@code_ask $0 $1 $5) (tup $0 200)))) (if (!= (.1 z) 200) (@job_wait (.0 z) (.1 z)) (if (if (@tends $0 $1 $5) (@meets $0 $1 $5) false) (@adopt_do $0 $1 $2 $3 $4 $5)
             (@flaw $0 409 "checks_failed" (@named_task $1) b"" b"" "after_repair" "op check shows which check failed, or how many inputs are not as the goal pins them. Nothing was published. The maker can replace the goal with op goal"))))))))
