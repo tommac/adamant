@@ -83,6 +83,22 @@ from the pinned BAIFAI compiler (`toolchain/rebuilt.bf`, whose SHA-256 is in
 | 37 | `BFC-LENGTH-MEASURE-097` | A recursion may be measured by a length that its guard makes smaller | Unsigned proposal. Observed: loops over the rest of a string count something that means nothing |
 | 37 | `BFC-TEST-MEMORY-098` | Each test of a module starts with the memory of the first | Unsigned proposal. Observed: the sum of all tests decided whether a run fits |
 | 37 | `BFC-VAIN-COLLECTING-099` | A run that only collects any more ends as out of memory | Unsigned proposal, done in Adamant's runtime. Observed: a job copied 54 GB in 1,136 collections and ended as out of time |
+| 38 | `BFC-WAIT-FOR-100` | A program states what it waits for as an expression, and the runtime looks again when a value in it has changed | Unsigned proposal. Observed: somebody else's message took the sign away that a job had ended, and the one that waited slept for eight seconds |
+| 38 | `BFC-OWNER-BY-STATE-101` | A shared record names the field that says whose it is, and the compiler puts the barriers | Unsigned proposal. Observed: two processors share the fields of a job by a comment and by care |
+
+## Iteration 38: the other processors work
+
+- **Each further processor runs one job at a time** (`metal/cores.bfc`), up to seven of them, in a block of memory with its own stack, state and page tables. The first one keeps the network, the program and the disk. PSCI starts them, a
+  call between processors wakes them, and none gets a job before its barriers around EL0, its timer and that call have worked. Three jobs of a second each took 1.02 s together while the machine answered calls. `test_cores` k01 to k10:
+  isolation between jobs, no secrets in the memory of the others, processors that refuse, stay silent, stand still or fail, 1, 2, 4 and 8 processors.
+- **The jobs ran side by side and the questions did not.** After all of these tests passed, the measurement of the task graph showed no gain: a request that waited for its job kept the program busy for up to 200 ms at a time, so the next question
+  only became a job after that. Now such a request rests where it is, everybody else is served, and it is asked again when a job has ended (`metal/tcp.bfc`, `rest.*`; `test_rest`). For a client this means one call and one answer, where it had been told
+  `working` before. `adamant_run` with a list asks for all of it at once.
+- **A lost wake-up, found by the same measurement.** The message that heard that a job had ended was often somebody else's. The one that waited was then asked again only when its eight seconds were over: a graph of empty leaves took 9.4 s, and 2.5 after the repair. The
+  tests that asked and waited in one place could not see it.
+- **The client measured itself, twice.** Its TLS in Python took 60 ms a connection, and its loop slept through 50 ms after each answer. A status call seemed to take 55 ms and takes 4.8. What is measured has to be compared with something known first.
+- **The choice of the place counted limits as if they were times.** With `where:"any"` the machine sent work to other machines although its own workbench would have been done sooner: 2.0 s for a graph that takes 0.6 s here. For each question that waited it reckoned with the most that this may take,
+  not with what the last one like it took. It does now, and the choice is as good as the best fixed place or better in all six cases (`test_rest::test_r09`).
 
 ## Iteration 37: held against the release before
 

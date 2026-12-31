@@ -405,6 +405,7 @@
     "test_rest::test_r06_a_wait_costs_what_one_call_costs",
     "test_rest::test_r07_the_program_stops_or_starts_again_while_somebody_waits",
     "test_rest::test_r08_without_other_processors_it_is_the_same",
+    "test_rest::test_r09_the_machine_chooses_by_what_questions_took",
     "test_services::test_h08_a_deployer_cannot_grant_what_it_lacks",
     "test_services::test_h08_a_result_that_cannot_be_stored_is_an_error",
     "test_services::test_h08_a_service_touches_its_key_only_as_far_as_it_was_granted",
