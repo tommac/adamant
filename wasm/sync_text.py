@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Generate tab.bfc, site.bfc, ../bare/site.bfc and two entries of text.bfc (`--check` only compares).
+"""Generate tab.bfc, site.bfc, ../bare/site.bfc and three entries of text.bfc (`--check` only compares).
 
 What an instance says about itself is in ../bare/text.bfc. Some of that is false in a browser: OVERRIDES has the
 differences, and tab.bfc is the result. The factory website is in tools/default_fs.py; ../bare/site.bfc has it as it is
 and site.bfc with SITE_OVERRIDES. text.bfc, which all builds share, is a source; this script checks that the digest
-in it is that of the service handlers, and takes adamant_do and adamant_look for its list of tools from catalog.bfc.
+in it is that of the service handlers, and takes adamant_do, adamant_look and adamant_kv_scan for its list of tools from catalog.bfc.
 """
 from __future__ import annotations
 
@@ -113,9 +113,9 @@ def site_module(override: bool = True) -> str:
 
 
 def shared_entries() -> str:
-    """text.bfc with adamant_do and adamant_look in its list of tools as catalog.bfc has them. The other entries there are those of version 1.2, on purpose."""
+    """text.bfc with these tools in its list as catalog.bfc has them. The other entries there are those of version 1.2, on purpose."""
     text, catalog = ((HERE / f).read_text(encoding="utf-8") for f in ("text.bfc", "catalog.bfc"))
-    for number, name in ((65, "adamant_do"), (66, "adamant_look")):
+    for number, name in ((25, "adamant_kv_scan"), (65, "adamant_do"), (66, "adamant_look")):
         entry = re.search(rf"^    \({number} \"(.*)\"\)?", catalog, re.M)[1].replace("'", '\\"')
         start = text.index('{\\"name\\":\\"' + name + '\\"')
         end = text.index('{\\"name\\":\\"', start + 1) - 1         # there is a tool behind each of them

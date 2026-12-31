@@ -677,7 +677,7 @@
       "id": "BFC-PRODUCT-EQUAL-079",
       "status": "unsigned_proposal",
       "implemented_in_signed_population": false,
-      "observation": "`fn cents(I)->I ? (& (>= $0 0) (<= $0 1000000)) ! (== $ret (* $0 100)):(* $0 100)` is not proven, although the promise is the body. With `! (>= $ret 0)` it is. So agents that write a module are pushed from an exact promise to an empty one. `(+ $0 $0)` and `(<= $ret $0)` for a tenth of `$0` fail in the same way, and the answer says `bounded_pass`, not which part is open.",
+      "observation": "`fn cents(I)->I ? (& (>= $0 0) (<= $0 1000000)) ! (== $ret (* $0 100)):(* $0 100)` is not proven, although the promise is the body. With `! (>= $ret 0)` it is. So agents that write a module are pushed from an exact promise to an empty one. `(+ $0 $0)` and `(<= $ret $0)` for a tenth of `$0` fail in the same way, and the answer says `bounded_pass`, not which part is open. On 2026-12-31 the same gap decided a controlled experiment (A1 in evolution/studies/interfaces/RESULTS.md): twelve agents out of twelve wrote a right function for the requirement `(<= $ret (* $0 $1))`, and none could have it accepted, at $0.57 to $1.00 each.",
       "proposal": "(1) A promise that the body itself, or a branch of it, makes true by being the same expression is proven without a search. (2) Products and quotients by a constant are linear terms for the prover. (3) The refusal says that no counterexample exists among those tried and which relation it can't express.",
       "acceptance_test": "The function above, `(+ $0 $0)` with `(== $ret (+ $0 $0))`, and `(/ (* $0 7) 100)` with `(<= $ret $0)` for `$0` from 0 to 1,000,000 are proven, and `(* $0 101)` with the first promise is refuted with a value."
     },

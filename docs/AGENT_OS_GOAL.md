@@ -1,6 +1,6 @@
 # Goal: tasks that answer for what they do
 
-*Set on 25 December 2026. Work in progress; the state of each milestone is below.*
+*Set on 25 December 2026. State of 31 December 2026: M1 to M4 run on the ARM64 image in a virtual machine. No release has them, and nothing here was measured on Graviton.*
 
 Adamant should answer three questions about every effect of an agent, and of every agent that it started:
 
@@ -21,11 +21,11 @@ branch that doubles an effect, or one restart that gives back spent budget refut
 
 | | Target | Acceptance test | State |
 |---|---|---|---|
-| **M1** | Lasting task identity, parentage, records of delegation, journal heads, roots only from outside | Random delegations and restarts keep the parentage and make no unauthorized root | Written and tested in Parley; its cost is not measured yet. The browser build has the same code, but its seals and journal end when the page is reloaded. The ARM64 image is open. |
-| **M2** | Conditions on arguments, revocation of one subtree, budgets with several dimensions | Changed arguments, old tokens, forks, retry storms and crashes are refused or bounded | Written and tested in Parley. The browser build has the same code. The ARM64 image is open. |
-| **M3** | Effects outside as signed orders with a number, a key of the caller, receipts, and a state for "outcome unknown" | A crash around the submission never repeats an effect silently and never claims a rollback that did not happen | Written and tested in Parley. The browser build refuses orders, because it would forget them. The ARM64 image is open. |
-| **M4** | Branches of files and records that can be tried before a maker adopts or drops them. The report also asks for process and model state; the machine runs no model and has none | Of three branches one is adopted, the others leave only what they spent and their journal; branches share neither authority nor budget. One branch breaks a page, and a record that a service needs: both fail when they are tried in it, while every request outside it gets the published bytes and records, during the trial and after the branch is dropped. A sibling, a stranger and a request without a seal can't tell the branch from a number that never existed. A service tried in a branch changes no published record. An adoption that names the tried state is refused after the branch or the published state has changed | Written and tested in Parley. The browser build has the code and refuses branches, because it would forget them. The ARM64 image is open. |
-| **M5** | Target hardware, fuzzing, measured cost, independent attempts to go around the path | Results on Graviton, not inferred from emulation | Open |
+| **M1** | Lasting task identity, parentage, records of delegation, journal heads, roots only from outside | Random delegations and restarts keep the parentage and make no unauthorized root | Written and tested in Parley and on the image, where a task and its seal outlive a restart. In the browser build they end when the page is reloaded |
+| **M2** | Conditions on arguments, revocation of one subtree, budgets with several dimensions | Changed arguments, old tokens, forks, retry storms and crashes are refused or bounded | Written and tested in Parley and on the image (`test_parts`, `test_credentials`). A tab makes plain seals only |
+| **M3** | Effects outside as signed orders with a number, a key of the caller, receipts, and a state for "outcome unknown" | A crash around the submission never repeats an effect silently and never claims a rollback that did not happen | Written and tested in Parley and on the image, with a power cut at every step of a purchase (`test_stories`). The browser build refuses orders, because it would forget them |
+| **M4** | Branches of files and records that can be tried before a maker adopts or drops them. The report also asks for process and model state; the machine runs no model and has none | Of three branches one is adopted, the others leave only what they spent and their journal; branches share neither authority nor budget. One branch breaks a page, and a record that a service needs: both fail when they are tried in it, while every request outside it gets the published bytes and records, during the trial and after the branch is dropped. A sibling, a stranger and a request without a seal can't tell the branch from a number that never existed. A service tried in a branch changes no published record. An adoption that names the tried state is refused after the branch or the published state has changed | Written and tested in Parley and on the image (`test_stories`, `test_calls`). A model of another provider has taken over after durable steps ([results](../evolution/studies/interfaces/RESULTS.md)) |
+| **M5** | Target hardware, fuzzing, measured cost, independent attempts to go around the path | Results on Graviton, not inferred from emulation | Open. The cost is measured on a Mac only |
 
 ## Where Adamant stood
 
@@ -61,12 +61,11 @@ table in [`wasm/lineage.bfc`](../wasm/lineage.bfc).
 | Makers, roots and endings survive restarts, races for the disk and restored snapshots | Tested in Parley against a model: `lineage`, `tasks`, `full` and `old` in [`parley/check.bfc`](../parley/check.bfc) |
 | Every function that makes something last writes a journal entry | Read off the source by `wasm/gate.py`, not proven: it checks that the function calls the journal, not on which of its branches |
 | Each durable step has exactly its entries, and a killed process never loses the entry of a mint or ending that was answered | Tested in Parley: `lineage` compares the count after each of 400 random steps, `mints` kills or fails the disk at every step of three mints and an ending, `journal` and `long` cover who may read what, and more than 256 entries |
-| The machine code of these rules matches their source | **Not shown.** The Lean proofs cover the ARM64 image, which does not contain them. |
+| The machine code of these rules matches their source | **Not shown.** The Lean proofs cover the rules for access, storage and network, not `kernel/tasks.bfc` and `kernel/nodes.bfc`. BAIFAI's own backend compiles these two, and nothing has proven that backend. |
 
 ### Still open in M1
 
-1. **The ARM64 image.** It still has only `revoke_all`, and it ends every seal at a restart.
-2. **Refusals are not in the journal.** They are in the audit log, which is part of the volume and loses at a restart what no commit has
+1. **Refusals are not in the journal.** They are in the audit log, which is part of the volume and loses at a restart what no commit has
    stored.
 
 ## M2 and M3, the parts that exist
@@ -90,7 +89,9 @@ table in [`wasm/lineage.bfc`](../wasm/lineage.bfc).
 1. **No service checks vouchers yet.** The receivers in the tests are written for them.
 2. **The recipient's key is a record.** Whoever can write below the path that a seal names for its recipients decides who can be paid. A task that
    places orders never can.
-3. **`steps` limits nothing yet.** It is for work on other machines.
+3. **An allowance has one unit**, and the machine converts nothing.
+
+`steps` are milliseconds of the workbench, on this machine or on one that works for it.
 
 ## M4 and handoff, the parts that exist
 
@@ -112,13 +113,11 @@ table in [`wasm/lineage.bfc`](../wasm/lineage.bfc).
 
 1. **A commit of anybody moves the base.** So do a reserved version number, a restored snapshot and a restart. A branch then has to `rebase` before it goes
    on, also when none of its names changed.
-2. **An agent of another provider has not done it yet.** The tests replace the process and its seal, not the model.
-3. **A request without any seal** can't be tried in Parley: there it is the owner. That part of the acceptance test belongs to the ARM64 image.
-
 ## Next
 
-The ARM64 image: the same rules in the machine that serves the web, compiled by BAIFAI's own backend. [The work record](AGENT_OS_RESUME.md) has the order.
-After that an agent that has not seen this work tries to go around the rules.
+1. **Graviton.** Everything above ran in a virtual machine and in an emulator. The operator decides about the cost of a server.
+2. **Somebody who has not seen this work tries to go around the rules.** The planted faults of [the study](../evolution/studies/interfaces/RESULTS.md) test the checks of modules, not the machine.
+3. **Thirty days without a hand.** No test here ran longer than some minutes.
 
 ## What this will not claim
 

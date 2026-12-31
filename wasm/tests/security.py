@@ -42,6 +42,8 @@ SKIP = {
     **{f"test_a{n}": TASKS for n in ("01_look_shows_what_there_is_and_what_it_is_called", "02_everything_together_or_nothing", "04_a_new_session_has_read_nothing", "05_orders", "06_helpers",
                                      "07_what_was_made_from_what", "11_in_a_branch")},
     "test_a08_code_and_what_it_promises": "the workbench",
+    "test_c05_power_cut_in_a_head_of_several_blocks": TASKS,
+    "test_m17_a_full_volume_can_be_kept_eight_times_and_replaced_each_time": "looks into the memory of the program for EL0",
     "test_h08_fuel_and_isolation_failures_are_reported": "there is no EL0 to be missing",
     "test_h03_failed_attempts_are_limited_per_peer": "a tab has one peer, so one budget: port_h03_failed_attempts_are_limited",
     "test_m04_a_request_may_arrive_in_pieces": "TCP segments",

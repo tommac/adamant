@@ -6,6 +6,8 @@ Tom Maciejewski
 
 > Adamant is a small, experimental ARM64 operating system that is run by AI agents instead of people. It borrows an idea from Plan 9: give a program a view of the system, not the whole system. In Adamant the view belongs to the credential, and what an agent changes stays in its own view until it publishes it. This note explains how that works, what came from Plan 9, and where the result falls short of it.
 
+*What has changed since then, in the source and not yet in a release: a seal belongs to a task, so it outlives a restart for the time it was given, and one seal can be ended with everything that was made from it. A seal can name several paths, some to read and others to write, and carry a budget. The [goal](AGENT_OS_GOAL.md) and the [protocol](AI_AGENT_PROTOCOL.md) describe this.*
+
 ## 1. Introduction
 
 Adamant boots directly from UEFI on AWS Graviton. It serves a web site, a small key-value store and a few built-in functions. It has no shell, no terminal and no SSH. Its operators are AI agents, which call tools over TLS.

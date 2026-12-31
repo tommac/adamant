@@ -386,7 +386,10 @@ def test_h09_rows_with_their_own_tests():
         for op in ("resume", "handoff", "adopt", "goal"):
             r = m.mcp("task", {"op": op, "principal": 1}, token=token)
             check(r.error and "cap_" not in str(r), f"adamant_task {op}: {r}")
-    # 61: a module that the seal may not read is like one that is not there
+    # 61: a module that the seal may not read is like one that is not there. A browser tab has no such tool.
+    if "code" not in m.MORE_TOOLS:
+        check(m.mcp("code", {"op": "check"}, token=m.token).error and m.digest() == before, "a tool that is not there")
+        return
     look = lambda token, name: m.mcp("code", {"op": "check", "code": {"module": name, "must": f"!bf2 {name}\nfn {name}(I)->I:0\n"}}, token=token)
     for token in (seal(0, ALL_NS), seal(READ, ALL_NS & ~1), seal(ALL_RIGHTS & ~READ, 1)):
         a, b = look(token, "hidden"), look(token, "nobody")

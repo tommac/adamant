@@ -447,6 +447,9 @@ def test_k01_a_record_is_a_draft_until_its_author_commits():
     write("f", mine, "6", commit=True), write("f", mine, "7")
     check(seen("f", mine) == ("7", who(mine)) and seen("f", other) == ("6", None), "a change of one's own")
     m.reboot()
+    if not getattr(m, "keeps_seals", False):        # a browser tab
+        check(m.mcp("kv_get", {"key": "f"}, token=mine).status == 401, "a seal outlived the tab")
+        mine = m.seal(NS_KV, RWC)
     check(seen("f", mine) == ("6", None) and scan(m.token, source="staged") == {}, "after a restart")
 
 
@@ -502,6 +505,9 @@ def test_k04_a_version_names_one_value():
                 ok(m.mcp("rollback", token=t))
         else:
             m.reboot()
+            if not getattr(m, "keeps_seals", False):            # a browser tab: its seals end with it, and what they wrote and did not commit is gone
+                check(m.mcp("kv_scan", token=mine).status == 401, "a seal outlived the tab")
+                mine, other = m.seal(NS_KV, RWC), m.seal(NS_KV, RWC)
         look(mine), look(other)
     check(len(seen) > 40, f"only {len(seen)} versions")
 

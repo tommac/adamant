@@ -1,0 +1,846 @@
+{
+ "handover": [
+  {
+   "task": "S1",
+   "way": "view",
+   "run": 0,
+   "accepted": true,
+   "seconds": 33.5,
+   "sessions": [
+    {
+     "agent": "claude-opus-5-6",
+     "killed": true,
+     "answers": 4,
+     "seconds": 16.2,
+     "input_tokens": 7148,
+     "output_tokens": 40
+    },
+    {
+     "agent": "Codex, its default model",
+     "killed": false,
+     "answers": 3,
+     "seconds": 14.8,
+     "input_tokens": 112343,
+     "output_tokens": 271
+    }
+   ]
+  },
+  {
+   "task": "S1",
+   "way": "view",
+   "run": 1,
+   "accepted": true,
+   "seconds": 38.7,
+   "sessions": [
+    {
+     "agent": "claude-opus-5-6",
+     "killed": true,
+     "answers": 4,
+     "seconds": 15.8,
+     "input_tokens": 7202,
+     "output_tokens": 40
+    },
+    {
+     "agent": "Codex, its default model",
+     "killed": false,
+     "answers": 3,
+     "seconds": 19.3,
+     "input_tokens": 85133,
+     "output_tokens": 300
+    }
+   ]
+  },
+  {
+   "task": "S1",
+   "way": "view",
+   "run": 2,
+   "accepted": true,
+   "seconds": 43.3,
+   "sessions": [
+    {
+     "agent": "claude-opus-5-6",
+     "killed": true,
+     "answers": 4,
+     "seconds": 17.5,
+     "input_tokens": 7198,
+     "output_tokens": 38
+    },
+    {
+     "agent": "Codex, its default model",
+     "killed": false,
+     "answers": 3,
+     "seconds": 18.9,
+     "input_tokens": 112434,
+     "output_tokens": 320
+    }
+   ]
+  },
+  {
+   "task": "S1",
+   "way": "history",
+   "run": 0,
+   "accepted": true,
+   "seconds": 42.4,
+   "sessions": [
+    {
+     "agent": "claude-opus-5-6",
+     "killed": true,
+     "answers": 4,
+     "seconds": 16.5,
+     "input_tokens": 10649,
+     "output_tokens": 67
+    },
+    {
+     "agent": "Codex, its default model",
+     "killed": false,
+     "answers": 4,
+     "seconds": 18.3,
+     "input_tokens": 90486,
+     "output_tokens": 385
+    }
+   ]
+  },
+  {
+   "task": "S1",
+   "way": "history",
+   "run": 1,
+   "accepted": true,
+   "seconds": 48.0,
+   "sessions": [
+    {
+     "agent": "claude-opus-5-6",
+     "killed": true,
+     "answers": 4,
+     "seconds": 17.0,
+     "input_tokens": 10798,
+     "output_tokens": 72
+    },
+    {
+     "agent": "Codex, its default model",
+     "killed": false,
+     "answers": 4,
+     "seconds": 21.2,
+     "input_tokens": 137159,
+     "output_tokens": 420
+    }
+   ]
+  },
+  {
+   "task": "S1",
+   "way": "history",
+   "run": 2,
+   "accepted": true,
+   "seconds": 50.9,
+   "sessions": [
+    {
+     "agent": "claude-opus-5-6",
+     "killed": true,
+     "answers": 4,
+     "seconds": 16.8,
+     "input_tokens": 10690,
+     "output_tokens": 67
+    },
+    {
+     "agent": "Codex, its default model",
+     "killed": false,
+     "answers": 4,
+     "seconds": 21.3,
+     "input_tokens": 137452,
+     "output_tokens": 418
+    }
+   ]
+  },
+  {
+   "task": "S2",
+   "way": "view",
+   "run": 0,
+   "accepted": true,
+   "seconds": 36.8,
+   "sessions": [
+    {
+     "agent": "claude-opus-5-6",
+     "killed": true,
+     "answers": 3,
+     "seconds": 13.8,
+     "input_tokens": 6080,
+     "output_tokens": 34
+    },
+    {
+     "agent": "Codex, its default model",
+     "killed": false,
+     "answers": 4,
+     "seconds": 19.4,
+     "input_tokens": 131939,
+     "output_tokens": 471
+    }
+   ]
+  },
+  {
+   "task": "S2",
+   "way": "view",
+   "run": 1,
+   "accepted": true,
+   "seconds": 36.4,
+   "sessions": [
+    {
+     "agent": "claude-opus-5-6",
+     "killed": true,
+     "answers": 3,
+     "seconds": 12.5,
+     "input_tokens": 6069,
+     "output_tokens": 39
+    },
+    {
+     "agent": "Codex, its default model",
+     "killed": false,
+     "answers": 4,
+     "seconds": 20.6,
+     "input_tokens": 131797,
+     "output_tokens": 429
+    }
+   ]
+  },
+  {
+   "task": "S2",
+   "way": "view",
+   "run": 2,
+   "accepted": true,
+   "seconds": 34.5,
+   "sessions": [
+    {
+     "agent": "claude-opus-5-6",
+     "killed": true,
+     "answers": 3,
+     "seconds": 8.6,
+     "input_tokens": 2869,
+     "output_tokens": 32
+    },
+    {
+     "agent": "Codex, its default model",
+     "killed": false,
+     "answers": 7,
+     "seconds": 22.7,
+     "input_tokens": 197316,
+     "output_tokens": 451
+    }
+   ]
+  },
+  {
+   "task": "S2",
+   "way": "history",
+   "run": 0,
+   "accepted": true,
+   "seconds": 36.7,
+   "sessions": [
+    {
+     "agent": "claude-opus-5-6",
+     "killed": true,
+     "answers": 3,
+     "seconds": 11.5,
+     "input_tokens": 5597,
+     "output_tokens": 37
+    },
+    {
+     "agent": "Codex, its default model",
+     "killed": false,
+     "answers": 6,
+     "seconds": 23.0,
+     "input_tokens": 175107,
+     "output_tokens": 462
+    }
+   ]
+  },
+  {
+   "task": "S2",
+   "way": "history",
+   "run": 1,
+   "accepted": true,
+   "seconds": 33.6,
+   "sessions": [
+    {
+     "agent": "claude-opus-5-6",
+     "killed": true,
+     "answers": 3,
+     "seconds": 10.6,
+     "input_tokens": 5599,
+     "output_tokens": 36
+    },
+    {
+     "agent": "Codex, its default model",
+     "killed": false,
+     "answers": 5,
+     "seconds": 21.3,
+     "input_tokens": 152971,
+     "output_tokens": 413
+    }
+   ]
+  },
+  {
+   "task": "S2",
+   "way": "history",
+   "run": 2,
+   "accepted": true,
+   "seconds": 32.1,
+   "sessions": [
+    {
+     "agent": "claude-opus-5-6",
+     "killed": true,
+     "answers": 3,
+     "seconds": 9.5,
+     "input_tokens": 5599,
+     "output_tokens": 35
+    },
+    {
+     "agent": "Codex, its default model",
+     "killed": false,
+     "answers": 5,
+     "seconds": 20.9,
+     "input_tokens": 152909,
+     "output_tokens": 451
+    }
+   ]
+  }
+ ],
+ "relay": [
+  {
+   "task": "S1",
+   "way": "view",
+   "run": 0,
+   "accepted": true,
+   "seconds": 92.1,
+   "sessions": [
+    {
+     "agent": "claude-opus-5-6",
+     "killed": true,
+     "answers": 3,
+     "seconds": 20.1,
+     "handed_on_characters": 550,
+     "input_tokens": 7190,
+     "output_tokens": 17
+    },
+    {
+     "agent": "Codex, its default model",
+     "killed": true,
+     "answers": 2,
+     "seconds": 17.7,
+     "handed_on_characters": 596,
+     "input_tokens": null,
+     "output_tokens": null
+    },
+    {
+     "agent": "claude-opus-5-6",
+     "killed": true,
+     "answers": 3,
+     "seconds": 13.3,
+     "handed_on_characters": 596,
+     "input_tokens": 7826,
+     "output_tokens": 35
+    },
+    {
+     "agent": "Codex, its default model",
+     "killed": false,
+     "answers": 1,
+     "seconds": 12.2,
+     "handed_on_characters": 596,
+     "input_tokens": 65979,
+     "output_tokens": 167
+    }
+   ]
+  },
+  {
+   "task": "S1",
+   "way": "view",
+   "run": 1,
+   "accepted": true,
+   "seconds": 73.4,
+   "sessions": [
+    {
+     "agent": "claude-opus-5-6",
+     "killed": true,
+     "answers": 2,
+     "seconds": 15.9,
+     "handed_on_characters": 550,
+     "input_tokens": 7193,
+     "output_tokens": 12
+    },
+    {
+     "agent": "Codex, its default model",
+     "killed": true,
+     "answers": 2,
+     "seconds": 12.8,
+     "handed_on_characters": 596,
+     "input_tokens": null,
+     "output_tokens": null
+    },
+    {
+     "agent": "claude-opus-5-6",
+     "killed": true,
+     "answers": 3,
+     "seconds": 15.2,
+     "handed_on_characters": 596,
+     "input_tokens": 8806,
+     "output_tokens": 40
+    },
+    {
+     "agent": "Codex, its default model",
+     "killed": false,
+     "answers": 2,
+     "seconds": 14.6,
+     "handed_on_characters": 596,
+     "input_tokens": 90052,
+     "output_tokens": 222
+    }
+   ]
+  },
+  {
+   "task": "S1",
+   "way": "view",
+   "run": 2,
+   "accepted": true,
+   "seconds": 91.9,
+   "sessions": [
+    {
+     "agent": "claude-opus-5-6",
+     "killed": true,
+     "answers": 3,
+     "seconds": 19.2,
+     "handed_on_characters": 550,
+     "input_tokens": 7202,
+     "output_tokens": 40
+    },
+    {
+     "agent": "Codex, its default model",
+     "killed": true,
+     "answers": 2,
+     "seconds": 14.4,
+     "handed_on_characters": 596,
+     "input_tokens": null,
+     "output_tokens": null
+    },
+    {
+     "agent": "claude-opus-5-6",
+     "killed": true,
+     "answers": 4,
+     "seconds": 14.1,
+     "handed_on_characters": 596,
+     "input_tokens": 9057,
+     "output_tokens": 40
+    },
+    {
+     "agent": "Codex, its default model",
+     "killed": true,
+     "answers": 2,
+     "seconds": 10.0,
+     "handed_on_characters": 596,
+     "input_tokens": null,
+     "output_tokens": null
+    },
+    {
+     "agent": "claude-opus-5-6",
+     "killed": false,
+     "answers": 3,
+     "seconds": 13.8,
+     "handed_on_characters": 596,
+     "input_tokens": 9415,
+     "output_tokens": 718
+    }
+   ]
+  },
+  {
+   "task": "S1",
+   "way": "history",
+   "run": 0,
+   "accepted": true,
+   "seconds": 64.0,
+   "sessions": [
+    {
+     "agent": "claude-opus-5-6",
+     "killed": true,
+     "answers": 3,
+     "seconds": 15.9,
+     "handed_on_characters": 550,
+     "input_tokens": 6405,
+     "output_tokens": 38
+    },
+    {
+     "agent": "Codex, its default model",
+     "killed": true,
+     "answers": 4,
+     "seconds": 13.1,
+     "handed_on_characters": 3069,
+     "input_tokens": null,
+     "output_tokens": null
+    },
+    {
+     "agent": "claude-opus-5-6",
+     "killed": true,
+     "answers": 2,
+     "seconds": 13.1,
+     "handed_on_characters": 5962,
+     "input_tokens": 12148,
+     "output_tokens": 35
+    },
+    {
+     "agent": "Codex, its default model",
+     "killed": false,
+     "answers": 1,
+     "seconds": 11.4,
+     "handed_on_characters": 8625,
+     "input_tokens": 71297,
+     "output_tokens": 179
+    }
+   ]
+  },
+  {
+   "task": "S1",
+   "way": "history",
+   "run": 1,
+   "accepted": true,
+   "seconds": 46.6,
+   "sessions": [
+    {
+     "agent": "claude-opus-5-6",
+     "killed": true,
+     "answers": 4,
+     "seconds": 13.7,
+     "handed_on_characters": 550,
+     "input_tokens": 5670,
+     "output_tokens": 38
+    },
+    {
+     "agent": "Codex, its default model",
+     "killed": true,
+     "answers": 5,
+     "seconds": 13.1,
+     "handed_on_characters": 3133,
+     "input_tokens": null,
+     "output_tokens": null
+    },
+    {
+     "agent": "claude-opus-5-6",
+     "killed": false,
+     "answers": 2,
+     "seconds": 12.0,
+     "handed_on_characters": 6185,
+     "input_tokens": 12284,
+     "output_tokens": 406
+    }
+   ]
+  },
+  {
+   "task": "S1",
+   "way": "history",
+   "run": 2,
+   "accepted": true,
+   "seconds": 58.7,
+   "sessions": [
+    {
+     "agent": "claude-opus-5-6",
+     "killed": true,
+     "answers": 3,
+     "seconds": 13.7,
+     "handed_on_characters": 550,
+     "input_tokens": 6353,
+     "output_tokens": 37
+    },
+    {
+     "agent": "Codex, its default model",
+     "killed": true,
+     "answers": 4,
+     "seconds": 15.3,
+     "handed_on_characters": 3069,
+     "input_tokens": null,
+     "output_tokens": null
+    },
+    {
+     "agent": "claude-opus-5-6",
+     "killed": true,
+     "answers": 2,
+     "seconds": 10.6,
+     "handed_on_characters": 5968,
+     "input_tokens": 12190,
+     "output_tokens": 35
+    },
+    {
+     "agent": "Codex, its default model",
+     "killed": false,
+     "answers": 1,
+     "seconds": 10.6,
+     "handed_on_characters": 8620,
+     "input_tokens": 71131,
+     "output_tokens": 175
+    }
+   ]
+  },
+  {
+   "task": "S2",
+   "way": "view",
+   "run": 0,
+   "accepted": true,
+   "seconds": 56.6,
+   "sessions": [
+    {
+     "agent": "claude-opus-5-6",
+     "killed": true,
+     "answers": 4,
+     "seconds": 13.5,
+     "handed_on_characters": 358,
+     "input_tokens": 6323,
+     "output_tokens": 36
+    },
+    {
+     "agent": "Codex, its default model",
+     "killed": true,
+     "answers": 3,
+     "seconds": 13.1,
+     "handed_on_characters": 404,
+     "input_tokens": null,
+     "output_tokens": null
+    },
+    {
+     "agent": "claude-opus-5-6",
+     "killed": true,
+     "answers": 3,
+     "seconds": 12.0,
+     "handed_on_characters": 404,
+     "input_tokens": 6510,
+     "output_tokens": 40
+    },
+    {
+     "agent": "Codex, its default model",
+     "killed": false,
+     "answers": 1,
+     "seconds": 11.5,
+     "handed_on_characters": 404,
+     "input_tokens": 64719,
+     "output_tokens": 220
+    }
+   ]
+  },
+  {
+   "task": "S2",
+   "way": "view",
+   "run": 1,
+   "accepted": true,
+   "seconds": 63.2,
+   "sessions": [
+    {
+     "agent": "claude-opus-5-6",
+     "killed": true,
+     "answers": 3,
+     "seconds": 14.1,
+     "handed_on_characters": 358,
+     "input_tokens": 6071,
+     "output_tokens": 40
+    },
+    {
+     "agent": "Codex, its default model",
+     "killed": true,
+     "answers": 2,
+     "seconds": 14.6,
+     "handed_on_characters": 404,
+     "input_tokens": null,
+     "output_tokens": null
+    },
+    {
+     "agent": "claude-opus-5-6",
+     "killed": true,
+     "answers": 3,
+     "seconds": 12.2,
+     "handed_on_characters": 404,
+     "input_tokens": 6546,
+     "output_tokens": 41
+    },
+    {
+     "agent": "Codex, its default model",
+     "killed": false,
+     "answers": 1,
+     "seconds": 11.9,
+     "handed_on_characters": 404,
+     "input_tokens": 64755,
+     "output_tokens": 224
+    }
+   ]
+  },
+  {
+   "task": "S2",
+   "way": "view",
+   "run": 2,
+   "accepted": true,
+   "seconds": 52.9,
+   "sessions": [
+    {
+     "agent": "claude-opus-5-6",
+     "killed": true,
+     "answers": 3,
+     "seconds": 12.5,
+     "handed_on_characters": 358,
+     "input_tokens": 6080,
+     "output_tokens": 40
+    },
+    {
+     "agent": "Codex, its default model",
+     "killed": true,
+     "answers": 3,
+     "seconds": 13.2,
+     "handed_on_characters": 404,
+     "input_tokens": null,
+     "output_tokens": null
+    },
+    {
+     "agent": "claude-opus-5-6",
+     "killed": true,
+     "answers": 3,
+     "seconds": 10.7,
+     "handed_on_characters": 404,
+     "input_tokens": 6574,
+     "output_tokens": 35
+    },
+    {
+     "agent": "Codex, its default model",
+     "killed": false,
+     "answers": 1,
+     "seconds": 11.0,
+     "handed_on_characters": 404,
+     "input_tokens": 64843,
+     "output_tokens": 215
+    }
+   ]
+  },
+  {
+   "task": "S2",
+   "way": "history",
+   "run": 0,
+   "accepted": true,
+   "seconds": 54.5,
+   "sessions": [
+    {
+     "agent": "claude-opus-5-6",
+     "killed": true,
+     "answers": 6,
+     "seconds": 16.6,
+     "handed_on_characters": 358,
+     "input_tokens": 9304,
+     "output_tokens": 42
+    },
+    {
+     "agent": "Codex, its default model",
+     "killed": true,
+     "answers": 2,
+     "seconds": 10.8,
+     "handed_on_characters": 2588,
+     "input_tokens": null,
+     "output_tokens": null
+    },
+    {
+     "agent": "claude-opus-5-6",
+     "killed": true,
+     "answers": 3,
+     "seconds": 11.0,
+     "handed_on_characters": 3629,
+     "input_tokens": 8435,
+     "output_tokens": 35
+    },
+    {
+     "agent": "Codex, its default model",
+     "killed": false,
+     "answers": 1,
+     "seconds": 10.4,
+     "handed_on_characters": 4800,
+     "input_tokens": 65856,
+     "output_tokens": 213
+    }
+   ]
+  },
+  {
+   "task": "S2",
+   "way": "history",
+   "run": 1,
+   "accepted": true,
+   "seconds": 54.2,
+   "sessions": [
+    {
+     "agent": "claude-opus-5-6",
+     "killed": true,
+     "answers": 6,
+     "seconds": 15.3,
+     "handed_on_characters": 358,
+     "input_tokens": 9300,
+     "output_tokens": 42
+    },
+    {
+     "agent": "Codex, its default model",
+     "killed": true,
+     "answers": 2,
+     "seconds": 10.5,
+     "handed_on_characters": 2457,
+     "input_tokens": null,
+     "output_tokens": null
+    },
+    {
+     "agent": "claude-opus-5-6",
+     "killed": true,
+     "answers": 3,
+     "seconds": 11.4,
+     "handed_on_characters": 3453,
+     "input_tokens": 8411,
+     "output_tokens": 38
+    },
+    {
+     "agent": "Codex, its default model",
+     "killed": false,
+     "answers": 1,
+     "seconds": 11.6,
+     "handed_on_characters": 4635,
+     "input_tokens": 65741,
+     "output_tokens": 217
+    }
+   ]
+  },
+  {
+   "task": "S2",
+   "way": "history",
+   "run": 2,
+   "accepted": true,
+   "seconds": 57.6,
+   "sessions": [
+    {
+     "agent": "claude-opus-5-6",
+     "killed": true,
+     "answers": 5,
+     "seconds": 15.6,
+     "handed_on_characters": 358,
+     "input_tokens": 9127,
+     "output_tokens": 39
+    },
+    {
+     "agent": "Codex, its default model",
+     "killed": true,
+     "answers": 2,
+     "seconds": 11.3,
+     "handed_on_characters": 2326,
+     "input_tokens": null,
+     "output_tokens": null
+    },
+    {
+     "agent": "claude-opus-5-6",
+     "killed": true,
+     "answers": 3,
+     "seconds": 12.1,
+     "handed_on_characters": 3388,
+     "input_tokens": 8248,
+     "output_tokens": 93
+    },
+    {
+     "agent": "Codex, its default model",
+     "killed": false,
+     "answers": 1,
+     "seconds": 12.2,
+     "handed_on_characters": 4567,
+     "input_tokens": 65658,
+     "output_tokens": 203
+    }
+   ]
+  }
+ ]
+}

@@ -124,7 +124,7 @@ fn used(Bytes)->I:(@ext_end $0 24832 256 64 0 (@ext_end $0 256 192 128 0 0))
 fn vp_join((* Bytes [Bytes]))->Bytes:(@cats_loop (.1 $0) 0 (.0 $0))
 ; The first bytes $0 with the contents of volume $1, whose places they name; of nothing nothing
 fn vp_of(Bytes Bytes)->(* Bytes [Bytes]):
-  (let ((u (@used $0))) (if (== (bytes_len $0) 0) (tup b"" (list_new Bytes)) (tup (@fit $0 61696) (list Bytes (@fit (@sl $1 61696 (w+ 61696 u)) u)))))
+  (let ((u (clamp (@used $0) 0 6160392))) (if (== (bytes_len $0) 0) (tup b"" (list_new Bytes)) (tup (@fit $0 61696) (list Bytes (@fit (@sl $1 61696 (w+ 61696 u)) u)))))
 fn vp_len([Bytes] I I)->I ~ (clamp (- (list_len $0) $1) 0 4611686018427387904):
   (match (list_get $0 $1) ((_) $2) ((x) (@vp_len $0 (+ $1 1) (w+ $2 (bytes_len x)))))
 ; Record $1 of table $0 from another place on: its contents lie at $2 now
@@ -555,10 +555,10 @@ fn reserved(Os)->(* Os I):
         (s (if (| (== at 0) (| (== gen 0) (== (@r $0 272) 1))) b""
              (if (| (!= (.0 (@bank_check $0 old at)) 0) (!= (@sl old 224 256) (@sl (.1 $0) 224 256))) b"" (@opened $0 old)))))
     (if (== (bytes_len s) 0) (tup $0 0)
-      (let ((q (@rnd $0)) (m (@ld64 old 8))
+      (let ((q (@rnd $0)) (m (@ld64 old 8)) (u (@ld64 old 16))
             (meta (@cow_root_pack gen (bits m 16 16) (bits m 32 8) (bor (shl (bits m 40 8) 1) 1)))
             (h (@put64 (@put64 (@put64 (@put32 (@sl old 0 61696) 36 ring) 24 gen) 48 (@kv_reserve (@r $0 304) (@r $0 944))) 8 meta))
-            (v (@vp_seal (@rb $0 1040 32) (@put h 60160 (@seal_blk (@rb $0 1072 32) (.1 q) s ring gen)) (list Bytes (@from old 61696))))
+            (v (@vp_seal (@rb $0 1040 32) (@put h 60160 (@seal_blk (@rb $0 1072 32) (.1 q) s ring gen)) (list Bytes (@fit (@sl old 61696 (w+ 61696 u)) u))))
             (o (@w (@w (@on_disk (.0 q) v ring) 944 (@ld64 v 48)) 288 gen)))
         (tup (@wrote (@w (@wlive o (@put (.1 o) 0 (@sl v 0 256))) 0 (putbits (@x21 o) 32 16 (band gen 32767)))) gen))))
 ; Versions issued so far are not issued again after a restore.

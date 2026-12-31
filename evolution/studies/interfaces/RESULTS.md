@@ -129,6 +129,58 @@ Left out are its `wait` (6), `values` (4), `why` and old versions by number: use
 
 Files: `results/round1-score.txt` (score by the frozen rules), `results/round1-second-verdict.json`, `results/round1-frozen.txt` (digests of all that was frozen).
 
+# The controlled experiments of section 16, 31 December 2026
+
+One change at a time, on the same machine and with the same agent (opus, three independent runs of each way, 69 runs, $16.17 at list prices, nothing paid). These tasks are the authors' own, one or two for each question, so
+they show where a difference comes from and don't measure how large it is elsewhere. Costs are means for each run; `results/experiments.txt` has the rest.
+
+| Question | Ways | Accepted | Cost of a run | What else was counted |
+|---|---|---|---|---|
+| **Find** in 61 pages (F1) and in lists and records (F2) | direct references to contents | 3 of 3, 3 of 3 | **$0.042, $0.034** | 1.4 and 0.9 kB read, 1 answer in 3 beside the point |
+| | named trees | 3 of 3, 3 of 3 | $0.074, $0.046 | 8.2 and 4.1 kB in one answer |
+| | typed query | 3 of 3, 3 of 3 | $0.090, $0.080 | 5 and 12 queries, 2 and 5 beside the point |
+| **Resume** after the first agent was killed, with another model of the same provider (S1, S2) | the machine's own view | 3 of 3, 3 of 3 | **$0.027, $0.025** for the second agent | 596 and 404 characters handed on |
+| | the last note of the first agent | 3 of 3, 3 of 3 | $0.041, $0.031 | 872 and 460 |
+| | the whole transcript | 3 of 3, 3 of 3 | $0.040, $0.031 | 4,347 and 1,747 |
+| **Collaborate** on 12 letters with the same allowance in all (C1) | one agent, two sessions | 3 of 3 | **$0.084** | 36 s, no conflict |
+| | two at once | 3 of 3 | $0.106 | 28 s, 1 conflict |
+| | four at once | 3 of 3 | $0.257 | 31 s, 3 conflicts |
+| **Ask** for a function (A2) | acts | 3 of 3 | **$0.256** | 4 calls |
+| | the program of the fresh model | 3 of 3 | $0.262 | 4 calls |
+| | declared result with a branch | 3 of 3 | $0.287 | 7 calls |
+| | typed operations | 3 of 3 | $0.312 | 9 calls |
+| **Ask** for one that the prover can't prove (A1) | all four | **0 of 3 each** | $0.567 to $1.003 | see below |
+
+- **Nothing needed was missed in any of the ways to find.** References were cheapest because the text comes only for what was asked. The list with contents, which agents get by default, is second and needs the fewest calls.
+- **A transcript is not worth its tokens here.** The view of the machine was enough for the same result with a third less cost. No run repeated an order or a record.
+- **More agents didn't help.** Nothing was written twice, as the machine refuses a write over something unseen. Four agents were no faster than two and cost three times as much as one, since each has to read everything first. So a
+  task shouldn't be split by default when it is this small.
+- **A1 is a gap in the prover, not in a way of asking.** The requirement promises `(<= $ret (* $0 $1))`, and BAIFAI 2.2.0 doesn't see that two equal products are equal. The authors hadn't noticed. All twelve agents found the
+  reason, wrote a function that passes every test, and none claimed success. The three systems with a gate left nothing in force. On `rival`, where publishing doesn't wait for the proof, two of three agents published the unproven
+  function first and withdrew it. What the language needs for this is BFC-PRODUCT-EQUAL-079 in `evolution/feedback.json`.
+
+## The next agent is of another provider
+
+The test of section 05 of the plan, on S1 and S2, three runs each. Claude (opus) begins and Codex (codex-cli 0.173.0 on its own sign-in, the model it uses by default, `gpt-6.3-astra` without reasoning) goes on. In the first form
+Claude is killed once, after 3 or 4 answers. In the second one each agent is killed as soon as something durable has come of its work, the power of the machine is cut, and a model of the other provider goes on, in turns, until one of
+them ends by itself. All of it is in `results/relay.json`, and `other_provider.py` repeats it.
+
+| | Handed on | Accepted | Repeated side effects | Handed on, characters | Input tokens of the agent that finished |
+|---|---|---:|---:|---:|---:|
+| Killed once, S1 | the machine's view | 3 of 3 | 0 | 596 | 112,343, 85,133, 112,434 |
+| | the whole transcript | 3 of 3 | 0 | not recorded, about 4,300 in the experiment above | 90,486, 137,159, 137,452 |
+| Killed once, S2 | the machine's view | 3 of 3 | 0 | 404 | 131,939, 131,797, 197,316 |
+| | the whole transcript | 3 of 3 | 0 | not recorded, about 1,700 above | 175,107, 152,971, 152,909 |
+| Killed after every durable step, with a power cut, S1 | the machine's view | 3 of 3 | 0 | 596 each time | 65,979, 90,052, 9,415 (Claude) |
+| | the whole transcript | 3 of 3 | 0 | 3,100, then 6,000, then 8,600 | 71,297, 12,284 (Claude), 71,131 |
+| Killed after every durable step, with a power cut, S2 | the machine's view | 3 of 3 | 0 | 404 each time | 64,719, 64,755, 64,843 |
+| | the whole transcript | 3 of 3 | 0 | 2,500, then 3,500, then 4,700 | 65,856, 65,741, 65,658 |
+
+- **All 24 were accepted and nothing was done twice**, over 36 power cuts in the second form. What the next agent needs is in the machine and not in the first one's session.
+- **The view stays as short as it was, a transcript grows with every hand-over.** For the second session of Claude that meant 7,826 to 9,057 input tokens instead of 12,148 to 12,284 on S1, and 6,510 to 6,574 instead of 8,248 to 8,435 on S2.
+- **For Codex the difference disappears.** A single answer costs it about 65,000 input tokens before anything of ours is counted, so on tasks this small neither way of handing over is cheaper there.
+- What isn't known: Codex doesn't say what a session used that was killed, and Claude's price of killed sessions is missing too. So there is no total cost of a relay. It is one other provider, with one model, on two short tasks.
+
 # Trust: what lets a faulty module through
 
 The sixth experiment of the plan. A separate author wrote ten requirements with contracts, visible examples and hidden cases, proved ten right implementations, compared them with references in Python
