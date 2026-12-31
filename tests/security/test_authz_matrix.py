@@ -342,7 +342,7 @@ def test_h05_matrix_cleartext_walks_rest_acp_services():
 def test_h09_every_row_of_the_matrix_has_a_request():
     """A row nobody tests, or a tool that no row describes, is a hole in the table above."""
     open_rows = {1, 2, 3, 4, 5, 27, 28, 29, 30, 31, 52}
-    elsewhere = {37, 50, 56, 60, 61, 64} | (set() if "node" in Machine.OWN_TOOLS else {62, 63})     # test_h09_rows_with_their_own_tests, test_credentials.py, test_drafts.py, test_parts.py
+    elsewhere = {37, 50, 56, 58, 60, 61, 64} | (set() if "node" in Machine.OWN_TOOLS else {62, 63})     # test_h09_rows_with_their_own_tests, test_credentials.py, test_drafts.py, test_parts.py, test_act.py
     rows = {n for n in range(256) if P.authz_row(n)}
     tested = {r for op in SPEC for r in op.rows} | open_rows | elsewhere
     check(rows == tested, f"untested rows {sorted(rows - tested)}, rows that do not exist {sorted(tested - rows)}")
@@ -445,11 +445,11 @@ def listed(m: Machine, **kw) -> list[str]:
     st, _, body = m.http("POST", "/mcp", {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, **kw)
     tools = json.loads(body)["result"]["tools"]
     names = [t["name"].removeprefix("adamant_") for t in tools]
-    if names != ["do", "about"]:
+    if names[:2] != ["look", "do"]:
         return names
-    # The short list for a seal: adamant_do with one line for each way to call another tool
-    lines = tools[0]["description"].split("may be left out:\n")[1].split("\n")
-    return ["about", "do"] + list(dict.fromkeys(line.split()[0] for line in lines))
+    # A seal is shown the tools for agents, and one line for each way to call another tool when it asks for them
+    lines = m.mcp("look", {"about": "calls"}, **kw).data["text"].split("all of its arguments.\n")[1].split("\n")
+    return ["about", "look", "do", "run"] + list(dict.fromkeys(line.split()[0] for line in lines))
 
 
 def usable(rights: int, ns: int) -> set[str]:

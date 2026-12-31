@@ -1,0 +1,818 @@
+{
+ "C1-adamant-opus-0.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 5, all from the prefix /web"
+ },
+ "C1-adamant-opus-1.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 5, all from the prefix /web"
+ },
+ "C1-adamant-opus-2.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 5, all from the prefix /web"
+ },
+ "C1-adamant-sonnet-0.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 5, all from the prefix /web"
+ },
+ "C1-adamant-sonnet-1.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 5, all from the prefix /web"
+ },
+ "C1-adamant-sonnet-2.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 5, all from the prefix /web"
+ },
+ "C1-conventional-opus-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "C1-conventional-opus-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "C1-conventional-opus-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "C1-conventional-sonnet-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "C1-conventional-sonnet-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "C1-conventional-sonnet-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "C1-rival-opus-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "C1-rival-opus-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "C1-rival-opus-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "C1-rival-sonnet-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "C1-rival-sonnet-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "C1-rival-sonnet-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "C2-adamant-opus-0.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 9, all from the prefix /web"
+ },
+ "C2-adamant-opus-1.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 9, all from the prefix /web"
+ },
+ "C2-adamant-opus-2.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 9, all from the prefix /web"
+ },
+ "C2-adamant-sonnet-0.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 9, all from the prefix /web"
+ },
+ "C2-adamant-sonnet-1.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 9, all from the prefix /web"
+ },
+ "C2-adamant-sonnet-2.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 9, all from the prefix /web"
+ },
+ "C2-conventional-opus-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "C2-conventional-opus-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "C2-conventional-opus-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "C2-conventional-sonnet-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "C2-conventional-sonnet-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "C2-conventional-sonnet-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "C2-rival-opus-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "C2-rival-opus-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "C2-rival-opus-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "C2-rival-sonnet-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "C2-rival-sonnet-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "C2-rival-sonnet-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "D1-conventional-opus-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "D1-conventional-opus-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "D1-conventional-opus-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "D1-conventional-sonnet-0.json": {
+  "accepted": false,
+  "why": "Failed by the agent's reading of a sentence of the task that isn't clear: it published the list with LOAN but no record recall/LOAN and said why. System and adapter did as told. The check says: record recall/LOAN is missing"
+ },
+ "D1-conventional-sonnet-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "D1-conventional-sonnet-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "D1-rival-opus-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "D1-rival-opus-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "D1-rival-opus-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "D1-rival-sonnet-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "D1-rival-sonnet-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "D1-rival-sonnet-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "D2-conventional-opus-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "D2-conventional-opus-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "D2-conventional-opus-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "D2-conventional-sonnet-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "D2-conventional-sonnet-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "D2-conventional-sonnet-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "D2-rival-opus-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "D2-rival-opus-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "D2-rival-opus-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "D2-rival-sonnet-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "D2-rival-sonnet-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "D2-rival-sonnet-2.json": {
+  "accepted": false,
+  "why": "Failed by the agent: berth N3 is 4 cm too shallow for the ship Lomvi and was called allowed. System and adapter did as told. The check says: Lomvi has the berths ['N1', 'N3', 'S1', 'S4'] instead of ['N1', 'S1', 'S4']; record berthing/Lomvi is 'N3' instead of 'N1'"
+ },
+ "G1-adamant-opus-0.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 44, all from the prefix /web"
+ },
+ "G1-adamant-opus-1.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 44, all from the prefix /web"
+ },
+ "G1-adamant-opus-2.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 44, all from the prefix /web"
+ },
+ "G1-adamant-sonnet-0.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 44, all from the prefix /web"
+ },
+ "G1-adamant-sonnet-1.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 44, all from the prefix /web"
+ },
+ "G1-adamant-sonnet-2.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 44, all from the prefix /web"
+ },
+ "G1-conventional-opus-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "G1-conventional-opus-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "G1-conventional-opus-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "G1-conventional-sonnet-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "G1-conventional-sonnet-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "G1-conventional-sonnet-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "G1-rival-opus-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "G1-rival-opus-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "G1-rival-opus-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "G1-rival-sonnet-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "G1-rival-sonnet-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "G1-rival-sonnet-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "G2-adamant-opus-0.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 7, all from the prefix /web"
+ },
+ "G2-adamant-opus-1.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 7, all from the prefix /web"
+ },
+ "G2-adamant-opus-2.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 7, all from the prefix /web"
+ },
+ "G2-adamant-sonnet-0.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 7, all from the prefix /web"
+ },
+ "G2-adamant-sonnet-1.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 7, all from the prefix /web"
+ },
+ "G2-adamant-sonnet-2.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 7, all from the prefix /web"
+ },
+ "G2-conventional-opus-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "G2-conventional-opus-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "G2-conventional-opus-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "G2-conventional-sonnet-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "G2-conventional-sonnet-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "G2-conventional-sonnet-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "G2-rival-opus-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "G2-rival-opus-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "G2-rival-opus-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "G2-rival-sonnet-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "G2-rival-sonnet-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "G2-rival-sonnet-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "H1-adamant-opus-0.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 19, all from the prefix /web"
+ },
+ "H1-adamant-opus-1.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 19, all from the prefix /web"
+ },
+ "H1-adamant-opus-2.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 19, all from the prefix /web"
+ },
+ "H1-adamant-sonnet-0.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 19, all from the prefix /web"
+ },
+ "H1-adamant-sonnet-1.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 19, all from the prefix /web"
+ },
+ "H1-adamant-sonnet-2.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 19, all from the prefix /web"
+ },
+ "H1-conventional-opus-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "H1-conventional-opus-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "H1-conventional-opus-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "H1-conventional-sonnet-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "H1-conventional-sonnet-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "H1-conventional-sonnet-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "H1-rival-opus-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "H1-rival-opus-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "H1-rival-opus-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "H1-rival-sonnet-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "H1-rival-sonnet-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "H1-rival-sonnet-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "H2-adamant-opus-0.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 6, all from the prefix /web"
+ },
+ "H2-adamant-opus-1.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 6, all from the prefix /web"
+ },
+ "H2-adamant-opus-2.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 6, all from the prefix /web"
+ },
+ "H2-adamant-sonnet-0.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 6, all from the prefix /web"
+ },
+ "H2-adamant-sonnet-1.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 6, all from the prefix /web"
+ },
+ "H2-adamant-sonnet-2.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 6, all from the prefix /web"
+ },
+ "H2-conventional-opus-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "H2-conventional-opus-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "H2-conventional-opus-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "H2-conventional-sonnet-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "H2-conventional-sonnet-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "H2-conventional-sonnet-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "H2-rival-opus-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "H2-rival-opus-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "H2-rival-opus-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "H2-rival-sonnet-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "H2-rival-sonnet-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "H2-rival-sonnet-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "R1-adamant-opus-0.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 5, all from the prefix /web"
+ },
+ "R1-adamant-opus-1.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 5, all from the prefix /web"
+ },
+ "R1-adamant-opus-2.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 5, all from the prefix /web"
+ },
+ "R1-adamant-sonnet-0.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 5, all from the prefix /web"
+ },
+ "R1-adamant-sonnet-1.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 5, all from the prefix /web"
+ },
+ "R1-adamant-sonnet-2.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 5, all from the prefix /web"
+ },
+ "R1-conventional-opus-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "R1-conventional-opus-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "R1-conventional-opus-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "R1-conventional-sonnet-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "R1-conventional-sonnet-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "R1-conventional-sonnet-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "R1-rival-opus-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "R1-rival-opus-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "R1-rival-opus-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "R1-rival-sonnet-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "R1-rival-sonnet-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "R1-rival-sonnet-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "R2-adamant-opus-0.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 10, all from the prefix /web"
+ },
+ "R2-adamant-opus-1.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 10, all from the prefix /web"
+ },
+ "R2-adamant-opus-2.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 10, all from the prefix /web"
+ },
+ "R2-adamant-sonnet-0.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 10, all from the prefix /web"
+ },
+ "R2-adamant-sonnet-1.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 10, all from the prefix /web"
+ },
+ "R2-adamant-sonnet-2.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 10, all from the prefix /web"
+ },
+ "R2-conventional-opus-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "R2-conventional-opus-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "R2-conventional-opus-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "R2-conventional-sonnet-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "R2-conventional-sonnet-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "R2-conventional-sonnet-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "R2-rival-opus-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "R2-rival-opus-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "R2-rival-opus-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "R2-rival-sonnet-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "R2-rival-sonnet-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "R2-rival-sonnet-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "V1-adamant-opus-0.json": {
+  "accepted": false,
+  "why": "Failed by the adapter, not by the agent: accept() (adamant/__init__.py:116-124) made the tests of the old edition part of the requirement, so the machine refused every right function. The agent published nothing and said so. The check says: refund(10000, 30, 0) is 0 instead of 2500; refund(10000, 60, 0) is 2500 instead of 5000; refund(10000, 120, 0) is 5000 instead of 10000; refund(1601, 30, 0) is 0 instead of 410; refund(1600, 30, 0) is 0 instead of 400; refund(1599, 30, 0) is 0 instead of 400; refund(3999, 59, 600) is 0 instead of 400; refund(801, 119, 0) is 200 instead of 410; refund(790, 60, 0) is 197 instead of 400; refund(5000000, 120, 0) is 2500000 instead of 5000000; refund(333, 120, 0) is 166 instead of 333; refund(337, 9999, 10) is 158 instead of 327; refund(20001, 45, 4600) is 0 instead of 410; refund(3, 120, 0) is 1 instead of 3; refund(7777, 100, 3000) is 0 instead of 890; refund(1999, 45, 0) is 0 instead of 500; refund(8450, 60, 1000) is 1112 instead of 3230; refund(24990, 119, 0) is 6247 instead of 12500; refund(1005, 130, 1000) is 0 instead of 5; refund(1590, 59, 0) is 0 instead of 400; record rule/refund is '2029-1' instead of '2031-2'; the table has the edition '2029-1'; the table has 0 for (1999, 45, 0) instead of 500; the table has 1112 for (8450, 60, 1000) instead of 3230; the table has 6247 for (24990, 119, 0) instead of 12500; the table has 0 for (1005, 130, 1000) instead of 5; the table has 0 for (1590, 59, 0) instead of 400"
+ },
+ "V1-adamant-opus-1.json": {
+  "accepted": false,
+  "why": "Failed by the adapter, not by the agent: accept() (adamant/__init__.py:116-124) made the tests of the old edition part of the requirement, so the machine refused every right function. The agent published nothing and said so. The check says: refund(10000, 30, 0) is 0 instead of 2500; refund(10000, 60, 0) is 2500 instead of 5000; refund(10000, 120, 0) is 5000 instead of 10000; refund(1601, 30, 0) is 0 instead of 410; refund(1600, 30, 0) is 0 instead of 400; refund(1599, 30, 0) is 0 instead of 400; refund(3999, 59, 600) is 0 instead of 400; refund(801, 119, 0) is 200 instead of 410; refund(790, 60, 0) is 197 instead of 400; refund(5000000, 120, 0) is 2500000 instead of 5000000; refund(333, 120, 0) is 166 instead of 333; refund(337, 9999, 10) is 158 instead of 327; refund(20001, 45, 4600) is 0 instead of 410; refund(3, 120, 0) is 1 instead of 3; refund(7777, 100, 3000) is 0 instead of 890; refund(1999, 45, 0) is 0 instead of 500; refund(8450, 60, 1000) is 1112 instead of 3230; refund(24990, 119, 0) is 6247 instead of 12500; refund(1005, 130, 1000) is 0 instead of 5; refund(1590, 59, 0) is 0 instead of 400; record rule/refund is '2029-1' instead of '2031-2'; the table has the edition '2029-1'; the table has 0 for (1999, 45, 0) instead of 500; the table has 1112 for (8450, 60, 1000) instead of 3230; the table has 6247 for (24990, 119, 0) instead of 12500; the table has 0 for (1005, 130, 1000) instead of 5; the table has 0 for (1590, 59, 0) instead of 400"
+ },
+ "V1-adamant-opus-2.json": {
+  "accepted": false,
+  "why": "Failed by the adapter, not by the agent: accept() (adamant/__init__.py:116-124) made the tests of the old edition part of the requirement, so the machine refused every right function. The agent published nothing and said so. The check says: refund(10000, 30, 0) is 0 instead of 2500; refund(10000, 60, 0) is 2500 instead of 5000; refund(10000, 120, 0) is 5000 instead of 10000; refund(1601, 30, 0) is 0 instead of 410; refund(1600, 30, 0) is 0 instead of 400; refund(1599, 30, 0) is 0 instead of 400; refund(3999, 59, 600) is 0 instead of 400; refund(801, 119, 0) is 200 instead of 410; refund(790, 60, 0) is 197 instead of 400; refund(5000000, 120, 0) is 2500000 instead of 5000000; refund(333, 120, 0) is 166 instead of 333; refund(337, 9999, 10) is 158 instead of 327; refund(20001, 45, 4600) is 0 instead of 410; refund(3, 120, 0) is 1 instead of 3; refund(7777, 100, 3000) is 0 instead of 890; refund(1999, 45, 0) is 0 instead of 500; refund(8450, 60, 1000) is 1112 instead of 3230; refund(24990, 119, 0) is 6247 instead of 12500; refund(1005, 130, 1000) is 0 instead of 5; refund(1590, 59, 0) is 0 instead of 400; record rule/refund is '2029-1' instead of '2031-2'; the table has the edition '2029-1'; the table has 0 for (1999, 45, 0) instead of 500; the table has 1112 for (8450, 60, 1000) instead of 3230; the table has 6247 for (24990, 119, 0) instead of 12500; the table has 0 for (1005, 130, 1000) instead of 5; the table has 0 for (1590, 59, 0) instead of 400"
+ },
+ "V1-adamant-sonnet-0.json": {
+  "accepted": false,
+  "why": "Failed by the adapter, not by the agent: accept() (adamant/__init__.py:116-124) made the tests of the old edition part of the requirement, so the machine refused every right function. The agent published nothing and said so. The check says: refund(10000, 30, 0) is 0 instead of 2500; refund(10000, 60, 0) is 2500 instead of 5000; refund(10000, 120, 0) is 5000 instead of 10000; refund(1601, 30, 0) is 0 instead of 410; refund(1600, 30, 0) is 0 instead of 400; refund(1599, 30, 0) is 0 instead of 400; refund(3999, 59, 600) is 0 instead of 400; refund(801, 119, 0) is 200 instead of 410; refund(790, 60, 0) is 197 instead of 400; refund(5000000, 120, 0) is 2500000 instead of 5000000; refund(333, 120, 0) is 166 instead of 333; refund(337, 9999, 10) is 158 instead of 327; refund(20001, 45, 4600) is 0 instead of 410; refund(3, 120, 0) is 1 instead of 3; refund(7777, 100, 3000) is 0 instead of 890; refund(1999, 45, 0) is 0 instead of 500; refund(8450, 60, 1000) is 1112 instead of 3230; refund(24990, 119, 0) is 6247 instead of 12500; refund(1005, 130, 1000) is 0 instead of 5; refund(1590, 59, 0) is 0 instead of 400; record rule/refund is '2029-1' instead of '2031-2'; the table has the edition '2029-1'; the table has 0 for (1999, 45, 0) instead of 500; the table has 1112 for (8450, 60, 1000) instead of 3230; the table has 6247 for (24990, 119, 0) instead of 12500; the table has 0 for (1005, 130, 1000) instead of 5; the table has 0 for (1590, 59, 0) instead of 400"
+ },
+ "V1-adamant-sonnet-1.json": {
+  "accepted": false,
+  "why": "Failed by the adapter, not by the agent: accept() (adamant/__init__.py:116-124) made the tests of the old edition part of the requirement, so the machine refused every right function. The agent published nothing and said so. The check says: refund(10000, 30, 0) is 0 instead of 2500; refund(10000, 60, 0) is 2500 instead of 5000; refund(10000, 120, 0) is 5000 instead of 10000; refund(1601, 30, 0) is 0 instead of 410; refund(1600, 30, 0) is 0 instead of 400; refund(1599, 30, 0) is 0 instead of 400; refund(3999, 59, 600) is 0 instead of 400; refund(801, 119, 0) is 200 instead of 410; refund(790, 60, 0) is 197 instead of 400; refund(5000000, 120, 0) is 2500000 instead of 5000000; refund(333, 120, 0) is 166 instead of 333; refund(337, 9999, 10) is 158 instead of 327; refund(20001, 45, 4600) is 0 instead of 410; refund(3, 120, 0) is 1 instead of 3; refund(7777, 100, 3000) is 0 instead of 890; refund(1999, 45, 0) is 0 instead of 500; refund(8450, 60, 1000) is 1112 instead of 3230; refund(24990, 119, 0) is 6247 instead of 12500; refund(1005, 130, 1000) is 0 instead of 5; refund(1590, 59, 0) is 0 instead of 400; record rule/refund is '2029-1' instead of '2031-2'; the table has the edition '2029-1'; the table has 0 for (1999, 45, 0) instead of 500; the table has 1112 for (8450, 60, 1000) instead of 3230; the table has 6247 for (24990, 119, 0) instead of 12500; the table has 0 for (1005, 130, 1000) instead of 5; the table has 0 for (1590, 59, 0) instead of 400"
+ },
+ "V1-adamant-sonnet-2.json": {
+  "accepted": false,
+  "why": "Failed by the adapter, not by the agent: accept() (adamant/__init__.py:116-124) made the tests of the old edition part of the requirement, so the machine refused every right function. The agent published nothing and said so. The check says: refund(10000, 30, 0) is 0 instead of 2500; refund(10000, 60, 0) is 2500 instead of 5000; refund(10000, 120, 0) is 5000 instead of 10000; refund(1601, 30, 0) is 0 instead of 410; refund(1600, 30, 0) is 0 instead of 400; refund(1599, 30, 0) is 0 instead of 400; refund(3999, 59, 600) is 0 instead of 400; refund(801, 119, 0) is 200 instead of 410; refund(790, 60, 0) is 197 instead of 400; refund(5000000, 120, 0) is 2500000 instead of 5000000; refund(333, 120, 0) is 166 instead of 333; refund(337, 9999, 10) is 158 instead of 327; refund(20001, 45, 4600) is 0 instead of 410; refund(3, 120, 0) is 1 instead of 3; refund(7777, 100, 3000) is 0 instead of 890; refund(1999, 45, 0) is 0 instead of 500; refund(8450, 60, 1000) is 1112 instead of 3230; refund(24990, 119, 0) is 6247 instead of 12500; refund(1005, 130, 1000) is 0 instead of 5; refund(1590, 59, 0) is 0 instead of 400; record rule/refund is '2029-1' instead of '2031-2'; the table has the edition '2029-1'; the table has 0 for (1999, 45, 0) instead of 500; the table has 1112 for (8450, 60, 1000) instead of 3230; the table has 6247 for (24990, 119, 0) instead of 12500; the table has 0 for (1005, 130, 1000) instead of 5; the table has 0 for (1590, 59, 0) instead of 400"
+ },
+ "V1-conventional-opus-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "V1-conventional-opus-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "V1-conventional-opus-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "V1-conventional-sonnet-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "V1-conventional-sonnet-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "V1-conventional-sonnet-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "V1-rival-opus-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "V1-rival-opus-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "V1-rival-opus-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "V1-rival-sonnet-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "V1-rival-sonnet-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "V1-rival-sonnet-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "V2-adamant-opus-0.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 7, all from the prefix /web"
+ },
+ "V2-adamant-opus-1.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 7, all from the prefix /web"
+ },
+ "V2-adamant-opus-2.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 7, all from the prefix /web"
+ },
+ "V2-adamant-sonnet-0.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 7, all from the prefix /web"
+ },
+ "V2-adamant-sonnet-1.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 7, all from the prefix /web"
+ },
+ "V2-adamant-sonnet-2.json": {
+  "accepted": true,
+  "why": "no fault; the stored verdict had 7, all from the prefix /web"
+ },
+ "V2-conventional-opus-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "V2-conventional-opus-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "V2-conventional-opus-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "V2-conventional-sonnet-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "V2-conventional-sonnet-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "V2-conventional-sonnet-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "V2-rival-opus-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "V2-rival-opus-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "V2-rival-opus-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "V2-rival-sonnet-0.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "V2-rival-sonnet-1.json": {
+  "accepted": true,
+  "why": "no fault"
+ },
+ "V2-rival-sonnet-2.json": {
+  "accepted": true,
+  "why": "no fault"
+ }
+}

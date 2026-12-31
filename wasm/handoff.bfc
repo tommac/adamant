@@ -166,7 +166,7 @@ fn adopt_store(Os Os I Bytes I Au Bytes)->Tr ? (@allowed 11 $4 $5):
 ; The modules of branch $1 as the workbench has compiled them, and the records about them
 fn adopt_code(Os I Au)->Bytes:(if (@tends $0 $1 $2) (@code_items (.2 (@code_state $0 $1 $2)) 0 b"") b"")
 fn adopt_accs(Os I Au)->Bytes ? (@tends $0 $1 $2):
-  (@code_recs $0 (.1 (@br_view $0 $1 (@br_items $0 $1) $2)) $1 (.2 (@code_state $0 $1 $2)) 0 (.2 $2) b"")
+  (@code_recs $0 (.1 (@br_view $0 $1 (@br_items $0 $1) $2)) $1 (.2 (@code_state $0 $1 $2)) 0 (.2 $2) b"" (@names_0) false)
 fn adopt_text(I I)->Bytes:(@j (list Bytes (@s "task:adopt ") (@dec $0) (@s " version ") (@dec $1)))
 ; State $0, in which branch $1 is published: its task ends, and what it had goes back. $2 = receipt, $4 = records
 fn adopt_end(Os I Bytes Au Bytes)->Tr:

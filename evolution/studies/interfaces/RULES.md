@@ -52,3 +52,32 @@ The ratio of two systems' costs comes with a 95% interval: 10,000 draws of tasks
 Twelve tasks and two models of one provider are the reduced first round. The plan asks for at least 40 tasks and three providers for a general claim, so there is none here.
 Everything runs on one computer, in no cloud, and what the systems need of processor and memory is measured apart from this.
 The runner repeats a call of the machine's tools while the answer says that the work goes on, and carries texts between its machines. An agent sees neither.
+
+# Round two, written before its first counted run
+
+Round one is in `RESULTS.md`: `adamant` lost, and its interface for agents was replaced by acts, the abstraction of `rival`. This round asks with new tasks whether that helped and what is left of the
+distance. Everything above holds, with these changes.
+
+## What is compared
+
+| System | What it is now |
+|---|---|
+| `adamant` | the image of this branch with `adamant_look`, `adamant_do` and `adamant_run`; new adapter and introduction |
+| `rival`, `conventional` | unchanged, byte for byte |
+| `calls` | the same image as `adamant`, but agents see only the list of typed calls that acts replaced. Opus only |
+
+- 12 new held-out tasks by the same evaluator, two of each family. The author of `adamant` has seen the tasks of round one, after its verdicts, and none of these.
+- `run.py fits held2` was run by the evaluator before the freeze: every system sets up every world and reports it as it was given, or it is known which one does not. That fault decided round one.
+- `pace.json` comes from new practice runs of all four, three repetitions on opus.
+- 216 runs of the three systems as in round one, and 36 of `calls`.
+
+## What follows from it
+
+1. **Did acts help?** `adamant` against `calls`: they did if the 95% interval of the ratio of costs lies below 1 and `adamant` has at least as many accepted runs less one. If the interval contains 1, it is inconclusive and the text says so.
+2. **The plan's target:** upper end at most 0.75 against the best other system. Otherwise missed.
+3. **What is left:** `adamant` against `rival` and `conventional`, by the rules above. A second loss against `rival` with the same abstraction would be about the program and its texts, not about the abstraction, and the
+   report has to say where the cost arises.
+4. There is one verdict. If a fault of an adapter shows up, the runs count as they are, and a repaired adapter needs new tasks again.
+
+What this can't show is the same as above: 12 tasks, two models of one provider, authors that are models of the same provider, and a judge who knows round one. The author of `adamant` has read the source and the runs of `rival`,
+took over its abstraction and phrases of its introduction, and knows its costs on the practice tasks.

@@ -14,7 +14,7 @@
 ; order whose end nobody has told stays unknown, keeps its money and is never placed again by the machine. Nothing else follows from silence.
 ; ============================================================================
 fn ods(Os)->Bytes:(.10 $0)
-fn wods(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0) (.8 $0) (.9 $0) $1 (.11 $0) (.12 $0))
+fn wods(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0) (.8 $0) (.9 $0) $1 (.11 $0) (.12 $0) (.13 $0))
 ; Can the orders have this many bytes?
 fn ods_size(I)->B:(if (== $0 0) true (if (| (< $0 8) (> $0 32776)) false (== (% (- $0 8) 512) 0)))
 ; Place of order $1 in $0 from $2 on, or -1, and of the one that task $1 placed with id $2.

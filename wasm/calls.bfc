@@ -1,5 +1,5 @@
 ; ============================================================================
-; Several calls in one message (adamant_do), and the short list of what a seal can call.
+; Several calls in one message (adamant_do with calls).
 ; Each call is one like any other: it is looked up, decided, counted, paid for and written down by itself, with what the caller may do at that moment. Nothing
 ; here allows anything. The first one that is refused ends the message, unless go_on is true; what was done before it stays done, and the answer says how much that was.
 ; A message in which a call is unknown or malformed does nothing.
@@ -19,7 +19,7 @@ fn but_do(Bytes I Bytes)->Bytes ~ (clamp (- (bytes_len $0) $1) 0 461168601842738
 fn call_args(Bytes)->Bytes:(@j (list Bytes b"7b" (@but_do $0 1 b"") b"7d"))
 ; Name of the tool in call $0, without adamant_, and its number, 0 = there is none
 fn call_name(Bytes)->Bytes:(if (!= (@at $0 0) 123) b"" (let ((n (.1 (@jstr $0 (@s "\"do\"") 40)))) (if (@has n 0 (@s "adamant_")) (@from n 8) n)))
-fn call_id(Bytes)->I:(let ((n (@call_name $0)) (k (if (== (bytes_len n) 0) 0 (@tool_id (bytes_concat (@s "adamant_") n))))) (if (| (== k 65) (! (@has_tool k))) 0 k))
+fn call_id(Bytes)->I:(let ((n (@call_name $0)) (k (if (== (bytes_len n) 0) 0 (@tool_id (bytes_concat (@s "adamant_") n))))) (if (| (& (>= k 65) (<= k 67)) (! (@has_tool k))) 0 k))
 
 ; What is wrong with a call in array $1 of $0 before anything is done, empty = nothing. $2 = its number
 fn calls_flaw(Os Bytes I I)->Bytes ~ (clamp (- (bytes_len $1) $2) 0 4611686018427387904):
@@ -76,10 +76,9 @@ fn do_calls(Vr Bytes)->Tr:(if (!= (.1 $0) 200) (tup (.0 $0) (.1 $0) (.2 $0)) (@t
 fn t_calls(Os Bytes)->Tr:
   (let ((no (@args_refused 65 $1)) (at (@arr_at $1 "calls")) (go (== (@jb $1 (@s "\"go_on\"")) 1)))
     (if (> (bytes_len no) 0) (@bad $0 no)
-      (if (== at -1) (@t_start $0)
-        (let ((bad (if (< at 0) (@no_call b"") (@calls_flaw $0 $1 at 1))) (k (@r $0 328)) (had (if (> k 0) (.5 $0) b"")))
-          (if (> (bytes_len bad) 0) (@bad $0 (@j (list Bytes (@s "{\"ok\":false,\"done\":0,\"answers\":[") bad (@s "],\"hint\":\"call is its number, counted from 1. None of the calls was made\",\"status\":400}"))))
-            (@calls_end (@calls_l (tup (if (> k 0) (@far_on $0 0 b"") $0) k had (@grows had) 0) $1 (@arr_nth $1 at k) go)))))))
+      (let ((bad (if (< at 0) (@no_call b"") (@calls_flaw $0 $1 at 1))) (k (@r $0 328)) (had (if (> k 0) (.5 $0) b"")))
+        (if (> (bytes_len bad) 0) (@bad $0 (@j (list Bytes (@s "{\"ok\":false,\"done\":0,\"answers\":[") bad (@s "],\"hint\":\"call is its number, counted from 1. None of the calls was made\",\"status\":400}"))))
+          (@calls_end (@calls_l (tup (if (> k 0) (@far_on $0 0 b"") $0) k had (@grows had) 0) $1 (@arr_nth $1 at k) go))))))
 fn calls_end(Dn)->Tr:
   (let ((k (@dec (.1 $0))) (l (.2 $0)))
     (case (.4 $0)
@@ -88,21 +87,3 @@ fn calls_end(Dn)->Tr:
       (3 (@ok (.0 $0) (@j (list Bytes (@s "{\"ok\":true,\"done\":") k (@s ",\"answers\":[") l (@s "],\"hint\":\"Your credential ended with the last of these, or the machine goes down. Calls after it were not made\"}")))))
       (_ (tup (.0 $0) 409 (@j (list Bytes (@s "{\"ok\":false,\"done\":") k (@s ",\"answers\":[") l (@s "],\"hint\":\"The last answer is a refusal. The calls before it are done, those after it were not made\"}")))))))
 
-; Object $0 without members that are null, 0, empty, the SHA-256 of nothing or an object of such. $1 = position after '{' or ',', $2 = so far
-fn slim(Bytes I Bytes)->Bytes ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
-  (let ((p (@jws $0 $1)))
-    (if (!= (@at $0 p) 34) $2
-      (let ((c (@jws $0 (@name_end $0 (w+ p 1)))) (a (@jws $0 (w+ c 1))) (b (@js $0 a 0 0 0 (list_new Bytes))) (x (@jws $0 b)) (t (@sl $0 a b)) (v (if (== (@at t 0) 123) (@j (list Bytes b"7b" (@slim t 1 b"") b"7d")) t))
-            (l (if (| (@idle v) (== v (@s "\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\""))) $2 (@j (list Bytes $2 (@opt (> (bytes_len $2) 0) b"2c") (@sl $0 p a) v)))))
-        (if (== (@at $0 x) 44) (@slim $0 (+ x 1) l) l))))
-fn idle(Bytes)->B:(| (| (== $0 (@s "null")) (== $0 (@s "0"))) (| (== $0 (@s "[]")) (| (== $0 (@s "{}")) (== $0 (@s "\"\"")))))
-fn slim_o(Bytes)->Bytes:(@j (list Bytes b"7b" (@slim $0 1 b"") b"7d"))
-
-; --- where the caller stands: its task, the files and the records that it may see, in one answer -------------------------------------
-fn start_part(Os S Bytes S)->Bytes:
-  (let ((t (@called $0 (@tool_id (bytes_concat (@s "adamant_") $2)) (@s $3))) (n (bytes_len (.2 t))))
-    (if (!= (.1 t) 200) b"" (@j (list Bytes (@s ",\"") (@s $1) (@s "\":") (if (> n 32000) (@too_long n) (if (== (@at (.2 t) 0) 123) (@slim_o (.2 t)) (.2 t)))))))
-fn t_start(Os)->Tr:
-  (@ok $0 (@j (list Bytes (@s "{\"ok\":true")
-    (if (& (== (@r $0 952) 2) (@keeps_orders)) (@start_part $0 "task" (@s "task") "{\"op\":\"resume\"}") (@start_part $0 "status" (@s "status") "{}"))
-    (@start_part $0 "files" (@s "list_files") "{\"texts\":1000}") (@start_part $0 "records" (@s "kv_scan") "{}") (@s "}"))))

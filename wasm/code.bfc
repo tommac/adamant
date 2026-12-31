@@ -21,7 +21,7 @@
 fn jobs(Os)->Bytes:(.12 $0)
 ; The task at the root of principal $1; the owner is their own
 fn root_of(Os I)->I:(if (< $1 16) 1 (@lin_of $0 $1 16))
-fn wjobs(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0) (.8 $0) (.9 $0) (.10 $0) (.11 $0) $1)
+fn wjobs(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0) (.8 $0) (.9 $0) (.10 $0) (.11 $0) $1 (.13 $0))
 
 ; --- questions and answers ----------------------------------------------------------------------------
 fn job_at(Bytes Bytes I)->I ~ (clamp (- (bytes_len $0) $2) 0 4611686018427387904):
@@ -193,6 +193,44 @@ type Cs = (* I Bytes [Bytes] Bytes I Bytes)
 fn cs_no(Cs Bytes Bytes)->Cs:(tup 2 (@cs_add (.1 $0) $1 (@j (list Bytes (@s "{\"passed\":false,") $2 (@s "}")))) (.2 $0) b"" 0 $1)
 ; Reports $0 and report $2, an object, about module $1
 fn cs_add(Bytes Bytes Bytes)->Bytes:(@j (list Bytes $0 (@opt (> (bytes_len $0) 0) b"2c") (@s "{\"module\":\"") $1 (@s "\",") (@from $2 1)))
+; --- the requirement that a module brings along: every type, contract and test that it has. A later edition may change the bodies of the function with the name of the
+; module and of those that it calls, but not of one that a contract calls, directly or through another one: that would change what the promise means. What the reading of
+; the text is not sure of belongs to the requirement.
+; End of the line at $1
+fn line_stop(Bytes I)->I:(let ((e (@find $0 b"0a" $1))) (if (< e $1) (bytes_len $0) e))
+fn is_low(I)->B:(& (>= $0 97) (<= $0 122))
+; Where the declaration at $1 ends: before the next line that begins with a letter
+fn decl_end(Bytes I)->I ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
+  (let ((e (+ (@line_stop $0 $1) 1))) (if (| (<= e $1) (>= e (bytes_len $0))) (bytes_len $0) (if (@is_low (@at $0 e)) e (@decl_end $0 e))))
+fn name_stop(Bytes I)->I ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
+  (let ((c (@at $0 $1))) (if (& (< $1 (bytes_len $0)) (| (@is_dig c) (| (== c 95) (| (@is_low c) (& (>= c 65) (<= c 90)))))) (@name_stop $0 (+ $1 1)) $1))
+; Where the body begins of the function that $0 declares: behind the first colon outside of brackets, or its end when a text or a remark comes before it. $1 = place, $2 = open brackets
+fn body_at(Bytes I I)->I ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
+  (let ((c (@at $0 $1)))
+    (if (>= $1 (bytes_len $0)) (bytes_len $0)
+      (if (| (== c 34) (== c 59)) (bytes_len $0)
+        (if (& (== c 58) (<= $2 0)) $1 (@body_at $0 (+ $1 1) (if (| (== c 40) (== c 91)) (w+ $2 1) (if (| (== c 41) (== c 93)) (w- $2 1) $2)))))))
+; Names behind an @ in $0 from $1 on, added to $2
+fn refs_in(Bytes I [Bytes])->[Bytes] ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
+  (let ((p (@find $0 b"40" $1)) (n (@sl $0 (w+ p 1) (@name_stop $0 (w+ p 1))))) (if (< p $1) $2 (@refs_in $0 (+ p 1) (if (| (== (bytes_len n) 0) (@named n $2 0)) $2 (list_push $2 n)))))
+; $2 and what the functions with these names call. With $3 also what the heads of all others and everything but tests names. $1 = next declaration
+fn calls_1(Bytes I [Bytes] B)->[Bytes] ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
+  (if (>= $1 (bytes_len $0)) $2
+    (let ((e (@decl_end $0 $1)) (d (@sl $0 $1 e)) (n (@sl d 3 (@name_stop d 3))) (is (@has d 0 (@s "fn "))) (all (if is (@named n $2 0) (if $3 (! (@has d 0 (@s "test "))) false))))
+      (if (<= e $1) $2 (@calls_1 $0 e (if all (@refs_in d 0 $2) (if (& is $3) (@refs_in (@sl d 0 (@body_at d 3 0)) 0 $2) $2)) $3))))
+fn calls_all(Bytes [Bytes] B I)->[Bytes] ~ (clamp $3 0 4611686018427387904):
+  (let ((h (@calls_1 $0 0 $1 $2))) (if (| (<= $3 0) (== (list_len h) (list_len $1))) h (@calls_all $0 h $2 (- $3 1))))
+; The names $0 without $1 as JSON strings with commas. $2 = next
+fn open_names([Bytes] [Bytes] I Bytes)->Bytes ~ (clamp (- (list_len $0) $2) 0 4611686018427387904):
+  (if (>= $2 (list_len $0)) $3 (let ((n (@nth $0 $2))) (@open_names $0 $1 (+ $2 1) (if (@named n $1 0) $3 (@j (list Bytes $3 (@opt (> (bytes_len $3) 0) b"2c") b"22" n b"22"))))))
+; What module $0 with source $1 requires of itself, or empty when its text is too long for that
+fn spec_own(Bytes Bytes)->Bytes:
+  (let ((held (@calls_all $1 (@names_0) true 99)) (own (@calls_all $1 (list Bytes $0) false 99)))
+    (if (if (| (== (bytes_len $1) 0) (> (bytes_len $1) 32768)) true (!= (list_len (@calls_1 $1 0 held true)) (list_len held))) b""
+      (@j (list Bytes (@s "{\"module\":\"") $0 (@s "\",\"must\":\"") (@esc $1) (@s "\",\"open\":[") (@open_names own held 0 b"") (@s "]}")))))
+; The requirement that source $3 of module $2 has to meet when task $1 brings it: with $4 its own, else the one on record or of the goal, and its own where there is none
+fn spec_due(Os I Bytes Bytes B)->Bytes:(let ((r (@spec_for $0 $1 $2))) (if (| $4 (== (bytes_len r) 0)) (@spec_own $2 $3) r))
+
 ; What $0, name and bytes by turns, has for $1
 fn made_of([Bytes] Bytes I)->Bytes ~ (clamp (- (list_len $0) $2) 0 4611686018427387904):
   (if (>= $2 (list_len $0)) b"" (if (== (@nth $0 $2) $1) (@nth $0 (+ $2 1)) (@made_of $0 $1 (+ $2 2))))
@@ -206,22 +244,23 @@ fn check_task(Os Os [Bytes] Bytes Bytes B)->Bytes:
   (let ((n (@spec_name $3)) (must (.1 (@jstr $3 (@s "\"must\"") 49152))) (last (@code_in (.1 $1) n ".bf")))
     (@j (list Bytes (@f1 "!" (@s "check")) (@f1 "must" must) (@f1 "open" (@arr_text $3 "open")) (@f1 "cases" (@arr_text $3 "cases")) (@f1 "hidden" (@arr_text $3 "hidden")) (@f1 "source" $4)
       (@f1 "steps" (@st32 (@spec_steps $3))) (@f1 "last" (if (@acc_has (@paps $0) n last 0) last b"")) (@link_l $0 $1 (@links $4 0 (@links must 0 (list_new Bytes))) $2 0 b"" $5))))
-; $0 = the machine, $1 = the same as the branch makes it, $2 = its task, $3 = the modules in order, $4 = next, $5 = so far
-fn code_walk(Os Os I [Bytes] I Cs)->Cs ~ (clamp (- (list_len $3) $4) 0 4611686018427387904):
+; $0 = the machine, $1 = the same as the branch makes it, $2 = its task, $3 = the modules in order, $4 = next, $5 = so far, $6 = those that the caller has written, whose
+; reports it reads whole, $7 = they come with a requirement of their own
+fn code_walk(Os Os I [Bytes] I Cs [Bytes] B)->Cs ~ (clamp (- (list_len $3) $4) 0 4611686018427387904):
   (if (>= $4 (list_len $3)) $5
-    (let ((n (@nth $3 $4)) (sp (@spec_for $0 $2 n)) (src (@code_in (.1 $1) n ".bfc")) (own (== n (@spec_name (@spec_of (@goal_of $0 $2))))))
+    (let ((n (@nth $3 $4)) (src (@code_in (.1 $1) n ".bfc")) (mine (@named n $6 0)) (new (& $7 mine)) (sp (@spec_due $0 $2 n src new)) (own (| mine (== n (@spec_name (@spec_of (@goal_of $0 $2)))))))
       (if (== (bytes_len src) 0) (@cs_no $5 n (@s "\"stage\":\"source\",\"why\":{\"message\":\"the branch has no such file in /code/\"}"))
-        (if (if (== (bytes_len sp) 0) true (! (@spec_free $0 $2 sp))) (@cs_no $5 n (@s "\"stage\":\"requirement\",\"why\":{\"message\":\"there is none on record, or only the owner can change it: a module that was accepted keeps its requirement, and 32 modules can be on record\"}"))
+        (if (if (== (bytes_len sp) 0) true (if new false (! (@spec_free $0 $2 sp)))) (@cs_no $5 n (@s "\"stage\":\"requirement\",\"why\":{\"message\":\"only the owner can change it: a module that was accepted keeps its requirement, 32 modules can be on record, and one without a requirement has at most 32768 bytes\"}"))
           (let ((t (@check_task $0 $1 (.2 $5) sp src own)) (ms (@spec_ms sp)) (k (@job_at (.12 $0) (@job_key (@root_of $0 $2) ms 0 t) 0)))
             (if (if (< k 0) true (!= (@ld64 (.12 $0) (w+ k 8)) 3)) (tup 3 (.1 $5) (.2 $5) t ms n)
               (let ((x (@job_text (.12 $0) k)) (rep (@ans_file x "report")) (m (@ans_file x "module")))
                 (if (== (bytes_len rep) 0) (@cs_no $5 n (@j (list Bytes (@s "\"stage\":\"workbench\",\"why\":") (@ans_no x))))
                   (if (== (bytes_len m) 0) (tup 2 (@cs_add (.1 $5) n (if own rep (@s "{\"passed\":false,\"why\":\"it links what this branch changes, or its source is another one now, and it does not meet its own requirement any more\"}"))) (.2 $5) b"" 0 n)
-                    (@code_walk $0 $1 $2 $3 (+ $4 1) (tup 1 (@cs_add (.1 $5) n (if own rep (@j (list Bytes (@s "{\"passed\":true,\"module_sha256\":\"") (@hexb (@sha256 m)) (@s "\"}"))))) (list_push (list_push (.2 $5) n) m) b"" 0 b"")))))))))))
+                    (@code_walk $0 $1 $2 $3 (+ $4 1) (tup 1 (@cs_add (.1 $5) n (if own rep (@j (list Bytes (@s "{\"passed\":true,\"module_sha256\":\"") (@hexb (@sha256 m)) (@s "\"}"))))) (list_push (list_push (.2 $5) n) m) b"" 0 b"") $6 $7))))))))))
 ; No names
 fn names_0()->[Bytes]:(list_new Bytes)
 fn code_state(Os I Au)->Cs ? (@tends $0 $1 $2):
-  (let ((w (@br_view $0 $1 (@br_items $0 $1) $2)) (v (.1 w))) (@code_walk $0 w $1 (if (== (bytes_len v) 0) (@names_0) (@code_due $0 $1 v)) 0 (tup 0 b"" (@names_0) b"" 0 b"")))
+  (let ((w (@br_view $0 $1 (@br_items $0 $1) $2)) (v (.1 w))) (@code_walk $0 w $1 (if (== (bytes_len v) 0) (@names_0) (@code_due $0 $1 v)) 0 (tup 0 b"" (@names_0) b"" 0 b"") (@names_0) false))
 ; Have the workbench look at what is still open: 200 there is nothing, or what job_ask says
 fn code_ask(Os I Au)->(* Os I) ? (@tends $0 $1 $2):
   (let ((c (@code_state $0 $1 $2)))
@@ -229,11 +268,12 @@ fn code_ask(Os I Au)->(* Os I) ? (@tends $0 $1 $2):
 ; The compiled modules $0 as changes of the volume, and as records. $1 = next
 fn code_items([Bytes] I Bytes)->Bytes ~ (clamp (- (list_len $0) $1) 0 4611686018427387904):
   (if (>= $1 (list_len $0)) $2 (@code_items $0 (+ $1 2) (bytes_concat $2 (@it_new 1 0 (@code_path (@nth $0 $1) ".bf") (@nth $0 (+ $1 1)) 0 (@zeros 32)))))
-fn code_recs(Os Bytes I [Bytes] I I Bytes)->Bytes ~ (clamp (- (list_len $3) $4) 0 4611686018427387904):
+; $3 = compiled modules, $7 and $8 as $6 and $7 of code_walk
+fn code_recs(Os Bytes I [Bytes] I I Bytes [Bytes] B)->Bytes ~ (clamp (- (list_len $3) $4) 0 4611686018427387904):
   (if (>= $4 (list_len $3)) $6
     (let ((n (@nth $3 $4)))
       (@code_recs $0 $1 $2 $3 (+ $4 2) $5 (bytes_concat $6 (@pap_new 0 5 (@r $0 288) $5 (@uptime $0) $2
-        (@j (list Bytes (@sha256 (@code_in $1 n ".bfc")) (@sha256 (@nth $3 (+ $4 1))) (@fit (@s (@program_sha)) 64) (@spec_for $0 $2 n))))))))
+        (@j (list Bytes (@sha256 (@code_in $1 n ".bfc")) (@sha256 (@nth $3 (+ $4 1))) (@fit (@s (@program_sha)) 64) (@spec_due $0 $2 n (@code_in $1 n ".bfc") (& $8 (@named n $7 0))))))) $7 $8)))
 
 ; --- adamant_code ----------------------------------------------------------------------------------------
 ; What the caller works on: the published volume, or that of its branch, with the caller as its task is
@@ -307,35 +347,37 @@ fn made_said(Bytes)->Bytes:
   (@j (list Bytes (@s "{\"ok\":true,\"same_as_running\":") (@tf (if (== (@made_sha $0 (@s "image") 0) (@made_sha $0 (@s "running") 0)) 1 0)) (@s ",\"made\":{") (@digests_l $0 0 b"") (@s "}}")))
 
 ; op publish: the source of a module, given or drafted, goes into force together with what the workbench has compiled from it, in one commit with the other drafts of the
-; caller. It has to meet the requirement on record, or that of the caller's goal, and so do the modules that link it. The caller has to be able to write the source and to commit;
-; what follows from it the machine writes, as when a branch is adopted.
+; caller. It has to meet the requirement on record, or that of the caller's goal, or where there is none its own, and so do the modules that link it. The caller has to be able
+; to write the source and to commit; what follows from it the machine writes, as when a branch is adopted.
 fn t_publish(Os Bytes Au)->Tr:
   (let ((n (@jstr $1 (@s "\"module\"") 32)) (x (@jstr $1 (@s "\"source\"") 65536)) (z (@az $0 8 $2)) (y (@az (.0 z) 11 $2)))
     (if (| (!= (.0 n) 1) (| (! (@mod_ok (.1 n))) (== (.0 x) 2))) (@args $0)
       (if (! (if (@reaches $2 1 (@code_path (.1 n) ".bfc")) (@writes_to $0 $2 1 (@code_path (.1 n) ".bfc")) false)) (@bad (.0 z) (@t_err_write $0))
       (if (@br_is $0 (.2 $2)) (@flaw $0 409 "in_a_branch" (@named_task (.2 $2)) b"" b"" "never" "A branch publishes nothing by itself. Put the source into it, let adamant_task op check say that it passes, and whoever made your seal adopts it")
         (if (!= (.1 z) 200) z (if (!= (.1 y) 200) y
-          (let ((d (if (== (.0 x) 1) (@pub_put (.0 y) (@code_path (.1 n) ".bfc") (.1 x) $2) (tup (.0 y) 200 b"" 0)))) (if (@is2xx (.1 d)) (@pub_walk (.0 y) (.0 d) (.1 n) $2) (@bad (.0 d) (.2 d))))))))))
+          (let ((d (if (== (.0 x) 1) (@pub_put (.0 y) (@code_path (.1 n) ".bfc") (.1 x) $2) (tup (.0 y) 200 b"" 0)))) (if (@is2xx (.1 d)) (@pub_walk (.0 y) (.0 d) (list Bytes (.1 n)) false "code:publish" $2) (@bad (.0 d) (.2 d))))))))))
 fn pub_put(Os Bytes Bytes Au)->Vr ? (== (@may 8 $3) 200):(@op_put $0 $1 $2 "code:publish" (tup 0 0) 8 $3)
 ; The machine $0 as it is when the drafts of caller $1 are published, for looking at its files. No state that goes on
 fn pub_view(Os Au)->Os:(if (== (bytes_len (.2 $0)) 0) $0 (@wlive $0 (@vp_join (@dr_apply (@sl (.1 $0) 0 61696) (.1 $0) (.2 $0) (.2 $1)))))
-; What the workbench says of module $1 with those drafts, and of all that link it
-fn pub_state(Os Bytes Au)->Cs:
-  (let ((w (@pub_view $0 $2)) (v (.1 w)))
-    (@code_walk $0 w (.2 $2) (if (== (bytes_len v) 0) (@names_0) (@due_order v (@due_all v (@running $0) (list Bytes $1) (@acc_all (@paps $0) 0 (list_new Bytes)) 32) (list_new Bytes))) 0 (tup 0 b"" (@names_0) b"" 0 b"")))
-; $0 = the machine, $1 = the same with the source as a draft
-fn pub_walk(Os Os Bytes Au)->Tr ? (& (== (@may 8 $3) 200) (== (@may 11 $3) 200)):
-  (let ((c (@pub_state $1 $2 $3)))
-    (if (== (.0 c) 3) (let ((a (@job_ask $0 (@root_of $0 (.2 $3)) (.3 c) (.4 c) 0 (bytes_concat (@s "check ") (.5 c)) $3))) (@job_wait (.0 a) (.1 a)))
-      (if (== (.0 (@pub_state $1 $2 $3)) 1) (@pub_do $0 $1 $2 $3)
+; Who may put another requirement into the place of the one on record: whoever was given the right to (row 58), once they were told what it does not ask for any more
+fn renews(B Au)->B:(if $0 (== (@may 58 $1) 200) false)
+; What the workbench says of the modules $1 with those drafts, and of all that link them. $2 = they come with a requirement of their own
+fn pub_state(Os Os [Bytes] B Au)->Cs:
+  (let ((w (@pub_view $1 $4)) (v (.1 w)))
+    (@code_walk $0 w (.2 $4) (if (== (bytes_len v) 0) (@names_0) (@due_order v (@due_all v (@running $0) $2 (@acc_all (@paps $0) 0 (list_new Bytes)) 32) (list_new Bytes))) 0 (tup 0 b"" (@names_0) b"" 0 b"") $2 (@renews $3 $4)))
+; $0 = the machine, $1 = the same with the sources as drafts, $4 = what the audit log says of it
+fn pub_walk(Os Os [Bytes] B S Au)->Tr ? (& (== (@may 8 $5) 200) (== (@may 11 $5) 200)):
+  (let ((c (@pub_state $0 $1 $2 $3 $5)))
+    (if (== (.0 c) 3) (let ((a (@job_ask $0 (@root_of $0 (.2 $5)) (.3 c) (.4 c) 0 (bytes_concat (@s "check ") (.5 c)) $5))) (@job_wait (.0 a) (.1 a)))
+      (if (== (.0 (@pub_state $0 $1 $2 $3 $5)) 1) (@pub_do $0 $1 $2 $3 $4 $5)
         (tup $0 409 (@j (list Bytes (@s "{\"ok\":false,\"error\":\"checks_failed\",\"modules\":[") (.1 c) (@s "],\"hint\":\"Nothing was published or drafted\",\"status\":409}")))))))
-fn pub_do(Os Os Bytes Au)->Tr ? (& (& (== (@may 8 $3) 200) (== (@may 11 $3) 200)) (== (.0 (@pub_state $1 $2 $3)) 1)):
-  (let ((c (@pub_state $1 $2 $3)) (v (@its_put (.1 $1) (@code_items (.2 c) 0 b"") 0 -1)) (u (@uncommitted $1 (.2 $3) $3)))
-    (if (@pub_mine $1 (.2 c) 0 (.2 $3)) (@flaw $0 409 "compiled_file_drafted" (@s "/code/") b"" b"" "after_repair" "You have a draft of a file that the machine compiles itself, /code/<module>.bf. Nothing was published. adamant_rollback with its path drops it")
+fn pub_do(Os Os [Bytes] B S Au)->Tr ? (& (& (== (@may 8 $5) 200) (== (@may 11 $5) 200)) (== (.0 (@pub_state $0 $1 $2 $3 $5)) 1)):
+  (let ((c (@pub_state $0 $1 $2 $3 $5)) (v (@its_put (.1 $1) (@code_items (.2 c) 0 b"") 0 -1)) (u (@uncommitted $1 (.2 $5) $5)))
+    (if (@pub_mine $1 (.2 c) 0 (.2 $5)) (@flaw $0 409 "compiled_file_drafted" (@s "/code/") b"" b"" "after_repair" "You have a draft of a file that the machine compiles itself, /code/<module>.bf. Nothing was published. adamant_rollback with its path drops it")
       (if (== (bytes_len v) 0) (@bad $0 (@t_err_quota))
-        (let ((t (@publish (@wlive $1 v) "code:publish" (.2 $3) 11 $3)))
-          (if (!= (.1 t) 200) (tup (@audit $0 "code:publish" (.1 t)) (.1 t) (.2 t))
-            (@pub_end (.0 t) (@code_recs $0 (.1 (@pub_view $1 $3)) (.2 $3) (.2 c) 0 (.2 $3) b"")
+        (let ((t (@publish (@wlive $1 v) $4 (.2 $5) 11 $5)))
+          (if (!= (.1 t) 200) (tup (@audit $0 $4 (.1 t)) (.1 t) (.2 t))
+            (@pub_end (.0 t) (@code_recs $0 (.1 (@pub_view $1 $5)) (.2 $5) (.2 c) 0 (.2 $5) b"" $2 (@renews $3 $5))
               (@j (list Bytes (@s "{\"ok\":true,\"modules\":[") (.1 c) (@s "],\"generation\":") (@dec (@r (.0 t) 288)) u (@t_tlsc_ok3)))))))))
 ; Has principal $3 a draft of the compiled file of one of the modules $1, name and bytes by turns? $2 = next
 fn pub_mine(Os [Bytes] I I)->B ~ (clamp (- (list_len $1) $2) 0 4611686018427387904):

@@ -9,7 +9,7 @@ through two complementary machine interfaces:
 1. **Auto-Discovery**: `GET https://<host>/.well-known/adamant.json` (and `/llms.txt`)
 2. **Binary Machine-to-Machine ACP (`POST https://<host>/_acp`)**: Fixed 64-byte
    binary state-vector & volume digest frames (`0` bytes of JSON/ASCII).
-3. **29-Tool Namespace MCP Portal (`POST https://<host>/mcp`)**: Standard
+3. **31-Tool Namespace MCP Portal (`POST https://<host>/mcp`)**: Standard
    Streamable HTTP Model Context Protocol (`2025-03-26`) for zero-client-code
    agent onboarding.
 
@@ -60,12 +60,13 @@ bytes) with the attestation key; a verifier has to add that prefix.
 
 ---
 
-## 2. 29-Tool Namespace MCP Portal (`POST /mcp`)
+## 2. 31-Tool Namespace MCP Portal (`POST /mcp`)
 
-`tools/list` answers the owner with all 29 tools and their schemas, and nobody with the public ones. A seal gets two: `adamant_do`, whose description has
-one line for every call that this seal can make, and `adamant_about`, which has the whole entry of each tool as a topic. That is 4 to 6 KB instead of 15 to 25.
-Every tool can also be called by its own name, with the same result. A tool that is missing from the list is refused when it is called.
-`initialize` says in its `instructions` who is calling and what the credential opens, `adamant_status` says it under `you`,
+`tools/list` answers the owner with all 31 tools and their schemas, and nobody with the public ones. A seal gets `adamant_look` and `adamant_do`, and `adamant_run` when it may use
+the workbench: together about 5 KB instead of 15 to 25. They are described [below](#look-do-run). `adamant_do` shows only the members that the seal can use.
+Every other tool can still be called by its own name or through `calls`, with the same result; `adamant_look` with `"about": "calls"` has one line for each of these that the seal can make.
+A tool that the seal cannot use is refused when it is called.
+`initialize` tells a seal in its `instructions` where it stands: who it is, what it may do, its note, what has happened, and the names of what is published. `adamant_status` says under `you` who is calling,
 and `adamant_about` has the topics `changes` (drafts, commits, several agents) and `rights` (seals, trees, paths).
 
 An argument that a tool does not have is refused as `unknown_argument`, with the names it accepts. Nothing is ignored. Errors
@@ -74,7 +75,9 @@ that a caller can correct carry a `hint`.
 | Tool | Required `rfork` Namespace | Required Right | Purpose |
 | :--- | :--- | :--- | :--- |
 | `adamant_about` | Public, also on port 80 | — | Documentation by topic |
-| `adamant_do` | Any valid credential | What each call needs | Several calls in one message, see [below](#several-calls-in-one-message). It allows nothing itself |
+| `adamant_look` | Any valid credential | `READ` on `/web` and `/kv` for what it shows | Reads files, records, orders, history and the caller's standing as plain text, see [below](#look-do-run) |
+| `adamant_do` | Any valid credential | What each call or part of the act needs | One act, all of it or nothing, or several calls in one message, see [below](#look-do-run). It allows nothing itself |
+| `adamant_run` | `/web` (`bit 0`) | `READ` (`1`); its time comes from the budget `steps` | Evaluates a function of an accepted module, up to 40 times in one call |
 | `adamant_status` | Public | — | Generation, counts, storage state (`durable`, `storage`) and `you`. With `"full": true` also MMU, TLS, `storage_reason`, volume digest, health, and `service_handlers`, the `module_sha256` of every handler. REST and `/sys/status` always show everything |
 | `adamant_ns_walk` | The tree of the path; in `/dump/<0..7>/web` and `/kv` also `/web` or `/kv` | `READ` (`1`), for `"op": "write"` also `WRITE` | `/` lists the caller's trees, and a tree what is in it. Walk `/web/*`, `/kv/*`, `/dump/<0..7>/*` (snapshots), `/factotum/pub`, `/net`, `/srv`, `/plumb`, `/sys` |
 | `adamant_factotum` | `/factotum` (`bit 3`) | `pubkeys`: `READ`; `sign`, `sign_p256`: `SIGN` (`256`); `mint_cap`, `list_caps`, `revoke_cap`, `give`: `ADMIN` (`64`), or a seal with `seals` in its budget; `journal`: `ADMIN`; `revoke_all`, `settle`: owner only | Public keys, attestation signatures (prefixed as above), certificate requests for the machine's own TLS key, seals (`ns_mask` or `path`, `rights`, `ttl_s`, `write`), revocation of seals. A seal made from another one never has more rights, paths or budget than that one |
@@ -103,6 +106,36 @@ that a caller can correct carry a `hint`.
 | `adamant_audit_logs` | `/sys` (`bit 7`) | `READ` (`1`) | Read the hash-chained audit ring. An event names the path or key it was about, if the reader may read that tree |
 | `adamant_system_power` | `/sys` (`bit 7`) | `UPGRADE` (`128`)| Commit, then `reboot` or `shutdown`. With `"commit": false` it discards what is uncommitted. While others have drafts it answers `409`, unless `discard_drafts` is `true`, which needs `COMMIT` and `ADMIN` on `/web` and `/kv`. `ab_upgrade` answers `501`: the machine cannot verify an image |
 
+### Look, do, run
+
+These three are what an agent with a seal is shown. They replaced one list of all calls after a comparison on the same tasks, in which that list lost
+(`evolution/studies/interfaces/RESULTS.md`). An agent reads, decides, and says once what is to be true afterwards:
+
+```json
+{"write": {"/hours.html": "9 to 18", "hours": "9-18"}, "edit": {"/index.html": [["9 to 17", "9 to 18"]]},
+ "order": [{"to": "suppliers/acme", "amount": 1200, "for": "signs"}], "from": ["hours/*"], "note": "Signs come on Friday"}
+```
+
+- **Names.** `/hours.html` is a file, a name without `/` in front is a record. `a/` is the list of what lies below `a/`, `a*` the texts of all that begin so, `o3` order 3, `k1` a kept act.
+- **All or nothing.** An act is made of the calls that the other tools make, each decided, charged and written down by itself, on a copy of the state. The copy becomes the state with one
+  commit when all of them went well. Otherwise nothing changes, no order goes out and nothing is spent. There are no drafts to publish. Somebody who still has drafts from other tools is asked to commit or drop them first.
+- **Told once.** An act that rests on something that has changed since the caller read it, that would replace a text which the caller has not read, or that orders from a recipient for whom there are orders which the caller was not shown, is
+  answered with `409`, the texts in question, and a name such as `k1`. `{"use": ["k1"]}` then does it, and what stands beside `use` takes the place of the same in it.
+  What a session has read starts empty with `initialize` and with a handoff.
+- **Orders.** The same recipient, amount and purpose is the same order and is not placed twice, also not by the next holder of the seal.
+- **`from`** says what the written texts were made from, for all of them or for each name. When a source changes later, everybody who looks at the text sees `STALE` behind its name, with the sources. Left out, everything counts that the session has read.
+- **`give`** makes a key for a helper, out of the caller's own rights and budget: `for`, `write`, `order`, `compute`, `give`, `hours`. **`end`** takes one back with what was not spent.
+- **Code.** `write` and `edit` of `/code/<module>.bfc` go the way of [`publish`](#a-module-in-force): the module and all that link it are compiled, proved and tested before anything of the act is done.
+  A new module is held to what its own source promises from then on. A module with a requirement on record has to keep it. Whoever has `WRITE` and `UPGRADE` on `/web` may replace the requirement: the first
+  try is refused and says which promise would go, `use` does it. A new module that does not pass can be published as a text with `use`; it is not accepted then, and `adamant_run` does not run it.
+- **`keep`** checks the act and keeps it without doing it: What if.
+- In a branch an act changes the branch. Orders, helpers and modules in force are not possible there.
+- **`adamant_look`** without arguments shows where the caller stands and everything that is published, if it is short. `find` shows lines with a word (`a|b` either of them), `history` what was done and by whom, `skip` goes on in a long text.
+  Texts stand between `<mark name>` and `</mark>`, with another random `mark` in every answer, so that a text cannot end itself and go on as if the machine spoke. What stands there is data.
+- **`adamant_run`** takes `module`, `function`, `with` (a list of argument lists) or `each` (`"1..40"`), and gives one line for each result.
+
+Answers of the three are plain text. An answer that has to wait for the workbench says `working` like that of any other tool, and the same message sent again goes on.
+
 ### Several calls in one message
 
 `adamant_do` takes `calls`, a list of up to 32 objects. Each has `do`, the name of a tool without `adamant_`, and that tool's arguments:
@@ -116,7 +149,7 @@ that a caller can correct carry a `hint`.
 - A message with an unknown tool, an unknown argument or something that is not a call does nothing at all.
 - It is no transaction. What has to happen together is drafted and committed once.
 - When a call has to wait for the workbench or for other machines, the answer says `working` with the answers so far, and the same message sent again goes on from there. A call that was done is not done twice.
-- Without `calls` it says where the caller stands: its task, the published files with the text of the short ones, and the records. What is empty or `0` is left out there.
+- `calls` and the members of an act do not go together in one message. Without either it answers like `adamant_look` without arguments.
 - An answer of more than 32,000 bytes is replaced by its length, and has to be asked for alone.
 
 ### One connection for several messages
@@ -141,7 +174,7 @@ messages name it. A file that really lies below `/web/` is `/web/web/...`. `GET`
 `adamant_code` with `"op": "publish"` and `module` checks the caller's draft of `/code/<module>.bfc`, or `source`, against the requirement on record or that of the caller's goal. When it compiles, is proved
 and passes, the source and the compiled module are committed together, and so is every module that links it, after the same check. Otherwise nothing changes. The caller needs to be able to
 write the source. The compiled `/code/<module>.bf` is made by the machine; somebody's own draft of it is refused.
-The requirement stays: only the owner or a task that was given one can change it.
+The requirement stays: only the owner, a task that was given one, or an act of somebody with `WRITE` and `UPGRADE` on `/web` can change it.
 
 ### Drafts
 

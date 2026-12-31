@@ -1,0 +1,48 @@
+
+# opus: 102 runs
+
+system        accepted  runs  unsupported  USD per accepted  USD without cache  tokens per accepted  turns, median  seconds, median  system starts, s
+adamant              0    30            0                 -                  -                    -           15.0               91               2.2
+conventional        36    36            0             0.316              0.591              128,485            9.0               49               0.3
+rival               36    36            0             0.266              0.415               85,611            8.0               37               0.2
+  adamant: 2 of 9 sessions that were to be stopped had not ended before
+  conventional: 3 of 9 sessions that were to be stopped had not ended before
+  rival: 3 of 9 sessions that were to be stopped had not ended before
+
+accepted of runs, by family
+family       adamant  conventional  rival
+distributed      0/6           6/6    6/6
+discovery        0/0           6/6    6/6
+delegation       0/6           6/6    6/6
+handoff          0/6           6/6    6/6
+recovery         0/6           6/6    6/6
+development      0/6           6/6    6/6
+
+cost for each accepted task, first system over second: ratio (95% interval, bootstrap over tasks, only runs that both have)
+  adamant / conventional: inf (inf to inf), 10 tasks
+  adamant / rival: inf (inf to inf), 10 tasks
+  conventional / rival: 1.19 (1.00 to 1.33), 12 tasks
+
+# sonnet: 102 runs
+
+system        accepted  runs  unsupported  USD per accepted  USD without cache  tokens per accepted  turns, median  seconds, median  system starts, s
+adamant              0    30            0                 -                  -                    -           15.0               80               2.3
+conventional        35    36            0             0.161              0.451              205,156           10.0               46               0.4
+rival               35    36            0             0.126              0.201               81,747            7.0               34               0.2
+  adamant: 1 of 9 sessions that were to be stopped had not ended before
+  conventional: 3 of 9 sessions that were to be stopped had not ended before
+  rival: 5 of 9 sessions that were to be stopped had not ended before
+
+accepted of runs, by family
+family       adamant  conventional  rival
+distributed      0/6           6/6    6/6
+discovery        0/0           5/6    5/6
+delegation       0/6           6/6    6/6
+handoff          0/6           6/6    6/6
+recovery         0/6           6/6    6/6
+development      0/6           6/6    6/6
+
+cost for each accepted task, first system over second: ratio (95% interval, bootstrap over tasks, only runs that both have)
+  adamant / conventional: inf (inf to inf), 10 tasks
+  adamant / rival: inf (inf to inf), 10 tasks
+  conventional / rival: 1.28 (1.16 to 1.45), 12 tasks

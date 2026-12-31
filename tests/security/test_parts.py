@@ -50,9 +50,10 @@ def test_r01_several_paths():
     for bad in ([], [""], ["/kv/a", 5], ["/kv/a", "/dump/0/"], ["/kv/a", "web/x"], ["/kv/a\n/kv/b"], "/kv/a\n/kv/b", {"to": "/kv/a"}, 7, None, ["/kv/" + c * 30 for c in "abcd"], [["/kv/a"]]):
         r = mint(m, ns_mask=3, rights=11, write=bad)
         check(not r.get("ok"), f"write {bad!r} was accepted: {r}")
-    for rights, ns in ((ADMIN | 11, 11), (4 | 11, 3), (16 | 11, 3), (128 | 11, 3), (11, 3 | 32), (11, 3 | 64), (11, 3 | 128)):
+    for rights, ns in ((ADMIN | 11, 11), (4 | 11, 3), (16 | 11, 3), (128 | 11, 3 | 128), (11, 3 | 32), (11, 3 | 64), (11, 3 | 128)):
         check(mint(m, ns_mask=ns, rights=rights, write=["/kv/a", "/kv/b"])["error"] == "condition_without_effect", f"a right that goes around the paths: {rights} on {ns}")
     check(mint(m, ns_mask=WEB | KV | NET, rights=READ | WRITE | CONNECT, write="/kv/a").get("ok"), "work on other machines is no way around the paths")
+    check(mint(m, ns_mask=3, rights=128 | 11, write=["/web/code/", "/kv/a"]).get("ok"), "what a module promises is below its path")
 
 
 def test_r02_what_is_given_is_within_what_one_has():

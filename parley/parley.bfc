@@ -69,14 +69,14 @@ fn uart_live()->Bytes:b""
 fn about_more(Bytes)->Bytes:b""
 fn entry_of(I)->Bytes:(@q (@tool_text $0))
 fn sig_of(I)->S:(@sig $0)
-fn has_tool(I)->B:(case $0 ((0 10 18 26 61 62) false) (_ true))
+fn has_tool(I)->B:(case $0 ((0 10 18 26 61 62 67) false) (_ true))
 ; Signing for the certificate is not done here. A rollback of everything loads the machine again (use), which only a message of its own can do.
 fn has_row(Os I Bytes)->B:(& (!= $1 34) (! (& (@drops_all $1 $2) (@is_shared $0))))
 fn drops_all(I Bytes)->B:(& (== $0 12) (& (== (.0 (@jstr $1 (@t_jkey_path) 140)) 0) (== (.0 (@jstr $1 (@t_jkey_key) 64)) 0)))
 ; Is there a service or a setting that only this process has?
 fn is_shared(Os)->B:(!= (@r $0 1000) 0)
 fn about_here(Bytes)->Bytes:(@about_text $0)
-fn tool_ids()->[I]:(list I 27 65 5 6 7 57 8 39 9 11 60 12 13 14 15 25 16 17 24 23 21 19 22 20)
+fn tool_ids()->[I]:(list I 27 66 65 5 6 7 57 8 39 9 11 60 12 13 14 15 25 16 17 24 23 21 19 22 20)
 ; Number of the tool $0 (tool_id), or 0 when it is not one of the above.
 fn tool_no(Bytes)->I:
   (let ((n (if (@has $0 0 (@s "adamant_")) (@tool_id $0) 0)))
@@ -132,7 +132,7 @@ fn ticks(Bytes I)->I:(let ((d (- $1 (@ld64 $0 32)))) (if (< d 0) 0 (* (if (> d 4
 fn start(Bytes Bytes Bytes Bytes I)->Os:
   (let ((root (@sl $0 0 32)) (rec (> (bytes_len $1) 0)) (fl (if rec (@sl $1 8 48) (@zeros 40)))
         (o (@boot $2 (@hmac root (@s "PARLEY-KEYS")) (@from $0 40) (@ticks $0 $4) (bytes_concat root fl) b"" (@factory (@site_files)))) (p (if rec (@with_head o $1) o)))
-    (tup (@put64 (@put (.0 p) 1232 (@hmac root (bytes_concat (@s "PARLEY-NONCES") $3))) 2184 (/ (@ld64 $0 32) 1000)) (.1 p) (.2 p) (.3 p) (.4 p) b"" (.6 p) (.7 p) (.8 p) (.9 p) (.10 p) (.11 p) (.12 p)))
+    (tup (@put64 (@put (.0 p) 1232 (@hmac root (bytes_concat (@s "PARLEY-NONCES") $3))) 2184 (/ (@ld64 $0 32) 1000)) (.1 p) (.2 p) (.3 p) (.4 p) b"" (.6 p) (.7 p) (.8 p) (.9 p) (.10 p) (.11 p) (.12 p) (.13 p)))
 
 fn set_os(Pl Os)->Pl:(tup (.0 $0) (.1 $0) (.2 $0) $1 (.4 $0) (.5 $0) (.6 $0))
 fn stop(Pl S Bytes)->Pl:(tup (.0 $0) (.1 $0) $1 (@blank) (.4 $0) $2 "")
@@ -199,7 +199,7 @@ fn fresh(Pl)->Pl eff(fs.read fs.write net clock):
         (let ((x (@newest (.0 $0) 50)) (ok (@mine_ok (.1 $0) (.1 x) (.3 $0))))
           (if (if ok (== (@rec_img (.1 x)) (.6 $0)) false) (tup (.0 $0) (.1 $0) (.0 x) (@with_head (.3 $0) (.1 x)) (.4 $0) b"" (.6 $0))
             (if (@is_dirty $0) (@set_os $0 (if ok (@with_head (.3 $0) (.1 x)) (@wlin (@w (.3 $0) 8 0) b"")))
-              (let ((p (@load_x $0 x 50))) (if (!= (bytes_len (.5 p)) 0) p (@set_os p (@dirt (@wdrafts (.3 p) (.2 (.3 $0)))))))))))))
+              (let ((p (@load_x $0 x 50))) (if (!= (bytes_len (.5 p)) 0) p (@set_os p (@wmind (@dirt (@wdrafts (.3 p) (.2 (.3 $0)))) (.13 (.3 $0))))))))))))
 fn fresh_1(Pl)->Pl eff(fs.read fs.write net clock):
   (match (fs_read (@m_path (.0 $0) "key"))
     ((_) (let ((_b (@birth (.0 $0)))) (@load $0 50)))
@@ -215,9 +215,9 @@ fn seat(Pl I)->Os:
 ; Tool $1 with arguments $2, when the caller may use it: (state, status, text, what authz said).
 fn asked(Os I Bytes)->Vr:
   (let ((row (@tool_row $0 $1 $2)) (a (@asker $0)) (z (@authz $0 row a)))
-    (if (& (@br_is $0 (.2 a)) (& (& (!= $1 60) (!= $1 65)) (!= $1 27))) (let ((t (@br_asked $0 row $2))) (tup (.0 t) (.1 t) (.2 t) 200))
+    (if (& (@br_is $0 (.2 a)) (& (& (!= $1 60) (& (!= $1 65) (!= $1 66))) (!= $1 27))) (let ((t (@br_asked $0 row $2))) (tup (.0 t) (.1 t) (.2 t) 200))
     (if (== (.1 z) 401) (tup (.0 z) 401 (@no "unauthorized" "The seal this process was started with is wrong, expired or revoked. Its maker can mint another.") 401)
-      (let ((t (if (== $1 65) (@do_calls (@authz $0 row a) $2) (if (@own_row row) (@t_own (@authz $0 row a) row $2 a) (if (& (== row 34) (== (.1 z) 200)) (@args (.0 z)) (@tool_if z row $2 a)))))) (tup (.0 t) (.1 t) (.2 t) (.1 z))))))
+      (let ((t (if (>= $1 65) (@do_act (@authz $0 row a) $1 $2) (if (@own_row row) (@t_own (@authz $0 row a) row $2 a) (if (& (== row 34) (== (.1 z) 200)) (@args (.0 z)) (@tool_if z row $2 a)))))) (tup (.0 t) (.1 t) (.2 t) (.1 z))))))
 ; The same against the machine as of now: (state, status, text). $3 = how often a call is repeated that lost
 ; against another process and had no service or setting to lose. After a rollback of everything the committed state is loaded again:
 ; the tool itself drops drafts only, and services that nobody has committed would stay visible here. The matrix asks for a right on

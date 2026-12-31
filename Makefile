@@ -65,7 +65,7 @@ PARLEY_LINK = { $(PARLEY_NATIVE) $(1) $(PARLEY_MAY) $< $(PARLEY_RUNTIME) $@.new 
 # Everything but the front door is the same in Parley and in the program of the image.
 MACHINE_SRC := $(addsuffix .bfc,kernel/core kernel/capabilities kernel/tasks kernel/nodes kernel/supervisor kernel/plan9_ns fs/merkle_cow fs/snapshots db/kv_store \
   crypto/sha2 crypto/x25519_ed25519 crypto/chacha20_poly1305 crypto/tls13 net/firewall services/beacon/server services/runtime/app_vm \
-  services/mcp/control_plane wasm/lib wasm/crypto wasm/x509 wasm/text wasm/authority wasm/hal wasm/ledger wasm/journal wasm/json wasm/tools wasm/lineage wasm/orders wasm/papers wasm/branches wasm/code wasm/states wasm/handoff wasm/calls wasm/nodes wasm/mail wasm/record wasm/catalog)
+  services/mcp/control_plane wasm/lib wasm/crypto wasm/x509 wasm/text wasm/authority wasm/hal wasm/ledger wasm/journal wasm/json wasm/tools wasm/lineage wasm/orders wasm/papers wasm/branches wasm/code wasm/states wasm/handoff wasm/calls wasm/act wasm/nodes wasm/mail wasm/record wasm/catalog)
 PARLEY_SRC := $(MACHINE_SRC) parley/parley.bfc
 
 parley: $(PARLEY)/parley

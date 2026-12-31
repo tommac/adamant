@@ -1,0 +1,509 @@
+; ============================================================================
+; The act: how agents with a seal work here (adamant_look, adamant_do, adamant_run). An act is everything that somebody decides at once: texts, edits, orders, access
+; for helpers, a note. All of it becomes true together in one commit, or nothing changes and the answer says why.
+; Nothing here allows anything. An act is made of the calls that calls.bfc makes, each decided, paid for and written down like any other, one after another on a copy
+; of the state; that copy becomes the state only when all went well. Reading asks for every name what the caller may see.
+; An act that rests on something that has changed since the caller read it, or that they were not shown, is refused once, with exactly that. It is kept: "use" does it.
+; What a session has been shown and the act it may still do are only in memory (.13 of the state). After a restart somebody is told once more, never once less.
+; This way to work won the comparison in ../evolution/studies/interfaces; the design there is older than this one and shares no code with it.
+; .13 is papers (papers.bfc) of two kinds:   1 what the caller has been shown: number of the assignment; one after another: length of the name (1), name, version (8)
+;   2 its last act that was not done: number, 1 = it was told that a requirement asks for less; the arguments
+; Paper 13 of task 0 says what published names were made from ("from"), one after another: length of all of it (2), length of the name (2), name, its version then (8),
+; and each source: length (2), name or pattern, digest (8).
+; ============================================================================
+
+; --- names --------------------------------------------------------------------------------------------
+; A name that begins with / is a file, every other one a record. /web/x and /kv/x are the same names as other calls write them.
+fn clean(Bytes)->Bytes:(if (| (@has $0 0 (@s "/web/")) (@has $0 0 (@s "/kv/"))) (@from $0 4) $0)
+fn plain_1(Bytes)->Bytes:(if (@has $0 0 (@s "/kv/")) (@from $0 4) (if (@has $0 0 (@s "/web")) (if (== (bytes_len $0) 4) b"2f" (@from $0 4)) $0))
+fn full_name(Bytes)->Bytes:(if (| (@has $0 0 (@s "/web/")) (@has $0 0 (@s "/kv/"))) $0 (bytes_concat (@s (if (== (@at $0 0) 47) "/web" "/kv/")) $0))
+fn is_file(Bytes)->I:(if (== (@at $0 0) 47) 1 2)
+fn last_is(Bytes I)->B:(& (> (bytes_len $0) 0) (== (@at $0 (w- (bytes_len $0) 1)) $1))
+; What lies between the ends of lines in $0, as names with commas. $1 = place
+fn plain_l(Bytes I Bytes)->Bytes ~ (clamp (- (+ (bytes_len $0) 1) $1) 0 4611686018427387904):
+  (if (>= $1 (bytes_len $0)) $2
+    (let ((e (@w_end $0 $1)) (n (@plain_1 (@sl $0 $1 e))) (l (@j (list Bytes $2 (@opt (> (bytes_len $2) 0) (@s ", ")) (if (== (bytes_len n) 0) (@s "all records") n))))) (if (< e $1) l (@plain_l $0 (+ e 1) l))))
+; Name $0 behind length and with version $1
+fn seen_e(Bytes Bytes)->Bytes:(@j (list Bytes (@b1 (bytes_len $0)) $0 $1))
+; Place of name $1 in the list $0 from $2 on, or -1
+fn seen_i(Bytes Bytes I)->I ~ (clamp (- (bytes_len $0) $2) 0 4611686018427387904):
+  (if (>= $2 (bytes_len $0)) -1 (let ((e (w+ (w+ $2 1) (@at $0 $2)))) (if (== (@sl $0 (w+ $2 1) e) $1) $2 (@seen_i $0 $1 (+ $2 (+ (@at $0 $2) 9))))))
+fn seen_cut(Bytes I)->Bytes:(if (< $1 0) $0 (bytes_concat (@sl $0 0 $1) (@from $0 (w+ (w+ $1 9) (@at $0 $1)))))
+; The version of $1 that list $0 has, empty = the name is not there
+fn seen_v(Bytes Bytes)->Bytes:(let ((i (@seen_i $0 $1 0)) (e (w+ (w+ i 1) (@at $0 i)))) (if (< i 0) b"" (@sl $0 e (w+ e 8))))
+; List $0 with $1 at version $2. The oldest go when there are more than fit: whoever has read those is told once more.
+fn seen_put(Bytes Bytes Bytes)->Bytes:
+  (let ((r (@seen_cut $0 (@seen_i $0 $1 0)))) (if (> (bytes_len $1) 255) $0 (bytes_concat (if (> (bytes_len r) 32768) (@seen_cut r 0) r) (@seen_e $1 $2))))
+
+; --- what a session has been shown ----------------------------------------------------------------------
+fn wmind(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0) (.8 $0) (.9 $0) (.10 $0) (.11 $0) (.12 $0) $1)
+fn i_am(Os)->I:(@r $0 976)
+; Which holder of the seal: handing it on starts afresh
+fn holder(Os)->I:(@lin_of $0 (@i_am $0) 680)
+fn seen_of(Os)->Bytes:(let ((o (@pap_at (.13 $0) (@i_am $0) 1 0))) (if (if (< o 0) true (!= (@pap_num (.13 $0) o 0) (@holder $0))) b"" (@pap_text (.13 $0) o)))
+fn mind_room(Bytes)->Bytes ~ (clamp (bytes_len $0) 0 4611686018427387904):
+  (if (<= (bytes_len $0) 1048576) $0 (let ((r (@pap_cut $0 0))) (if (< (bytes_len r) (bytes_len $0)) (@mind_room r) b"")))
+fn mind_put(Os I I I Bytes)->Os:(@wmind $0 (@mind_room (@pap_put (.13 $0) (@pap_new (@i_am $0) $1 $2 $3 0 0 $4))))
+fn saw(Os Bytes Bytes)->Os:(@mind_put $0 1 (@holder $0) 0 (@seen_put (@seen_of $0) $1 $2))
+; A session begins: whoever goes on now has read nothing.
+fn afresh(Os)->Os:(if (== (@authed $0) 1) (@wmind $0 (@pap_cut (.13 $0) (@pap_at (.13 $0) (@i_am $0) 1 0))) $0)
+fn kept_at(Os)->I:(@pap_at (.13 $0) (@i_am $0) 2 0)
+; The act that waits, by its name: its place, or -1
+fn kept_is(Os Bytes)->I:(let ((o (@kept_at $0))) (if (< o 0) -1 (if (== $1 (bytes_concat b"6b" (@dec (@pap_num (.13 $0) o 0)))) o -1)))
+; Kept from now on: (state, its name). $1 = the arguments, $2 = 1: told of a requirement
+fn keep_act(Os Bytes I)->(* Os Bytes):
+  (let ((n (w+ (@pap_num (.13 $0) (@kept_at $0) 0) 1))) (if (> (bytes_len $1) 262144) (tup $0 b"") (tup (@mind_put $0 2 n $2 $1) (bytes_concat b"6b" (@dec n)))))
+
+; What the caller works on: its branch, or the machine with its drafts
+fn sight(Os Au)->Os:(if (@br_is $0 (.2 $1)) (@code_view $0 $1) $0)
+; --- where a name is and in which version ------------------------------------------------------------------
+; Volume, place in it or -1, and 1 for a file, 2 for a record. $0 = what the caller works on (sight), $2 = the caller there. A draft of their own comes first.
+type At = (* Bytes I I)
+fn pl(Os Bytes Au)->At:
+  (if (== (@is_file $1) 1)
+    (if (< (@draft $0 (.2 $2) $1) 0) (tup (.1 $0) (@seen_at $0 1 $1 $2) 1) (let ((v (@draft_view $0 $1))) (tup (.0 v) (.1 v) 1)))
+    (let ((d (@rec_draft $0 (.2 $2) $1))) (if (< d 0) (tup (.1 $0) (@seen_at $0 2 $1 $2) 2) (tup (.2 $0) d 2))))
+fn pl_ver(At)->Bytes:(if (< (.1 $0) 0) (@zeros 8) (if (== (.2 $0) 1) (@sl (.0 $0) (w+ (.1 $0) 16) (w+ (.1 $0) 24)) (@st64 (@ld32 (.0 $0) (w+ (.1 $0) 4)))))
+fn pl_text(At)->Bytes:(if (< (.1 $0) 0) b"" (@rec_data (.0 $0) (.1 $0)))
+; Names of kind $2 that begin with $1 and that the caller may see. $3 = next record, $4 = so far. What the machine compiles itself is left out.
+fn names_in(Os Bytes I I [Bytes] Au)->[Bytes] ~ (clamp (- 128 $3) 0 128):
+  (if (>= $3 (if (== $2 1) 128 64)) $4
+    (let ((v (.1 $0)) (o (if (== $2 1) (w+ 256 (w* $3 192)) (w+ 24832 (w* $3 256)))) (n (if (== (@ld32 v o) 0) b"" (@rec_name v o (if (== $2 1) 24 16)))) (l (bytes_len n)))
+      (@names_in $0 $1 $2 (+ $3 1)
+        (if (| (== l 0) (| (! (@has n 0 $1)) (& (@has n 0 (@s "/code/")) (== (@sl n (w- l 3) l) (@s ".bf"))))) $4 (if (< (@seen_at $0 $2 n $5) 0) $4 (list_push $4 n))) $5)))
+; All that a pattern without its star means: empty is everything
+fn names_of(Os Bytes Au)->[Bytes]:
+  (if (== (bytes_len $1) 0) (@names_in $0 $1 2 0 (@names_in $0 $1 1 0 (@names_0) $2) $2) (@names_in $0 $1 (@is_file $1) 0 (@names_0) $2))
+
+; --- what was made from what -----------------------------------------------------------------------------------
+; Order o<number>: its place, or -1
+fn ord_of(Os Bytes)->I:(if (| (!= (@at $1 0) 111) (! (@is_dig (@at $1 1)))) -1 (let ((n (@num $1 1 (bytes_len $1) 0))) (if (!= (.1 n) (bytes_len $1)) -1 (@ord_at (@ods $0) (.0 n) 8))))
+; Digest of all published names that begin with $1 and their versions. $2 = 1 files, 2 records, $3 = next, $4 = so far
+fn pat_now(Bytes Bytes I I Bytes)->Bytes ~ (clamp (- 128 $3) 0 128):
+  (if (>= $3 (if (== $2 1) 128 64)) $4
+    (let ((o (if (== $2 1) (w+ 256 (w* $3 192)) (w+ 24832 (w* $3 256)))) (n (if (== (@ld32 $0 o) 0) b"" (@rec_name $0 o (if (== $2 1) 24 16)))))
+      (@pat_now $0 $1 $2 (+ $3 1) (if (| (== (bytes_len n) 0) (! (@has n 0 $1))) $4 (@j (list Bytes $4 (@seen_e n (@pl_ver (tup $0 o $2)))))))))
+; What source $1 is now, as eight bytes. The machine looks at it by itself; whether somebody may know of it is asked before it is named to them.
+fn src_now(Os Bytes)->Bytes:
+  (let ((v (.1 $0)) (k (@is_file $1)) (o (@ord_of $0 $1)))
+    (if (@last_is $1 42) (@st64 (@fnv (@pat_now v (@sl $1 0 (w- (bytes_len $1) 1)) k 0 b"")))
+      (if (& (>= o 0) (< (@kv_find v $1) 0)) (@sl (@ods $0) (w+ o 24) (w+ o 32)) (@pl_ver (tup v (if (== k 1) (@ino_find v $1) (@kv_find v $1)) k)))))
+fn made_at(Bytes Bytes I)->I ~ (clamp (- (bytes_len $0) $2) 0 4611686018427387904):
+  (let ((l (@ld16 $0 $2))) (if (| (>= $2 (bytes_len $0)) (< l 14)) -1 (if (== (@sl $0 (w+ $2 4) (w+ (w+ $2 4) (@ld16 $0 (w+ $2 2)))) $1) $2 (@made_at $0 $1 (+ $2 l)))))
+fn made_cut(Bytes I)->Bytes:(if (< $1 0) $0 (bytes_concat (@sl $0 0 $1) (@from $0 (w+ $1 (@ld16 $0 $1)))))
+fn made_list(Os)->Bytes:(let ((o (@pap_at (@paps $0) 0 13 0))) (if (< o 0) b"" (@pap_text (@paps $0) o)))
+; May the caller know that there is source $1?
+fn src_ok(Os Bytes Au)->B:
+  (if (@last_is $1 42) (> (list_len (@names_of $0 (@sl $1 0 (w- (bytes_len $1) 1)) $2)) 0) (if (>= (.1 (@pl $0 $1 $2)) 0) true (let ((o (@ord_of $0 $1))) (if (< o 0) false (@ord_seen $0 o)))))
+; Sources of the entry $1 from $2 on that are not what they were, with commas
+fn src_new(Os Bytes I Bytes Au)->Bytes ~ (clamp (- (bytes_len $1) $2) 0 4611686018427387904):
+  (let ((e (w+ (w+ $2 2) (@ld16 $1 $2))) (n (@sl $1 (w+ $2 2) e)))
+    (if (>= $2 (bytes_len $1)) $3
+      (@src_new $0 $1 (+ $2 (+ (@ld16 $1 $2) 10)) (if (== (@src_now $0 n) (@sl $1 e (w+ e 8))) $3 (@j (list Bytes $3 (@opt (> (bytes_len $3) 0) (@s ", ")) (if (@src_ok $0 n $4) n (@s "something that you may not read"))))) $4)))
+; What to say behind name $1, which is at $2
+fn stale(Os Bytes At Au)->Bytes:
+  (let ((t (@made_list $0)) (i (@made_at t $1 0)) (e (@sl t i (w+ i (@ld16 t i)))) (h (w+ 4 (@ld16 e 2))) (x (if (if (< i 0) true (!= (@sl e h (w+ h 8)) (@pl_ver $2))) b"" (@src_new $0 e (w+ h 8) b"" $3))))
+    (if (== (bytes_len x) 0) b"" (@j (list Bytes (@s ", STALE: made from ") x (@s ", changed since")))))
+; Sources $1 of an entry, as many as fit: length, name, digest now
+fn src_l(Os [Bytes] I Bytes)->Bytes ~ (clamp (- (list_len $1) $2) 0 4611686018427387904):
+  (if (| (>= $2 (list_len $1)) (> (bytes_len $3) 8192)) $3 (let ((n (@nth $1 $2))) (@src_l $0 $1 (+ $2 1) (@j (list Bytes $3 (@st16 (bytes_len n)) n (@src_now $0 n))))))
+fn made_room(Bytes)->Bytes ~ (clamp (bytes_len $0) 0 4611686018427387904):
+  (if (<= (bytes_len $0) 32768) $0 (let ((r (@made_cut $0 0))) (if (< (bytes_len r) (bytes_len $0)) (@made_room r) b"")))
+; List $1 after the names $2 were published in state $0, made from what $4 says of each, by turns name and sources with line ends, where "" stands for all of them
+fn made_new(Os Bytes [Bytes] I [Bytes])->Bytes ~ (clamp (- (list_len $2) $3) 0 4611686018427387904):
+  (if (>= $3 (list_len $2)) (@made_room $1)
+    (let ((n (@nth $2 $3)) (x (@line_l (@pair_of $4 n 0 b"") 0 (@names_0))) (r (@made_cut $1 (@made_at $1 n 0))) (k (@is_file n)) (v (.1 $0))
+          (e (@j (list Bytes (@st16 (bytes_len n)) n (@pl_ver (tup v (if (== k 1) (@ino_find v n) (@kv_find v n)) k)) (@src_l $0 (@without x n 0 (@names_0)) 0 b"")))))
+      (@made_new $0 (if (== (list_len x) 0) r (@j (list Bytes r (@st16 (w+ (bytes_len e) 2)) e))) $2 (+ $3 1) $4)))
+; What $0, name and text by turns, has for $1, else for the empty name
+fn pair_of([Bytes] Bytes I Bytes)->Bytes ~ (clamp (- (list_len $0) $2) 0 4611686018427387904):
+  (if (>= $2 (list_len $0)) $3 (if (== (@nth $0 $2) $1) (@nth $0 (+ $2 1)) (@pair_of $0 $1 (+ $2 2) (if (== (bytes_len (@nth $0 $2)) 0) (@nth $0 (+ $2 1)) $3))))
+fn line_l(Bytes I [Bytes])->[Bytes] ~ (clamp (- (+ (bytes_len $0) 1) $1) 0 4611686018427387904):
+  (if (>= $1 (bytes_len $0)) $2 (let ((e (@w_end $0 $1))) (if (< e $1) $2 (@line_l $0 (+ e 1) (list_push $2 (@sl $0 $1 e))))))
+
+; --- showing ------------------------------------------------------------------------------------------------
+; State, text so far, the mark of this answer, bytes that still fit, names that did not. A text of more than one line stands between marks that nobody knew who wrote it.
+type Lk = (* Os Bytes Bytes I [Bytes])
+fn lk_new(Os I)->Lk:(let ((x (@rnd $0))) (tup (.0 x) b"" (@letters (.1 x) 0 b"") $1 (@names_0)))
+fn letters(Bytes I Bytes)->Bytes ~ (clamp (- 4 $1) 0 4):(if (>= $1 4) $2 (@letters $0 (+ $1 1) (bytes_concat $2 (@b1 (w+ 97 (% (@at $0 $1) 26))))))
+fn lk_say(Lk Bytes)->Lk:(if (== (bytes_len $1) 0) $0 (tup (.0 $0) (@j (list Bytes (.1 $0) (@opt (> (bytes_len (.1 $0)) 0) b"0a") $1)) (.2 $0) (w- (.3 $0) (bytes_len $1)) (.4 $0)))
+fn lk_saw(Lk Bytes Bytes)->Lk:(tup (@saw (.0 $0) $1 $2) (.1 $0) (.2 $0) (.3 $0) (.4 $0))
+fn lk_miss(Lk Bytes)->Lk:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (list_push (.4 $0) $1))
+fn quoted(Bytes)->Bytes:(@j (list Bytes b"22" (@esc $0) b"22"))
+fn short_line(Bytes)->B:(& (<= (bytes_len $0) 300) (< (@find $0 b"0a" 0) 0))
+; Where a character begins, at $1 or before it, or the end of $0
+fn edge(Bytes I)->I ~ (clamp $1 0 4611686018427387904):(if (>= $1 (bytes_len $0)) (bytes_len $0) (if (| (<= $1 0) (!= (band (@at $0 $1) 192) 128)) $1 (@edge $0 (- $1 1))))
+fn fenced(Bytes Bytes Bytes)->Bytes:(@j (list Bytes b"3c" $0 b"20" $1 b"3e0a" $2 (if (@last_is $2 10) b"" b"0a") b"3c2f" $0 b"3e"))
+; Name $1, which is at $2, from byte $4 of its text on. $3 = what stands behind the name
+fn show_it(Lk Bytes At Bytes I)->Lk:
+  (let ((t (@pl_text $2)) (n (bytes_len t)) (a (if (> $4 0) (@edge t $4) 0)) (h (bytes_concat $1 $3)) (v (@pl_ver $2)) (fits (<= (w+ (w- n a) (bytes_len h)) (.3 $0))))
+    (if (! (@utf8_ok t 0)) (@lk_say $0 (@j (list Bytes h (@s ": ") (@dec n) (@s " bytes that are no text"))))
+      (if (& (<= $4 0) (& fits (@short_line t))) (@lk_saw (@lk_say $0 (@j (list Bytes h (@s ": ") (@quoted t)))) $1 v)
+        (if fits (@lk_saw (@lk_say $0 (@fenced (.2 $0) h (@from t a))) $1 v)
+          (if (> (bytes_len (.1 $0)) 0) (@lk_miss $0 $1)
+            (let ((e (@edge t (w+ a (w- (.3 $0) 200))))) (@lk_say $0 (@j (list Bytes (@fenced (.2 $0) h (@sl t a e)) (@s "\ncut here: it goes on with \"skip\": ") (@dec e))))))))))
+fn show_n(Lk Os Bytes Au I)->Lk:(let ((p (@pl $1 $2 $3))) (@show_it $0 $2 p (@stale $1 $2 p $3) $4))
+fn show_all(Lk Os [Bytes] I Au)->Lk ~ (clamp (- (list_len $2) $3) 0 4611686018427387904):(if (>= $3 (list_len $2)) $0 (@show_all (@show_n $0 $1 (@nth $2 $3) $4 0) $1 $2 (+ $3 1) $4))
+fn list_1(Lk Os Bytes Au)->Lk:
+  (let ((p (@pl $1 $2 $3)) (t (@pl_text p)) (h (bytes_concat $2 (@stale $1 $2 p $3))))
+    (if (if (<= (bytes_len t) 120) (& (@short_line t) (& (== (.2 p) 2) (@utf8_ok t 0))) false) (@lk_saw (@lk_say $0 (@j (list Bytes h (@s ": ") (@quoted t)))) $2 (@pl_ver p))
+      (@lk_say $0 (@j (list Bytes h (@s ": ") (@dec (bytes_len t)) (@s " bytes"))))))
+fn list_all(Lk Os [Bytes] I Au)->Lk ~ (clamp (- (list_len $2) $3) 0 4611686018427387904):(if (>= $3 (list_len $2)) $0 (@list_all (@list_1 $0 $1 (@nth $2 $3) $4) $1 $2 (+ $3 1) $4))
+fn size_all(Os [Bytes] I I Au)->I ~ (clamp (- (list_len $1) $2) 0 4611686018427387904):
+  (if (>= $2 (list_len $1)) $3 (@size_all $0 $1 (+ $2 1) (w+ $3 (w+ (bytes_len (@pl_text (@pl $0 (@nth $1 $2) $4))) 20)) $4))
+; Names with their sizes, or everything at once where that is short, so that nobody has to ask twice
+fn listed(Lk Os [Bytes] Au)->Lk:(if (<= (@size_all $1 $2 0 0 $3) 7000) (@show_all $0 $1 $2 0 $3) (@list_all $0 $1 $2 0 $3))
+fn joined([Bytes] I Bytes)->Bytes ~ (clamp (- (list_len $0) $1) 0 4611686018427387904):(if (>= $1 (list_len $0)) $2 (@joined $0 (+ $1 1) (@j (list Bytes $2 (@opt (> $1 0) (@s ", ")) (@nth $0 $1)))))
+
+fn ord_line(Os I)->Bytes:
+  (let ((t (@ods $0)) (by (@ld64 t (w+ $1 8))) (w (@lin_text t (w+ $1 272))))
+    (@j (list Bytes b"6f" (@dec (@ld64 t $1)) b"20" (@dec (@ld64 t (w+ $1 40))) (@s " to ") (@lin_text t (w+ $1 80)) (@opt (> (bytes_len w) 0) (bytes_concat (@s " for ") (@quoted w))) (@opt (!= by (@i_am $0)) (bytes_concat (@s " by seal ") (@dec by)))
+      (@s ", ") (@ord_state (@ld64 t (w+ $1 24))))))
+fn show_ord(Lk I)->Lk:(@lk_saw (@lk_say $0 (@ord_line (.0 $0) $1)) (bytes_concat b"6f" (@dec (@ld64 (@ods (.0 $0)) $1))) (@sl (@ods (.0 $0)) (w+ $1 24) (w+ $1 32)))
+; The orders that the caller may know of. $1 = next
+fn show_ords(Lk I)->Lk ~ (clamp (- (bytes_len (@ods (.0 $0))) $1) 0 4611686018427387904):
+  (if (>= $1 (bytes_len (@ods (.0 $0)))) $0
+    (let ((r (if (@ord_seen (.0 $0) $1) (@show_ord $0 $1) $0))) (if (!= (bytes_len (@ods (.0 r))) (bytes_len (@ods (.0 $0)))) r (@show_ords r (+ $1 512)))))
+
+; One name that somebody asks for: exact, NAME/ = the names below it, NAME* = the texts of all that begin so, o3 = an order, k3 = the act that waits
+fn look_1(Lk Os Bytes Au I)->Lk:
+  (let ((n (@clean $2)) (l (bytes_len n)) (p (@pl $1 n $3)) (o (@ord_of $1 n)) (k (@kept_is (.0 $0) n)) (star (@last_is n 42)) (in (@names_of $1 (if star (@sl n 0 (w- l 1)) (if (@last_is n 47) n (bytes_concat n b"2f"))) $3)))
+    (if (if (== l 0) false (>= (.1 p) 0)) (@show_n $0 $1 n $3 $4)
+      (if (> (list_len in) 0) (if star (@show_all $0 $1 in 0 $3) (@listed $0 $1 in $3))
+        (if (if (< o 0) false (@ord_seen $1 o)) (@show_ord $0 o)
+          (if (>= k 0) (@lk_say $0 (@fenced (.2 $0) (bytes_concat n (@s " as kept")) (@pap_text (.13 (.0 $0)) k)))
+            (@lk_saw (@lk_say $0 (bytes_concat n (@s ": nothing that you may read has this name"))) n (@zeros 8)))))))
+fn look_l(Lk Os Bytes I Au I)->Lk ~ (clamp (- (bytes_len $2) $3) 0 4611686018427387904):
+  (if (@arr_done $2 $3) $0 (let ((e (@val_end $2 $3)) (n (@arr_next $2 e)) (r (@look_1 $0 $1 (@str_of (@sl $2 $3 e)) $4 $5))) (if (<= n $3) r (@look_l r $1 $2 n $4 $5))))
+; Lines with one of the words $4 (small letters) in name $2. $5 = where a line begins, $6 = its number
+fn find_1(Lk Bytes Bytes [Bytes] I I)->Lk ~ (clamp (- (bytes_len $1) $4) 0 4611686018427387904):
+  (if (| (>= $4 (bytes_len $1)) (< (.3 $0) 400)) $0
+    (let ((e (@line_stop $1 $4)) (x (@sl $1 $4 e)))
+      (@find_1 (if (@any_word (@lower x) $3 0) (@lk_say $0 (@j (list Bytes $2 b"3a" (@dec $5) (@s ": ") (@esc (@sl x 0 (@edge x 300)))))) $0) $1 $2 $3 (+ e 1) (+ $5 1))))
+fn any_word(Bytes [Bytes] I)->B ~ (clamp (- (list_len $1) $2) 0 4611686018427387904):
+  (if (>= $2 (list_len $1)) false (if (>= (@find $0 (@nth $1 $2) 0) 0) true (@any_word $0 $1 (+ $2 1))))
+fn find_all(Lk Os [Bytes] I [Bytes] Au)->Lk ~ (clamp (- (list_len $2) $3) 0 4611686018427387904):
+  (if (>= $3 (list_len $2)) $0 (let ((n (@nth $2 $3))) (@find_all (@find_1 $0 (@pl_text (@pl $1 n $5)) n $4 0 1) $1 $2 (+ $3 1) $4 $5)))
+; Text $0 cut at every |, in small letters
+fn words(Bytes I [Bytes])->[Bytes] ~ (clamp (- (+ (bytes_len $0) 1) $1) 0 4611686018427387904):
+  (if (>= $1 (bytes_len $0)) $2
+    (let ((f (@find $0 b"7c" $1)) (e (if (< f $1) (bytes_len $0) f))) (if (< e $1) $2 (@words $0 (+ e 1) (if (== e $1) $2 (list_push $2 (@lower (@sl $0 $1 e))))))))
+
+; --- where the caller stands --------------------------------------------------------------------------------------------
+; Number $1 of what is left of the row at $0 of the table: "no limit" or the number
+fn left_n(Bytes I I)->Bytes:(let ((n (@ld64 $0 (w+ (w+ $1 160) (w* $2 8))))) (if (< n 0) (@s "no limit") (@dec n)))
+; What the caller may do, in a few words
+fn may_text(Os Au)->Bytes:
+  (let ((t (@lin $0)) (o (@lin_at t (.2 $1) 0)) (wr (@lin_text t (w+ o 352))) (or_ (@lin_text t (w+ o 480))) (r (band (@ld64 t (w+ o 24)) 511)) (lim (@lin_text t (w+ o 56))) (end (@ld64 t (w+ o 32))))
+    (if (< o 0) (@s "may do everything")
+      (@j (list Bytes (@s "may read ") (if (> (bytes_len lim) 0) (@plain_1 lim) (@s "everything published"))
+        (if (== (band r 2) 0) (@s ", write nothing") (@j (list Bytes (if (== (band r 8) 0) (@s ", write drafts that somebody else publishes below ") (@s ", publish ")) (if (== (bytes_len wr) 0) (@s "every name") (@plain_l wr 0 b"")))))
+        (if (== (bytes_len or_) 0) (@s ", order nothing") (@j (list Bytes (@s ", order from ") (@plain_l or_ 0 b"") (@s ": at most ") (@dec (@ld64 t (w+ o 608))) (@s " at once, ") (@left_n t o 4) b"20" (@coin t (w+ o 616)) (@s " left"))))
+        (@opt (!= (@ld64 t (w+ o 160)) 0) (@s ", give helpers a part of this"))
+        (@opt (!= (band r 128) 0) (@s ", change what a module on record promises"))
+        (@opt (!= (@ld64 t (w+ o 200)) 0) (@j (list Bytes (@s ", compute (") (@left_n t o 5) (@s (if (< (@ld64 t (w+ o 200)) 0) ")" " ms left)")))))
+        (@opt (!= end 0) (@j (list Bytes (@s ", for ") (@dec (/ (w- end (@uptime $0)) 60)) (@s " more minutes"))))))))
+fn ago(Os I)->Bytes:
+  (let ((m (/ (/ (w- (@r $0 264) $1) (let ((h (@r $0 1544))) (sel (> h 0) h 1))) 60))) (if (< m 1) (@s "just now") (if (< m 120) (bytes_concat (@dec m) (@s " min ago")) (bytes_concat (@dec (/ m 60)) (@s " h ago")))))
+; What an entry of the journal says, in the words that are used here
+fn deed(Bytes)->Bytes:
+  (let ((a (@s "mcp:adamant_commit: ")) (b (@s "mcp:adamant_do: ")) (c (@s "mcp:adamant_")))
+    (if (@has $0 0 a) (bytes_concat (@s "published ") (@from $0 (bytes_len a))) (if (@has $0 0 b) (bytes_concat (@s "published ") (@from $0 (bytes_len b))) (if (@has $0 0 c) (@from $0 (bytes_len c)) $0))))
+; Entries of the journal that the caller may see, the newest first, at most $2. $1 = behind the one to look at. What the workbench writes about its time is left out
+fn past(Lk I I)->Lk ~ (clamp $1 0 4611686018427387904):
+  (let ((o (.0 $0)) (g (.9 o)) (a (- $1 176)) (by (@ld64 g (w+ a 16))) (d (@sl g (w+ a 96) (w+ (w+ a 96) (@ld32 g (w+ a 44))))))
+    (if (| (< a 72) (<= $2 0)) $0
+      (if (if (| (@has d 0 (@s "code:")) (@has d 0 (@s "task:"))) true (! (| (@jrn_seen g (@lin o) a (@i_am o) 0) (@about_it g a (@i_am o))))) (@past $0 a $2)
+        (@past (@lk_say $0 (@j (list Bytes (@ago o (@ld64 g (w+ a 8))) (@opt (!= by (@i_am o)) (@j (list Bytes (@s ", ") (if (== by 1) (@s "the owner") (bytes_concat (@s "seal ") (@dec by)))))) (@s ": ") (@esc (@deed d))))) a (- $2 1)))))
+; Helpers that the caller has made, the live ones. $1 = next row
+fn kids(Lk I)->Lk ~ (clamp (- (bytes_len (@lin (.0 $0))) $1) 0 4611686018427387904):
+  (let ((o (.0 $0)) (t (@lin o)) (n (@ld64 t $1)) (g (.1 (@jstr (@goal_of o n) (@s "\"text\"") 2000))) (r (@lk_say $0 (@j (list Bytes (@s "Helper: seal ") (@dec n) (@opt (> (bytes_len g) 0) (bytes_concat (@s " for ") (@quoted (@sl g 0 (@edge g 160))))) (@s ", has ordered ") (@dec (@ld64 t (w+ $1 240))) (@s ", ") (@left_n t $1 4) (@s " left"))))))
+    (if (>= $1 (bytes_len t)) $0
+      (if (& (== (@ld64 t (w+ $1 8)) (@i_am o)) (== (@ld64 t (w+ $1 112)) 1)) (if (!= (bytes_len (@lin (.0 r))) (bytes_len t)) r (@kids r (+ $1 760))) (@kids $0 (+ $1 760)))))
+fn note_of(Os)->Bytes:(let ((c (@pap_at (@paps $0) (@i_am $0) 2 0))) (if (< c 0) b"" (.1 (@jstr (@pap_text (@paps $0) c) (@s "\"note\"") 4000))))
+; Everything that whoever begins or goes on has to know. $3: with the texts, else only the names, as at the start of a session, where nothing counts as read
+fn standing(Os Os Au B)->Lk:
+  (let ((g (.1 (@jstr (@goal_of $0 (.2 $2)) (@s "\"text\"") 2000))) (nt (@note_of $0)) (k (@kept_at $0)) (h (@holder $0)) (br (@br_is $0 (.2 $2)))
+        (a (@lk_say (@lk_new $0 30000) (@j (list Bytes (if (== (.2 $2) 1) (@s "You are the owner") (bytes_concat (@s "You are seal ") (@dec (.2 $2)))) (@opt (> (bytes_len g) 0) (bytes_concat (@s " for ") (@quoted g))) (@s ". You ") (@may_text $0 $2) b"2e"))))
+        (b (@lk_say a (@j (list Bytes (@opt br (@s "You work in a branch: what you do is seen by nobody else until whoever made your seal adopts it.")) (@opt (> h 1) (@s "Others had this seal before you and can't use it any more."))))))
+        (c (@lk_say b (@opt (> (bytes_len nt) 0) (bytes_concat (@s "Note left with this seal: ") (@quoted nt)))))
+        (d (@past (@lk_say c (@s "Done so far, newest first:")) (bytes_len (.9 $0)) 12)) (e (if (== (bytes_len (.1 d)) (w+ (bytes_len (.1 c)) 27)) (@lk_say c (@s "Nothing has been done under it yet.")) d))
+        (f (@show_ords e 8)) (i (@kids f 0))
+        (l (if (< k 0) i (@lk_say i (@j (list Bytes (@s "Kept, not done: k") (@dec (@pap_num (.13 $0) k 0)) (@s " (look shows it, do with use does it)"))))))
+        (n (@names_of $1 b"" $2)))
+    (if $3 (@listed (@lk_say l (@s "Published:")) $1 n $2)
+      (@lk_say (tup $0 (.1 l) (.2 l) (.3 l) (.4 l)) (@j (list Bytes (@s "Published, ") (@dec (list_len n)) (@s " names: ") (@joined n 0 b""))))))
+; Text of $0 for an answer, with the names for which there was no room
+fn lk_end(Lk)->Tr:(tup (.0 $0) 200 (.1 (@lk_say $0 (@opt (> (list_len (.4 $0)) 0) (bytes_concat (@s "No room for these, ask for them again: ") (@joined (.4 $0) 0 b""))))))
+; What the server says to a session with a seal at its start, at most 2000 bytes: clients cut what is longer, and some don't show it. So nothing counts as read by it.
+fn greeting(Os)->Bytes:
+  (let ((w (@sight $0 (@asker $0))) (t (.1 (@standing $0 w (@asker w) false)))) (@j (list Bytes (@s "Where you stand as you start:\n") (if (<= (bytes_len t) 1900) t (@j (list Bytes (@sl t 0 (@edge t 1800)) (@s " ...\nadamant_look without arguments tells all of it.")))))))
+; Result of initialize. An agent with a seal is told where it stands, everybody else how the machine works.
+fn init_res(Os)->Bytes:
+  (let ((b (@t_mcp_init_res)) (k (@s "\"instructions\":\"")))
+    (if (!= (@r $0 952) 2) (@j (list Bytes b (@init_you $0) (@t_cat_item_p4))) (@j (list Bytes (@sl b 0 (w+ (@find b k 0) (bytes_len k))) (@esc (@greeting $0)) (@t_cat_item_p4)))))
+
+; --- adamant_look -----------------------------------------------------------------------------------------------
+fn t_look(Os Bytes)->Tr:
+  (let ((a (@asker $0)) (w (@sight $0 a)) (b (@asker w)) (no (@args_refused 66 $1)) (at (@arr_at $1 "names")) (fj (@jstr $1 (@s "\"find\"") 200)) (h (@jb $1 (@s "\"history\""))) (sk (@jn $1 (@s "\"skip\"") 0 1000000000)) (tj (@jstr $1 (@s "\"about\"") 48))
+        (l (@lk_new $0 36000)))
+    (if (> (bytes_len no) 0) (@bad $0 no)
+      (if (| (| (== at -2) (== (.0 fj) 2)) (| (| (== h 2) (< sk 0)) (== (.0 tj) 2))) (@args $0)
+        (if (== (.0 tj) 1) (let ((x (if (== (.1 tj) (@s "calls")) (@calls_text $0) (@about_here (.1 tj))))) (if (== (bytes_len x) 0) (tup $0 404 (@t_err_topic)) (@ok $0 x)))
+          (if (& (& (== at -1) (== (.0 fj) 0)) (!= h 1)) (@lk_end (@standing $0 w b true))
+            (let ((x (if (>= at 0) (@look_l l w $1 at b sk) l)) (y (if (== (.0 fj) 1) (@find_all x w (@names_of w b"" b) 0 (@words (.1 fj) 0 (@names_0)) b) x)) (z (if (== h 1) (@past y (bytes_len (.9 $0)) 60) y)))
+              (@lk_end (if (== (bytes_len (.1 z)) 0) (@lk_say z (@s "Nothing.")) z))))))))
+
+; --- the arguments of an act --------------------------------------------------------------------------------------------
+; Members of object $0, name and value by turns. $1 = behind '{' or ','
+fn mems(Bytes I [Bytes])->[Bytes] ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
+  (let ((p (@jws $0 $1)))
+    (if (!= (@at $0 p) 34) $2
+      (let ((e (@name_end $0 (w+ p 1))) (v (@jws $0 (w+ (@jws $0 e) 1))) (z (@val_end $0 v)) (x (@jws $0 z)) (l (list_push (list_push $2 (@sl $0 (w+ p 1) (w- e 1))) (@sl $0 v z))))
+        (if (== (@at $0 x) 44) (@mems $0 (+ x 1) l) l))))
+; Member $1 of object $0 as it stands there, or empty
+fn mem(Bytes S)->Bytes:(let ((p (@jpos $0 (@j (list Bytes b"22" (@s $1) b"22"))))) (if (< p 0) b"" (@sl $0 p (@val_end $0 p))))
+fn mems_of(Bytes S)->[Bytes]:(let ((m (@mem $0 $1))) (if (== (@at m 0) 123) (@mems m 1 (@names_0)) (@names_0)))
+fn has_key([Bytes] Bytes I)->B ~ (clamp (- (list_len $0) $2) 0 4611686018427387904):(if (>= $2 (list_len $0)) false (if (== (@nth $0 $2) $1) true (@has_key $0 $1 (+ $2 2))))
+; The members of $0 that $1 has not, then as an object with those of $1. $2 = next, $3 = so far
+fn mem_but([Bytes] [Bytes] I [Bytes])->[Bytes] ~ (clamp (- (list_len $0) $2) 0 4611686018427387904):
+  (if (>= $2 (list_len $0)) $3 (@mem_but $0 $1 (+ $2 2) (if (@has_key $1 (@nth $0 $2) 0) $3 (list_push (list_push $3 (@nth $0 $2)) (@nth $0 (+ $2 1))))))
+fn mem_obj([Bytes] I Bytes)->Bytes ~ (clamp (- (list_len $0) $1) 0 4611686018427387904):
+  (if (>= $1 (list_len $0)) $2 (@mem_obj $0 (+ $1 2) (@j (list Bytes $2 (@opt (> (bytes_len $2) 0) b"2c") b"22" (@nth $0 $1) b"223a" (@nth $0 (+ $1 1))))))
+fn mem_put([Bytes] [Bytes])->Bytes:(@j (list Bytes b"7b" (@mem_obj $0 0 (@mem_obj $1 0 b"")) b"7d"))
+; The kept act $0 with what $1 says otherwise: a name in write or edit takes the place of the same name there, and every other member that of the whole member
+fn act_with(Bytes Bytes)->Bytes:
+  (let ((w1 (@mems_of $1 "write")) (e1 (@mems_of $1 "edit")) (w0 (@mem_but (@mems_of $0 "write") w1 0 (@names_0))) (e0 (@mem_but (@mem_but (@mems_of $0 "edit") w1 0 (@names_0)) e1 0 (@names_0)))
+        (skip (list Bytes (@s "use") b"" (@s "keep") b"" (@s "write") b"" (@s "edit") b"")) (m1 (@mem_but (@mems $1 1 (@names_0)) skip 0 (@names_0))) (m0 (@mem_but (@mem_but (@mems $0 1 (@names_0)) skip 0 (@names_0)) m1 0 (@names_0))))
+    (@mem_put m0 (list_push (list_push (list_push (list_push m1 (@s "write")) (@mem_put w0 w1)) (@s "edit")) (@mem_put e0 e1))))
+
+; --- an act on its way ------------------------------------------------------------------------------------------------
+; State, what was done, what was refused, first refused call and its arguments, texts to show at the end
+type Ac = (* Os Bytes Bytes I Bytes Bytes)
+fn ac_no(Ac Bytes)->Ac:(tup (.0 $0) (.1 $0) (@j (list Bytes (.2 $0) (@s "\n- ") $1)) (.3 $0) (.4 $0) (.5 $0))
+fn ac_ok(Ac Os Bytes Bytes)->Ac:(tup $1 (@j (list Bytes (.1 $0) (@opt (& (> (bytes_len (.1 $0)) 0) (> (bytes_len $2) 0)) (@s "; ")) $2)) (.2 $0) (.3 $0) (.4 $0) (bytes_concat (.5 $0) $3))
+; What an error in JSON says, in words
+fn said(Bytes)->Bytes:
+  (if (!= (@at $0 0) 123) $0
+    (let ((e (.1 (@jstr $0 (@s "\"error\"") 100))) (h (.1 (@jstr $0 (@s "\"hint\"") 2000))) (r (.1 (@jstr $0 (@s "\"repair\"") 2000))) (ob (.1 (@jstr $0 (@s "\"object\"") 400))) (x (@mem $0 "expected")) (y (@mem $0 "observed")))
+      (@j (list Bytes e (@opt (> (bytes_len ob) 0) (@j (list Bytes (@s " (") ob (@s ")")))) (@opt (> (bytes_len x) 0) (bytes_concat (@s ", expected ") x)) (@opt (> (bytes_len y) 0) (bytes_concat (@s ", is ") y)) (@opt (> (bytes_len h) 0) (bytes_concat (@s ". ") h)) (@opt (> (bytes_len r) 0) (bytes_concat (@s ". ") r))))))
+; Call $1 with arguments $2 about $3
+fn ac_try(Ac I Bytes Bytes)->(* Ac Tr):
+  (let ((t (@called (.0 $0) $1 $2)))
+    (if (@is2xx (.1 t)) (tup $0 t)
+      (let ((n (@ac_no $0 (@j (list Bytes $3 (@s ": ") (@said (.2 t))))))) (tup (if (== (.3 $0) 0) (tup (.0 n) (.1 n) (.2 n) $1 $2 (.5 n)) n) t))))
+fn ac_do(Ac I Bytes Bytes)->Ac:(let ((r (@ac_try $0 $1 $2 $3))) (if (@is2xx (.1 (.1 r))) (@ac_ok (.0 r) (.0 (.1 r)) $3 b"") (.0 r)))
+fn arg(S Bytes)->Bytes:(@j (list Bytes b"22" (@s $0) b"223a" $1))
+fn args2(Bytes Bytes)->Bytes:(@j (list Bytes b"7b" $0 b"2c" $1 b"7d"))
+; Text $1, a JSON string, as the new content of name $0
+fn put_args(Bytes Bytes)->Bytes:(if (== (@is_file $0) 1) (@args2 (@arg "path" (@quoted $0)) (@arg "content" $1)) (@args2 (@arg "key" (@quoted $0)) (@arg "value" $1)))
+fn put_tool(Bytes)->I:(if (== (@is_file $0) 1) 8 16)
+; "write": {name: text or null}
+fn do_write(Ac [Bytes] I)->Ac ~ (clamp (- (list_len $1) $2) 0 4611686018427387904):
+  (if (>= $2 (list_len $1)) $0
+    (let ((n (@clean (@nth $1 $2))) (v (@nth $1 (+ $2 1))) (f (== (@is_file n) 1)))
+      (@do_write
+        (if (== (@at v 0) 34) (@ac_do $0 (@put_tool n) (@put_args n v) n)
+          (if (& (== v (@s "null")) f) (@ac_do $0 9 (@j (list Bytes b"7b" (@arg "path" (@quoted n)) b"7d")) (bytes_concat n (@s " removed")))
+            (@ac_no $0 (bytes_concat n (@s (if (== v (@s "null")) ": a record can't be removed; write an empty text" ": the new text has to be a string, or null to remove a file")))))) $1 (+ $2 2))))
+; How often $1 stands in $0, at most 2, from $2 on
+fn often(Bytes Bytes I I)->I ~ (clamp $3 0 4611686018427387904):(if (<= $3 0) 0 (let ((p (@find $0 $1 $2))) (if (< p $2) 0 (w+ 1 (@often $0 $1 (w+ p (bytes_len $1)) (- $3 1))))))
+; Pairs [old, new] in array $1 of $2 from $1 on, applied to text $0: (the text, what is wrong)
+fn edits(Bytes I Bytes)->(* Bytes Bytes) ~ (clamp (- (bytes_len $2) $1) 0 4611686018427387904):
+  (if (@arr_done $2 $1) (tup $0 b"")
+    (let ((e (@val_end $2 $1)) (n (@arr_next $2 e)) (x (@sl $2 $1 e)) (a (@jws x 1)) (ae (@val_end x a)) (b (@arr_next x ae)) (be (@val_end x b)) (old (@str_of (@sl x a ae))) (new (@str_of (@sl x b be))) (e0 (== (bytes_len old) 0)) (k (if e0 1 (@often $0 old 0 2))) (p (if e0 (bytes_len $0) (@find $0 old 0))))
+      (if (| (!= (@at x 0) 91) (| (!= (@at x a) 34) (!= (@at x b) 34))) (tup $0 (@s "edit is a list of pairs [old, new], both texts"))
+        (if (!= k 1) (tup $0 (@j (list Bytes (@s (if (== k 0) "the text to replace is not in it: " "the text to replace is in it more than once, give more of it: ")) (@quoted (@sl old 0 (@edge old 200))))))
+          (let ((r (@j (list Bytes (@sl $0 0 p) new (@from $0 (w+ p (bytes_len old))))))) (if (<= n $1) (tup r b"") (@edits r n $2)))))))
+; First byte in which $0 and $1 differ
+fn same_to(Bytes Bytes I)->I ~ (clamp (- (bytes_len $0) $2) 0 4611686018427387904):(if (| (>= $2 (bytes_len $0)) (| (>= $2 (bytes_len $1)) (!= (@at $0 $2) (@at $1 $2)))) $2 (@same_to $0 $1 (+ $2 1)))
+fn same_end(Bytes Bytes I)->I ~ (clamp (- (bytes_len $0) $2) 0 4611686018427387904):
+  (if (| (>= $2 (bytes_len $0)) (| (>= $2 (bytes_len $1)) (!= (@at $0 (w- (- (bytes_len $0) $2) 1)) (@at $1 (w- (- (bytes_len $1) $2) 1))))) $2 (@same_end $0 $1 (+ $2 1)))
+fn line_of(Bytes I)->I ~ (clamp $1 0 4611686018427387904):(if (| (<= $1 0) (== (@at $0 (w- $1 1)) 10)) (if (< $1 0) 0 $1) (@line_of $0 (- $1 1)))
+; The lines in which text $1 is not what $0 was
+fn now_lines(Bytes Bytes)->Bytes:
+  (let ((a (@line_of $1 (@same_to $0 $1 0))) (z (w- (bytes_len $1) (@same_end $0 $1 0))) (e (@line_stop $1 (if (< z a) a z))) (t (@sl $1 a e))) (if (> (bytes_len t) 700) (bytes_concat (@sl t 0 (@edge t 600)) (@s " ...")) t))
+; "edit": {name: [[old, new], ...]}: what the caller sees under that name at this point of the act, with the pairs applied
+fn do_edit(Ac [Bytes] I)->Ac ~ (clamp (- (list_len $1) $2) 0 4611686018427387904):
+  (if (>= $2 (list_len $1)) $0
+    (let ((n (@clean (@nth $1 $2))) (v (@nth $1 (+ $2 1))) (a (@asker (.0 $0))) (w (@sight (.0 $0) a)) (p (@pl w n (@asker w))) (was (@pl_text p)) (r (@edits was (@jws v 1) v)))
+      (@do_edit
+        (if (< (.1 p) 0) (@ac_no $0 (bytes_concat n (@s ": nothing that you may read has this name")))
+          (if (!= (@at v 0) 91) (@ac_no $0 (bytes_concat n (@s ": edit is a list of pairs [old, new]")))
+            (if (> (bytes_len (.1 r)) 0) (@ac_no $0 (@j (list Bytes n (@s ": ") (.1 r))))
+              (let ((c (@ac_do $0 (@put_tool n) (@put_args n (@quoted (.0 r))) n))) (if (> (bytes_len (.2 c)) (bytes_len (.2 $0))) c (tup (.0 c) (.1 c) (.2 c) (.3 c) (.4 c) (@j (list Bytes (.5 c) b"0a" n (@s " now: ") (@now_lines was (.0 r)))))))))) $1 (+ $2 2))))
+; "order": [{to, amount, for}]. The same three name the same order: said again it is not placed again
+fn do_order(Ac Bytes I)->Ac ~ (clamp (- (bytes_len $1) $2) 0 4611686018427387904):
+  (if (@arr_done $1 $2) $0
+    (let ((e (@val_end $1 $2)) (n (@arr_next $1 e)) (x (@sl $1 $2 e)) (to (@clean (.1 (@jstr x (@s "\"to\"") 64)))) (am (@mem x "amount")) (wh (@mem x "for")) (what (if (== (@at wh 0) 34) wh (@s "\"\"")))
+          (about (@j (list Bytes (@s "order of ") am (@s " from ") to)))
+          (r (@ac_try $0 22 (@j (list Bytes b"7b" (@arg "op" (@s "\"order\"")) b"2c" (@arg "id" (@quoted (bytes_concat (@s "act-") (@sl (@hexb (@sha256 (@j (list Bytes to b"00" am b"00" what)))) 0 24)))) b"2c" (@arg "to" (@quoted (bytes_concat (@s "/kv/") to))) b"2c" (@arg "amount" am) b"2c" (@arg "what" what) b"7d")) about))
+          (t (.1 r)) (o (@ord_of (.0 t) (bytes_concat b"6f" (@dec (.1 (@ju (.2 t) (@s "\"number\"") 12)))))))
+      (let ((c (if (| (!= (@at x 0) 123) (== (bytes_len am) 0)) (@ac_no $0 (@s "order is a list of {to, amount, for}"))
+                 (if (! (@is2xx (.1 t))) (.0 r)
+                   (if (== (@jb (.2 t) (@s "\"new\"")) 1) (@ac_ok (.0 r) (@saw (.0 t) (bytes_concat b"6f" (@dec (@ld64 (@ods (.0 t)) o))) (@sl (@ods (.0 t)) (w+ o 24) (w+ o 32))) (bytes_concat (@s "ordered ") (@ord_line (.0 t) o)) b"")
+                     (@ac_no $0 (@j (list Bytes (@s "you have placed this order already: ") (@ord_line (.0 t) o) (@s ". If you want it a second time, say so in for"))))))))) (if (<= n $2) c (@do_order c $1 n)))))
+; Elements of array $0 from $1 on as names that other calls take, in an array: "a/" -> "/kv/a/"
+fn full_l(Bytes I Bytes)->Bytes ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
+  (if (@arr_done $0 $1) (@j (list Bytes b"5b" $2 b"5d"))
+    (let ((e (@val_end $0 $1)) (n (@arr_next $0 e)) (l (@j (list Bytes $2 (@opt (> (bytes_len $2) 0) b"2c") (@quoted (@full_name (@str_of (@sl $0 $1 e)))))))) (if (<= n $1) (@j (list Bytes b"5b" l b"5d")) (@full_l $0 n l))))
+; Of number $1 of what the caller has left at most $2, and at most a fifth, so that there is something for others and for them
+fn share_of(Os I I)->I:(let ((n (@lin_of $0 (@i_am $0) (w+ 160 (w* $1 8))))) (if (| (< n 0) (== (@i_am $0) 1)) $2 (let ((q (/ n 5))) (if (< q $2) (if (< q 1) (if (< n 1) 0 1) q) $2))))
+; Arguments of mint_cap for {for, write, order: {to, max, total}, compute, give, hours}
+fn give_args(Os Bytes)->Bytes:
+  (let ((wr (@arr_at $1 "write")) (o (@mem $1 "order")) (has (== (@at o 0) 123)) (comp (== (@jb $1 (@s "\"compute\"")) 1)) (sub (== (@jb $1 (@s "\"give\"")) 1)) (h (@ju $1 (@s "\"hours\"") 5)) (tot (@mem o "total")) (mx (@mem o "max")) (f (@mem $1 "for")) (t (@lin $0)) (me_ (@lin_at t (@i_am $0) 0))
+        (cur (if (< me_ 0) b"" (@coin t (w+ me_ 616)))))
+    (@j (list Bytes b"7b" (@arg "op" (@s "\"mint_cap\"")) (@s ",\"rights\":") (@dec (bor (bor (bor 1 (if (>= wr 0) 10 0)) (if has 256 0)) (if comp 32 0))) (@s ",\"ns_mask\":") (@dec (bor (bor 3 (if has 8 0)) (if comp 16 0)))
+      (@opt (>= wr 0) (@j (list Bytes b"2c" (@arg "write" (@full_l $1 wr b"")))))
+      (@opt has (@j (list Bytes (@s ",\"order\":{") (@arg "to" (@full_l o (@arr_at o "to") b"")) (@s ",\"max\":") (if (== (bytes_len mx) 0) tot mx) (@s ",\"unit\":\"") (if (== (bytes_len cur) 0) (@s "unit") cur) (@s "\"}"))))
+      (@s ",\"budget\":{\"writes\":") (@dec (@share_of $0 1 60)) (@s ",\"bytes\":") (@dec (@share_of $0 2 2000000)) (@opt comp (bytes_concat (@s ",\"steps\":") (@dec (@share_of $0 5 600000)))) (@opt sub (bytes_concat (@s ",\"seals\":") (@dec (@share_of $0 0 4))))
+      (@opt has (@j (list Bytes (@s ",\"orders\":") (@dec (@share_of $0 3 32)) (@s ",\"amount\":") (if (== (bytes_len tot) 0) b"30" tot)))) b"7d" (@opt (== (.0 h) 1) (bytes_concat (@s ",\"ttl_s\":") (@dec (w* (.1 h) 3600)))) (@opt (== (@at f 0) 34) (bytes_concat (@s ",\"goal\":") f)) b"7d")))
+; "give": [{for, write, order, compute, give, hours}]
+fn do_give(Ac Bytes I)->Ac ~ (clamp (- (bytes_len $1) $2) 0 4611686018427387904):
+  (if (@arr_done $1 $2) $0
+    (let ((e (@val_end $1 $2)) (n (@arr_next $1 e)) (x (@sl $1 $2 e)) (f (@str_of (@mem x "for"))) (who (if (== (bytes_len f) 0) (@s "a helper") (@quoted (@sl f 0 (@edge f 60))))) (r (if (== (@at x 0) 123) (@ac_try $0 22 (@give_args (.0 $0) x) (bytes_concat (@s "access for ") who)) (tup (@ac_no $0 (@s "give is a list of objects")) (tup (.0 $0) 400 b"")))) (t (.1 r)) (id (@dec (.1 (@ju (.2 t) (@s "\"id\"") 12))))
+          (c (if (@is2xx (.1 t)) (@ac_ok (.0 r) (.0 t) (@j (list Bytes (@s "seal ") id (@s " for ") who)) (@j (list Bytes (@s "\nkey of seal ") id (@s ", for ") who (@s " and nobody else: ") (.1 (@jstr (.2 t) (@s "\"token\"") 400))))) (.0 r))))
+      (if (<= n $2) c (@do_give c $1 n))))
+; "end": [numbers of seals]
+fn do_end(Ac Bytes I)->Ac ~ (clamp (- (bytes_len $1) $2) 0 4611686018427387904):
+  (if (@arr_done $1 $2) $0
+    (let ((e (@val_end $1 $2)) (n (@arr_next $1 e)) (x (@sl $1 $2 e)) (c (@ac_do $0 22 (@args2 (@arg "op" (@s "\"revoke_cap\"")) (@arg "principal" x)) (@j (list Bytes (@s "seal ") x (@s " ended")))))) (if (<= n $2) c (@do_end c $1 n))))
+
+; --- what an act has to know first ------------------------------------------------------------------------------------
+; The version of $1 that the caller would be shown now, also of an order
+fn ver_now(Os Bytes Au)->Bytes:
+  (let ((p (@pl $0 $1 $2)) (o (@ord_of $0 $1))) (if (if (< (.1 p) 0) (>= o 0) false) (if (@ord_seen $0 o) (@sl (@ods $0) (w+ o 24) (w+ o 32)) (@zeros 8)) (@pl_ver p)))
+; Is $1 one of the names $0, or does one of them that ends in a star mean it?
+fn meant([Bytes] Bytes I)->B ~ (clamp (- (list_len $0) $2) 0 4611686018427387904):
+  (if (>= $2 (list_len $0)) false (let ((n (@nth $0 $2))) (if (| (== n $1) (& (@last_is n 42) (@has $1 0 (@sl n 0 (w- (bytes_len n) 1))))) true (@meant $0 $1 (+ $2 1)))))
+; What the caller has read (list $1) and what is not like that any more. $3 = only these names, unless $4. $2 = next, $5 = so far
+fn changed(Os Bytes I [Bytes] B [Bytes] Au)->[Bytes] ~ (clamp (- (bytes_len $1) $2) 0 4611686018427387904):
+  (if (>= $2 (bytes_len $1)) $5
+    (let ((e (w+ (w+ $2 1) (@at $1 $2))) (n (@sl $1 (w+ $2 1) e)))
+      (@changed $0 $1 (+ $2 (+ (@at $1 $2) 9)) $3 $4 (if (if (if $4 true (@meant $3 n 0)) (!= (@ver_now $0 n $6) (@sl $1 e (w+ e 8))) false) (list_push $5 n) $5) $6)))
+; Names that "write" ($1) would replace although the caller has never read them ($2 = what they have)
+fn unread(Os [Bytes] Bytes I [Bytes] Au)->[Bytes] ~ (clamp (- (list_len $1) $3) 0 4611686018427387904):
+  (if (>= $3 (list_len $1)) $4
+    (let ((n (@clean (@nth $1 $3)))) (@unread $0 $1 $2 (+ $3 2) (if (if (>= (.1 (@pl $0 n $5)) 0) (== (bytes_len (@seen_v $2 n)) 0) false) (list_push $4 n) $4) $5)))
+; Orders to $1 that the caller may see and has not been shown. $3 = next row
+fn also_to(Os Bytes Bytes I [Bytes])->[Bytes] ~ (clamp (- (bytes_len (@ods $0)) $3) 0 4611686018427387904):
+  (let ((t (@ods $0)) (n (bytes_concat b"6f" (@dec (@ld64 t $3)))))
+    (if (>= $3 (bytes_len t)) $4
+      (@also_to $0 $1 $2 (+ $3 512) (if (if (== (@plain_1 (@lin_text t (w+ $3 80))) $1) (if (@ord_seen $0 $3) (if (== (bytes_len (@seen_v $2 n)) 0) (! (@named n $4 0)) false) false) false) (list_push $4 n) $4))))
+fn also_all(Os Bytes Bytes I [Bytes])->[Bytes] ~ (clamp (- (bytes_len $1) $3) 0 4611686018427387904):
+  (if (@arr_done $1 $3) $4
+    (let ((e (@val_end $1 $3)) (n (@arr_next $1 e)) (l (@also_to $0 (@clean (.1 (@jstr (@sl $1 $3 e) (@s "\"to\"") 64))) $2 8 $4))) (if (<= n $3) l (@also_all $0 $1 $2 n l))))
+fn look_all(Lk Os [Bytes] I Au)->Lk ~ (clamp (- (list_len $2) $3) 0 4611686018427387904):(if (>= $3 (list_len $2)) $0 (@look_all (@look_1 $0 $1 (@nth $2 $3) $4 0) $1 $2 (+ $3 1) $4))
+; The names in $0, a text or a list of texts, one on each line
+fn src_text(Bytes)->Bytes:(if (== (@at $0 0) 34) (bytes_concat (@clean (@str_of $0)) b"0a") (if (== (@at $0 0) 91) (@src_arr $0 (@jws $0 1) b"") b""))
+fn src_arr(Bytes I Bytes)->Bytes ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
+  (if (@arr_done $0 $1) $2 (let ((e (@val_end $0 $1)) (n (@arr_next $0 e)) (l (@j (list Bytes $2 (@clean (@str_of (@sl $0 $1 e))) b"0a")))) (if (<= n $1) l (@src_arr $0 n l))))
+; "from", names for everything that is written or an object with names for each: name and sources by turns, "" = everything
+fn from_l(Bytes)->[Bytes]:(let ((m (@mem $0 "from"))) (if (== (@at m 0) 123) (@from_o (@mems m 1 (@names_0)) 0 (@names_0)) (if (== (bytes_len m) 0) (@names_0) (list Bytes b"" (@src_text m)))))
+fn from_o([Bytes] I [Bytes])->[Bytes] ~ (clamp (- (list_len $0) $1) 0 4611686018427387904):
+  (if (>= $1 (list_len $0)) $2 (@from_o $0 (+ $1 2) (list_push (list_push $2 (@clean (@nth $0 $1))) (@src_text (@nth $0 (+ $1 1))))))
+; Every second element of $0 from $1 on, as names, those with the value null only if $3
+fn keys_of([Bytes] I [Bytes] B)->[Bytes] ~ (clamp (- (list_len $0) $1) 0 4611686018427387904):
+  (if (>= $1 (list_len $0)) $2 (let ((n (@clean (@nth $0 $1)))) (@keys_of $0 (+ $1 2) (if (| (@named n $2 0) (& (! $3) (== (@nth $0 (+ $1 1)) (@s "null")))) $2 (list_push $2 n)) $3)))
+fn srcs_all([Bytes] I [Bytes])->[Bytes] ~ (clamp (- (list_len $0) $1) 0 4611686018427387904):(if (>= $1 (list_len $0)) $2 (@srcs_all $0 (+ $1 2) (@line_l (@nth $0 (+ $1 1)) 0 $2)))
+fn from_ok(Ac Os [Bytes] I [Bytes] Au)->Ac ~ (clamp (- (list_len $2) $3) 0 4611686018427387904):
+  (if (>= $3 (list_len $2)) $0
+    (let ((n (@nth $2 $3))) (@from_ok (if (if (@named n $4 0) true (@src_ok $1 n $5)) $0 (@ac_no $0 (@j (list Bytes (@s "from ") n (@s ": nothing that you may read has this name"))))) $1 $2 (+ $3 1) $4 $5)))
+
+; The one paper that an act writes by itself. It says what published names were made from, and nothing is allowed because of it.
+fn made_keep(Os Bytes)->Os:(@wpaps $0 (@pap_put (@paps $0) (@pap_new 0 13 1 (@uptime $0) 0 0 $1)))
+
+; --- adamant_do ---------------------------------------------------------------------------------------------------------
+fn acts(Bytes)->B:(@acts_l $0 (@words (@s "write|edit|order|give|end|note|use|from|keep") 0 (@names_0)) 0)
+fn acts_l(Bytes [Bytes] I)->B ~ (clamp (- (list_len $1) $2) 0 4611686018427387904):
+  (if (>= $2 (list_len $1)) false (if (>= (@jpos $0 (@quoted (@nth $1 $2))) 0) true (@acts_l $0 $1 (+ $2 1))))
+; What is said at the end of an act that is kept under name $0
+fn kept_text(Bytes)->Bytes:
+  (if (== (bytes_len $0) 0) (@s "\n\nThe act is too long to be kept. Send it again if it still stands.")
+    (@j (list Bytes (@s "\n\nKept as ") $0 (@s ". {\"use\":[\"") $0 (@s "\"]} does it as it is; what stands beside use takes the place of the same in it (in write and edit, of the same name)."))))
+; Act $1 was not done, in state $0, for the reason $2. $3 = 1 when it was told of a requirement
+fn act_kept(Os Bytes Bytes I)->Tr:(let ((k (@keep_act $0 $1 $3))) (tup (.0 k) 409 (bytes_concat $2 (@kept_text (.1 k)))))
+fn t_act(Os Bytes)->Tr:
+  (let ((no (@args_refused 65 $1)) (u (@jpos $1 (@s "\"use\""))) (n (@src_text (@mem $1 "use"))) (k (@kept_is $0 (@sl n 0 (w- (bytes_len n) 1)))) (own (| (>= (@jpos $1 (@s "\"write\"")) 0) (>= (@jpos $1 (@s "\"edit\"")) 0)))
+        (kp (== (@jb $1 (@s "\"keep\"")) 1)))
+    (if (> (bytes_len no) 0) (@bad $0 no)
+      (if (>= (@jpos $1 (@s "\"calls\"")) 0) (@bad $0 (@s "{\"ok\":false,\"error\":\"calls_stands_alone\",\"hint\":\"calls and an act are two messages\",\"status\":400}"))
+        (if (< u 0) (@act_1 $0 $1 kp 0)
+          (if (< k 0) (tup $0 404 (@s "No act of this name is kept: only the last one is, until it is done, and not over a restart of the machine. Send the act itself."))
+            (@act_1 $0 (@act_with (@pap_text (.13 $0) k) $1) kp (if own 0 (@pap_num (.13 $0) k 1))))))))
+; $1 = the whole act, $2 = only to see what it would do, $3 = what the caller was told of the code in it: 1 its promise is another one, 2 it did not pass and goes in as a text
+fn act_1(Os Bytes B I)->Tr:
+  (let ((a (@asker $0)) (w (@sight $0 a)) (b (@asker w)) (seen (@seen_of $0)) (wr (@mems_of $1 "write")) (ed (@mems_of $1 "edit")) (fr (@from_l $1)) (br (@br_is $0 (.2 a))) (od (@arr_at $1 "order"))
+        (all (@srcs_all fr 0 (@keys_of ed 0 (@keys_of wr 0 (@names_0) true) true)))
+        (l (@changed w seen 0 all (== (list_len fr) 0) (@names_0) b)) (l2 (@unread w wr seen 0 l b)) (l3 (if (< od 0) l2 (@also_all $0 $1 seen od l2))))
+    (if (if br false (> (.0 (@kr_sum (.2 $0) (.2 a) -1 0 (@files_own $0 (.2 a)) 0)) 0)) (@flaw $0 409 "drafts_open" (@s "your drafts") b"" (@uncommitted $0 (.2 a) a) "after_repair" "Drafts that you made with other calls are not published yet. An act publishes only itself. adamant_commit publishes them, adamant_rollback drops them")
+      (if (> (list_len l3) 0)
+        (let ((n (@look_all (@lk_say (@lk_new $0 40000) (@s "Nothing was done yet. You have not been shown this, or it has changed since:")) w l3 0 b))) (@act_kept (.0 n) $1 (.1 n) 0))
+        (@act_2 $0 $1 $2 $3 (@act_steps (@from_ok (tup $0 b"" b"" 0 b"" b"") w (@srcs_all fr 0 (@names_0)) 0 (@keys_of ed 0 (@keys_of wr 0 (@names_0) true) true) b) $1 wr ed od) a))))
+fn act_steps(Ac Bytes [Bytes] [Bytes] I)->Ac:
+  (let ((x (@do_edit (@do_write $0 $2 0) $3 0)) (y (if (< $4 0) x (@do_order x $1 $4))) (g (@arr_at $1 "give")) (z (if (< g 0) y (@do_give y $1 g))) (e (@arr_at $1 "end")) (v (if (< e 0) z (@do_end z $1 e))) (n (@mem $1 "note")))
+    (if (== (bytes_len n) 0) v (@ac_do v 60 (@args2 (@arg "op" (@s "\"checkpoint\"")) (@arg "note" n)) (@s "note left"))))
+; Module that file $0 is the source of, or empty
+fn mod_name(Bytes)->Bytes:(let ((l (bytes_len $0)) (n (@sl $0 6 (w- l 4)))) (if (& (@has $0 0 (@s "/code/")) (& (> l 10) (== (@sl $0 (w- l 4) l) (@s ".bfc")))) (if (@mod_ok n) n b"") b""))
+fn mods_of([Bytes] I [Bytes])->[Bytes] ~ (clamp (- (list_len $0) $1) 0 4611686018427387904):
+  (if (>= $1 (list_len $0)) $2 (let ((m (@mod_name (@nth $0 $1)))) (@mods_of $0 (+ $1 1) (if (== (bytes_len m) 0) $2 (list_push $2 m)))))
+; All steps were made on a copy, $4, or some were refused. $5 = caller
+; What to do when neither a proof nor an input that fails was found
+fn unproven_hint(Bytes)->Bytes:
+  (@opt (>= (@find $0 (@s "E_TOTAL_UNPROVEN") 0) 0) (@s "\nNo input was found for which it fails, but the prover can't show that there is none. It shows promises that compare $ret with a number or an argument, and none about products or quotients. Promise what it can show, such as (>= $ret 0), bound the arguments so that nothing overflows, and put exact values into tests."))
+; Is none of the modules $1 one that was accepted?
+fn none_rec(Os [Bytes] I)->B ~ (clamp (- (list_len $1) $2) 0 4611686018427387904):(if (>= $2 (list_len $1)) true (if (>= (@acc_at (@paps $0) (@nth $1 $2) 0 -1) 0) false (@none_rec $0 $1 (+ $2 1))))
+fn act_2(Os Bytes B I Ac Au)->Tr:
+  (let ((n (@keys_of (@mems_of $1 "edit") 0 (@keys_of (@mems_of $1 "write") 0 (@names_0) false) false)) (ms (@mods_of n 0 (@names_0))) (new_ (@none_rec $0 ms 0)) (t (@act_store $0 (.0 $4) (if (& (== $3 2) new_) (@names_0) ms) (== $3 1) $5)) (m (@mem (.2 t) "modules")))
+    (if (> (bytes_len (.2 $4)) 0) (@act_kept (@refusal $0 $4) $1 (bytes_concat (@s "Nothing was done:") (.2 $4)) 0)
+      (if (>= (@r (.0 t) 2264) 100) t
+        (if (! (@is2xx (.1 t)))
+          (let ((may_ (if (== (@may 58 $5) 200) (>= (@find (.2 t) (@s "\"stage\":\"promises\"") 0) 0) false)))
+            (@act_kept (if (> (bytes_len m) 0) $0 (.0 t)) $1
+              (@j (list Bytes (@s "Nothing was done: ") (if (> (bytes_len m) 0) (@j (list Bytes (@s "the code did not pass.\n") m (@unproven_hint m))) (@said (.2 t)))
+                (@opt may_ (@s "\n\nYou may change what a module promises. If you mean to, use does it, and from then on the module has to be what your source says and not what is on record."))
+                (@opt (& (> (bytes_len m) 0) new_) (@s "\n\nIf the text is to stand there all the same, use does it. It is not accepted then, and adamant_run does not run it."))))
+              (if may_ 1 (if (& (> (bytes_len m) 0) new_) 2 0))))
+          (if $2 (let ((k (@keep_act $0 $1 $3))) (tup (.0 k) 200 (@j (list Bytes (@s "Nothing was done. This would be: ") (.1 $4) (@opt (> (bytes_len m) 0) (bytes_concat b"0a" m)) (@kept_text (.1 k))))))
+            (@act_done $0 $1 $4 (.0 t) n m))))))
+; The machine as it was, but it has the refusal on its records: the first call that was refused is asked alone once more.
+fn refusal(Os Ac)->Os:(if (== (.3 $1) 0) $0 (let ((t (@called $0 (.3 $1) (.4 $1)))) (if (@is2xx (.1 t)) $0 (.0 t))))
+; Everything that state $1 has as drafts of the caller goes into force: (state, status, answer). $2 = modules among it, which have to pass first
+fn act_store(Os Os [Bytes] B Au)->Tr:
+  (if (if (@br_is $0 (.2 $4)) true (== (.0 (@kr_sum (.2 $1) (.2 $4) -1 0 (@files_own $1 (.2 $4)) 0)) 0)) (tup $1 200 b"")
+    (if (if (> (list_len $2) 0) (@has_bench) false)
+      (if (== (@may 8 $4) 200) (if (== (@may 11 $4) 200) (@pub_walk $0 $1 $2 $3 "mcp:adamant_do" $4) (tup $0 403 (@s "You may write drafts, and somebody else publishes them"))) (tup $0 403 (@t_err_write $0)))
+      (@called $1 11 (@s "{}"))))
+fn saw_all(Os Os [Bytes] I Au)->Os ~ (clamp (- (list_len $2) $3) 0 4611686018427387904):(if (>= $3 (list_len $2)) $0 (let ((n (@nth $2 $3))) (@saw_all (@saw $0 n (@ver_now $1 n $4)) $1 $2 (+ $3 1) $4)))
+; $0 = before, $1 = act, $2 = how it went, $3 = the state after it, $4 = names that were written, $5 = what the workbench says
+fn act_done(Os Bytes Ac Os [Bytes] Bytes)->Tr:
+  (let ((a (@asker $3)) (w (@sight $3 a)) (all (@keys_of (@mems_of $1 "write") 0 $4 true)) (s (@saw_all (@wmind $3 (@pap_cut (.13 $3) (@kept_at $3))) w all 0 (@asker w))) (br (@br_is $3 (.2 a))) (fr (@from_l $1)) (old (@made_list s))
+        (new (if (| br (== (list_len all) 0)) old (if (& (== (bytes_len old) 0) (== (list_len fr) 0)) old (@made_new s old $4 0 fr)))) (o (if (== new old) s (@made_keep s new))))
+    (tup o 200 (@j (list Bytes (if (== (bytes_len (.1 $2)) 0) (@s "There was nothing to do.") (@j (list Bytes (if br (@s "Done in your branch: ") (@s "Done: ")) (.1 $2)))) (@opt (> (bytes_len $5) 0) (bytes_concat (@s "\nchecked: ") $5)) (.5 $2)))))
+
+; --- adamant_run ----------------------------------------------------------------------------------------------------------
+; Module that $0 names: cents, cents.bfc or /code/cents.bfc
+fn run_mod(Bytes)->Bytes:(let ((n (@clean $0)) (x (if (== (@at n 0) 47) n (@code_path n "")))) (if (== (@sl x (w- (bytes_len x) 4) (bytes_len x)) (@s ".bfc")) (@mod_name x) (@from x 6)))
+fn t_run(Os Bytes)->Tr:
+  (let ((no (@args_refused 67 $1)) (m (@run_mod (.1 (@jstr $1 (@s "\"module\"") 48)))) (f (@jstr $1 (@s "\"function\"") 64)) (fn_ (if (== (.0 f) 1) (.1 f) m)) (at (@arr_at $1 "with")) (ev (@jstr $1 (@s "\"each\"") 24)) (d (@find (.1 ev) (@s "..") 0))
+        (lo (@num (.1 ev) 0 (bytes_len (.1 ev)) 0)) (hi (@num (.1 ev) (w+ d 2) (bytes_len (.1 ev)) 0)))
+    (if (> (bytes_len no) 0) (@bad $0 no)
+      (if (| (| (== at -2) (== (.0 f) 2)) (| (== (.0 ev) 2) (& (== (.0 ev) 1) (| (< d 1) (!= (.1 lo) d))))) (@args $0)
+        (@run_end (if (== (.0 ev) 1) (@run_each (tup $0 200 b"") m fn_ (.0 lo) (.0 hi) 0) (if (< at 0) (@run_1 (tup $0 200 b"") m fn_ (@s "[]")) (@run_l (tup $0 200 b"") m fn_ $1 at 0)))))))
+fn run_end(Tr)->Tr:(if (>= (@r (.0 $0) 2264) 100) $0 (if (== (bytes_len (.2 $0)) 0) (@args (.0 $0)) $0))
+; One call with arguments $3 (an array), its result as a line. One that has to wait stops the others: the machine asks again, and results that are there are found.
+fn run_1(Tr Bytes Bytes Bytes)->Tr:
+  (let ((t (@called (.0 $0) 61 (@j (list Bytes b"7b" (@arg "op" (@s "\"run\"")) b"2c" (@arg "module" (@quoted $1)) b"2c" (@arg "function" (@quoted $2)) b"2c" (@arg "arguments" $3) b"7d")))) (r (@mem (.2 t) "result")) (ok (& (@is2xx (.1 t)) (> (bytes_len r) 0))))
+    (if (>= (@r (.0 t) 2264) 100) t
+      (tup (.0 t) (if ok (.1 $0) (if (@is2xx (.1 t)) 422 (.1 t))) (@j (list Bytes (.2 $0) (@opt (> (bytes_len (.2 $0)) 0) b"0a") $2 b"28" (@sl $3 1 (w- (bytes_len $3) 1)) (@s ") = ") (if ok r (if (@is2xx (.1 t)) (.2 t) (@said (.2 t)))))))))
+fn run_on(Tr I)->B:(if (>= (@r (.0 $0) 2264) 100) false (& (< $1 40) (!= (.1 $0) 404)))
+fn run_l(Tr Bytes Bytes Bytes I I)->Tr ~ (clamp (- (bytes_len $3) $4) 0 4611686018427387904):
+  (if (| (@arr_done $3 $4) (! (@run_on $0 $5))) $0
+    (let ((e (@val_end $3 $4)) (n (@arr_next $3 e)) (x (@sl $3 $4 e)) (r (@run_1 $0 $1 $2 (if (== (@at x 0) 91) x (@j (list Bytes b"5b" x b"5d")))))) (if (<= n $4) r (@run_l r $1 $2 $3 n (+ $5 1)))))
+fn run_each(Tr Bytes Bytes I I I)->Tr ~ (clamp (- 40 $5) 0 40):
+  (if (| (> $3 $4) (! (@run_on $0 $5))) $0 (@run_each (@run_1 $0 $1 $2 (@j (list Bytes b"5b" (@dec $3) b"5d"))) $1 $2 (w+ $3 1) $4 (+ $5 1)))
+
+; The three tools for agents. $0 = what the decision about row 60 was: any valid credential, $1 = tool
+fn do_act(Vr I Bytes)->Tr:
+  (if (!= (.1 $0) 200) (tup (.0 $0) (.1 $0) (.2 $0)) (case $1 (66 (@t_look (.0 $0) $2)) (67 (@t_run (.0 $0) $2)) (_ (if (@acts $2) (@t_act (.0 $0) $2)
+      (if (& (== (@arr_at $2 "calls") -1) (== (bytes_len (@args_refused 65 $2)) 0)) (@t_look (.0 $0) (@s "{}")) (@do_calls $0 $2))))))

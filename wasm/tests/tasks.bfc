@@ -12,7 +12,7 @@ test bits:(do
   (assert (== (fold (range 24 8) 0 @one_bit) 8)))
 test under:(do
   (assert (@term_under 0 0 0)) (assert (@term_under 0 1 0)) (assert (@term_under 1 1 1)) (assert (! (@term_under 1 0 0))) (assert (! (@term_under 1 0 1))) (assert (! (@term_under 1 1 0)))
-  (assert (@term_write 536805675 1)) (assert (! (@term_write 536805739 1))) (assert (! (@term_write 536805679 1))) (assert (! (@term_write 570360107 1))) (assert (@term_write 570360107 0)))
+  (assert (@term_write 536805675 1)) (assert (@term_write 536805803 1)) (assert (! (@term_write 2684289451 1))) (assert (! (@term_write 536805739 1))) (assert (! (@term_write 536805679 1))) (assert (! (@term_write 570360107 1))) (assert (@term_write 570360107 0)))
 test less:(do
   (assert (== (@ask (@W) (@C)) 200))
   (assert (== (@ask (@W) (@cap_child -1 511 255 1)) 403))

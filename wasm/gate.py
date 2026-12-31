@@ -118,8 +118,8 @@ ACTIONS = {
     "job_put": ["(@pays $0 (.2 $7) (@job_cost $3))"],
     # What was compiled goes into force with a commit of the caller, who can write every file of it, and only what has passed.
     "pub_put": ["(== (@may 8 $3) 200)"],
-    "pub_walk": ["(== (@may 8 $3) 200)", "(== (@may 11 $3) 200)"],
-    "pub_do": ["(== (@may 8 $3) 200)", "(== (@may 11 $3) 200)", "(== (.0 (@pub_state $1 $2 $3)) 1)"],
+    "pub_walk": ["(== (@may 8 $5) 200)", "(== (@may 11 $5) 200)"],
+    "pub_do": ["(== (@may 8 $5) 200)", "(== (@may 11 $5) 200)", "(== (.0 (@pub_state $0 $1 $2 $3 $5)) 1)"],
     # Other machines. Nothing goes to one without the operator's word for it and for all that is in it, and before it is paid for. Only a text that an admitted
     # machine signed does anything, and only what its place in the rules allows. A value counts once the workbench here has found that it keeps the promise.
     "t_node": ["(== (@may $2 $3) 200)"],
@@ -148,6 +148,7 @@ ACTIONS = {
 OPERATIONS = {"commits": (11, 13, 14, 32, 37), "publishes": (11, 32), "runs": (24, 51, 52), "makes": (35, 64)}
 DRAFTS = {8: 0, 9: 1, 39: 0}
 RULES = {
+    "renews": "(if $0 (== (@may 58 $1) 200) false)",
     "decision": "(@authz_decide (@authz_row $0) (.0 $1) (.1 $1))",
     "may": "(bits (@decision $0 $1) 0 16)",
     "may_if": "(sel $1 (@may $0 $2) 200)",
@@ -264,7 +265,7 @@ ONLY = {
     "ord_sign": {"ord_reply"},
     "p256_sign": {"t_p256"},
     "goal_set": {"goal_give"},
-    "wpaps": {"br_store", "br_open", "goal_set", "checkpoint_set", "adopt_end", "lin_after", "with_head", "rec_sealed", "serve_book", "wk_give", "nd_set", "wk_end", "wk_take", "wk_drop",
+    "wpaps": {"made_keep", "br_store", "br_open", "goal_set", "checkpoint_set", "adopt_end", "lin_after", "with_head", "rec_sealed", "serve_book", "wk_give", "nd_set", "wk_end", "wk_take", "wk_drop",
               "ml_send", "ml_goes", "ml_listen", "far_send", "far_put", "pub_end"},
     "pub_end": {"pub_do"},
     "pub_do": {"pub_walk"},

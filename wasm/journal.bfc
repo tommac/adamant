@@ -13,7 +13,7 @@
 fn jrn_new()->Bytes:(@zeros 72)
 ; Can a journal have this many bytes?
 fn jrn_size(I)->B:(if (| (< $0 72) (> $0 45128)) false (== (% (- $0 72) 176) 0))
-fn wjrn(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0) (.8 $0) $1 (.10 $0) (.11 $0) (.12 $0))
+fn wjrn(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0) (.8 $0) $1 (.10 $0) (.11 $0) (.12 $0) (.13 $0))
 ; Chain value after entry $2, whose predecessor's value is $1. $0 = audit key.
 fn jrn_link(Bytes Bytes Bytes)->Bytes:(@hmac $0 (bytes_concat $1 $2))
 ; Write down that task $1 did $2 (row of the matrix) with the result $3 and the six numbers $4. $5 = text. (state, entry)
@@ -44,6 +44,22 @@ fn jot_give(Os I I Bytes Bytes)->Os ? (@pays $0 $1 $3):
 ; Text of the newest record of the audit log: what the request that commits says about itself.
 fn last_said(Os)->Bytes:
   (let ((n (@r $0 128)) (o (w+ (@aud_at (w- n 1)) 32))) (if (== n 0) b"" (@sl (.1 $0) o (w+ o (@ld32 (.1 $0) (w- o 4))))))
+; Files (slots 0 to 127) and records (128 to 191) of volume $2 that $1 has not or has otherwise, and those that are gone, for the caller $3 of $0 who may read them.
+; $4 = slot, $5 = so far: as many as fit into an entry
+fn new_names(Os Bytes Bytes Au I Bytes)->Bytes ~ (clamp (- 192 $4) 0 192):
+  (if (| (>= $4 192) (> (bytes_len $5) 80)) $5
+    (let ((f (< $4 128)) (o (if f (w+ 256 (w* $4 192)) (w+ 24832 (w* (w- $4 128) 256)))) (e (w+ o (if f 192 256))) (gone (== (@ld32 $2 o) 0)))
+      (if (if (& gone (if (== (bytes_len $1) 0) true (== (@ld32 $1 o) 0))) true (if (== (bytes_len $1) 0) false (& (== (@sl $1 o (w+ o 8)) (@sl $2 o (w+ o 8))) (== (@sl $1 (w+ o 12) e) (@sl $2 (w+ o 12) e)))))
+        (@new_names $0 $1 $2 $3 (+ $4 1) $5)
+        (let ((k (if f 24 16)) (was (if (if (== (bytes_len $1) 0) true (== (@ld32 $1 o) 0)) b"" (@rec_name $1 o k))) (now_ (if gone b"" (@rec_name $2 o k))))
+          (@new_names $0 $1 $2 $3 (+ $4 1) (@name_said $0 $3 f now_ b"" (if (== was now_) $5 (@name_said $0 $3 f was (@s " removed") $5))))))))
+; $5 and the file ($2) or record $3, when it has a name that the caller $1 may know, and $4
+fn name_said(Os Au B Bytes Bytes Bytes)->Bytes:
+  (if (if (== (bytes_len $3) 0) false (if (== (@may (if $2 6 25) $1) 200) (@covers $0 (if $2 1 2) $3) false)) (@j (list Bytes $5 (@s (if (== (bytes_len $5) 0) ": " ", ")) $3 $4)) $5)
+; What the journal says of a commit from volume $1 to $2 by $3: what the request says about itself, and the names, if it is a commit by itself or an act
+fn commit_said(Os Bytes Bytes Au)->Bytes:
+  (let ((t (@last_said $0)) (l (if (| (== t (@s "mcp:adamant_commit")) (== t (@s "mcp:adamant_do"))) (bytes_concat t (@new_names $0 $1 $2 $3 0 b"")) t)))
+    (if (<= (bytes_len l) 79) l (bytes_concat (@sl l 0 (@char_cut l 76)) (@s "..."))))
 ; Do the entries of journal $0 from offset $1 on lead from chain value $2 to its head?
 fn jrn_whole(Bytes Bytes I Bytes)->B ~ (clamp (- (bytes_len $0) $2) 0 4611686018427387904):
   (if (>= $2 (bytes_len $0)) (== $3 (@sl $0 32 64)) (@jrn_whole $0 $1 (+ $2 176) (@jrn_link $1 $3 (@sl $0 $2 (w+ $2 176)))))

@@ -439,7 +439,7 @@ fn mcp_on(Os Mq Rq I Au)->Rp:
 ; $0 = what authz said about row $4, 60 to 63, which no other tool has, $1 = request, $2 = HTTP method, $3 = TLS
 fn mcp_own(Vr Mq I I I Au)->Rp ? (== (.1 $0) (@may $4 $5)):
   (let ((wd (@mcp_route_v2 $2 (.0 $1) (sel (== (.1 $0) 401) 0 1) $3)))
-    (if (@mcp_runs wd (.0 $1) (.2 $1)) (let ((t (if (== (.0 $1) 65) (@do_calls $0 (.1 $1)) (@t_own $0 $4 (.1 $1) $5)))) (@json (.0 t) wd (@mcp_told $1 t))) (@mcp_say (.0 $0) $1 wd $2 $3)))
+    (if (@mcp_runs wd (.0 $1) (.2 $1)) (let ((t (if (>= (.0 $1) 65) (@do_act $0 (.0 $1) (.1 $1)) (@t_own $0 $4 (.1 $1) $5)))) (@json (.0 t) wd (@mcp_told $1 t))) (@mcp_say (.0 $0) $1 wd $2 $3)))
 ; The same for row $4
 fn mcp_do(Vr Mq I I I Au)->Rp ? (== (.1 $0) (@may $4 $5)):
   (let ((o (.0 $0)) (q $1) (wd (@mcp_route_v2 $2 (.0 q) (sel (== (.1 $0) 401) 0 1) $3)))
@@ -459,7 +459,7 @@ fn mcp_say(Os Mq I I I)->Rp:
       (_ (if (== id 2) (@bare o wd)
         (if (== (.2 q) 0) (@json o (@code wd 400) (@t_rpc_err_id))
           (case id
-            (1 (@json o wd (@j (list Bytes open (@t_mcp_init_res) (@init_you o) (@t_cat_item_p4) (@s "}")))))
+            (1 (@json (@afresh o) wd (@j (list Bytes open (@init_res (@afresh o)) (@s "}")))))
             (3 (@json o wd (@j (list Bytes open (@t_empty_obj) (@s "}")))))
             (4 (@json o wd (@j (list Bytes open
                  (if (== $4 0) (@tools_clear) (if (== (@authed o) 1) (@tools_seen o (@tools_all)) (@tools_public))) (@s "}")))))

@@ -617,6 +617,96 @@
       "observation": "The helper that writes a text into JSON put a blank for every control character without a short form, as the assembly had done before it. Its type is `Bytes -> Bytes` and its tests used no such character, so nothing said that it loses something. A record came back changed, and a right module was refused because a hidden case reached it with a blank.",
       "proposal": "A promise that two functions undo each other, `roundtrip esc unesc`, that is tested with values made by the compiler and proven where that is possible.",
       "acceptance_test": "The old helper is refused with a text that holds character 1, and the new one passes."
+    },
+    {
+      "iteration": 34,
+      "id": "BFC-EVAL-PURE-073",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "The author of the competing design had to evaluate calls of a function that came from an agent, each with a limit on time and memory. The calls were pasted into a generated `cli_main`, a shell script compiled it and started workers with `ulimit`: about 30 lines, half of them shell. Pasting opened a hole, a surplus bracket could close the `case` around a call and write the result of another one.",
+      "proposal": "`(eval_pure MODULE_TEXT CALLS STEPS BYTES)` with one value or error for each call. Every call is parsed by itself as one expression of a pure type, and the only effect is `proc`.",
+      "acceptance_test": "`(@price 1 1) 0))) (\"1\" (emit (tup 42 0` gives an error while its neighbour `(@price 3 4)` gives 12, and an endless call ends after its steps while the others give values."
+    },
+    {
+      "iteration": 34,
+      "id": "BFC-GENERIC-IMPORT-074",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "A generic function of a module can't be used in another one: `imported module does not export`. Ten functions of the competing design differ only in a type.",
+      "proposal": "A module carries its generic functions as checked declarations without instances, and whoever imports them makes the instances.",
+      "acceptance_test": "`!use \"g1.bf\" (@append)` with `fn f([S] [S])->[S]:(@append $0 $1)` builds and is proven, with one definition for two element types in two modules."
+    },
+    {
+      "iteration": 34,
+      "id": "BFC-TYPE-TWO-WAYS-075",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "A record type that arrives through two modules loses its fields: `cannot infer !rec type for receiver`, 17 errors, none of which names the import as the cause. The way out is a list of 25 names kept by hand.",
+      "proposal": "A type that comes in by two ways from one definition is one type, and its fields stay known.",
+      "acceptance_test": "`p1` has a record and its maker, `p2` uses `p1` and has a record that contains it, `p3` takes everything of both and updates a field: `p3` builds."
+    },
+    {
+      "iteration": 34,
+      "id": "BFC-LEXICAL-MEASURE-076",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "Functions that call each other need one made-up number for `first the tries fall, then the step within a try`. With equal measures `assemble` and all tests passed, and the program failed at its first real request with `E_DEC_NOT_DECREASING`.",
+      "proposal": "`~ (lex a b)`, compared from the left, and `assemble` names a measure that the strict gate can refute at once.",
+      "acceptance_test": "`even` and `odd` with `~ (lex $0 1)` and `~ (lex $0 0)` are proven. With `~ $0` in both, the reply of `assemble` names `odd` although its tests pass."
+    },
+    {
+      "iteration": 34,
+      "id": "BFC-LENGTH-LIMIT-077",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "`(+ (bytes_len $0) 9)` is refused because a length may be the greatest integer. Counterexamples start from texts of 9,000,000,000 bytes. Only one of the competing design's modules passed the strict gate for this reason, and this image adds lengths with wrapping operations throughout.",
+      "proposal": "A length is at most 2^47, stated once as an assumption of every proof and enforced by the runtime.",
+      "acceptance_test": "`fn framed(Bytes)->I:(+ (bytes_len $0) 9)` is proven, and the runtime refuses a longer value with an error."
+    },
+    {
+      "iteration": 34,
+      "id": "BFC-TEXT-JOIN-078",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "`str_concat` takes two texts, so every program here and in the competing design has a function that joins a list and one that writes a number: 158 and 80 uses in 1,850 lines there.",
+      "proposal": "`(text a \" b \" 5 c)` joins any number of texts, bytes and integers in time linear in the result.",
+      "acceptance_test": "`(text \"o\" 5 \": \" \"x\")` is `\"o5: x\"`, 100,000 parts take about ten times as long as 10,000, and `rival.bfp` gets at least a tenth shorter in tokens."
+    },
+    {
+      "iteration": 34,
+      "id": "BFC-PRODUCT-EQUAL-079",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "`fn cents(I)->I ? (& (>= $0 0) (<= $0 1000000)) ! (== $ret (* $0 100)):(* $0 100)` is not proven, although the promise is the body. With `! (>= $ret 0)` it is. So agents that write a module are pushed from an exact promise to an empty one. `(+ $0 $0)` and `(<= $ret $0)` for a tenth of `$0` fail in the same way, and the answer says `bounded_pass`, not which part is open.",
+      "proposal": "(1) A promise that the body itself, or a branch of it, makes true by being the same expression is proven without a search. (2) Products and quotients by a constant are linear terms for the prover. (3) The refusal says that no counterexample exists among those tried and which relation it can't express.",
+      "acceptance_test": "The function above, `(+ $0 $0)` with `(== $ret (+ $0 $0))`, and `(/ (* $0 7) 100)` with `(<= $ret $0)` for `$0` from 0 to 1,000,000 are proven, and `(* $0 101)` with the first promise is refuted with a value."
+    },
+    {
+      "iteration": 34,
+      "id": "BFC-RANGE-ARGUMENTS-080",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "The second argument of `range` is a count and not an end. Three loops here ran past the end of their list for that reason, and the types agree either way.",
+      "proposal": "`(range from to)` and `(count from n)` as two names, or a note of the checker where the second argument is a length and the first is not 0.",
+      "acceptance_test": "`(fold (range 2 (list_len x)) ...)` that reads `x` at each number gets the note, and `(range 0 (list_len x))` does not."
+    },
+    {
+      "iteration": 34,
+      "id": "BFC-BYTE-ESCAPE-081",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "A text can't hold most control characters: there is no `\\u` and no `\\x` in a literal, and a byte string is written in hexadecimal only. Tests that need character 1 build it from bytes, and a comma is `b\"2c\"` 200 times in this image.",
+      "proposal": "`\\u{1}` in a text, and `b'...'` for a byte string written as text with `\\x01` for any byte.",
+      "acceptance_test": "`(== b',' b\"2c\")` and `(== (str_to_bytes \"\\u{1}\") b\"01\")` are proven."
+    },
+    {
+      "iteration": 34,
+      "id": "BFC-KEPT-COPY-082",
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "observation": "An act that changes several things works on a copy of the state, which is a value, and throws it away when one step is refused. That gave all or nothing without any code to undo a step. But the few things that have to outlive a refusal, a log and a count, are carried over by hand from the copy, field by field, and the first version lost one of them.",
+      "proposal": "A state type names the fields that `(abandon new old)` keeps, and the compiler refuses a new field that says neither.",
+      "acceptance_test": "A field added to the state without the mark is an error that names it. An act that is refused keeps its line in the log and nothing else."
     }
   ],
   "baifai_evolution_receipt_id": "8c5474942e0c8eaf73aba38ead1445227b0b9bd18dc1212affa79a3071519fab",

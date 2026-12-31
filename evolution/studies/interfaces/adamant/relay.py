@@ -2,8 +2,9 @@
 
 It hands on what both say, unchanged. It does one thing by itself: while the answer to a call says that the machine is still working on it, it sends the same call
 again, as the machine asks, for up to 50 seconds, so that an agent doesn't pay for waiting. Of a message with several calls (adamant_do) it sends only the rest again,
-as the machine asks too, and puts the answers together in their order. ADAMANT_HIDE names tools that the list leaves out and a call doesn't
-reach, for the experiments that compare parts of the interface (../experiments.py); it is empty in the study of the systems.
+as the machine asks too, and puts the answers together in their order. ADAMANT_HIDE names what the list leaves out and a call doesn't reach, for the
+experiments that compare parts of the interface (../experiments.py): a tool, such as search, an argument, such as look.find, look.trees for names that
+end in / or *, look.here for the view that needs no arguments, greeting for what the machine says at the start. It is empty in the study of the systems.
 """
 import json
 import os
@@ -62,25 +63,47 @@ def whole(r: dict, before: list) -> dict:
         return r
 
 
+def barred(message: dict, hidden: set[str]) -> str | None:
+    """What a call would reach although it is hidden"""
+    p = message.get("params") or {}
+    if message.get("method") != "tools/call" or not hidden:
+        return None
+    name, args = str(p.get("name")).removeprefix("adamant_"), p.get("arguments") or {}
+    asked = {name} | {f"{name}.{k}" for k in args} | {str(c.get("do")).removeprefix("adamant_") for c in args.get("calls") or [] if isinstance(c, dict)}
+    if name == "look":
+        asked |= {"look.trees"} if any(str(n).endswith(("/", "*")) for n in args.get("names") or []) else {"look.here"} if not args else set()
+    return next(iter(sorted(asked & hidden)), None)
+
+
+def shown(result: dict, hidden: set[str]) -> dict:
+    """The list of tools, or the start of a session, without what is hidden"""
+    if "tools" in result:
+        tools = []
+        for t in result["tools"]:
+            name, schema = t["name"].removeprefix("adamant_"), t["inputSchema"]
+            if name not in hidden:
+                tools.append({**t, "inputSchema": {**schema, "properties": {k: v for k, v in schema["properties"].items() if f"{name}.{k}" not in hidden}}})
+        return {**result, "tools": tools}
+    return {k: v for k, v in result.items() if k != "instructions"} if "greeting" in hidden else result
+
+
 def main() -> None:
     line, token = Line(sys.argv[1]), os.environ["ADAMANT_TOKEN"]
-    hidden = {"adamant_" + n for n in os.environ.get("ADAMANT_HIDE", "").split(",") if n}
+    hidden = {n for n in os.environ.get("ADAMANT_HIDE", "").split(",") if n}
     for text in sys.stdin:
         if not text.strip():
             continue
         message = json.loads(text)
-        if message.get("method") == "tools/call" and message.get("params", {}).get("name") in hidden:
-            r = {"status": 404, "body": "no such tool"}
-        else:
-            r = call(line, message, token)
+        no = barred(message, hidden)
+        r = {"status": 404, "body": json.dumps({"jsonrpc": "2.0", "id": message.get("id"), "error": {"code": -32602, "message": f"there is no {no} here"}})} if no else call(line, message, token)
         if "id" not in message:
             continue
         try:
             said = json.loads(r["body"])
         except ValueError:
             said = {"jsonrpc": "2.0", "id": message["id"], "error": {"code": -32000, "message": f"HTTP {r['status']}: {r['body'][:500]}"}}
-        if hidden and "tools" in (said.get("result") or {}):
-            said["result"]["tools"] = [t for t in said["result"]["tools"] if t["name"] not in hidden]
+        if hidden and isinstance(said.get("result"), dict):
+            said["result"] = shown(said["result"], hidden)
         sys.stdout.write(json.dumps(said) + "\n")
         sys.stdout.flush()
 

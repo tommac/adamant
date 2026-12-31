@@ -22,7 +22,7 @@
 fn mcp_route_v2 4:
   (let ((m (@beacon_method $0))
         (is_tls (band $3 1))
-        (id (sel (== $1 39) 8 (sel (== $1 57) 7 (sel (== $1 60) 22 (sel (== $1 61) 22 (sel (== $1 62) 22 (sel (== $1 65) 22 $1)))))))   ; adamant_edit_file, adamant_search, adamant_task, adamant_code, adamant_node and adamant_do have the ids of their rows in the matrix
+        (id (sel (== $1 39) 8 (sel (== $1 57) 7 (sel (== $1 60) 22 (sel (== $1 61) 22 (sel (== $1 62) 22 (sel (== $1 65) 22 (sel (== $1 66) 22 (sel (== $1 67) 22 $1)))))))))   ; adamant_edit_file, adamant_search, adamant_task, adamant_code, adamant_node, adamant_do, adamant_look and adamant_run have the ids of their rows in the matrix
         (h200 (@beacon_headers 200 1 1 is_tls))
         (h204 (@beacon_headers 204 1 1 is_tls))
         (h400 (@beacon_headers 400 1 1 is_tls))

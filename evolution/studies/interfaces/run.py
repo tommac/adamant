@@ -4,10 +4,11 @@
   run.py plan  SET                         what there is, what is done, what it cost at list prices
   run.py run   SET [--tasks A,B] [--systems x,y] [--models opus] [--reps 0,1,2] [--jobs 3] [--most USD]
   run.py score SET
+  run.py fits SET                          does every system hold every world and report it as it was given
   run.py pace practice                     how many answers a session has on each system, for stop_after (RULES.md)
   run.py freeze SET                        write FROZEN.txt before the first counted run
 
-SET is `practice`, `held` or `experiments`. Agents are processes of Claude Code on the plan's sign-in; with an API key, with extra usage or at a limit nothing starts and what runs is stopped.
+SET is `practice`, `held` (the first round), `held2` or `experiments`. Agents are processes of Claude Code on the plan's sign-in; with an API key, with extra usage or at a limit nothing starts and what runs is stopped.
 """
 from __future__ import annotations
 
@@ -312,8 +313,12 @@ def play(task: dict, make, model: str, way: str) -> dict:
     return rec
 
 
+def held(which: str) -> bool:
+    return which.startswith("held")
+
+
 def tasks(which: str) -> dict[str, dict]:
-    path = STUDY / "held/tasks.py" if which == "held" else HERE / f"{which}.py"
+    path = STUDY / which / "tasks.py" if held(which) else HERE / f"{which}.py"
     return {t["id"]: t for t in load(f"tasks_{which}", path).TASKS}
 
 
@@ -366,22 +371,52 @@ def frozen(which: str) -> str:
         raise SystemExit(f"{build} has to hold one image")
     files += images + sorted(p for s in ("conventional", "rival") for p in SYSTEMS[s].parent.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
     files += [STUDY / "rival/rival"]
-    files += [HERE / f"{which}.py"] if which != "held" else [STUDY / "held/tasks.py", STUDY / "held/reference.py"]
+    files += [STUDY / which / "tasks.py", STUDY / which / "reference.py", HERE / "experiments.py"] if held(which) else [HERE / f"{which}.py"]
     return "".join(f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {str(f).replace(str(HOME), '~')}\n" for f in files)
+
+
+def made(names: list[str]) -> dict:
+    out = {n: load(f"system_{n}", SYSTEMS[n]).System for n in names if n != "calls"}
+    if "calls" in names:
+        out["calls"] = load("tasks_experiments", HERE / "experiments.py").typed()
+    return out
+
+
+def fits(which: str, names: list[str]) -> None:
+    """Does every system hold the world of every task, and report it as it was given? Prints numbers only; what is wrong goes to a file for the author of the tasks."""
+    wrong: dict[str, dict] = {}
+    for n, system in made(names).items():
+        for t, task in tasks(which).items():
+            folder, s = Path(tempfile.mkdtemp(prefix="fits")), None
+            try:
+                s = system(folder.resolve() / "system", task["world"])
+                have = s.world()
+                off = [k for kind in ("files", "records") for k in {**task["world"][kind], **have[kind]} if (task["world"][kind].get(k) or "").rstrip() != (have[kind].get(k) or "").rstrip()
+                       and k not in (task["world"].get("recipients") or {})]
+                if off:
+                    wrong[f"{t} {n}"] = {"reported otherwise": sorted(off)[:40]}
+            except Exception:   # noqa: BLE001
+                wrong[f"{t} {n}"] = {"can't be set up": traceback.format_exc()[-1500:]}
+            finally:
+                if s:
+                    s.close()
+                shutil.rmtree(folder, ignore_errors=True)
+        print(f"{n}: {sum(k.endswith(' ' + n) for k in wrong)} of {len(tasks(which))} worlds don't fit", flush=True)
+    (STUDY / which / "fits.json" if held(which) else STUDY / f"fits-{which}.json").write_text(json.dumps(wrong, indent=1) + "\n")
 
 
 def run(a) -> int:
     for k in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"):
         if os.environ.get(k):
             raise SystemExit(f"{k} is set: this could be billed. Nothing started.")
-    if a.set == "held" and frozen("held") != (STUDY / "FROZEN.txt").read_text():
-        raise SystemExit("something changed after FROZEN.txt. Nothing started.")
+    if held(a.set) and frozen(a.set) != (STUDY / f"FROZEN-{a.set}.txt").read_text():
+        raise SystemExit("something changed after it was frozen. Nothing started.")
     ts, out = tasks(a.set), STUDY / "runs" / a.set
     out.mkdir(parents=True, exist_ok=True)
     if a.set == "experiments":      # each task names the ways that it compares; they are systems of its own
         make = {n: v for t in ts.values() for n, v in t["ways"].items()}
     else:
-        make = {n: load(f"system_{n}", SYSTEMS[n]).System for n in a.systems}
+        make = made(a.systems)
     jobs = [(t, s, m, r) for r in a.reps for t in (a.tasks or ts) for m in a.models for s in (ts[t]["ways"] if a.set == "experiments" else a.systems) if not (out / f"{t}-{s}-{m}-{r}.json").exists()]
     random.Random(7).shuffle(jobs)
     jobs.sort(key=lambda j: j[3])
@@ -404,7 +439,7 @@ def run(a) -> int:
         f.write_text(json.dumps(rec, indent=1, ensure_ascii=False, default=str) + "\n")
         verdict = "SET ASIDE" if "set_aside" in rec else "BROKEN" if "broken" in rec else "DONE" if rec["problems"] == [] else "NOT DONE"
         print(f"{t} {s} {m} {rep}: {verdict}  {len(rec['sessions'])} sessions, {sum(x['turns'] or 0 for x in rec['sessions'])} turns, ${sum(map(cost, rec['sessions'])):.3f}, {rec['seconds']:.0f} s"
-              + (f"  {rec['broken'].strip().splitlines()[-1][:200]}" if "broken" in rec else "" if a.set == "held" else f"  {str(rec['problems'])[:300]}"), flush=True)
+              + (f"  {rec['broken'].strip().splitlines()[-1][:200]}" if "broken" in rec else "" if held(a.set) else f"  {str(rec['problems'])[:300]}"), flush=True)
     with cf.ThreadPoolExecutor(a.jobs) as ex:
         for f in [ex.submit(one, j) for j in jobs]:
             f.result()
@@ -414,11 +449,11 @@ def run(a) -> int:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("do", choices=["plan", "run", "score", "pace", "freeze"])
-    ap.add_argument("set", choices=["practice", "held", "experiments"])
+    ap.add_argument("do", choices=["plan", "run", "score", "pace", "fits", "freeze"])
+    ap.add_argument("set", choices=["practice", "held", "held2", "experiments"])
     many = lambda s: s.split(",")
     ap.add_argument("--tasks", type=many)
-    ap.add_argument("--systems", type=many, default=list(SYSTEMS))
+    ap.add_argument("--systems", type=many, default=list(SYSTEMS), help="also calls: adamant with the list of typed calls that acts replaced")
     ap.add_argument("--models", type=many, default=["opus"])
     ap.add_argument("--reps", type=lambda s: [int(x) for x in s.split(",")], default=[0])
     ap.add_argument("--jobs", type=int, default=3)
@@ -426,13 +461,15 @@ def main() -> None:
     a = ap.parse_args()
     if a.do == "run":
         raise SystemExit(run(a))
+    if a.do == "fits":
+        return fits(a.set, a.systems)
     if a.do == "pace":
         p = pace(a.set)
         (STUDY / "pace.json").write_text(json.dumps(p) + "\n")
         print(p)
         return
     if a.do == "freeze":
-        (STUDY / "FROZEN.txt").write_text(frozen(a.set))
+        (STUDY / f"FROZEN-{a.set}.txt").write_text(frozen(a.set))
         print("frozen")
         return
     import score

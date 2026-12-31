@@ -111,6 +111,9 @@ proven, and has had no independent audit:
    call asks the same table with the same credential, which is looked up again before
    each one, is charged by itself and leaves its own entry in the audit log
    (`tests/security/test_calls.py`).
+   An act (`adamant_do` with `write`, `edit`, `order`, `give`, `end`) is made of the same calls, on a copy of the state
+   that is thrown away when one of them is refused, so half an act is never published and never paid for (`tests/security/test_act.py`).
+   Only its refusal is kept: in the audit log, and in the count of refused calls.
 5. **Only the owner replaces the owner token**: the new token is sent twice, has
    20 to 95 printable characters, and is committed before it is acknowledged.
 6. **Services** are private unless deployed with `public` (`ADMIN`). They can read
@@ -139,6 +142,15 @@ Limits of drafts and paths:
   the caller may write these names: they follow from the source, which the caller has to be able to write. Nobody can
   put a compiled file there by hand and have it published by this call.
 - Drafts are in memory only. A restart drops them.
+- That an act is refused once when something has changed or was not read is a warning to the caller, not a protection from them:
+  `use` does the act. What protects is the table, the write paths and the budgets of the seal. What a session was shown and the act
+  that it may still do are in memory only, at most 32 KB of names for each seal; whatever is dropped or lost with a restart is told
+  again. A change is recognized by the ETag, so the limit above holds here too.
+- `STALE` follows from what the writer said (`from`) or had read. It shows that a source changed, not that a text is wrong, and
+  a text without the mark may still be. A reader who may not see a source is not told its name.
+- Replacing the requirement of an accepted module by an act needs `WRITE` and `UPGRADE` on `/web` (row 58 of the table). Nobody has
+  `UPGRADE` whom the operator did not give it. Without it a requirement can be met and not changed. The first requirement of a module is
+  what its author promised in it: it holds whoever comes later, and says nothing about whether the promise is enough.
 
 ## 4. What the Disk Can and Cannot Do
 

@@ -340,6 +340,8 @@ fn tool_id(Bytes)->I:
     (if (== t (@s "code")) 61
     (if (== t (@s "node")) 62
     (if (== t (@s "do")) 65
+    (if (== t (@s "look")) 66
+    (if (== t (@s "run")) 67
     (if (== t (@t_tsuf_status)) 5
     (if (== t (@t_tsuf_list)) 6
     (if (== t (@t_tsuf_get)) 7
@@ -364,7 +366,7 @@ fn tool_id(Bytes)->I:
     (if (== t (@t_tsuf_plumb)) 24
     (if (== t (@t_tsuf_kv_scan)) 25
     (if (== t (@t_tsuf_tls_cert)) 26
-    (if (| (== t (@t_tsuf_about)) (| (== t (@t_tsuf_info)) (== t (@t_tsuf_docs)))) 27 0))))))))))))))))))))))))))))))
+    (if (| (== t (@t_tsuf_about)) (| (== t (@t_tsuf_info)) (== t (@t_tsuf_docs)))) 27 0))))))))))))))))))))))))))))))))
 ; The catalog of tools $1, {"tools":[...]}, with the entries that the caller may use at all (tool_listed).
 ; $2 = where an entry starts, $3 = what is kept so far.
 fn tools_kept(Os Bytes I Bytes)->Bytes ~ (clamp (- (bytes_len $1) $2) 0 4611686018427387904):
@@ -374,7 +376,7 @@ fn tools_kept(Os Bytes I Bytes)->Bytes ~ (clamp (- (bytes_len $1) $2) 0 46116860
             (k (if (== ok 1) (@j (list Bytes $3 (@opt (> (bytes_len $3) 0) b"2c") t)) $3)))
         (if (== (@at $1 e) 44) (@tools_kept $0 $1 (+ e 1) k) k))))
 fn lists(Os I)->B:
-  (if (== $1 65) true (if (! (@br_lists $0 $1)) false (if (== (@tool_listed $1 (@r $0 960) (bor (@r $0 952) (shl (@r $0 992) 2))) 1) true (& (== $1 22) (> (@lin_of $0 (@r $0 976) 304) 0)))))
+  (if (& (>= $1 65) (<= $1 67)) true (if (! (@br_lists $0 $1)) false (if (== (@tool_listed $1 (@r $0 960) (bor (@r $0 952) (shl (@r $0 992) 2))) 1) true (& (== $1 22) (> (@lin_of $0 (@r $0 976) 304) 0)))))
 ; A seal gets one tool that takes several calls, with a line for each that it can make, where the build has such lines.
 fn tools_seen(Os Bytes)->Bytes:(let ((t (if (== (@r $0 952) 2) (@tools_short $0) b""))) (if (> (bytes_len t) 0) t (@tools_full $0 $1)))
 fn tools_full(Os Bytes)->Bytes:(@j (list Bytes (@s "{\"tools\":[") (@tools_kept $0 $1 10 b"") (@s "]}")))
@@ -415,7 +417,6 @@ fn res_read(Bytes)->Bytes:
 ; it can do is to install the owner token.
 fn init_you(Os)->Bytes:
   (case (@r $0 952) (1 (@t_init_owner))
-    (2 (@j (list Bytes (@t_init_seal) (@dec (@r $0 976)) (@opt (> (@r $0 1584) 0) (bytes_concat (@t_init_path) (@limit $0))) (@t_init_seal2))))
     (_ b""))
 ; The arguments of a tool are the members of "properties" in its entry of the catalog (entry_of) and no others: that is the only place where
 ; they are written down. Entry of tool $1 in the catalog $0, $2 = where one starts; empty = none.
@@ -788,7 +789,7 @@ fn unit_ok(Bytes I)->B ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
 fn t_task(Os I I Bytes Bytes Bytes I Au B Bytes)->Tr ? (@makes $6 $7):
   (let ((v (@admits $0 $1 $2 $7)))
     (if (!= v 200) (@mint_no $0 v)
-      (if (! (@terms_fit $0 (.2 $7) $1 $5)) (tup $0 403 (@s "{\"ok\":false,\"error\":\"condition_without_effect\",\"hint\":\"With write, a seal has only rights of 1, 2, 8, 32 and 256 on trees of 1, 2, 4, 8 and 16, and it stays within the write paths of its maker. With order it has those or 64, and it cannot write its recipients: leave out right 2, or name a write path apart from order.to. Orders of a seal are within those of its maker\",\"status\":403}"))
+      (if (! (@terms_fit $0 (.2 $7) $1 $5)) (tup $0 403 (@s "{\"ok\":false,\"error\":\"condition_without_effect\",\"hint\":\"With write, a seal has only rights of 1, 2, 8, 32, 128 and 256 on trees of 1, 2, 4, 8 and 16, and it stays within the write paths of its maker. With order it has those or 64, and it cannot write its recipients: leave out right 2, or name a write path apart from order.to. Orders of a seal are within those of its maker\",\"status\":403}"))
         (if (! (@affords $0 (.2 $7) $4)) (let ((o (@ungiven $0 (.2 $7) $4))) (tup o 402 (@t_err_budget o)))
           (@t_made $0 (@audit (@task_add $0 $1 $2 $3 $4 $5 $6 $7) "factotum:mint_cap" 200) $1 $2 $3 $6 $7 $8 $9)))))
 ; The task that state $1 has and $0 had not, with its branch and its goal, or nothing of all that when the caller can't pay for the goal
@@ -877,7 +878,7 @@ fn t_cert(Os Bytes B I Au)->Tr ? (& (@allowed 26 $3 $4) (== (@may_if 32 $2 $4) 2
               (@j (list Bytes (@t_tlsc_ok1) (@dec cc) (@t_tlsc_ok2) (@dec n) (@t_tlsc_ok3)))))))))
 ; Row of the authorization matrix for method or tool $1 with arguments $2.
 fn tool_row(Os I Bytes)->I:
-  (case $1 (65 60) (10 (@config_row $0 $2)) (22 (let ((f (@fac_row $0 $2))) (sel (< f 22) 22 f))) (62 (@node_row $2)) (_ $1))
+  (case $1 ((65 66 67) 60) (10 (@config_row $0 $2)) (22 (let ((f (@fac_row $0 $2))) (sel (< f 22) 22 f))) (62 (@node_row $2)) (_ $1))
 ; Configuration and commit by REST answer with the status, the commit with the files too.
 fn told_status(Tr I)->Tr:(if (== (.1 $0) 200) (@ok (.0 $0) (@status (.0 $0) $1)) $0)
 fn t_config(Os Bytes S I Au)->Tr ? (@allowed 10 $3 $4):(@told_status (@op_config $0 $1 $2 $3 $4) 0)

@@ -12,10 +12,11 @@
 ;   accepted module   of task 0, the oldest first: see code.bfc
 ;   machine, piece of work   see nodes.bfc
 ;   9 message, 10 message to another machine, 11 and 12 stream of messages   see mail.bfc
+;   13 what published names were made from, of task 0   see act.bfc
 ; A task has at most one of each kind, but of those from 6 on as many as it needs. What belongs to a task goes when the task ends, in the same step; only its receipt and the modules stay.
 ; ============================================================================
 fn paps(Os)->Bytes:(.11 $0)
-fn wpaps(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0) (.8 $0) (.9 $0) (.10 $0) $1 (.12 $0))
+fn wpaps(Os Bytes)->Os:(tup (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0) (.8 $0) (.9 $0) (.10 $0) $1 (.12 $0) (.13 $0))
 ; Where the paper at $1 ends. One that cannot be right ends the rest too.
 fn pap_end(Bytes I)->I:
   (let ((n (@ld64 $0 $1)) (l (bytes_len $0))) (if (| (< n 96) (| (> n (- l $1)) (!= (band n 7) 0))) l (+ $1 n)))
@@ -23,7 +24,7 @@ fn pap_end(Bytes I)->I:
 fn paps_fit(Bytes I)->B ~ (clamp (- (bytes_len $0) $1) 0 4611686018427387904):
   (if (== $1 (bytes_len $0)) (<= $1 8388608)
     (let ((n (@ld64 $0 $1)) (t (@ld64 $0 (w+ $1 56))) (k (@ld64 $0 (w+ $1 16))))
-      (if (| (< n 96) (| (> n (- (bytes_len $0) $1)) (| (| (< t 0) (> t 1048576)) (| (< k 1) (> k 12))))) false
+      (if (| (< n 96) (| (> n (- (bytes_len $0) $1)) (| (| (< t 0) (> t 1048576)) (| (< k 1) (> k 13))))) false
         (if (!= n (w+ 96 (@al8 t))) false (@paps_fit $0 (+ $1 n))))))
 ; Place of paper $2 of task $1, or -1. $3 = from here on
 fn pap_at(Bytes I I I)->I ~ (clamp (- (bytes_len $0) $3) 0 4611686018427387904):

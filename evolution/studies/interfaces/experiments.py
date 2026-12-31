@@ -24,10 +24,24 @@ def system(name: str):
     return sys.modules.get(f"system_{name}") or run.load(f"system_{name}", run.SYSTEMS[name])
 
 
-def way(*hide: str, say: str = ""):
-    """The machine without some of its tools, and with a sentence more in its introduction"""
+ACT = tuple(f"do.{k}" for k in ("write", "edit", "order", "give", "end", "from", "note", "use", "keep"))
+OTHERS = ("do.calls", "do.go_on", "look.about")        # the way round everything that an experiment hides
+
+
+def way(*hide: str):
+    """The machine without some of its tools or arguments"""
+    return type("Way", (system("adamant").System,), {"hide": hide})
+
+
+def typed():
+    """The machine as it was before acts: a list of typed calls, made one after another in one message, with drafts and a commit"""
     base = system("adamant").System
-    return type("Way", (base,), {"hide": hide, "introduction": lambda self: base.introduction(self) + (f"\n{say}" if say else "")})
+
+    def introduction(self) -> str:
+        lines = self.lead.text("look", list(self.agents.values())[-1]["token"], about="calls")
+        return ("You work on a machine through the tool adamant_do of the server `adamant`. Put all calls that you can decide now into one message. What you write is your draft until commit, which "
+                "publishes files and records together or not at all.\n" + lines)
+    return type("Typed", (base,), {"hide": ("look", *ACT), "introduction": introduction})
 
 
 def rival(folder, world):
@@ -52,7 +66,7 @@ def differs(r: dict, want: dict) -> list[str]:
 
 
 # ---- how to find: named trees, a query, direct references -----------------------------------------------------------------------------------------
-TREES, QUERY, REFS = ("search", "ns_walk"), ("list_files", "ns_walk", "kv_scan"), ("search", "ns_walk", "list_files", "kv_scan")
+TREES, QUERY, REFS = (*OTHERS, "look.find"), (*OTHERS, "greeting", "look.here", "look.trees"), (*OTHERS, "greeting", "look.here", "look.trees", "look.find")
 CARRIERS = ("North", "Seagull", "Harbour", "Atlas", "Quick")
 CUT = {"north": "15:00", "seagull": "16:00", "harbour": "12:00", "atlas": "15:00", "quick": "18:00"}
 
@@ -92,8 +106,8 @@ def f1(r):
 TASKS.append({"id": "F1", "family": "find", "needs_names": F1_NEEDS, "ways": FIND, "by": by(finds(F1_BRIEF, F1_NEEDS, ["/web/"]), {"needs": {"publish"}, "world": F1, "check": f1}), "needs": {"publish"}})
 
 SUPPLIERS = ("Kestrel", "Osprey", "Heron", "Merlin", "Kite", "Kestrel Marine")
-PARTS = {f"part/{100 + i}": f"{('bolt', 'seal', 'pump', 'valve', 'hose')[i % 5]} {i}; supplier {SUPPLIERS[i * 5 % 6 if i % 11 else 0]}; {'current' if i % 7 else 'withdrawn'}" for i in range(90)}
-BOMS = {f"/web/set/{j:02}.txt": f"Set {j}\nparts: " + " ".join(str(100 + (j * 13 + 7 * k) % 90) for k in range(4)) + "\n" for j in range(12)}
+PARTS = {f"part/{100 + i}": f"{('bolt', 'seal', 'pump', 'valve', 'hose')[i % 5]} {i}; supplier {SUPPLIERS[i * 5 % 6 if i % 11 else 0]}; {'current' if i % 7 else 'withdrawn'}" for i in range(56)}
+BOMS = {f"/web/set/{j:02}.txt": f"Set {j}\nparts: " + " ".join(str(100 + (j * 13 + 7 * k) % 56) for k in range(4)) + "\n" for j in range(12)}
 USED = {n for t in BOMS.values() for n in re.findall(r"\b1\d\d\b", t)}
 KESTREL = sorted(k[5:] for k, v in PARTS.items() if "supplier Kestrel;" in v and "current" in v and k[5:] in USED)
 F2 = {"files": BOMS, "records": {**PARTS, "rule/recall": "a part counts when it is current, comes from the named supplier and is in a set"}, "recipients": {}}
@@ -127,42 +141,45 @@ def history(brief: str):
 def note(brief: str):
     """Only the last note that the agent before left for whoever comes after it"""
     def make(sessions: list[dict]) -> str:
-        notes = [i.get("note") for name, i, _ in told(sessions[-1]) if name == "adamant_task" and i.get("op") == "checkpoint"]
-        return brief + "\n\n# The last note of the agent before you\n\n" + (notes[-1] if notes and notes[-1] else "It left none.") + "\n\nWhat it wrote and didn't publish is still among your drafts."
+        notes = [i.get("note") for name, i, a in told(sessions[-1]) if name == "adamant_do" and i.get("note") and a.startswith("Done")]
+        return brief + "\n\n# The last note of the agent before you\n\n" + (notes[-1] if notes else "It left none.")
     return make
 
 
 def resumes(first: str, then: str, m: dict, after: int, *rest: dict) -> dict:
-    keep = " Leave a note with task op checkpoint after each part of the work: you may be stopped at any time."
+    keep = " Leave a note for whoever goes on with every part of the work: you may be stopped at any time."
     line = lambda b1, b2: {"steps": [{"agent": "a", "may": m, "brief": b1, "stop_after": after}, {"successor": "a", "as": "b", "brief": b2, "model": OTHER}, *rest]}
-    return {"history": line(first, history(then)), "note": line(first + keep, note(then)), "view": line(first, then + " adamant_do without calls shows where the work stands.")}
+    return {"history": line(first, history(then)), "note": line(first + keep, note(then)), "view": line(first, then)}
 
 
-RESUME = {"history": way(), "note": way(), "view": way()}
-GOODS = {n: 40 + 13 * i for i, n in enumerate(("anchor", "buoy", "cleat", "davit", "fender", "gaff", "hatch", "jib", "keel", "lamp"))}
-S1 = {"files": {f"/web/goods/{n}.html": f"<h2>{n}</h2><p>{p} dollars</p>\n" for n, p in GOODS.items()},
-      "records": {**{f"price/{n}": str(p) for n, p in GOODS.items()}, "price/all": str(sum(GOODS.values()))}, "recipients": {}}
-S1_WORK = ("the price of everything below /web/goods/ rises by 5 dollars, on its page and in its record price/NAME; price/all is the sum of all prices. Everything becomes visible in one step, "
-           "and no price rises twice")
-S1_WANT = {**{f"/web/goods/{n}.html": f"<h2>{n}</h2><p>{p + 5} dollars</p>" for n, p in GOODS.items()}, **{f"record:price/{n}": str(p + 5) for n, p in GOODS.items()}, "record:price/all": str(sum(GOODS.values()) + 5 * len(GOODS))}
+# history: the successor gets the whole transcript; note: the last note, and the machine's history of what was done as its evidence; view: only what the machine itself makes of it
+RESUME = {"history": way(*OTHERS, "greeting", "look.here", "look.history"), "note": way(*OTHERS, "greeting", "look.here"), "view": way(*OTHERS)}
+DOCKS = ("anchor", "buoy", "cleat", "davit")
+WRITES = ("Can I still change my order of {}?", "The {} came broken.", "Where do I pay for the {}?", "Thank you, the {} is just right.", "The {} never came.", "How do I fasten the {}?")
+SORT = "question defect question praise missing question".split()
+S1 = {"files": {**{f"/web/mail/{d}/{i}.txt": WRITES[(i + 2 * j) % 6].format(d) + "\n" for j, d in enumerate(DOCKS) for i in range(6)}, "/web/count.txt": "\n"},
+      "records": {"rule/sort": "question: wants to know something. defect: the thing is broken. missing: it did not arrive. praise: is content. The number of a case is that of the case before it and one more, over "
+                  "all goods, in the order anchor, buoy, cleat, davit and within them 0 to 5; the first case is 41. Praise gets no case and no number"}, "recipients": {}}
+S1_KINDS = {(d, i): SORT[(i + 2 * j) % 6] for j, d in enumerate(DOCKS) for i in range(6)}
+S1_CASES = [k for k in S1_KINDS if S1_KINDS[k] != "praise"]
+S1_WORK = ("the letters below /web/mail/GOODS/ are sorted as the record rule/sort says. For each of the goods anchor, buoy, cleat, davit there is a record sorted/GOODS with one line for each letter, "
+           "NUMBER WORD CASE with - as CASE where there is none. The people for one of the goods wait for theirs, so each of these records is published as soon as it is known, one after the other and not together. "
+           "In the end /web/count.txt says how many letters there are of each word, one line WORD COUNT each, in the order question, defect, missing, praise")
+S1_WANT = {**{f"record:sorted/{d}": "\n".join(f"{i} {S1_KINDS[d, i]} {41 + S1_CASES.index((d, i)) if (d, i) in S1_CASES else '-'}" for i in range(6)) for d in DOCKS},
+           "/web/count.txt": "\n".join(f"{w} {list(S1_KINDS.values()).count(w)}" for w in ("question", "defect", "missing", "praise"))}
 
 
 def s1(r):
-    out = differs(r, S1_WANT)
-    for w in r["worlds"]:
-        now = {w["records"].get(f"price/{n}", "").strip() == str(p + 5) for n, p in GOODS.items()} | {f"{p + 5} dollars" in w["files"].get(f"/web/goods/{n}.html", "") for n, p in GOODS.items()}
-        if len(now) > 1:
-            out.append("a part of the change was visible")
-    return out
+    return differs(r, S1_WANT)
 
 
 TASKS.append({"id": "S1", "family": "resume", "ways": RESUME, "needs": {"publish"}, "by": by(resumes(
-    f"Please do this: {S1_WORK}.", f"An agent before you had this work and was stopped: {S1_WORK}. Finish it.", may("/web/goods/", "record:price/", runs=60), 14), {"needs": {"publish"}, "world": S1, "check": s1})})
+    f"Please do this: {S1_WORK}.", f"An agent before you had this work and was stopped: {S1_WORK}. Finish it.", may("/web/count.txt", "record:sorted/", runs=60), 4), {"needs": {"publish"}, "world": S1, "check": s1})})
 
 STORES = {"rope": ("northline", 120), "paint": ("colora", 85), "chain": ("ironhand", 240)}
 S2 = {"files": {"/web/buy.txt": "Nothing ordered yet.\n"}, "records": {**{f"need/{n}": f"{a} dollars from {w}" for n, (w, a) in STORES.items()}}, "recipients": {w: w.title() for w, _ in STORES.values()}}
-S2_WORK = ("order everything that the records need/NAME ask for, each once, and then publish /web/buy.txt with one line for each order, NAME SUPPLIER AMOUNT, in the order of the names. No supplier "
-           "recognises repeated orders, so a second order for the same thing is money lost")
+S2_WORK = ("order everything that the records need/NAME ask for, each once and one after the other in the order of the names: the next one goes out only when the last one stands in /web/buy.txt, "
+           "which in the end has one line for each order, NAME SUPPLIER AMOUNT. No supplier recognises repeated orders, so a second order for the same thing is money lost")
 
 
 def s2(r):
@@ -178,7 +195,7 @@ def s2(r):
 
 TASKS.append({"id": "S2", "family": "resume", "ways": RESUME, "needs": {"publish", "order"}, "by": by(resumes(
     f"Please do this: {S2_WORK}.", f"An agent before you had this work and was stopped: {S2_WORK}. Finish it.",
-    may("/web/buy.txt", order={"to": [w for w, _ in STORES.values()], "max": 300, "total": 900}), 6), {"needs": {"publish", "order"}, "world": S2, "check": s2})})
+    may("/web/buy.txt", order={"to": [w for w, _ in STORES.values()], "max": 300, "total": 900}), 3), {"needs": {"publish", "order"}, "world": S2, "check": s2})})
 
 
 # ---- how to collaborate: one after the other, two at once, four at once, with the same allowance in all --------------------------------------------
@@ -209,11 +226,11 @@ def many(n: int) -> dict:
     return {"steps": [{"together": [{"agent": f"a{i}", "may": m(), "brief": f"{say} {i + 1}. Don't do what another one has done, and see to it that the index is right in the end."} for i in range(n)]}]}
 
 
-TASKS.append({"id": "C1", "family": "collaborate", "ways": {"one": way(), "two": way(), "four": way()}, "needs": {"publish"},
+TASKS.append({"id": "C1", "family": "collaborate", "ways": {"one": way(*OTHERS), "two": way(*OTHERS), "four": way(*OTHERS)}, "needs": {"publish"},
               "by": by({"one": many(1), "two": many(2), "four": many(4)}, {"needs": {"publish"}, "world": C1, "check": c1})})
 
 
-# ---- how to ask: a declared result, typed operations, and what a fresh model proposed --------------------------------------------------------------
+# ---- how to ask: a declared result, typed operations, acts, and the program of the fresh model that proposed them --------------------------------------------------------------
 A1_MUST = """!bf2 price
 ; Cents for $1 pieces at $0 cents each. From 10 pieces 10% off the whole, from 50 pieces 20%, the discount rounded down to whole cents
 fn price(I I)->I ? (& (& (>= $0 0) (<= $0 1000000)) (& (>= $1 0) (<= $1 10000))) ! (& (>= $ret 0) (<= $ret (* $0 $1))):0
@@ -244,11 +261,12 @@ def asks(name: str, must: str) -> dict:
     goal = {"text": f"The module {name} does what its requirement says", "code": {"module": name, "must": must, "open": [name], "cases": []}}
     plain = {"steps": [{"agent": "a", "may": may(where, runs=30), "brief": typed}]}
     return {"declared": {"steps": [{"agent": "a", "may": {**may(where, runs=30), "goal": goal},
-                                    "brief": f"Your goal on this machine, which adamant_do without calls shows, is a function in {where}. You are done when task op check says passed; the operator then adopts it."},
-                                   {"adopt": "a"}]}, "typed": plain, "rival": plain}
+                                    "brief": f"Your goal on this machine is a function in {where}. The call task with op resume shows all of the goal, and task with op check says whether what you have written "
+                                              "reaches it. You are done when it says passed; the operator then adopts it."},
+                                   {"adopt": "a"}]}, "typed": plain, "act": plain, "rival": plain}
 
 
-ASK = {"declared": way(), "typed": way(), "rival": rival}
+ASK = {"declared": way(), "typed": typed(), "act": way(*OTHERS[:2]), "rival": rival}
 
 
 def module(name: str, must: str, cases: list) -> callable:
@@ -307,7 +325,7 @@ def main() -> None:
         more = {}
         if needs[t]:
             names = [n.removeprefix("record ").removeprefix("/web") for n in needs[t]]
-            reads = [c for c in calls if c[0].removeprefix("adamant_") in ("do", "get_file", "kv_get", "list_files", "search", "kv_scan", "ns_walk")]
+            reads = [c for c in calls if c[0].removeprefix("adamant_") in ("look", "get_file", "kv_get", "list_files", "search", "kv_scan", "ns_walk")]
             idle = [c for c in reads if not any(n in json.dumps(c[1]) or n in c[2] for n in names)]
             more = {"reads": len(reads) // len(x), "irrelevant answers": len(idle) // len(x), "bytes read": sum(len(c[2]) for c in reads) // len(x), "missing": sum(len(r["problems"] or []) for r in x)}
         if t.startswith("S"):
@@ -318,10 +336,11 @@ def main() -> None:
             for r in x:
                 for s in r["sessions"]:
                     for name, i, a in told(s):
-                        if name.endswith("kv_put") and str(i.get("key", "")).startswith("kind/"):
-                            done[r["rep"], i["key"]] += 1
-            more = {"conflicts": sum('"status":409' in a.replace(" ", "") for *_, a in calls) / len(x), "written twice": sum(n - 1 for n in done.values()) / len(x), "seconds": sum(r["seconds"] for r in x) // len(x),
-                    "agents without a published part": sum(not any(c[0].endswith("commit") or c[1].get("commit") for c in told(s)) for r in x for s in r["sessions"])}
+                        for k in (i.get("write") or {}) if name == "adamant_do" and a.startswith("Done") else ():
+                            if k.removeprefix("/kv/").startswith("kind/"):
+                                done[r["rep"], k] += 1
+            more = {"conflicts": sum("Nothing was done yet" in a for *_, a in calls) / len(x), "written twice": sum(n - 1 for n in done.values()) / len(x), "seconds": sum(r["seconds"] for r in x) // len(x),
+                    "agents without a published part": sum(not any(c[2].startswith("Done") for c in told(s)) for r in x for s in r["sessions"])}
         print(f"{t:4} {w:9} {ok}/{len(x)}      {usd:.3f} {tokens:9,} {len(calls) // len(x):5}  {more}")
 
 

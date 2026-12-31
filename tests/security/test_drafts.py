@@ -816,7 +816,7 @@ def test_u02_the_machine_says_what_there_is():
     m = prepare()
     check("You are the owner, principal 1" in says(m.token), "the owner is not told")
     cap = m.seal(2, 1)
-    check(f"You are principal {who(cap)}, a capability seal" in says(cap) and "You are" not in says(None), "a seal, or nobody")
+    check(f"You are seal {who(cap)}." in says(cap) and "You are" not in says(None), "a seal, or nobody")
     tools = json.loads(m.http("POST", "/mcp", {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, token=m.token)[2])["result"]["tools"]
     check(json.loads(m.http("GET", "/.well-known/adamant.json")[2])["mcp"]["tools"] == len(tools), "the discovery document counts other tools")
     walk = lambda t, p: m.mcp("ns_walk", {"path": p}, token=t)

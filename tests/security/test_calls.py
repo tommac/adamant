@@ -111,8 +111,8 @@ def test_e04_a_message_opens_nothing():
     limited = m.one("factotum", op="mint_cap", rights=11, path="/web/s/").data["token"]
     r = m.do(call("get_file", path="/s/x.txt"), call("put_file", path="/t.txt", content="x"), token=limited)
     check(r.data["done"] == 1 and r.data["answers"][0]["content"] == "secret", f"a seal for one path: {r.data}")
-    r = m.mcp("do", {}, limited).data
-    check([f["path"] for f in r["files"]["files"]] == ["/s/x.txt"] and "records" not in r and "secret" in json.dumps(r["files"]), f"where a seal for one path stands: {r}")
+    r = m.mcp("do", {}, limited).data["text"]
+    check("/s/x.txt" in r and "secret" in r and "/index.html" not in r and "records" not in r, f"where a seal for one path stands: {r}")
 
 
 def test_e05_a_message_ends_with_its_credential():
@@ -173,8 +173,8 @@ def test_e08_a_branch_in_a_message():
     r = m.do(call("put_file", path="/b.txt", content="b"), call("kv_put", key="b", value="1"), call("get_file", path="/b.txt"), call("task", op="checkpoint", note="half"), call("task", op="check"), token=token)
     check(not r.error and r.data["done"] == 5 and r.data["answers"][2]["content"] == "b", f"{r.data}")
     check(m.one("get_file", path="/b.txt").error and not m.has("b"), "a branch has published something")
-    where = m.mcp("do", {}, token).data
-    check("half" in json.dumps(where["task"]) and any(f["path"] == "/b.txt" for f in where["files"]["files"]) and "\"b\"" in json.dumps(where["records"]), f"where the branch stands: {where}")
+    where = m.mcp("do", {}, token).data["text"]
+    check("half" in where and "/b.txt" in where and "branch" in where, f"where the branch stands: {where}")
     b = r.data["answers"][4]["branch"]
     r = m.do(call("task", op="adopt", principal=task, version=b["version"], generation=b["generation"]), call("get_file", path="/b.txt"), call("kv_get", key="b"))
     check(r.data["done"] == 3 and r.data["answers"][1]["content"] == "b", f"adopted in a message: {r.data}")
@@ -311,8 +311,7 @@ def test_e16_a_goal_may_be_a_text_alone():
     m = Machine()
     for goal, is_ in (("Say \"yes\"", {"text": "Say \"yes\""}), ({"text": "two"}, {"text": "two"})):
         seal = m.one("factotum", op="mint_cap", ns_mask=2, rights=11, goal=goal).data["token"]
-        check(m.one("task", seal, op="resume").data["goal"]["is"] == is_ and m.mcp("do", {}, seal).data["task"]["goal"]["is"] == is_, f"{goal}")
-        check("inputs_sha256" not in m.mcp("do", {}, seal).data["task"], "the digest of no inputs")
+        check(m.one("task", seal, op="resume").data["goal"]["is"] == is_ and json.dumps(is_["text"])[1:-1] in m.mcp("do", {}, seal).data["text"], f"{goal}")
     for goal in ("", "x" * 2001, 7, True, [], {"text": 7}):
         check(m.one("factotum", op="mint_cap", ns_mask=2, rights=11, goal=goal).error, f"{str(goal)[:20]}")
 
@@ -323,14 +322,13 @@ def test_e13_the_short_list_says_what_the_entries_say():
     m = Machine()
     st, _, body = m.http("POST", "/mcp", {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, token=OWNER)
     full = {t["name"].removeprefix("adamant_"): t for t in json.loads(body)["result"]["tools"]}
-    st, _, body = m.http("POST", "/mcp", {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, token=m.seal(255, 511))
-    text = json.loads(body)["result"]["tools"][0]["description"].split("may be left out:\n")[1]
+    text = m.one("look", m.seal(255, 511), about="calls").data["text"].split("all of its arguments.\n")[1]
     lines: dict[str, str] = {}
     for line in text.split("\n"):
         lines[line.split()[0]] = lines.get(line.split()[0], "") + line + "\n"
     bad = []
     for name, tool in full.items():
-        if name in ("do", "about"):
+        if name in ("do", "about", "look", "run"):
             continue
         takes = set(tool["inputSchema"]["properties"])
         said = set(re.findall(r"[a-z_0-9]+", lines.get(name, "")))
