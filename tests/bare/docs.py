@@ -3,6 +3,7 @@
 
     docs.py --make-site DIR         writes a small site with sections that are hard to read and to rank
     docs.py BUILD SITE              tests the image in the folder BUILD, which was built with ADAMANT_SITE_DIR=SITE
+    docs.py --build DIR             all of it: the small site, a development image with it (tools/build.py --skip-total) in DIR, and the test
 
 What a search finds is compared with the same ranking written a second time here, with floating point.
 """
@@ -15,6 +16,7 @@ import os
 from pathlib import Path
 import random
 import re
+import subprocess
 import sys
 import time
 
@@ -79,6 +81,13 @@ class Index:
 def main() -> None:
     if sys.argv[1] == "--make-site":
         return make_site(Path(sys.argv[2]))
+    if sys.argv[1] == "--build":
+        out = Path(sys.argv[2]).resolve()
+        make_site(out / "site")
+        build = "import sys; from pathlib import Path; import artifacts; artifacts.OUT = Path(sys.argv[1]); import build; build.build_all(skip_total=True)"
+        paths = os.pathsep.join([str(ROOT / "tools"), str(ROOT / "proof")])
+        subprocess.run([sys.executable, "-B", "-c", build, str(out / "image")], cwd=ROOT, check=True, stdout=subprocess.DEVNULL, env={**os.environ, "PYTHONPATH": paths, "ADAMANT_SITE_DIR": str(out / "site")})
+        sys.argv[1:] = [str(out / "image"), str(out / "site")]
     os.environ["ADAMANT_BUILD"] = str(Path(sys.argv[1]).resolve())
     site = Path(sys.argv[2])
     sys.path[:0] = [str(ROOT / "tests/security"), str(ROOT / "tools")]

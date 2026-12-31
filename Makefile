@@ -190,6 +190,7 @@ bare-check: $(BARE)/parley.img $(BARE)/adamant.img $(BARE)/units.img $(BARE)/tun
 	"$$PYTHON" -B tests/bare/same.py $(CURDIR)/$(BARE)/units.img
 	"$$PYTHON" -B tests/bare/entries.py $(BARE)/adamant.img
 	"$$PYTHON" -B tests/bare/restarts.py $(BARE)/adamant.img
+	"$$PYTHON" -B tests/bare/docs.py --build $(BARE)/docs
 
 aws-ami:
 	$(DEPLOY) register-ami $(LOCAL)

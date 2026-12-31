@@ -52,6 +52,7 @@ the program starts again from the disk. A call that runs too long is ended by th
 | `tests/bare/forge.py` | the assembler and linker in BAIFAI with clang and lld, byte by byte |
 | `tests/bare/signs.py` | that no arithmetic with a private key is compiled code in the image's program: it asks the supervisor |
 | `tests/bare/restarts.py` | what lasts, a power cut and a trap at every step, damaged disks, and the volume of version 1.2.1 |
+| `tests/bare/takeover.py --from TREE` | not part of `make bare-check`, needs a built checkout of the earlier release: its image writes a disk, this image takes it over, and each refuses what the other has made old |
 
 ## Limits
 

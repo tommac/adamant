@@ -78,6 +78,18 @@ from the pinned BAIFAI compiler (`toolchain/rebuilt.bf`, whose SHA-256 is in
 | 36 | `BFC-BRACKET-APPLY-092` | A mistake with exactly one repair is repaired, and the reply says so | Unsigned proposal. Observed: 68 functions with one bracket too many, each with one repair that the compiler already named |
 | 36 | `BFC-CASE-REST-093` | A `case` over numbers can bind what no key matched | Unsigned proposal. Observed: a value read from a device has to be named before it can be matched |
 | 36 | `BFC-BACKEND-SPANS-094` | An error of the backend has a place in the source | Unsigned proposal. Observed: a refused function had a name but no line, and no name of its own when another has the same body |
+| 37 | `BFC-SHORT-CONTRACTS-095` | The short form has a place for contracts | Unsigned proposal. Observed: policy functions state their promises in files beside the source |
+| 37 | `BFC-TEST-CERTIFIED-096` | The guest's test runner takes every module that the checker takes | Unsigned proposal. Observed: what was proven and what was tested were two files |
+| 37 | `BFC-LENGTH-MEASURE-097` | A recursion may be measured by a length that its guard makes smaller | Unsigned proposal. Observed: loops over the rest of a string count something that means nothing |
+| 37 | `BFC-TEST-MEMORY-098` | Each test of a module starts with the memory of the first | Unsigned proposal. Observed: the sum of all tests decided whether a run fits |
+
+## Iteration 37: held against the release before
+
+- **The disk of release 1.2.1 under this image, and back** (`tests/bare/takeover.py`), with the released image itself writing it: files, records and a snapshot are found; until this image changes something, the earlier one can go on;
+  after that the earlier one refuses the disk and leaves it whole, and this one refuses the disk from before the change.
+- **An image could not be compared with itself in the simulator.** On the HVF backend the harness puts breakpoints into the image, and the machine, which compares what it makes with what it runs, rightly found a difference. They are taken out while it copies.
+- **Texts were older than the code:** `adamant_about` still named drivers and memory setup as assembly.
+- **A test in no run is no test.** The one for the documentation server needs an image with a site and had to be started by hand; it builds its image now and is part of `make bare-check`.
 
 ## Iteration 36: the first instruction and the last
 

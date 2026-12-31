@@ -23,6 +23,18 @@
   "Lean's kernel and BAIFAI's guest compiler 2.2.0 are right; both are outside of what is proven",
   "the hypervisor and the network card see the memory of the machine"
  ],
+ "memory": {
+  "reserved_for_the_machine_mib": 127,
+  "reserved_by_release_1_2_0_mib": 160,
+  "of_it_for_the_program_at_el0_mib": 88,
+  "alive_at_most_mib": "29, while a full volume of 6 MiB is replaced; 415,552 bytes on a machine with little on it, the same after 100,000 calls",
+  "for_the_compiler_and_other_jobs_mib": "1024, 512, 256 or 128 beside it, the largest that the machine has when it starts, reserved until it stops. With none of these there is no workbench, and everything else works",
+  "together_mib": "255 to 1151, and 8 for the image"
+ },
+ "updates": {
+  "from_release_1_2_1": "its image writes files, records and a snapshot; this image finds all of them; until this one changes something the earlier one can go on with the disk; afterwards the earlier one refuses it and leaves it as it is, and this one refuses the disk from before (tests/bare/takeover.py)",
+  "not_shown": "the same on a server. An update is a new boot file on the disk, put there from outside; the machine doesn't replace its own image"
+ },
  "not_done": {
   "thirty_days_unattended": "needs thirty days",
   "assessment_of_the_cryptography_by_somebody_outside": "needs somebody outside; until then TLS and the cryptography stay assembly, and the image is not all BAIFAI",

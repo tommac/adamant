@@ -815,6 +815,42 @@
       "observation": "The backend refuses a function that needs a heap or an offset outside its region. It names the function by the first of its keys, with a number when several functions share one body, and has no line. An override of the backend was needed only to learn which function it meant.",
       "proposal": "Declarations keep the span of each node beside their identity, outside what is hashed, and every refusal of a backend carries the span and all names of the function.",
       "acceptance_test": "An offset beyond its region is refused with file, line and expression, also in a function that shares its body with another."
+    },
+    {
+      "iteration": 37,
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "id": "BFC-SHORT-CONTRACTS-095",
+      "observation": "The short form `fn name N:` ends with its body and has no place for `!`, `&` or `~`. The kernel's policy functions are written in it, because the second reader of the sources takes only that, so the functions with the most to promise state their promises in Lean files beside the source. Leaving the short form for one promise means writing out all types.",
+      "proposal": "`!`, `&` and `~` may follow the number of parameters as they follow a type in the long form, and the compiler makes the same declaration from both.",
+      "acceptance_test": "A function `fn a 2 ! (< $0 9) & (>= $ret 0):BODY` has the same key as its long form, and a body that breaks the promise is refused."
+    },
+    {
+      "iteration": 37,
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "id": "BFC-TEST-CERTIFIED-096",
+      "observation": "The guest's runner of tests refuses a module that carries certificates, so a module that was proven has to be compiled a second time without them to run its tests, and what is tested isn't the same file as what was proven.",
+      "proposal": "The runner ignores sections that it doesn't need, and names the digest of the declarations that it ran.",
+      "acceptance_test": "A module with certificates runs its tests, and the reply has the same digest of its declarations as the proof."
+    },
+    {
+      "iteration": 37,
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "id": "BFC-LENGTH-MEASURE-097",
+      "observation": "A loop over the rest of a byte string or a list that the state holds has the length as its measure. The strict gate doesn't carry the condition of the `if` around the call to the length after the slice, so the loop gets a counter of its own, which has to be started at the right number and means nothing.",
+      "proposal": "The lengths of `slice`, `drop` and `cons` are facts beside the condition of the branch that they stand in.",
+      "acceptance_test": "`(if (< 0 (len r)) (@f (slice r 1 (- (len r) 1))) 0)` with `~ (len $0)` is accepted, and the same with `(slice r 0 (len r))` is refused with the call that doesn't get smaller."
+    },
+    {
+      "iteration": 37,
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "id": "BFC-TEST-MEMORY-098",
+      "observation": "The interpreter on the host keeps everything that the tests of a module have allocated until the last one has ended. The sum over 500 tests and not any single one decides whether the run fits.",
+      "proposal": "The heap goes back to where it was after each test, and the reply says what the largest one needed.",
+      "acceptance_test": "A module with 1,000 tests of 8 MiB each runs with a limit of 64 MiB."
     }
   ],
   "baifai_evolution_receipt_id": "8c5474942e0c8eaf73aba38ead1445227b0b9bd18dc1212affa79a3071519fab",
