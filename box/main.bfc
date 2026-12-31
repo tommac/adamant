@@ -134,8 +134,11 @@ fn told(Bytes Bytes I)->S:(match (@eval_export $1 (@js_name (@js_get $0 "call"))
 ; --- check -------------------------------------------------------------------------------------------
 fn lowered(Bytes {S Bytes})->(+ S S):
   (if (== (@x_at $0 (@js_ws $0 0)) 123) (err "{\"code\":\"E_SOURCE\",\"message\":\"BAIFAI source starts with !bf2 and a name\"}")
-    (@lower_bfc_to_wire (@x_txt $0) "" (fold (map_keys $1) (list (* S Bytes)) @link_step $1) (map_new S Bytes)))
-fn link_step([(* S Bytes)] S {S Bytes})->[(* S Bytes)]:(if (@x_in (str_to_bytes $1) (str_to_bytes ".bf") 0) (list_push $0 (tup $1 (get_or $2 $1 b""))) $0)
+    (let ((s (@x_txt $0)) (links (fold (map_keys $1) (map_new S Bytes) @link_step $1)) (e (if (@needs_bf2p s) (@expand_bf2p s links (map_new S (+ S (* S {S B}))))? (tup "" true "" (list (* I I)) (map_new S B) (list S))))
+          (r (@lower_source (if (.1 e) s (.2 e)) "" (tup (list (* S Bytes)) links (.0 e) (.4 e)))?))
+      (ok (.0 r))))
+; The modules that the source may name with !use
+fn link_step({S Bytes} S {S Bytes})->{S Bytes}:(let ((n (str_to_bytes $1)) (l (bytes_len n))) (if (== (@x_sl n (- l 3) l) (str_to_bytes ".bf")) (map_put $0 $1 (get_or $2 $1 b"")) $0))
 fn verdict(S S S)->Bytes:(@x_file b"" "report" (str_to_bytes (@x_cat (list S "{\"passed\":false,\"stage\":\"" $0 "\"," $1 $2 "}"))))
 fn as_json(S)->S:(if (& (> (str_len $0) 0) (== (@x_at (str_to_bytes $0) 0) 123)) $0 (@x_cat (list S "{\"message\":" (@json_str $0) "}")))
 fn check({S Bytes})->Bytes:
@@ -179,9 +182,13 @@ fn x_do({S Bytes})->(+ S Bytes):
     ("check" (ok (@check $0)))
     ("run" (let ((r (@eval_export (@x_f $0 "module") (@x_s $0 "function") (@x_s $0 "arguments") false false (@x_32 (@x_f $0 "steps") 0) 1000)?)) (ok (@x_file (@x_file b"" "result" (str_to_bytes (.0 r))) "steps" (@x_st (.2 r))))))
     ("compile" (let ((w (@lowered (@x_f $0 "source") $0)?) (m (@selfhost.compile_wire_to_bf (str_to_bytes w))?)) (ok (@x_file b"" "module" m))))
+    ("make" (@make $0))
     ("wire" (let ((m (@selfhost.compile_wire_to_bf (@x_f $0 "source"))?)) (ok (@x_file b"" "module" m))))
     (_ (err "{\"code\":\"E_TASK\",\"message\":\"unknown task\"}")))
 !use "compiler.bf" (@selfhost.compile_wire_to_bf @selfhost.run_bf_tests)
-!use "compact.bf" (@lower_bfc_to_wire)
+!use "compact.bf" (@lower_source)
+!use "bf2p.bf" (@expand_bf2p @needs_bf2p)
 !use "verifier.bf" (@verify_total_proof_gate_bf)
 !use "vm_host.bf" (@eval_export @json_str @sha256_hex)
+!use "forge.bf" (@m_do @tool)
+!use "merge.bf" (@merge)

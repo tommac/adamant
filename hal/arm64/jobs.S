@@ -14,6 +14,12 @@ job_tools:
     .incbin "tools.img"
 .balign 4096
 jobs_end:
+// What the image was made of, a file for each source, as the tools read them. The kernel can read it, and puts it before a task that asks for it.
+sources_begin:
+    .incbin "sources.img"
+sources_end:
+.balign 4096
+sources_after:
 .popsection
 
 .equ JOB_SLICE_SHIFT,       11              // a slice is a second >> 11: 488 us
@@ -21,7 +27,15 @@ jobs_end:
 .equ JOB_SECONDS_MAX,       3600
 .equ JOB_WHY_TIME,          65
 .equ JOB_WHY_FAULT,         66
+.equ JOB_WAIT_MAX,          250000          // us that a look may wait
 .equ JOB_TABLE,             16              // most programs that the head of tools.img lists
+
+.equ JOB_RUNNING_HEAD,      15
+.pushsection .rodata.boot,"a"
+job_running:
+    .word 7
+    .ascii "running"
+.popsection
 
 // Before ExitBootServices: x24 = BootServices. The largest of 1024, 512, 256 and 128 MiB that there is, if there is a timer that can end a slice.
 uefi_job_memory:
@@ -121,7 +135,7 @@ mmu_map_jobs:
     stp  x24, x25, [sp, #32]
     mov  x22, x0
     addr x1, jobs_begin
-    addr x2, jobs_end
+    addr x2, sources_after
     sub  x2, x2, x1
     mov  w3, #2
     bl   mmu_map_range_checked
@@ -211,12 +225,15 @@ job_init:
     ret
 
 // ---- what the first program asks for ------------------------------------------------------------------------
-// 19 number of the program, address and length of its task, seconds that it may compute -> 0
+// 19 number of the program, address and length of its task, seconds that it may compute | what stands before the task << 32: 1 = the sources that are in
+// the image, 2 = the image as it runs, as a file with the name "running" -> 0
 prog_op_job:
     mov  x23, x0
     mov  x24, x1
     mov  x25, x2
-    ldr  x26, [x22, #(PRG_X + 24)]
+    ldp  w26, w28, [x22, #(PRG_X + 24)]
+    cmp  w28, #3
+    b.hi prog_refused
     mov  x0, x24
     mov  x1, x25
     bl   prog_shown
@@ -227,6 +244,19 @@ prog_op_job:
     addr x2, job_tools
     ldr  w2, [x2, #4]
     mov  x3, x25
+    addr x9, sources_begin
+    addr x10, sources_end
+    sub  x10, x10, x9
+    tst  w28, #1
+    csel x10, x10, xzr, ne
+    add  x3, x3, x10
+    addr x9, _start
+    addr x10, image_data_end
+    sub  x10, x10, x9
+    add  x10, x10, #JOB_RUNNING_HEAD
+    tst  w28, #2
+    csel x10, x10, xzr, ne
+    add  x3, x3, x10
     ldr  w9, [x27, #JOB_READY]
     cmp  w9, #0
     csel x2, x2, xzr, ne
@@ -237,10 +267,36 @@ prog_op_job:
     cmp  x9, x10
     b.hs prog_refused
     ldr  x0, [x27, #JOB_BASE]
-    mov  x1, x24
+    tbz  w28, #0, 3f
+    addr x1, sources_begin
+    addr x2, sources_end
+    sub  x2, x2, x1
+    bl   job_copy
+3:  tbz  w28, #1, 4f
+    addr x1, job_running
+    mov  x2, #(JOB_RUNNING_HEAD - 4)
+    bl   job_copy
+    addr x1, _start
+    addr x2, image_data_end
+    sub  x9, x2, x1
+    str  w9, [x0], #4
+    addr x2, program_begin
+    sub  x2, x2, x1
+    bl   job_copy
+    addr x1, program_begin
+    addr x2, program_end
+    sub  x2, x2, x1
+    bl   user_get               // the kernel reads what EL0 can read only as EL0 does
+    addr x1, program_end
+    addr x2, image_data_end
+    sub  x2, x2, x1
+    bl   job_copy
+4:  mov  x1, x24
     mov  x2, x25
     bl   user_get
-    str  x25, [x27, #JOB_LEN]
+    ldr  x9, [x27, #JOB_BASE]
+    sub  x9, x0, x9
+    str  x9, [x27, #JOB_LEN]
     ldr  x9, [x19, #ST_TIMER_HZ]
     mul  x9, x9, x26
     str  x9, [x27, #PRG_LIMIT]
@@ -288,15 +344,58 @@ prog_op_job:
 8:  mov  x0, #-16
     b    prog_answer
 
-// 20 address, 64 -> state and why (4 each), microseconds that it has computed (8), bytes of the answer (8), its memory (8), which program, jobs so far (4 each),
+// x2 bytes from x1 to x0, which then stands behind them
+job_copy:
+    subs x2, x2, #16
+    b.lo 2f
+1:  ldp  x9, x10, [x1], #16
+    stp  x9, x10, [x0], #16
+    subs x2, x2, #16
+    b.hs 1b
+2:  adds x2, x2, #16
+    b.eq 4f
+3:  ldrb w9, [x1], #1
+    strb w9, [x0], #1
+    subs x2, x2, #1
+    b.ne 3b
+4:  ret
+
+// 20 address, 64, us that it waits for the end of a job if it runs; much less once another packet waits -> state and why (4 each), microseconds that it has computed (8), bytes of the answer (8), its memory (8), which program, jobs so far (4 each),
 // microseconds that it still may (8), how many programs there are, can there be jobs (4 each), 0
 prog_op_job_look:
     mov  x23, x0
+    mov  x24, x2
     cmp  x1, #64
     b.ne prog_refused
     bl   prog_arena
     cbz  x0, prog_refused
     staddr x27, ST_JOB
+    mov32 x9, JOB_WAIT_MAX
+    cmp  x24, x9
+    csel x24, x24, x9, lo
+    ldr  x25, [x19, #ST_TIMER_HZ]
+    mul  x24, x24, x25
+    mov32 x9, 1000000
+    udiv x24, x24, x9
+    isb
+    mrs  x9, cntvct_el0
+    add  x24, x24, x9           // until when
+    lsr  x25, x25, #8           // 4 ms
+1:  ldr  w9, [x27, #JOB_STATE]
+    cmp  w9, #1
+    b.ne 3f
+    bl   ena_rx_waits
+    isb
+    mrs  x9, cntvct_el0
+    cbz  x0, 2f
+    add  x10, x9, x25
+    cmp  x10, x24
+    csel x24, x10, x24, lo
+2:  cmp  x9, x24
+    b.hs 3f
+    bl   job_slice
+    b    1b
+3:
     add  x24, x22, #PRG_SECRET          // zero but for a moment, and 48 bytes long: the rest goes on its own
     ldr  w9, [x27, #JOB_STATE]
     ldr  w10, [x27, #JOB_WHY]

@@ -142,6 +142,30 @@ $(BARE)/forge.img: $(FORGE_SRC) $(BARE)/native $(BARE)/rt.bf
 	$(call BARE_GUEST,$(BARE)/forge.bfc,$(BARE)/forge.bf)
 	$(BARE)/native --allow fs.read $(BARE)/forge.bf $(BARE)/rt.bf $@
 
+# BAIFAI's own tools as one program, which the image runs as a job (tools/workbench.py). A module stands beside the source that names it with !use.
+BOX := $(BARE)/box
+$(BOX)/compiler.bf: $(PARLEY_GUEST)
+	mkdir -p $(BOX)
+	cp $< $@
+$(BOX)/merge.bf: bare/merge.bfc $(PARLEY_GUEST)
+	mkdir -p $(BOX)
+	cp $< $(BOX)/merge.bfc
+	$(call BARE_GUEST,$(BOX)/merge.bfc,$@)
+$(BOX)/forge.bf: $(BARE)/forge.img
+	mkdir -p $(BOX)
+	cp $(BARE)/forge.bf $@
+$(BOX)/bf2p.bf: $(BOX)/compact.bf
+$(BOX)/verifier.bf: $(BOX)/vm_host.bf
+$(BOX)/compact.bf $(BOX)/vm_host.bf $(BOX)/bf2p.bf $(BOX)/verifier.bf: $(BOX)/%.bf: toolchain/baifai/%.bfc $(PARLEY_GUEST)
+	mkdir -p $(BOX)
+	cp $< $(BOX)/$*.bfc
+	$(call BARE_GUEST,$(BOX)/$*.bfc,$@)
+$(BOX)/box.bf: box/main.bfc box/make.bfc $(addprefix $(BOX)/,compiler.bf compact.bf vm_host.bf bf2p.bf verifier.bf merge.bf forge.bf)
+	{ cat box/main.bfc; echo; cat box/make.bfc; } > $(BOX)/box.bfc
+	$(call BARE_GUEST,$(BOX)/box.bfc,$@)
+$(BARE)/box.img: $(BOX)/box.bf $(BARE)/native $(BARE)/rt.bf
+	$(BARE)/native --allow fs.read $(BOX)/box.bf $(BARE)/rt.bf $@
+
 # Parley's transcripts on that image, memory that runs out, runs that are ended from outside, power cuts, and 10,000 calls. BARE_CPU=hvf: on this Mac's processor.
 # Then the kernel's security suites and the tests of the disk on the program of the image.
 $(BARE)/tuned.img: fs/merkle_cow.bfc wasm/lib.bfc tests/bare/tuned.bfc $(BARE)/native $(BARE)/rt.bf

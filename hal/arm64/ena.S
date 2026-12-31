@@ -866,6 +866,25 @@ ena_tx_frame:
 
 // The next received frame -> x0 = frame, w1 = length, 0 if there is none (or one was refused).
 // A completion counts only for a buffer the device holds, and only as one whole frame inside what was posted.
+// x0 = 1 when a frame or a refusal waits that ena_poll_rx would read
+ena_rx_waits:
+    mov  x0, #0
+    ldr  x9, [x19, #ST_ENA_REGS]
+    cbz  x9, 9f
+    ldr  x10, [x19, #ST_WS_BASE]
+    mov32 x9, (WS_ENA_OFF + ENA_RX_CQ_OFF)
+    add  x10, x10, x9
+    ldr  w9, [x19, #ST_ENA_RX_CONS]
+    and  w9, w9, #(ENA_Q_DEPTH - 1)
+    add  x10, x10, x9, lsl #4
+    dsb  sy
+    ldr  w10, [x10]
+    ubfx w10, w10, #24, #1
+    ldr  w9, [x19, #ST_ENA_RX_CPHASE]
+    cmp  w9, w10
+    cset w0, eq
+9:  ret
+
 ena_poll_rx:
     ldr  x9, [x19, #ST_ENA_REGS]
     cbz  x9, 9f

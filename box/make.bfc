@@ -1,0 +1,82 @@
+
+; ============================================================================
+; The image of Adamant from its sources, on Adamant. No tool of another system takes part: the compiler compiles itself, then the frontend, the native
+; compiler, the image maker and this program, then the kernel and the program at EL0, and links them. What it gives for the sources that an image carries is
+; that image, byte for byte. That is no proof of the kernel: Lean and the prover's 14 GiB stay outside (../tools/build.py).
+;
+; "recipe" says what the sources are for, one in each line: kernel, program, policy, forge, box, hal, from PATH; hot NAME. A file has its path as its name, and one
+; that stands behind the image's own takes the place of the one with that name. "kind": release or development. "site.img": the first volume, or empty.
+; "give": the results that are asked for, one in each line. "running": the image that runs, to compare with.
+; -> "digests": SHA-256, length and name of everything that was made, and what was asked for
+; ============================================================================
+type Mk = {S Bytes}
+fn mk_has(Bytes I Bytes)->B:(== (@x_sl $0 $1 (+ $1 (bytes_len $2))) $2)
+fn mk_eol(Bytes I)->I ~ (clamp (- (bytes_len $0) $1) 0 1000000000):(if (>= $1 (bytes_len $0)) (bytes_len $0) (if (== (@x_at $0 $1) 10) $1 (@mk_eol $0 (+ $1 1))))
+; The rest of each line that starts with the word $1 and a blank
+fn mk_lines(Bytes Bytes I [Bytes])->[Bytes] ~ (clamp (- (bytes_len $0) $2) 0 1000000000):
+  (if (>= $2 (bytes_len $0)) $3
+    (let ((e (@mk_eol $0 $2))) (@mk_lines $0 $1 (+ e 1) (if (@mk_has $0 $2 $1) (list_push $3 (@x_sl $0 (+ $2 (bytes_len $1)) e)) $3))))
+fn mk_all(Mk S)->[Bytes]:(@mk_lines (@x_f $0 "recipe") (str_to_bytes $1) 0 (list Bytes))
+fn mk_f(Mk Bytes)->Bytes:(get_or $0 (@x_txt $1) b"")
+fn mk_blank(I)->B:(| (== $0 32) (& (>= $0 9) (<= $0 13)))
+fn mk_from(Bytes I)->I ~ (clamp (- (bytes_len $0) $1) 0 1000000000):(if (>= $1 (bytes_len $0)) $1 (if (@mk_blank (@x_at $0 $1)) (@mk_from $0 (+ $1 1)) $1))
+fn mk_to(Bytes I)->I ~ (clamp $1 0 1000000000):(if (<= $1 0) 0 (if (@mk_blank (@x_at $0 (- $1 1))) (@mk_to $0 (- $1 1)) $1))
+fn mk_strip(Bytes)->Bytes:(@x_sl $0 (@mk_from $0 0) (@mk_to $0 (bytes_len $0)))
+; The kernel's source as one module
+fn mk_kernel(Bytes Bytes Mk)->Bytes:(@x_join (list Bytes $0 (if (== (bytes_len $0) 0) b"" b"0a0a") (str_to_bytes "; --- ") $1 (str_to_bytes " ---\n") (@mk_strip (@mk_f $2 $1))))
+fn mk_part(Bytes Bytes Mk)->Bytes:(@x_join (list Bytes $0 (@mk_f $2 $1) b"0a"))
+; The program's, which knows the digest of its own source
+fn mk_program(Mk)->Bytes:
+  (let ((body (fold (@mk_all $0 "program ") (str_to_bytes "!bf2 adamant\n") @mk_part $0))) (@x_join (list Bytes body (str_to_bytes "; Which program this is\nfn program_sha()->S:\"") (str_to_bytes (@sha256_hex body)) (str_to_bytes "\"\n"))))
+fn mk_with(Mk S Bytes)->Mk:(map_put $0 $1 $2)
+fn mk_compile(Mk S Bytes)->(+ S Mk):(let ((w (@lowered $2 $0)?) (m (@selfhost.compile_wire_to_bf (str_to_bytes w))?)) (ok (map_put $0 $1 m)))
+fn mk_native(Mk S S S Bytes)->(+ S Mk):
+  (let ((i (@tool (list S "--allow" $3) (@x_f $0 $2) (@x_f $0 "native_rt.bf") $4)?)) (ok (map_put $0 $1 i)))
+fn mk_join(Bytes Bytes Mk)->Bytes:(if (== (bytes_len $0) 0) (@mk_f $2 $1) (@x_join (list Bytes $0 b"0a" (@mk_f $2 $1))))
+; The first place of $1 in $0 with $2 instead
+fn mk_named(Bytes Bytes Bytes I)->Bytes ~ (clamp (- (bytes_len $0) $3) 0 1000000000):
+  (if (>= $3 (bytes_len $0)) $0 (if (@mk_has $0 $3 $1) (@x_join (list Bytes (@x_sl $0 0 $3) $2 (@x_sl $0 (+ $3 (bytes_len $1)) (bytes_len $0)))) (@mk_named $0 $1 $2 (+ $3 1))))
+; "NAME PLACE" of the function in this line, when the program calls the kernel's checked code for it
+fn mk_word(Bytes I)->I ~ (clamp (- (bytes_len $0) $1) 0 1000000000):
+  (if (>= $1 (bytes_len $0)) $1 (let ((c (@x_at $0 $1))) (if (| (| (& (>= c 97) (<= c 122)) (& (>= c 48) (<= c 57))) (== c 95)) (@mk_word $0 (+ $1 1)) $1)))
+fn mk_place([Bytes] Bytes Bytes)->[Bytes]:
+  (let ((n (@x_sl $1 0 (@mk_word $1 0))) (l (@mk_lines $2 (bytes_concat n b"20") 0 (list Bytes)))) (if (| (== (bytes_len n) 0) (== (list_len l) 0)) $0 (list_push $0 (@x_join (list Bytes n b"20" (get_or l 0 b"") b"0a")))))
+fn mk_policy([Bytes] Bytes Mk Bytes)->[Bytes]:(fold (@mk_lines (@mk_f $2 $1) (str_to_bytes "fn ") 0 (list Bytes)) $0 @mk_place $3)
+fn mk_cold([Bytes] Bytes Bytes)->[Bytes]:(if (== (@x_sl $1 0 (@mk_word $1 0)) $2) $0 (list_push $0 $1))
+fn mk_colds([Bytes] Bytes)->[Bytes]:(fold $0 (list Bytes) @mk_cold $1)
+fn mk_checked(Mk)->Bytes:(@x_join (fold (@mk_all $0 "hot ") (fold (@mk_all $0 "policy ") (list Bytes) @mk_policy $0 (@x_f $0 "offsets")) @mk_colds))
+; A task of the image maker (../forge): what it gives is added
+fn mk_forge(Mk S)->(+ S Mk):(let ((r (@m_do (map_put $0 "!" (str_to_bytes $1)))?)) (ok (@x_files r 0 $0)))
+fn mk_hal(Mk Bytes)->Mk:(let ((k (bytes_len (str_to_bytes "hal/arm64/")))) (map_put $0 (@x_txt (@x_sl $1 k (bytes_len $1))) (@mk_f $0 $1)))
+; The recipe, and each file of it once, in its order: what an image carries
+type Mo = (* Bytes {S B})
+fn mk_source(Mo Bytes Mk)->Mo:(let ((n (@x_txt $1))) (if (get_or (.1 $0) n false) $0 (tup (@x_file (.0 $0) n (@mk_f $2 $1)) (map_put (.1 $0) n true))))
+fn mk_use(Mo S Mk)->Mo:(fold (@mk_all $2 $1) $0 @mk_source $2)
+fn mk_archive(Mk)->Bytes:
+  (.0 (fold (list S "kernel " "program " "policy " "forge " "box " "hal " "from ") (tup (@x_file b"" "recipe" (@x_f $0 "recipe")) (map_new S B)) @mk_use $0))
+fn mk_give(Bytes Bytes Mk)->Bytes:(@x_file $0 (@x_txt $1) (@mk_f $2 $1))
+fn mk_err(S S)->S:(@x_cat (list S "{\"code\":\"E_MAKE\",\"what\":\"" $0 "\",\"why\":" (@as_json $1) "}"))
+fn mk_try(S (+ S Mk))->(+ S Mk):(match $1 ((e) (err (@mk_err $0 e))) ((m) (ok m)))
+fn mk_made(Bytes S Mk)->Bytes:(let ((b (@x_f $2 $1))) (bytes_concat $0 (str_to_bytes (@x_cat (list S (@sha256_hex b) " " (i64_to_str (bytes_len b)) " " $1 "\n")))))
+; The tools: BAIFAI's own, in the order in which each needs those before it
+fn mk_tools(Mk)->(+ S Mk):
+  (let ((f (@x_f $0 "toolchain/baifai/compiler.bf2.json")) (c (match (@selfhost.compile_wire_to_bf f) ((e) (err (+ S Bytes) (@mk_err "compiler.bf" e))) ((b) (ok (+ S Bytes) b)))?) (m0 (map_put $0 "compiler.bf" c))
+        (m1 (@mk_try "vm_host.bf" (@mk_compile m0 "vm_host.bf" (@x_f $0 "toolchain/baifai/vm_host.bfc")))?)
+        (m2 (@mk_try "compact.bf" (@mk_compile m1 "compact.bf" (@x_f $0 "toolchain/baifai/compact.bfc")))?)
+        (m9 (@mk_try "bf2p.bf" (@mk_compile m2 "bf2p.bf" (@x_f $0 "toolchain/baifai/bf2p.bfc")))?)
+        (m3 (@mk_try "verifier.bf" (@mk_compile m9 "verifier.bf" (@x_f $0 "toolchain/baifai/verifier.bfc")))?)
+        (m4 (@mk_try "merge.bf" (@mk_compile m3 "merge.bf" (@x_f $0 "bare/merge.bfc")))?)
+        (r (@merge (@x_f $0 "toolchain/native_rt.bfc") (@x_f $0 "bare/rt.bfc"))?) (m5 (@mk_try "native_rt.bf" (@mk_compile m4 "native_rt.bf" r))?)
+        (n (@merge (@x_f $0 "toolchain/native.bfc") (@x_f $0 "bare/target.bfc"))?) (g (@merge n (fold (@mk_all $0 "forge ") b"" @mk_join $0))?)
+        (m6 (@mk_try "forge.bf" (@mk_compile m5 "forge.bf" (@mk_named g (str_to_bytes "!bf2 native") (str_to_bytes "!bf2 forge") 0)))?)
+        (m7 (@mk_try "box.bf" (@mk_compile m6 "box.bf" (fold (@mk_all $0 "box ") b"" @mk_join $0)))?)
+        (m8 (@mk_try "box.img" (@mk_native m7 "box.img" "box.bf" "fs.read" b""))?))
+    (@mk_try "tools.img" (@mk_forge m8 "tools \"box.img\"")))
+fn make(Mk)->(+ S Bytes):
+  (let ((k (bytes_concat (fold (@mk_all $0 "kernel ") b"" @mk_kernel $0) b"0a")) (m0 (map_put $0 "kernel.bfc" k)) (m1 (@mk_try "tools" (@mk_tools m0))?)
+        (m2 (@mk_try "kernel.bf" (@mk_compile m1 "kernel.bf" k))?) (m3 (@mk_try "kernel.S" (@mk_forge m2 "kernel"))?)
+        (m4 (@mk_try "program.bf" (@mk_compile m3 "program.bf" (@mk_program $0)))?) (m5 (@mk_try "program.img" (@mk_native m4 "program.img" "program.bf" "fs.read,fs.write" (@mk_checked m3)))?)
+        (m6 (map_put (fold (@mk_all $0 "hal ") m5 @mk_hal) "sources.img" (@mk_archive $0))) (m7 (@mk_try "image" (@mk_forge m6 "link \"boot.S\" \"kernel.S\" \"default_site.S\""))?)
+        (m8 (@mk_try "efi" (@mk_forge m7 (if (== (@x_s $0 "kind") "release") "efi release" "efi development")))?)
+        (all (list S "compiler.bf" "vm_host.bf" "compact.bf" "bf2p.bf" "verifier.bf" "merge.bf" "native_rt.bf" "forge.bf" "box.bf" "box.img" "tools.img" "kernel.bf" "kernel.S" "program.bf" "program.img" "sources.img" "image" "efi")))
+    (ok (fold (@mk_lines (@x_f $0 "give") b"" 0 (list Bytes)) (@x_file b"" "digests" (bytes_concat (fold all b"" @mk_made m8) (if (== (bytes_len (@x_f $0 "running")) 0) b"" (@mk_made b"" "running" $0)))) @mk_give m8)))

@@ -22,14 +22,14 @@ class Machine(ProgramMachine):
         if self.sim.backend != "hvf":
             raise Skip("needs an interrupt controller")
 
-    def look(self) -> dict:
-        s = self.tell(b"Jl")
+    def look(self, us: int | None = None) -> dict:
+        s = self.tell(b"Jl" + (b"" if us is None else struct.pack("<I", us)))
         check(len(s) == 64, f"what the job is at: {s!r}")
         return dict(zip(("state", "why", "us", "bytes", "arena", "tool", "jobs", "left", "tools", "ready"), struct.unpack("<IIQQQIIQII8x", s)))
 
-    def start(self, task: bytes, tool: int | None = None, seconds: int = 20) -> bool:
+    def start(self, task: bytes, tool: int | None = None, seconds: int = 20, before: int = 0) -> bool:
         tool = self.look()["tools"] - 1 if tool is None else tool
-        return self.tell(b"Js" + bytes([tool]) + struct.pack("<I", seconds) + task) == b"ok"
+        return self.tell(b"Js" + bytes([tool]) + struct.pack("<I", seconds | before << 24) + task) == b"ok"
 
     def wait(self, limit: float = 60) -> dict:
         end = time.monotonic() + limit
@@ -153,6 +153,35 @@ def test_j07_what_starts_and_what_does_not():
         k.look, k.start = Machine.look.__get__(k), Machine.start.__get__(k)
         check(k.look()["ready"] == 0 and not k.start(task, tool=0), f"a machine without {why} for jobs has them")
         Machine.alive(k)
+
+
+def test_j09_a_look_can_wait_and_ends_with_the_job():
+    m = Machine()
+    check(m.look(200_000)["state"] == 0, "a look waits although there is no job")
+    check(m.start(struct.pack("<QQQ", ROUNDS, 1000, 0)) and m.look(250_000)["state"] == 2, "a look ends before a short job does")
+    check(m.start(struct.pack("<QQQ", SPIN, 0, 0)), "the job did not start")
+    began = time.monotonic()
+    at = m.look(2**32 - 1)
+    check(at["state"] == 1 and 100_000 < at["us"] < 300_000 and time.monotonic() - began < 10, f"a look has no end: {at}")
+    check(m.look(0)["us"] - at["us"] < 20_000, "a look that shall not wait does")
+    check(m.tell(b"Je") == b"ok", "the job goes on")
+    m.alive()
+
+
+def test_j10_the_sources_and_the_image_go_before_a_task():
+    m = Machine()
+    image = m.kernel_read(sim.EFI_LOAD_BASE + 0x1000, m.syms["image_data_end"] - 0x1000)
+    sources = image[m.syms["sources_begin"] - 0x1000 : m.syms["sources_end"] - 0x1000]
+    running = struct.pack("<I", 7) + b"running" + struct.pack("<I", len(image)) + image
+    check(sources[:10] == struct.pack("<I", 6) + b"recipe", "the image has no sources")
+    task = struct.pack("<QQQ", CLEAN, 0, 0)
+    for before, want in ((0, task), (1, sources + task), (2, running + task), (3, sources + running + task)):
+        check(m.start(task, before=before), f"no job starts with {before}")
+        check(m.job("JOB_LEN") == len(want) and m.kernel_read(m.job("JOB_BASE"), len(want)) == want, f"what stands before the task with {before}")
+        check(m.tell(b"Je") == b"ok", "it goes on")
+    for before in (4, 255):
+        check(not m.start(task, before=before), f"a job starts with {before}")
+    m.alive()
 
 
 def test_j08_the_most_memory_that_there_is():

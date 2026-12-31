@@ -22,6 +22,14 @@ fn m_rest([S] I [S])->[S]:(list_push $0 (get_or $2 $1 ""))
 ; For tests: the word of each instruction alone, or -1
 fn m_one(Bytes Sm)->Bytes:
   (let ((o (@e_ops (map_new S (* I I)) (.1 $1) 1 (list_new Op)))) (bytes_concat $0 (str_to_bytes (str_concat (i64_to_str (if (!= (.1 o) "") -1 (@e_ins (@a_name (@a_tk (.1 $1) 0)) (.0 o) 4096))) "\n"))))
+; The programs that run as jobs (../hal/arm64/jobs.S): "ADMJ", how many, place and length of each, filled up to a page; then each from a page of its own on
+fn m_page(Bytes)->Bytes:(bytes_concat $0 (fold (range 0 (band (- 0 (bytes_len $0)) 4095)) b"" @m_zero))
+fn m_zero(Bytes I)->Bytes:(bytes_concat $0 b"00")
+type Tl = (* Bytes Bytes)
+fn m_tool(Tl S {S Bytes} I)->Tl:
+  (let ((p (get_or $2 $1 b""))) (tup (bytes_concat (.0 $0) (bytes_concat (@m_st (+ $3 (bytes_len (.1 $0)))) (@m_st (bytes_len p)))) (@m_page (bytes_concat (.1 $0) p))))
+fn m_tools([S] {S Bytes})->Bytes:
+  (let ((t (fold $0 (tup (bytes_concat (str_to_bytes "ADMJ") (@m_st (list_len $0))) b"") @m_tool $1 4096))) (bytes_concat (@m_page (.0 t)) (.1 t)))
 fn m_do({S Bytes})->(+ S Bytes):
   (let ((w (@m_words (get_or $0 "!" b""))) (c (get_or w 0 "")) (u (fold (range 1 (if (> (list_len w) 1) (- (list_len w) 1) 0)) (list_new S) @m_rest w)))
     (case c
@@ -30,5 +38,6 @@ fn m_do({S Bytes})->(+ S Bytes):
       ("efi" (ok (@m_file b"" "efi" (@efi (get_or $0 "image" b"") (if (== (get_or u 0 "") "development") 1 0)))))
       ("volume" (match (@volume $0) ((e) (err e)) ((v) (ok (@m_file b"" "volume" v)))))
       ("disk" (ok (@disk (get_or $0 "efi" b"") (get_or $0 "LICENSE" b"") (get_or $0 "volume" b"") (if (== (get_or u 0 "") "gigabyte") 2097152 524288))))
+      ("tools" (ok (@m_file b"" "tools.img" (@m_tools u $0))))
       ("words" (ok (@m_file b"" "words" (fold (@a_lines (get_or $0 "a.S" b"") "" 0 1 (list_new Sm)) b"" @m_one))))
       (_ (err (str_concat "unknown task " c)))))

@@ -175,7 +175,7 @@ mmu_init_strict_wx:
     bl   mmu_map_range_checked
     cbz  x0, 9f
     mov  x0, x22
-    addr x1, jobs_end           // what stands before that is mapped with the jobs
+    addr x1, sources_after      // what stands before that is mapped with the jobs
     ldr  x9, [x19, #ST_EFI_IMAGE_BASE]
     ldr  x10, [x19, #ST_EFI_IMAGE_SIZE]
     add  x2, x9, x10

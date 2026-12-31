@@ -15,8 +15,19 @@
     "files": {
       "toolchain/native.bfc": "49ebf1d46821892f4cca98531eb9d95e9b63a49ab2cef23d3cf24921d7a7ed2b",
       "toolchain/native_rt.bfc": "2a4ff847e964c1d05b7c6e8dbf3f3726d95dfcd392feae9d8d55d052138ae2f1",
-      "toolchain/merge.img": "f9358ab262c2c2bc910539adb610c2500d1aba8fa643dbf08ad22033c4ba3307",
-      "toolchain/native.img": "1d8587aa5c24670da6a172dfec906c032479271bf2e5457723213e6792a914bf"
+      "toolchain/merge.img": "daf2364309bbc0e64291f2e8ecab2e138c7497618004b1abae9c149da18b2356",
+      "toolchain/native.img": "23888925b0f1fdf2313cffa5d6bedfbdc188f0de734c66bf2081288621693f6a"
+    }
+  },
+  "baifai_tools": {
+    "release": "BAIFAI v2.2.0, https://github.com/tommac/baifai",
+    "note": "The frontend, the prover, the interpreters and the compiler of that tag, as they are in its toolchain/ and compiler/. The image carries them as its workbench (tools/workbench.py). compiler.bf2.json is what toolchain/rebuilt.bf is made from: the workbench compiles it and gets the same bytes.",
+    "files": {
+      "toolchain/baifai/compact.bfc": "6ee31fd143c6ae3d50870a446ddbb30e5b0274291b1cbf7cabf2f3b43d33df36",
+      "toolchain/baifai/bf2p.bfc": "d1d18f5910dfa0e76c001455d89f6bef7cb219c6352818f46d7e7e08418a4c79",
+      "toolchain/baifai/verifier.bfc": "17e13d9e4f9528048fe163a074b70fd8be53c6080cb2adfb5739c63a35c7ea97",
+      "toolchain/baifai/vm_host.bfc": "63be7d2f91d265fc827b10b2241c752998c31d07fd9e61f5aeb650fab834a532",
+      "toolchain/baifai/compiler.bf2.json": "bc8da2b688a706ff888c3108318792090d495b301c279716bf783c5ef880bf97"
     }
   },
   "lean_proof_model": {

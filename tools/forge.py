@@ -13,7 +13,7 @@ import el0_program as el0
 
 ROOT = el0.ROOT
 SOURCES = tuple(f"forge/{n}.bfc" for n in ("main", "asm", "arm64", "kernel", "disk"))
-HAL = ("state.inc", "boot.S", "mmu.S", "exceptions_psci.S", "crypto_runtime.S", "p256.S", "tls13.S", "uefi_entropy.S", "uefi_seal.S", "nvme_cow.S", "el0.S", "ena.S", "net_dual.S", "timer.S", "program.S", "jobs.S")
+HAL = ("state.inc", "boot.S", "mmu.S", "exceptions_psci.S", "crypto_runtime.S", "p256.S", "tls13.S", "uefi_entropy.S", "uefi_seal.S", "nvme_cow.S", "el0.S", "ena.S", "net_dual.S", "timer.S", "program.S", "jobs.S", "default_site.S")
 NAME = "forge.img"      # in a build directory
 UNITS = ("boot.S", "kernel.S", "default_site.S")
 
@@ -34,11 +34,15 @@ def unpack(data: bytes) -> dict[str, bytes]:
 
 def make(compile_, root: Path = ROOT, extra: bytes = b"") -> bytes:
     """The program, compiled with the seeds, which tools/el0_program.py makes again from their sources in every build."""
+    return el0.native((root / "toolchain/native.img").read_bytes(), el0.TOOL_MAY, module(compile_, root, extra), el0.runtime(compile_, root))
+
+
+def module(compile_, root: Path = ROOT, extra: bytes = b"") -> bytes:
     read = lambda p: (root / p).read_bytes()  # noqa: E731
     seed = read("toolchain/merge.img")
     base = el0.merge(seed, read("toolchain/native.bfc"), read("bare/target.bfc"))
     source = el0.merge(seed, base, b"\n".join(map(read, SOURCES)) + extra).replace(b"!bf2 native", b"!bf2 forge", 1)
-    return el0.native(read("toolchain/native.img"), el0.TOOL_MAY, compile_("forge", source), el0.runtime(compile_, root))
+    return compile_("forge", source)
 
 
 def ask(tool: bytes, task: str, files: dict[str, bytes]) -> dict[str, bytes]:
@@ -63,6 +67,12 @@ def link(tool: bytes, files: dict[str, bytes], units: tuple[str, ...] = UNITS) -
 
 def efi(tool: bytes, payload: bytes, kind: str) -> bytes:
     return ask(tool, f"efi {kind}", {"image": payload})["efi"]
+
+
+def tools(tool: bytes, programs: list[bytes]) -> bytes:
+    """What the kernel runs as jobs: a page that says where each program stands, and the programs"""
+    names = [f"{i}.img" for i in range(len(programs))]
+    return ask(tool, "tools " + " ".join(f'"{n}"' for n in names), dict(zip(names, programs)))["tools.img"]
 
 
 def volume(tool: bytes, site: dict[str, bytes]) -> bytes:
