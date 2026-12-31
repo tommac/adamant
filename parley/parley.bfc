@@ -73,7 +73,7 @@ fn tools_all()->Bytes:
 ; Number of the tool $0 (tool_id), or 0 when it is not one of the above.
 fn tool_no(Bytes)->I:
   (let ((n (if (@has $0 0 (@s "adamant_")) (@tool_id $0) 0)))
-    (case n ((10 18 26) 0) (27 (if (== $0 (@s "adamant_about")) 27 0)) (_ n)))
+    (case n ((10 18 26 61 62) 0) (27 (if (== $0 (@s "adamant_about")) 27 0)) (_ n)))
 
 ; --- the state directory ------------------------------------------------------------------------
 ; <directory>/machine, made whole or not at all, by one process:

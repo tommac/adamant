@@ -743,5 +743,7 @@ def test_u02_the_machine_says_what_there_is():
     check([f["path"] for f in walk(m.token, "/dump/0/web").data["files"]] == [f["path"] for f in walk(m.token, "/web").data["files"]], "the files of a snapshot")
     r = m.mcp("about", {"topic": "nothing"})
     check(r.status == 404 and all(not m.mcp("about", {"topic": t}).error for t in r.data["topics"]), f"{r}")
+    entry = next(t for t in tools if t["name"] == "adamant_about")
+    check(r.data["topics"] == entry["inputSchema"]["properties"]["topic"]["enum"], f"the topics of the refusal are not those of the catalog: {r.data['topics']}")
     for t in ("Rights", "rights ", "right", "awsx"):
         check(m.mcp("about", {"topic": t}).status == 404, f"topic {t!r}")

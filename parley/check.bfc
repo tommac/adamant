@@ -1362,7 +1362,7 @@ D kv_put {'key':'mine','value':'1'}|'kept':true
 D task {'op':'send','to':16,'text':'done','ref':'/kv/mine'}|'at':'/kv/mine'
 B task {'op':'inbox'}|'from':18
 B kv_get {'key':'mine'}|'found':false
-D node {'op':'nodes'}|'error':{'code':-32602
+D node {'op':'nodes'}|'code':-32602
 A factotum {'op':'revoke_cap','principal':18}|'ended':1
 C task {'op':'send','to':18,'text':'x'}|no_such_recipient
 A factotum {'op':'journal'}|'chain_ok':true"

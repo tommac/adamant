@@ -53,7 +53,8 @@ ASKS = {"@authz": '(tup %s 200 b"" 0)', "@az": '(tup %s 200 b"")', "@az_if": '(t
 # A question by name only chooses the words of a refusal: br_store asks again whether the task is a branch and goal_set who may give a
 # goal, and a check or a look at a task that is no branch shows the machine as that task may see it.
 NOT_COVERED = {("svc_plumb", "15"), ("svc_plumb", "16"), ("acp_ask", "56"),
-               ("t_rebase", "@br_is"), ("t_drop", "@br_is"), ("t_check", "@br_is"), ("br_eye", "@br_is"), ("t_goal", "@feeds")}
+               ("t_rebase", "@br_is"), ("t_drop", "@br_is"), ("t_check", "@br_is"), ("br_eye", "@br_is"), ("t_goal", "@feeds"),
+               ("code_good", "@br_is")}      # without a branch there are no changes, so nothing that passed
 PROMISES = {
     "authz": ("(@may $1 $2)", "200"),
     "az": ("(@authz $0 $1 $2)", f"(@authz $0 {READ} $2)"),
@@ -144,8 +145,9 @@ def arms(t: list, guarded: set[str]) -> list[tuple[str, list, tuple, set[str]]]:
         node = node[i]
     for arm in node[3:]:
         used = {a for a in guarded if places(arm, lambda x, a=a: x == "@" + a)}
-        if arm[1].isdigit() and used:
-            out.append((arm[1], put(t, case, lambda c, arm=arm: c[:3] + [arm] + [a for a in c[3:] if a[1] == "_" and a is not arm]), (*case, 3, 1), used))
+        for key in (arm[1:2] if isinstance(arm[1], str) else arm[1][1:]):       # an arm with several keys, each alone
+            if key.isdigit() and used:
+                out.append((key, put(t, case, lambda c, arm=["(", key, *arm[2:]]: c[:3] + [arm] + [a for a in c[3:] if a[1] == "_"]), (*case, 3, 1), used))
     return out
 
 
