@@ -860,6 +860,24 @@
       "observation": "A job of 256 MiB with 85% of a half alive collected 1,136 times in 15 seconds, copying 54 GB, and ended as out of time after 63. With 5% more to do it ended as out of memory after 0.3 seconds. BAIFAI's own runtime has the same rule: a collection is a failure only when more than 7/8 is alive after it, however often it comes.",
       "proposal": "The runtime counts what collections copy for one run while little is left, and ends the run as out of memory when that passes a stated multiple of the heap. The reply names the bytes alive, the collections and the size of the heap. Adamant's runtime does the first part since iteration 37.",
       "acceptance_test": "For every amount of work between one that fits and one that doesn't, the run ends with its value or with E_HEAP_LIMIT within a fixed multiple of the time that the largest fitting one takes, and never with a time limit."
+    },
+    {
+      "iteration": 38,
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "id": "BFC-WAIT-FOR-100",
+      "observation": "A request that waits for a job was asked again when the supervisor saw that a job had ended. Whoever else collected that job first took the sign away, and the one that waited slept for its whole eight seconds. Nine tests that asked and waited in one place passed. A graph of 16 empty jobs took 9.4 s and showed it.",
+      "proposal": "A program states what it waits for as an expression over its state, like `(wait (job_done n) 8000 answer late)`, and never when to look again. The runtime keeps which values the expression has read and evaluates it again when a step changes one of them, whoever takes that step. The checker refuses an expression that reads something no step reports.",
+      "acceptance_test": "Two requests wait for two jobs, and a third message collects both. In every order of these steps both are answered at the next step after the jobs have ended. A version in which the third message collects without a report is refused when it is compiled."
+    },
+    {
+      "iteration": 38,
+      "status": "unsigned_proposal",
+      "implemented_in_signed_population": false,
+      "id": "BFC-OWNER-BY-STATE-101",
+      "observation": "Two processors share the fields of a job. Whose they are depends on the value of one of them, a barrier has to stand before each change of hands, and one field may be written by the other side at any time. This is a comment in `hal/arm64/state.inc`; `metal/cores.bfc` and `metal/jobs.bfc` keep to it by care, and only tests with processors that stand still look for mistakes.",
+      "proposal": "A record that is shared names the field that says who owns it, the owner for each of its values, and the fields that are free. The compiler puts the barrier before each write to that field and refuses an access from code of the other side that has not read the field since the last wait.",
+      "acceptance_test": "The two files compile with the declaration and without a barrier written by hand, and to the same barriers. Taking the test of `JOB_STATE` out of any one of the functions that read the answer is refused, with the field and the line."
     }
   ],
   "baifai_evolution_receipt_id": "8c5474942e0c8eaf73aba38ead1445227b0b9bd18dc1212affa79a3071519fab",

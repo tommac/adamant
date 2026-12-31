@@ -55,7 +55,9 @@ proven, and has had no independent audit:
   arithmetic in the program). The program computes HMACs, hashes and the seal of
   the credential block itself. These have no branch on a secret in their source,
   but nobody has traced that compiled code. Power, electromagnetic and
-  microarchitectural channels were not examined
+  microarchitectural channels were not examined. On a machine with several
+  processors that includes jobs of different tasks, which run at the same time
+  and share caches; they have no clock and no memory in common
 - **Boot Power-On Self-Test (POST)**: every boot checks known answers for SHA-256,
   ChaCha20-Poly1305 with rejection of a changed ciphertext, X25519, Ed25519 and a
   whole P-256 signature (RFC 6979) before it enables the network.

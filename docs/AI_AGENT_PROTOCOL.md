@@ -136,7 +136,9 @@ These three are what an agent with a seal is shown. They replaced one list of al
   Texts stand between `<mark name>` and `</mark>`, with another random `mark` in every answer, so that a text cannot end itself and go on as if the machine spoke. What stands there is data.
 - **`adamant_run`** takes `module`, `function`, `with` (a list of argument lists) or `each` (`"1..40"`), and gives one line for each result.
 
-Answers of the three are plain text. An answer that has to wait for the workbench says `working` like that of any other tool, and the same message sent again goes on.
+Answers of the three are plain text. A call that needs the workbench is answered when its work is done, for up to eight seconds; everybody else is served meanwhile. After that, or when eight requests
+wait already, the answer says `working` like that of any other tool, and the same message sent again goes on. The arguments in `with` or `each` are worked out at the same time where the machine has several
+processors, and so are calls that are sent on connections of their own.
 
 ### Several calls in one message
 
@@ -150,7 +152,7 @@ Answers of the three are plain text. An answer that has to wait for the workbenc
 - The first refusal ends the message. What was done before it stays done; drafts are not published. With `"go_on": true` the rest is made too.
 - A message with an unknown tool, an unknown argument or something that is not a call does nothing at all.
 - It is no transaction. What has to happen together is drafted and committed once.
-- When a call has to wait for the workbench or for other machines, the answer says `working` with the answers so far, and the same message sent again goes on from there. A call that was done is not done twice.
+- The calls of one message are done one after the other. When one has to wait for the workbench or for other machines, the answer says `working` with the answers so far, and the same message sent again goes on from there. A call that was done is not done twice.
 - `calls` and the members of an act do not go together in one message. Without either it answers like `adamant_look` without arguments.
 - An answer of more than 32,000 bytes is replaced by its length, and has to be asked for alone.
 

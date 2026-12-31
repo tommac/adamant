@@ -130,7 +130,7 @@ fn jl_ended(Bytes Bytes I)->I ~ (clamp (- (bytes_len $0) $2) 0 46116860184273879
     (if (if (@job_is $0 $2 2 0) (let ((a (@jl_of $1 (@ld64 $0 (w+ $2 40)) 0))) (if (< a 0) true (!= (@ld32 $1 a) 1))) false) $2 (@jl_ended $0 $1 (@pap_end $0 $2))))
 fn job_off(I)->B eff(fs.read fs.write):(@st_do (str_concat "@job:end:" (@txt (@dec $0))) b"")
 ; The answers of those that have ended, as $1 says, $2 at most. Each leaves its place free: only a free one gets the next, so that none is lost that has not been heard.
-fn km_hear(Os Bytes I)->Os eff(fs.read fs.write) ~ (clamp $2 0 8):
+fn km_hear(Os Bytes I)->Os eff(fs.read fs.write) ~ (clamp $2 0 4611686018427387904):
   (let ((t (.12 $0)) (j (if (<= $2 0) -1 (@jl_ended t $1 0))))
     (if (< j 0) $0
       (let ((n (@ld64 t (w+ j 40))) (a (@jl_of $1 n 0)) (d (@job_done $0 j (@km_heard $1 a n) (@jl_ms $1 a))) (e (@job_off n)))
@@ -142,7 +142,7 @@ fn km_heard(Bytes I I)->Bytes eff(fs.read):
       (let ((n (@ld64 $0 (+ $1 16))))
         (if (> n 4194304) b"0244" (match (fs_read (@txt (@j (list Bytes (@s "@job:") (@dec $2) (@s ":0:") (@dec n))))) ((_) b"0244") ((b) (if (== (bytes_len b) 0) b"0244" b)))))))
 ; Questions become jobs while there is room, $1 at most.
-fn km_fill(Os I)->Os eff(fs.read fs.write) ~ (clamp $1 0 8):
+fn km_fill(Os I)->Os eff(fs.read fs.write) ~ (clamp $1 0 4611686018427387904):
   (let ((n (if (<= $1 0) -1 (@job_next (.12 $0)))))
     (if (< n 0) $0
       (let ((can (@jl_can (@km_look 0) 0 0)) (o (if (== (@r $0 2368) can) $0 (@w $0 2368 can))))

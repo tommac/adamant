@@ -194,6 +194,11 @@ find, propose, check, run, adopt. Only the ARM64 image has the workbench that do
 - **A job sees nothing but its question.** It runs at EL0 in memory of its own that is cleared before each one, with no disk, network, clock or random numbers, and
   is stopped after its time. What it answers is checked by whoever asked for it, not believed. Of the random numbers one thing is a promise of BAIFAI's compiler and not of the kernel: a processor
   with `RNDR` gives them to EL0, and EL1 can't refuse that. The compiler has no such instruction, and no other machine code gets into a job.
+- **Several jobs at the same time.** On a machine with other processors each of them, up to seven, runs one job at a time in a block of memory of its own, and the first one keeps the network, the
+  program and the disk ([`metal/cores.bfc`](../metal/cores.bfc)). The next question is one of the root task that has the fewest at work, so nobody can keep the others out. Without other processors
+  the first one gives a job slices of half a millisecond between two packets.
+- **A request that needs a job rests.** The machine keeps it where it is, serves everybody else, and looks at it again whenever a job has ended. A resting request costs what one call costs. At most
+  eight rest at a time, for eight seconds; whoever says at once that it will send no more gets the answer that there is.
 - **A module** is `/code/<name>.bfc` and what was compiled from it, `/code/<name>.bf`. A requirement is the member `code` of a goal: the module with the contracts that it must
   keep, which of its functions are open, cases, cases that only the maker knows, and most steps. The task writes the open bodies and whatever functions of its own it needs.
 - **A check** compiles the source with the pinned compiler, compares every declaration that the requirement has, types spelled out, asks the prover about all of it, runs the

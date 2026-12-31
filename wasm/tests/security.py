@@ -29,6 +29,7 @@ OTHER_SUITES = {
     "test_network": "Ethernet, ARP, TCP",
     "test_tls": "TLS records and handshake; in a tab the browser or the relay ends TLS",
     "test_code": "the workbench: a tab has none, so it refuses modules and adamant_run (ui.bfc, has_bench)", "test_jobs": "the workbench",
+    "test_cores": "other processors", "test_rest": "requests that wait for the workbench",
     "test_stories": "both demonstrations: tasks, orders and the workbench",
     "test_parts": "tasks that give parts of what they have to others: a tab makes seals without budgets, limits on names or branches (text.bfc)",
     "test_calls": "budgets and branches of tasks in one message; the message itself goes through the same calls.bfc",

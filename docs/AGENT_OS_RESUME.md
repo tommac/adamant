@@ -1,6 +1,6 @@
 # Work record: the plan of 30 December 2026
 
-*Working file of the branch `agent-os`. It says what the engineering plan asks for, where each part is, and what is open. History with numbers: iterations 27 to 37 in
+*Working file of the branch `agent-os`. It says what the engineering plan asks for, where each part is, and what is open. History with numbers: iterations 27 to 38 in
 [`evolution/ADAMANT_ITERATIONS.md`](../evolution/ADAMANT_ITERATIONS.md). Nothing of this branch is released or runs on a public machine.*
 
 ## The plan, section by section
@@ -15,6 +15,7 @@
 | 10 Native development | Write, check, prove, run and publish BAIFAI on the machine; rebuild the image from the sources in it | [`box/`](../box), [`wasm/code.bfc`](../wasm/code.bfc) |
 | 11 All BAIFAI | HTTP, MCP, credentials, drafts, services and storage are BAIFAI at EL0; start-up, page tables, exceptions, firmware calls, drivers, TCP/IP and the supervision of program and jobs are BAIFAI at EL1. TLS with its cryptography is assembly until somebody outside has assessed a replacement | [`bare/`](../bare), [`metal/`](../metal/README.md), [`hal/arm64/`](../hal/arm64) |
 | 12 Toolchain | Compiler of the kernel, assembler, linker, EFI and disk writer in BAIFAI. clang, lld and the Python tools only check them, byte for byte | [`forge/`](../forge) |
+| 14 Several processors | Each other processor runs one job at a time, in memory of its own, while the first one serves; requests that wait for a job rest. One task graph on one processor, on four and on three machines | [`metal/cores.bfc`](../metal/cores.bfc), [`tests/measure/graph.py`](../tests/measure/graph.py) |
 | 13, 14 Several machines | Tasks move between machines as signed texts that a courier carries; repeated and lost texts do no harm | [`kernel/nodes.bfc`](../kernel/nodes.bfc), [`wasm/nodes.bfc`](../wasm/nodes.bfc) |
 | 15 Demonstrations | A shop that four agents change; an order that a power cut interrupts | `tests/security/test_stories.py` |
 | 16 Experiments | Two rounds with held-out tasks, planted faults, six controlled experiments, a handover to another provider's agent, a relay through power cuts | [`evolution/studies/interfaces/`](../evolution/studies/interfaces) |
@@ -29,7 +30,8 @@
 - 64 records and 128 files for a machine. In both rounds of the study two of twelve tasks had larger worlds. It needs another format of the volume, new proofs for its rules and a way to take old volumes along.
 - 64 MiB at rest: 127 are reserved. A full volume of 6 MiB is held in several copies while it is replaced.
 - A number for each version of a file instead of a 64-bit value of its text: see `smallest_counterexample_left` in [`statement.json`](../evolution/evidence/statement.json).
-- One processor runs everything. "Several cores" in section 14 has no implementation.
+- Other processors run jobs and nothing else. Requests, the program and the disk stay with the first one, and the calls of one message are done one after the other.
+- Several processors were only seen in a virtual machine on a desktop processor.
 
 ## The parts of the program
 
