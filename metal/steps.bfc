@@ -27,18 +27,29 @@ fn i.mov(I I)->I:(bor 0xAA0003E0 (bor (shl $1 16) $0))
 fn i.set(I I)->I:(bor 0xD2800000 (bor (shl $1 5) $0))
 ; register $0 without bit $1: AND with ones that are turned until the zero stands there
 fn i.clear(I I)->I:(bor 0x9240F800 (bor (shl (band (- 63 $1) 63) 16) (bor (shl $0 5) $0)))
+; register $0 = register $1 - register $2, + 4 * register $2 | register $0 against $1 pages | register $0 = register $1 if that was lower (unsigned), else 0
+fn i.subr(I I I)->I:(bor 0xCB000000 (bor (shl $2 16) (bor (shl $1 5) $0)))
+fn i.addr4(I I I)->I:(bor 0x8B000800 (bor (shl $2 16) (bor (shl $1 5) $0)))
+fn i.cmpp(I I)->I:(bor 0xF140001F (bor (shl $1 10) (shl $0 5)))
+fn i.lower(I I)->I:(bor 0x9A9F3000 (bor (shl $1 5) $0))
 fn i.blr(I)->I:(bor 0xD63F0000 (shl $0 5))
+fn i.br(I)->I:(bor 0xD61F0000 (shl $0 5))
 fn i.b(I)->I:(bor 0x14000000 (band $0 0x3FFFFFF))
 fn i.ret()->I:0xD65F03C0
 fn i.eret()->I:0xD69F03E0
+; barriers for the domain $0: 7 = this processor, 9 = all that share memory, loads, 10 = stores, 11 = both, 15 = the whole system
+fn i.dsb(I)->I:(bor 0xD503309F (shl $0 8))
+fn i.dmb(I)->I:(bor 0xD50330BF (shl $0 8))
 fn i.isb()->I:0xD5033FDF
-fn i.dsbn()->I:0xD503379F
-fn i.wfe()->I:0xD503205F
-fn i.wfi()->I:0xD503207F
-fn i.icall()->I:0xD508751F
-fn i.tlb1()->I:0xD508871F
-; every translation of EL1, seen from EL2 | all exceptions off
-fn i.tlbe1()->I:0xD50C879F
+fn i.dsbn()->I:(@i.dsb 7)
+; hints: 1 = yield, 2 = wfe, 3 = wfi, 4 = sev
+fn i.hint(I)->I:(bor 0xD503201F (shl $0 5))
+fn i.wfe()->I:(@i.hint 2)
+fn i.wfi()->I:(@i.hint 3)
+; instructions that no translation of EL1 and nothing in the cache of instructions is used any more; and the first of these seen from EL2 | all exceptions off
+fn i.icall()->I:(@i.msr (@i.sys 1 0 7 5 0) 31)
+fn i.tlb1()->I:(@i.msr (@i.sys 1 0 8 7 0) 31)
+fn i.tlbe1()->I:(@i.msr (@i.sys 1 4 8 7 4) 31)
 fn i.mask()->I:0xD5034FDF
 ; a register of the processor by its five numbers: into register $5, and from it
 fn i.sys(I I I I I)->I:(bor (shl $0 14) (bor (shl $1 11) (bor (shl $2 7) (bor (shl $3 3) $4))))
@@ -68,10 +79,10 @@ fn s.spsr2()->I:(@i.sys 3 4 4 0 0)
 ; The end of the stack is known only for the supervisor's own (WS_STACK_BASE and 8 KiB); on any other, as that of the firmware, it is 0 and never reached.
 fn begin(I I [I])->[I]:
   (let ((c (list I (@i.push 29 30 31 96) (@i.add 29 31 0) (@i.stp 19 20 31 16) (@i.stp 21 22 31 32) (@i.stp 23 24 31 48) (@i.stp 25 26 31 64) (@i.stp 27 28 31 80) (@i.mov 28 19)
-          0xD1430389 0x910003F9 0xCB09032A 0xF141015F 0x91400929 0x9A9F3139))      ; x9 = x28 - WS_STATE_OFF; x25 = x9 + 0x2000 when sp - x9 is below WS_STACK_TOP, else 0
+          (@i.subp 9 28 (shr (@WS_STATE_OFF) 12)) (@i.add 25 31 0) (@i.subr 10 25 9) (@i.cmpp 10 (shr (@WS_STACK_TOP) 12)) (@i.addp 9 9 2) (@i.lower 25 9)))      ; x9 = x28 - WS_STATE_OFF; x25 = x9 + 0x2000 when sp - x9 is below WS_STACK_TOP, else 0
         (at (list_len c)) (t (+ at 12))
         (h (fold $2
-          (@ws c (list I (@adr 27 (- $0 (* 4 at))) (@adr 26 (- (+ $0 $1) (* 4 (+ at 1)))) (@adr 16 (* 4 (- t (+ at 2)))) 0x8B110A10 (@i.blr 16)      ; x16 + 4 * x17
+          (@ws c (list I (@adr 27 (- $0 (* 4 at))) (@adr 26 (- (+ $0 $1) (* 4 (+ at 1)))) (@adr 16 (* 4 (- t (+ at 2)))) (@i.addr4 16 16 17) (@i.blr 16)      ; x16 + 4 * x17
             (@i.ldp 27 28 31 80) (@i.ldp 25 26 31 64) (@i.ldp 23 24 31 48) (@i.ldp 21 22 31 32) (@i.ldp 19 20 31 16) (@i.pop 29 30 31 96) (@i.ret))) @door))
         (v (fold (range 0 16) (fold (range 0 (- 512 (list_len h))) h @v.nought) @v.slot)) (w (fold (range 0 16) v @v.slot2)) (l (@ws w (@v.leave))) (n (list_len l))
         (x (@ws l (list I (@i.mrs 28 (@s.tpidr)) (@i.addp 9 28 (shr (@ST_EXC_STACK_TOP) 12)) (@i.add 31 9 0) (@i.sub 25 9 0xA00)

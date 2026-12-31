@@ -107,19 +107,22 @@ fn area(I)->(* I I I):
     (_ (tup 0 0 0)))
 ; instructions without an operand
 fn plain()->[I]:
-  (list I 0xD5033F9F 0xD5033FDF 0xD5033BBF 0xD5033ABF 0xD50339BF 0xD503203F 0xD503205F 0xD503207F 0xD503209F 0xD508871F 0xD503379F 0xD508751F 0xD5033B9F)
-; Registers that can be read, and written: with x0 in place of the operand, in the order of R.* and W.* in metal/raw.bfc. The last ones of each are made from their five numbers.
+  (list I (@i.dsb 15) (@i.isb) (@i.dmb 11) (@i.dmb 10) (@i.dmb 9) (@i.hint 1) (@i.wfe) (@i.wfi) (@i.hint 4) (@i.tlb1) (@i.dsb 7) (@i.icall) (@i.dsb 11))
+; Registers that can be read, and written, in the order of R.* and W.* in metal/raw.bfc: each by the five numbers that the architecture gives it, with x0 in place of the operand
 fn sysr()->[I]:
-  (fold (list [I] (list I 3 3 0 0 1) (list I 3 0 2 0 2) (list I 3 0 10 2 0) (list I 3 0 0 0 0) (list I 3 0 0 5 0) (list I 3 4 1 1 0) (list I 3 4 1 0 0) (list I 3 3 9 12 0) (list I 3 4 12 9 5)
+  (fold (list [I] (list I 3 3 14 0 2) (list I 3 3 14 0 0) (list I 3 0 12 1 0) (list I 3 0 12 12 0) (list I 3 0 12 12 5) (list I 3 0 0 4 0) (list I 3 0 0 7 1) (list I 3 0 0 0 5) (list I 3 0 4 2 2)
+              (list I 3 0 1 0 0) (list I 3 0 2 0 0) (list I 3 0 5 2 0) (list I 3 0 6 0 0) (list I 3 0 4 0 1) (list I 3 0 4 0 0) (list I 3 0 4 1 0) (list I 3 0 0 7 0) (list I 3 0 0 6 0)
+              (list I 3 3 0 0 1) (list I 3 0 2 0 2) (list I 3 0 10 2 0) (list I 3 0 0 0 0) (list I 3 0 0 5 0) (list I 3 4 1 1 0) (list I 3 4 1 0 0) (list I 3 3 9 12 0) (list I 3 4 12 9 5)
               (list I 3 0 13 0 4) (list I 3 0 12 0 0))
-    (list I 0xD53BE040 0xD53BE000 0xD538C100 0xD538CC00 0xD538CCA0 0xD5380400 0xD5380720 0xD53800A0 0xD5384240 0xD5381000 0xD5382000 0xD5385200 0xD5386000 0xD5384020 0xD5384000 0xD5384100 0xD5380700 0xD5380600)
+    (list I)
     @five 0xD5200000)
 fn sysw()->[I]:
-  (fold (list [I] (list I 3 0 13 0 4) (list I 3 3 13 0 2) (list I 3 3 13 0 3) (list I 3 0 12 0 0) (list I 3 0 14 1 0) (list I 2 0 0 2 2) (list I 2 0 1 3 4) (list I 2 0 1 0 4) (list I 1 3 7 11 1) (list I 3 0 2 0 0)
+  (fold (list [I] (list I 1 3 7 14 1) (list I 3 3 14 3 1) (list I 3 3 14 3 2) (list I 3 0 12 12 1) (list I 3 0 4 6 0) (list I 3 0 12 12 3) (list I 3 0 12 12 4) (list I 3 0 12 12 7) (list I 3 0 12 12 5) (list I 3 0 1 0 2)
+              (list I 3 0 13 0 4) (list I 3 3 13 0 2) (list I 3 3 13 0 3) (list I 3 0 12 0 0) (list I 3 0 14 1 0) (list I 2 0 0 2 2) (list I 2 0 1 3 4) (list I 2 0 1 0 4) (list I 1 3 7 11 1) (list I 3 0 2 0 0)
               (list I 3 4 1 1 0) (list I 3 4 0 0 0) (list I 3 4 0 0 5) (list I 3 4 14 0 3) (list I 3 4 12 9 5) (list I 3 4 12 11 0) (list I 3 4 1 1 3) (list I 3 4 2 1 0) (list I 3 4 1 1 1)
               (list I 3 4 1 1 4) (list I 3 4 1 1 5) (list I 3 4 1 1 6) (list I 3 4 3 1 4) (list I 3 4 3 1 5) (list I 3 4 12 0 0) (list I 3 4 1 1 2) (list I 3 4 14 1 0)
               (list I 3 0 10 2 0) (list I 3 0 2 0 2) (list I 3 0 2 0 1) (list I 3 0 1 0 0) (list I 3 5 10 2 0) (list I 3 5 2 0 2) (list I 3 5 2 0 0) (list I 3 5 2 0 1) (list I 3 5 1 0 0) (list I 3 4 1 0 0))
-    (list I 0xD50B7E20 0xD51BE320 0xD51BE340 0xD518CC20 0xD5184600 0xD518CC60 0xD518CC80 0xD518CCE0 0xD518CCA0 0xD5181040) @five 0xD5000000)
+    (list I) @five 0xD5000000)
 fn five([I] [I] I)->[I]:(@w $0 (bor $2 (shl (@i.sys (@n $1 0) (@n $1 1) (@n $1 2) (@n $1 3) (@n $1 4)) 5)))
 ; Both operands known: so is the result, when it is small enough that no other rule of the operation matters.
 fn little(V)->B:(& (== (.0 $0) 3) (& (> (.1 $0) -0x40000000) (< (.1 $0) 0x40000000)))
@@ -206,7 +209,7 @@ fn oper1([I] I X [J])->[I]:
         (37 (let ((i (@pick2 (@sysr) v0))) (if (< i 0) (@w $0 -7) (@sd x (@w $0 (bor i (@dr x d))) d))))
         (38 (let ((i (@pick2 (@sysw) v0)) (q (@a v 1))) (if (< i 0) (@w $0 -7) (@w (@ld x $0 q 16) (bor i (@rg x q 16))))))
         ((39 40) (@left x (@w (@move x $0 v (list I 0 1 2 3)) (if (== k 39) 0xD4000002 0xD4000003)) d))
-        (41 (@left x (@w (@lf x (@move x $0 v (list I -1 0 1 2 3 4 5 6 7)) v0 16) 0xD63F0200) d))
+        (41 (@left x (@w (@lf x (@move x $0 v (list I -1 0 1 2 3 4 5 6 7)) v0 16) (@i.blr 16)) d))
         (43 (let ((t (@dr x d))) (if (| (!= (.0 v0) 3) (> (band (.1 v0) -2) 0)) (@w $0 -7) (@sd x (@w (@w $0 (@i.mrs t (@i.sys 3 3 2 4 (- 1 (.1 v0))))) (bor 0x9A9F1000 (bor (shl t 5) t))) d))))
         (44 (@any3 x $0 j 0 0xF8400800)) (45 (@any3 x $0 j 0 0x38400800)) (46 (@any3 x $0 j 1 0xF8000800)) (47 (@any3 x $0 j 1 0x38000800))
         (_ (@imm $0 0 (@bug k))))))
@@ -238,7 +241,7 @@ fn func2(FS Cx I)->(* FS F):
 fn emit2((* [I] Bytes) F EN)->(* [I] Bytes):
   (let ((p (@outside (.3 $2) (.0 $1))))
     (if (< p 0) (@emit $0 $1 $2) (if (>= p 10000) (tup (fold (range 0 14) (@ws (.0 $0) (@step (- p 10000) (@labof (@rt (.3 $2) "kernel.main") (.1 $2)))) @mark1) (.1 $0))
-      (tup (fold (range 0 14) (@ws (.0 $0) (list I -1 0xAA1C03F3 0xF95F0394 (bor 0x91000350 (shl (* 4 p) 10)) 0xD61F0200)) @mark1) (.1 $0)))))
+      (tup (fold (range 0 14) (@ws (.0 $0) (list I -1 (@i.mov 19 28) (@i.ldr 20 28 (@CPU_X20)) (@i.add 16 26 (* 4 p)) (@i.br 16))) @mark1) (.1 $0)))))
 fn mark1([I] I)->[I]:(@w $0 -1)
 fn doorway(S I [S])->S:(str_concat $0 (str_concat (@rest (get_or $2 $1 "") 4) (str_concat ":\n    mov  w17, #" (str_concat (i64_to_str $1) "\n    b    metal_blob\n"))))
 fn away1(S S)->S:
