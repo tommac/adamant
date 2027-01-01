@@ -812,6 +812,22 @@ def test_n04_it_ends_after_a_while_and_says_so():
     check(not m.slots(), "a request that never ends holds the connection")
 
 
+def capacity_burst(m):
+    # A slow emulated handshake can consume another client's six idle seconds.
+    # Only the two simultaneous-load trials use a slower guest clock. N04 still
+    # checks expiry independently and the first 100 replies use the normal clock.
+    if m.sim.backend == "unicorn":
+        m.scale_clock(1 / 32)
+
+
+def check_kept(m, clients):
+    # No two clients in this trial use the same source port. Verify that each
+    # promised connection is still established, even if the reply count matches.
+    ports = sorted(c.tcp.sport for c in clients)
+    live = sorted(s["port"] for s in m.slots() if s["state"] == 2 and s["local"] == 443)
+    check(live == ports, f"expected concurrent TLS ports {ports}, established {live}")
+
+
 def test_n05_a_hundred_answers_six_connections_for_one_source_nine_in_all():
     m = Machine()
     c = Client(m).open()
@@ -820,23 +836,31 @@ def test_n05_a_hundred_answers_six_connections_for_one_source_nine_in_all():
         check(st == 200 and head["connection"] == ("keep-alive" if i < 99 else "close"), f"answer {i + 1}: {head}")
     c.served("the last one")
     m.sim.run_for(0.1)
+    capacity_burst(m)
+    promised = []
     kept = []
     for i in range(12):
         c = Client(m, 10 + i, src=0x0A000005 if i < 8 else 0x0A000006 + i).open()
         if ask(c)[1]["connection"] == "keep-alive":
             kept.append(i)
+            promised.append(c)
             check(not c.closed, "it says that it stays")
         else:
             check(c.closed, "it says close and stays")
+        check_kept(m, promised)
     check(kept == [0, 1, 2, 3, 4, 5, 8, 9, 10], f"these stay open: {kept}")       # six of one source, and nine in all
     alive(m)
     m = Machine()
+    capacity_burst(m)
     all_ = [Client(m, 30 + i, src=0x0A000030 + i).open() for i in range(16)]         # every slot is taken when the first one asks
+    check_kept(m, all_)
     said = [ask(c)[1]["connection"] for c in all_]
+    check_kept(m, all_[:9])
     check(said == ["keep-alive"] * 9 + ["close"] * 7, f"with all slots taken: {said}")
     for i in range(20):                                                             # seven slots go round among the others
         check(ask(Client(m, 60 + i, src=0x0A000060 + i).open())[0] == 200, f"new client {i}")
         check(ask(all_[i % 9])[1]["connection"] == "keep-alive", "one that stayed")
+        check_kept(m, all_[:9])
 
 
 def test_n06_a_client_that_says_goodbye_with_its_request():

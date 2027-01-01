@@ -1,0 +1,88 @@
+{
+  "schema": "adamant.evolution/1",
+  "authority": "unsigned_planning_only",
+  "baseline": {
+    "revision": "f47e3954adcd6d4936b05d659a726e73d7e1712e",
+    "release": "1.2.1",
+    "record": "proof/build_record.json",
+    "efi_sha256": "360ecd44e0f28a41eb00236b26c4cefe99e615ec75c31142e9f55821dbbc4a04"
+  },
+  "policy": {
+    "repository": "tommac/baifai",
+    "revision": "eb5e7e1bf0328fb9852881151c29eaed7cde0842",
+    "source": "evolution/policies/product_step.bfc",
+    "sha256": "3b181a4ad9f1c7ca4a2cff6f772af5704ed844bd74ec90956b2a5dee476b5683",
+    "additional_checks": "evolution/os_review.bfc",
+    "max_open_needs": 3,
+    "wrapper_sha256": "98bbcaf101e4389f1f6c95a50b031ab81f4fdf6aa9d404c182204c05bcffc990"
+  },
+  "needs": [
+    {
+      "id": "task-recovery",
+      "harm": 3,
+      "metric": "unqualified_recovery_checks",
+      "lower_is_better": true,
+      "bound": 0,
+      "noise_ppm": 0,
+      "scope": "Parley",
+      "evidence": "The release has global revocation, lacks persistent delegation and has no qualification record for either demonstration in PLAN.md. Run and retain both baseline cases before judging a candidate.",
+      "bound_reason": "Zero failed, missing or unqualified checks in the frozen set including both demonstrations. No failed mandatory floor is ever offset by new passing cases.",
+      "change": "Qualify durable task identity first. Then qualify conserved budgets, orders and atomic private branches in separate comparisons.",
+      "state": "establish_baseline",
+      "required_cases": {
+        "M1": [
+          "identity-after-reboot",
+          "revocation-after-restore",
+          "sibling-privacy",
+          "journal-and-acknowledgment"
+        ],
+        "M2": [
+          "allocation-conservation",
+          "stale-writer-after-handoff",
+          "pending-reservation-after-revocation",
+          "changed-argument"
+        ],
+        "M3": [
+          "receiver-deduplication",
+          "uncertain-order-on-lost-ack",
+          "shared-order"
+        ],
+        "M4": [
+          "sibling-branch-invisibility",
+          "reject-stale-adoption",
+          "atomic-recovery",
+          "inventory-handoff"
+        ]
+      }
+    },
+    {
+      "id": "native-origin",
+      "harm": 2,
+      "metric": "non_baifai_executable_bytes",
+      "lower_is_better": true,
+      "bound": 0,
+      "noise_ppm": 0,
+      "scope": "ARM64",
+      "evidence": "Match every linked span to a verified source inventory. The release records a trusted byte count as a separate cross-check. Remeasure origin for every revision. Proof coverage is a distinct metric.",
+      "bound_reason": "Every supplied executable span must have BAIFAI origin. No reduction by excluding services, losing coverage or hiding assembly.",
+      "change": "Port bounded request handling first. Require unchanged behavior and independently account for every executable byte.",
+      "state": "wait",
+      "waits_on": {
+        "language": "BFC-NATIVE-BYTES-019"
+      }
+    }
+  ],
+  "observations": [
+    {
+      "need": "native-origin",
+      "value": 108424,
+      "source": "proof/build_record.json",
+      "field": "executable_bytes_trusted",
+      "scope": "ARM64",
+      "role": "proxy_only",
+      "metric": "executable_bytes_trusted"
+    }
+  ],
+  "closed": [],
+  "generations": []
+}

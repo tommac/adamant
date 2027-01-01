@@ -9,6 +9,10 @@
 
 ---
 
+## Development
+
+The [engineering plan](PLAN.md) sets the direction. The [evolution process](docs/EVOLUTION.md) and [open needs](evolution/ledger.json) govern proposed changes. Experimental milestones are separate from released capabilities.
+
 ## Overview
 
 **Adamant** is a clean-slate 64-bit ARMv8-A bare-metal operating system built for autonomous agent operation rather than human terminal login.

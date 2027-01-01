@@ -1,5 +1,7 @@
 # Work record: the plan of 30 December 2026
 
+Start with the [verification hold](../PLAN.md#verification-before-expansion). This record describes implementation, without qualifying a release.
+
 *Working file of the branch `agent-os`. It says what the engineering plan asks for, where each part is, and what is open. History with numbers: iterations 27 to 38 in
 [`evolution/ADAMANT_ITERATIONS.md`](../evolution/ADAMANT_ITERATIONS.md). Nothing of this branch is released or runs on a public machine.*
 
