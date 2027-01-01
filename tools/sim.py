@@ -1491,7 +1491,9 @@ class AdamantGravitonSimulator:
 
     def boot(self) -> str:
         entry = EFI_LOAD_BASE + 0x1000
-        self.cpu.emu_start(entry, UEFI_MEM_BASE + 0xFF000, count=1_000_000_000)
+        # On Unicorn this is ten minutes (COUNTED in tools/uc_cpu.py). The first start of an image takes its SHA-256, 40 seconds on a fast processor that has
+        # nothing else to do. Cut off, it keeps nothing for the next start (_on_big_hash), which is then as slow: on GitHub dozens of tests failed like that.
+        self.cpu.emu_start(entry, UEFI_MEM_BASE + 0xFF000, count=6_000_000_000 if self.backend == "unicorn" else 1_000_000_000)
         return self.uart_out.decode("latin-1")
 
     def step_os(self, instructions: int = 1_500_000) -> None:

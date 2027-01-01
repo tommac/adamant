@@ -286,8 +286,14 @@ class SuiteFailures(unittest.TestCase):
         suite = (f"{passed}print('FAIL   1.0s  test_a::test_first\\n      Traceback\\n      AssertionError: the first reason')\n{passed}"
                  f"print('FAIL   2.0s  test_b::test_second\\n      the second reason')\n{passed}print('unicorn: 900 passed, 2 failed, 0 skipped')\nsys.exit(1)")
         why, _ = self.gate(suite, ["unicorn"])
-        self.assertEqual(why.splitlines()[1:], ["FAIL   1.0s  test_a::test_first", "      Traceback", "      AssertionError: the first reason", "FAIL   2.0s  test_b::test_second",
-                                                "      the second reason", "unicorn: 900 passed, 2 failed, 0 skipped"])
+        first, second, count = "FAIL   1.0s  test_a::test_first", "FAIL   2.0s  test_b::test_second", "unicorn: 900 passed, 2 failed, 0 skipped"
+        self.assertEqual(why.splitlines()[1:], [first, second, count, first, "      Traceback", "      AssertionError: the first reason", second, "      the second reason"])
+
+    def test_reasons_without_end_hide_no_name(self):
+        suite = "for i in range(400): print(f'FAIL   1.0s  test_a::test_{i}_\\n' + '      why ' * 100)\nprint('the count')\nsys.exit(1)"
+        why, _ = self.gate(suite, ["unicorn"])
+        self.assertEqual([i for i in range(400) if f"test_a::test_{i}_" not in why], [])
+        self.assertLess(len(why), 90_000)
 
     def test_a_suite_that_names_no_test_shows_its_end(self):
         why, _ = self.gate("print('x' * 9000 + 'the image changed while the tests ran')\nsys.exit(1)", ["unicorn"])

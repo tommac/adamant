@@ -152,13 +152,15 @@ def made_again(box: bytes, sources: bytes, site: bytes) -> dict[str, str]:
 
 
 def failures(text: str) -> str:
-    """What a suite printed about each test that failed: its line and the indented ones below it. Hundreds of tests that passed would hide that. The end of the output, if it names no test."""
+    """The tests of a suite that failed, all of them by name, and then what it printed below each. Hundreds of tests that passed would hide that. The end of the output, if it names no test."""
     kept, inside = [], False
     for line in text.splitlines():
         inside = line.startswith("FAIL ") or inside and line.startswith("      ")
         if inside:
             kept.append(line)
-    return "\n".join([*kept, *text.splitlines()[-1:]])[:60_000] if kept else text[-3000:]
+    if not kept:
+        return text[-3000:]
+    return "\n".join([*(line for line in kept if line.startswith("FAIL ")), text.splitlines()[-1], "\n".join(kept)[:60_000]])
 
 
 def run_suites(root: Path, default_content: bool) -> None:
