@@ -1,0 +1,50 @@
+; Append to the pinned BAIFAI product_step.bfc for a review. No effects or release authority.
+; before, after, target, lower wins, noise ppm, broken floors, regressed secondary metrics
+type Observation = (* I I I B I I I)
+; same pins, guest provenance, checks and controls, authority, conservation, recovery,
+; appropriate target, independent replay, rollback, complete costs and outcomes
+type Evidence = (* B B B B B B B B B B)
+fn os_evidence(Evidence)->B:
+  (& (.0 $0) (.1 $0) (.2 $0) (.3 $0) (.4 $0) (.5 $0) (.6 $0) (.7 $0) (.8 $0) (.9 $0))
+fn os_value(I)->B:(& (>= $0 0) (<= $0 1000000000000))
+fn os_review(Observation Evidence)->(* B S):
+  (let ((old (.0 $0)) (new (.1 $0)) (goal (.2 $0)) (lower (.3 $0))
+        (noise (.4 $0)) (floors (.5 $0)) (losses (.6 $0)))
+    (if (! (& (@os_value old) (@os_value new) (@os_value goal)
+              (>= noise 0) (< noise 1000000) (>= floors 0) (>= losses 0)))
+      (tup false "invalid_observation")
+      (if (! (@os_evidence $1)) (tup false "evidence_gap")
+        (if (== old 0) (tup false "zero_baseline")
+          (if (== (@gap_ppm old goal lower) 0) (tup false "need_already_met")
+            (@judge true floors losses (== (@gap_ppm new goal lower) 0)
+              (@gain_ppm old new lower) noise))))))
+
+fn os_full()->Evidence:(tup true true true true true true true true true true)
+test os_improves:(do
+  (assert (== (@os_review (tup 1000 750 750 true 0 0 0) (@os_full)) (tup true "need_met")))
+  (assert (== (@os_review (tup 1000 800 750 true 0 0 0) (@os_full)) (tup true "improved_need_still_open")))
+  (assert (== (@os_review (tup 10 11 11 false 0 0 0) (@os_full)) (tup true "need_met"))))
+test os_refuses:(do
+  (assert (== (@os_review (tup 1000 990 990 true 0 0 0) (@os_full)) (tup false "no_measured_gain")))
+  (assert (== (@os_review (tup 1000 980 980 true 20000 0 0) (@os_full)) (tup false "no_measured_gain")))
+  (assert (== (@os_review (tup 1000 500 750 true 0 1 0) (@os_full)) (tup false "floor_broken")))
+  (assert (== (@os_review (tup 1000 500 750 true 0 0 1) (@os_full)) (tup false "another_metric_regressed")))
+  (assert (== (@os_review (tup 1000 1020 750 true 0 0 0) (@os_full)) (tup false "no_measured_gain"))))
+test os_malformed:(do
+  (assert (== (@os_review (tup 100 -1 80 true 0 0 0) (@os_full)) (tup false "invalid_observation")))
+  (assert (== (@os_review (tup 100 1 80 true 0 -1 0) (@os_full)) (tup false "invalid_observation")))
+  (assert (== (@os_review (tup 1000000000001 1 80 true 0 0 0) (@os_full)) (tup false "invalid_observation")))
+  (assert (== (@os_review (tup 0 1 1 false 0 0 0) (@os_full)) (tup false "zero_baseline")))
+  (assert (== (@os_review (tup 100 1 100 true 0 0 0) (@os_full)) (tup false "need_already_met"))))
+test os_missing:(let ((trial (tup 100 1 50 true 0 0 0)) (gap (tup false "evidence_gap")))
+  (do
+    (assert (== (@os_review trial (tup false true true true true true true true true true)) gap))
+    (assert (== (@os_review trial (tup true false true true true true true true true true)) gap))
+    (assert (== (@os_review trial (tup true true false true true true true true true true)) gap))
+    (assert (== (@os_review trial (tup true true true false true true true true true true)) gap))
+    (assert (== (@os_review trial (tup true true true true false true true true true true)) gap))
+    (assert (== (@os_review trial (tup true true true true true false true true true true)) gap))
+    (assert (== (@os_review trial (tup true true true true true true false true true true)) gap))
+    (assert (== (@os_review trial (tup true true true true true true true false true true)) gap))
+    (assert (== (@os_review trial (tup true true true true true true true true false true)) gap))
+    (assert (== (@os_review trial (tup true true true true true true true true true false)) gap))))
