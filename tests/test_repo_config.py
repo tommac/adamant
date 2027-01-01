@@ -186,9 +186,9 @@ class Make(unittest.TestCase):
         self.python.chmod(0o755)
         shutil.copy(ROOT / "Makefile", self.dir / "Makefile")
 
-    def make(self, target: str, **values: str) -> tuple[int, list[list[str]], str]:
+    def make(self, *target: str, **values: str) -> tuple[int, list[list[str]], str]:
         self.log.write_text("")
-        r = safe_run.run(["make", "-C", str(self.dir), target, f"PYTHON={self.python}", *(f"{k}={v}" for k, v in values.items())], timeout=60, text=True, merge_stderr=True)
+        r = safe_run.run(["make", "-C", str(self.dir), *target, f"PYTHON={self.python}", *(f"{k}={v}" for k, v in values.items())], timeout=60, text=True, merge_stderr=True)
         self.assertFalse(list(Path(self.dir).parent.rglob("pwned")), r.stdout)
         return r.returncode, [json.loads(l) for l in self.log.read_text().splitlines()], r.stdout
 
@@ -228,8 +228,15 @@ class Make(unittest.TestCase):
         for half, part in zip(halves, split):
             self.assertEqual([r for r in half if r[0] == units[0]], [part])
         self.assertEqual(sorted(r for half in halves for r in half if r[0] != units[0]), sorted(r for r in whole if r != units))
-        for half in ("checked", "reproducible"):
+        for half in ("-k checked", "reproducible"):
             self.assertRegex(WORKFLOW, rf"(?m)^      - run: PATH=.* make {half}$")
+
+    def test_on_github_a_gate_that_fails_hides_no_other_check_and_still_fails(self) -> None:
+        every = self.make("checked")[1]
+        self.python.write_text(self.python.read_text() + "sys.exit(sys.argv[1] == 'tools/release_gate.py')\n")
+        rc, ran, _ = self.make("-k", "checked")
+        self.assertNotEqual(rc, 0)
+        self.assertEqual(ran, every)
 
     def test_no_recipe_expands_a_value_of_the_caller_unquoted(self) -> None:
         for number, line in enumerate((ROOT / "Makefile").read_text().splitlines(), 1):

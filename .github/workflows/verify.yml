@@ -88,7 +88,7 @@ jobs:
       - run: target/venv/bin/python -m pip install --no-index --no-deps target/unicorn-2.1.4-cp37-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
       # tools/disk.py checks the FAT partition with fsck.fat here, and reports whether it could.
       - run: command -v fsck.fat || sudo apt-get install -y --no-install-recommends dosfstools
-      - run: PATH="$PWD/target/llvm/bin:$PATH" BAIFAI_BIN="$PWD/target/baifai/bin/baifai" ADAMANT_SELF_BUILDS="$PWD/target/self_builds" make checked
+      - run: PATH="$PWD/target/llvm/bin:$PATH" BAIFAI_BIN="$PWD/target/baifai/bin/baifai" ADAMANT_SELF_BUILDS="$PWD/target/self_builds" make -k checked
       - run: python3 -B -c "import hashlib,json; r=json.load(open('proof/build_record.json'))['efi_sha256']; b=hashlib.sha256(open('target/adamant/BOOTAA64.EFI','rb').read()).hexdigest(); print('built', b); raise SystemExit(0 if b == r else 'the image built here is not the one proof/build_record.json names')"
 
   # The same tools as in `image`, fetched in the same way.

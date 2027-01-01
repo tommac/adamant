@@ -262,6 +262,44 @@ class SuiteRecords(unittest.TestCase):
             suite_records.discover(self.root)
 
 
+class SuiteFailures(unittest.TestCase):
+    """A failed suite is hours of work on GitHub, and what the gate says about it is all that is left there."""
+
+    def gate(self, suite: str, backends: list[str]) -> tuple[str, list[str]]:
+        """(why the gate stops, or nothing; the arguments of the security suite), with `suite` in the place of that suite"""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "tools").mkdir()
+            (root / "tests/security").mkdir(parents=True)
+            (root / "tools/check_emulation.py").write_text("")
+            (root / "tests/security/run.py").write_text(f"import sys; from pathlib import Path\nPath({str(root / 'arguments')!r}).write_text(' '.join(sys.argv[1:]))\n{suite}")
+            why = ""
+            with mock.patch.object(suite_records, "wanted_backends", lambda: backends):
+                try:
+                    release_gate.run_suites(root, True)
+                except release_gate.UnverifiedBuild as exc:
+                    why = str(exc)
+            return why, (root / "arguments").read_text().split()
+
+    def test_every_test_that_failed_is_named_with_its_reason(self):
+        passed = "for i in range(300): print(f'ok     35.3s  test_storage::test_{i}_with_a_name_of_some_length')\n"
+        suite = (f"{passed}print('FAIL   1.0s  test_a::test_first\\n      Traceback\\n      AssertionError: the first reason')\n{passed}"
+                 f"print('FAIL   2.0s  test_b::test_second\\n      the second reason')\n{passed}print('unicorn: 900 passed, 2 failed, 0 skipped')\nsys.exit(1)")
+        why, _ = self.gate(suite, ["unicorn"])
+        self.assertEqual(why.splitlines()[1:], ["FAIL   1.0s  test_a::test_first", "      Traceback", "      AssertionError: the first reason", "FAIL   2.0s  test_b::test_second",
+                                                "      the second reason", "unicorn: 900 passed, 2 failed, 0 skipped"])
+
+    def test_a_suite_that_names_no_test_shows_its_end(self):
+        why, _ = self.gate("print('x' * 9000 + 'the image changed while the tests ran')\nsys.exit(1)", ["unicorn"])
+        self.assertTrue(why.endswith("the image changed while the tests ran\n") and len(why) < 3200, why[-200:])
+
+    def test_unicorn_alone_uses_the_processors_that_are_there(self):
+        for count, want in ((1, "2"), (4, "4"), (64, "4")):
+            with mock.patch.object(release_gate.os, "cpu_count", lambda count=count: count):
+                self.assertEqual(self.gate("", ["unicorn"]), ("", ["-j", want]))
+        self.assertEqual(self.gate("", ["unicorn", "hvf"]), ("", []))
+
+
 class TamperedBuild(unittest.TestCase):
     """Each edit of a real build is refused. The manifest is adjusted to the edit where an attacker would do so."""
 

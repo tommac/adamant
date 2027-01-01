@@ -57,7 +57,7 @@ EMULATION_REPORTS = {
     "emulation": "tools/check_emulation.py",
     "site_emulation": "tools/check_baifai_site_emulation.py",
 }
-SUITE_TIMEOUT = 3 * 3600.0  # stops a hang; the whole security suite takes over half an hour on Unicorn
+SUITE_TIMEOUT = 5 * 3600.0  # stops a hang; the whole security suite took almost three hours on GitHub, two tests at a time
 
 
 class UnverifiedBuild(RuntimeError):
@@ -151,6 +151,16 @@ def made_again(box: bytes, sources: bytes, site: bytes) -> dict[str, str]:
     return workbench.digests(workbench.again(box, sources, artifacts.RELEASE, site))
 
 
+def failures(text: str) -> str:
+    """What a suite printed about each test that failed: its line and the indented ones below it. Hundreds of tests that passed would hide that. The end of the output, if it names no test."""
+    kept, inside = [], False
+    for line in text.splitlines():
+        inside = line.startswith("FAIL ") or inside and line.startswith("      ")
+        if inside:
+            kept.append(line)
+    return "\n".join([*kept, *text.splitlines()[-1:]])[:60_000] if kept else text[-3000:]
+
+
 def run_suites(root: Path, default_content: bool) -> None:
     """Run both suites now, on every backend this machine should cover. Their old reports are removed first."""
     out = root / "target/adamant"
@@ -159,15 +169,18 @@ def run_suites(root: Path, default_content: bool) -> None:
         for backend in suite_records.BACKENDS:
             (out / suite_records.report_name(suite, backend)).unlink(missing_ok=True)
 
+    wanted = suite_records.wanted_backends()
+    # A test on Unicorn keeps one processor busy. Where nothing else runs beside it, as on GitHub, each processor gets one.
+    jobs = ["-j", str(max(2, min(4, os.cpu_count() or 1)))] if len(wanted) == 1 else []
+
     def on(backend: str) -> None:
-        for script in (emulation, "tests/security/run.py"):
+        for script, *more in ((emulation,), ("tests/security/run.py", *jobs)):
             env = {**os.environ, "ADAMANT_SIM": backend}
-            r = safe_run.run([sys.executable, "-B", str(root / script)], cwd=root, env=env, timeout=SUITE_TIMEOUT, text=True, merge_stderr=True)
-            _need(r.returncode == 0, f"{script} failed on {backend}:\n{r.stdout[-3000:]}")
+            r = safe_run.run([sys.executable, "-B", str(root / script), *more], cwd=root, env=env, timeout=SUITE_TIMEOUT, text=True, merge_stderr=True)
+            _need(r.returncode == 0, f"{script} failed on {backend}:\n{failures(r.stdout)}")
             if script.startswith("tests/"):
                 print("\n".join(l for l in r.stdout.splitlines() if l.startswith("skip") or " passed, " in l), file=sys.stderr)
 
-    wanted = suite_records.wanted_backends()
     with ThreadPoolExecutor(len(wanted)) as pool:
         list(pool.map(on, wanted))
 

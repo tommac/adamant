@@ -7,7 +7,7 @@ DEPLOY = "$$PYTHON" cloud/aws/deploy_ec2.py --region "$$REGION"
 WHERE = --admin-cidr "$${ADMIN_CIDR:?set ADMIN_CIDR to the network you connect from}" --vpc-id "$${VPC_ID:?set VPC_ID}" --subnet-id "$${SUBNET_ID:?set SUBNET_ID}"
 LOCAL = $${LOCAL_BUILD:+--allow-local-build}
 
-.PHONY: all build disk emulate security verify checked reproducible units proofs paper marketplace-check aws-ami aws-launch aws-qualify parley parley-check tasks bare bare-check clean
+.PHONY: all build disk emulate security verify checked gated others reproducible units proofs paper marketplace-check aws-ami aws-launch aws-qualify parley parley-check tasks bare bare-check clean
 
 all: build disk emulate marketplace-check
 
@@ -47,15 +47,19 @@ verify: disk
 	"$$PYTHON" tests/run_units.py --no-skips
 
 # The same in two halves, which GitHub runs beside each other (.github/workflows/verify.yml): one job would take longer than it may.
-# The image that is built here,
-checked: disk
+# The image that is built here. With `make -k` a gate that fails does not hide what the other checks say: a run there takes hours.
+checked: gated others
+
+gated: disk
 	"$$PYTHON" tools/release_gate.py --rerun
+
+others: disk
 	"$$PYTHON" proof/check_committed.py --require-build
 	"$$PYTHON" cloud/aws/marketplace/verify_ami.py
 	"$$PYTHON" verify_adamant_paper.py
 	"$$PYTHON" tests/run_units.py --no-skips --without test_reproducible
 
-# and two more builds from clean copies, each compared with the build record and with the other. Their unit test builds twice more.
+# And two more builds from clean copies, each compared with the build record and with the other. Their unit test builds twice more.
 reproducible:
 	"$$PYTHON" tools/check_reproducible.py
 	"$$PYTHON" tests/run_units.py --no-skips test_reproducible
