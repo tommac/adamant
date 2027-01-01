@@ -20,6 +20,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import artifacts  # noqa: E402
 import build  # noqa: E402
 import toolchain  # noqa: E402
+import workbench  # noqa: E402
 
 
 def sha(data: bytes) -> str:
@@ -216,6 +217,41 @@ class BaifaiTests(unittest.TestCase):
         required = json.loads((ROOT / build.REQUIRED_TESTS).read_text())["baifai"]
         names = [t["name"] for t in [{"name": n} for n in build.re.findall(r"^test ([^\s:]+)", build.test_source(), build.re.M)]]
         self.assertEqual(sorted(names), sorted(required), "add new BAIFAI tests to tests/required_tests.json")
+
+
+class SelfBuilds(unittest.TestCase):
+    """Only the very same question may be answered from ADAMANT_SELF_BUILDS, and never on the Mac that releases are made on."""
+
+    def answers(self, place: str | None, machine: tuple[str, str], *questions: tuple) -> list[bytes]:
+        count = iter(range(99))
+        env = {k: v for k, v in os.environ.items() if k != "ADAMANT_SELF_BUILDS"} | ({"ADAMANT_SELF_BUILDS": place} if place else {})
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(workbench.platform, "system", return_value=machine[0]), \
+             mock.patch.object(workbench.platform, "machine", return_value=machine[1]), \
+             mock.patch.object(workbench.el0, "ask", lambda *_: workbench.forge.pack({"digests": b"%d" % next(count)})):
+            return [workbench.again(*q)["digests"] for q in questions]
+
+    def test_only_the_same_question_is_answered_from_before(self):
+        pack = workbench.forge.pack
+        first = (b"box", pack({"a": b"1"}), "release", b"site")
+        others = [(b"bo", pack({"a": b"1"}), "release", b"site"), (b"box", pack({"a": b"2"}), "release", b"site"), (b"box", pack({"b": b"1"}), "release", b"site"),
+                  (b"box", pack({"a": b"1"}), "development", b"site"), (b"box", pack({"a": b"1"}), "release", b"other"), (b"box", pack({"a": b"1"}), "release", b"site", ("efi",))]
+        with tempfile.TemporaryDirectory() as tmp:
+            place = str(Path(tmp) / "new")
+            self.assertEqual(self.answers(place, ("Linux", "x86_64"), first, *others, first, *others), [b"%d" % i for i in range(7)] * 2)
+
+    def test_a_mac_and_a_run_without_the_directory_always_ask(self):
+        question = (b"box", workbench.forge.pack({"a": b"1"}), "release")
+        with tempfile.TemporaryDirectory() as tmp:
+            for place, machine in ((tmp, ("Darwin", "arm64")), (None, ("Linux", "x86_64"))):
+                self.assertEqual(self.answers(place, machine, question, question), [b"0", b"1"])
+            self.assertEqual(os.listdir(tmp), [])
+
+    def test_a_run_that_fails_leaves_no_answer(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"ADAMANT_SELF_BUILDS": tmp}), mock.patch.object(workbench.platform, "system", return_value="Linux"), \
+             mock.patch.object(workbench.el0, "ask", side_effect=workbench.el0.ProgramError("no")):
+            with self.assertRaises(workbench.el0.ProgramError):
+                workbench.again(b"box", b"", "release")
+            self.assertEqual(os.listdir(tmp), [])
 
 
 if __name__ == "__main__":

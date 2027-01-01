@@ -221,6 +221,16 @@ class Make(unittest.TestCase):
                        ["cloud/aws/marketplace/verify_ami.py"], ["verify_adamant_paper.py"], ["tests/run_units.py", "--no-skips"]):
             self.assertIn(wanted, ran)
 
+    def test_the_two_halves_on_github_leave_out_nothing_of_verify(self) -> None:
+        whole, halves = self.make("verify")[1], [self.make(half)[1] for half in ("checked", "reproducible")]
+        units = ["tests/run_units.py", "--no-skips"]
+        split = [[*units, "--without", "test_reproducible"], [*units, "test_reproducible"]]
+        for half, part in zip(halves, split):
+            self.assertEqual([r for r in half if r[0] == units[0]], [part])
+        self.assertEqual(sorted(r for half in halves for r in half if r[0] != units[0]), sorted(r for r in whole if r != units))
+        for half in ("checked", "reproducible"):
+            self.assertRegex(WORKFLOW, rf"(?m)^      - run: PATH=.* make {half}$")
+
     def test_no_recipe_expands_a_value_of_the_caller_unquoted(self) -> None:
         for number, line in enumerate((ROOT / "Makefile").read_text().splitlines(), 1):
             if line.startswith("\t"):

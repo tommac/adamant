@@ -24,6 +24,7 @@ import toolchain
 
 ROOT = Path(__file__).resolve().parents[1]
 IGNORE = shutil.ignore_patterns(".git", "target", "__pycache__", ".lake", "*.raw", ".DS_Store")
+BUILD_TIMEOUT = 3 * 3600.0       # stops a hang: where every instruction of ARM64 is emulated, one build takes well over a quarter of an hour
 VARIANTS = (
     ("first", {"TZ": "UTC", "LANG": "C", "SOURCE_DATE_EPOCH": "1"}, 0o022),
     ("a second place with a longer name", {"TZ": "Pacific/Auckland", "LANG": "de_DE.UTF-8", "PYTHONHASHSEED": "7"}, 0o077),
@@ -39,7 +40,7 @@ def build_copy(work: Path, variant: tuple[str, dict, int], skip_lean: bool) -> d
     for script, *args in (("tools/build.py", *(["--skip-lean"] if skip_lean else [])), ("tools/disk.py",)):
         argv = [sys.executable, "-B", "-c", "import os,runpy,sys; os.umask(int(sys.argv.pop(1))); sys.argv.pop(0); runpy.run_path(sys.argv[0], run_name='__main__')",
                 str(mask), str(tree / script), *args]
-        r = safe_run.run(argv, cwd=tree, env=child_env, timeout=900, text=True, merge_stderr=True)
+        r = safe_run.run(argv, cwd=tree, env=child_env, timeout=BUILD_TIMEOUT, text=True, merge_stderr=True)
         if r.returncode:
             raise RuntimeError(f"{script} failed in the copy {name!r}:\n{r.stdout[-3000:]}")
     return digests(tree / "target")

@@ -6,8 +6,12 @@ that image again. tools/build.py has it do that, and compares every byte with wh
 """
 from __future__ import annotations
 
+import hashlib
+import os
 from pathlib import Path
+import platform
 
+import artifacts
 import checked_code
 import el0_program as el0
 import forge
@@ -46,10 +50,28 @@ def make(compile_, linked, maker: bytes, root: Path = ROOT) -> bytes:
     return el0.native(read("toolchain/native.img"), el0.TOOL_MAY, module, el0.runtime(compile_, root))
 
 
+def _kept(box: bytes, message: bytes) -> Path | None:
+    """Where the answer to this very question stands, in the directory that ADAMANT_SELF_BUILDS names. Where every instruction is emulated one answer takes
+    about an hour, and the checks of one build ask for the same one up to five times. An Apple silicon Mac takes half a minute and always asks."""
+    place = os.environ.get("ADAMANT_SELF_BUILDS")
+    if not place or (platform.system(), platform.machine()) == ("Darwin", "arm64"):
+        return None
+    return Path(place) / f"{hashlib.sha256(box).hexdigest()}.{hashlib.sha256(message).hexdigest()}"
+
+
 def again(box: bytes, sources: bytes, kind: str, site: bytes = b"", give: tuple[str, ...] = ()) -> dict[str, bytes]:
     """What the program makes of the sources: "digests", a line `SHA-256 LENGTH NAME` for each of its results, and those in `give`"""
     task = {"!": b"make", "kind": kind.encode(), "site.img": site, "give": "".join(f"{n}\n" for n in give).encode()}
-    return forge.unpack(el0.ask(box, sources + forge.pack(task)))
+    message = sources + forge.pack(task)
+    kept = _kept(box, message)
+    if kept and kept.is_file():
+        return forge.unpack(kept.read_bytes())
+    answer = el0.ask(box, message)
+    made = forge.unpack(answer)
+    if kept:
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        artifacts.write_atomic(kept, answer)
+    return made
 
 
 def digests(made: dict[str, bytes]) -> dict[str, str]:

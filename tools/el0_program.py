@@ -96,11 +96,16 @@ def _part(data: bytes) -> bytes:
     return struct.pack("<Q", len(data)) + data
 
 
+# Time for one question, which only ends one that never would. In software every instruction is emulated, and the longest question, making the whole
+# image from the sources in it, took more than ten minutes on GitHub's x86-64 machines.
+ASK_MS = {"hvf": 600_000, "soft": 7_200_000}
+
+
 def ask(image: bytes, message: bytes) -> bytes:
-    """One question to a tool that is a program of tools/machine.py. It has a gigabyte and ten minutes, and can reach nothing."""
+    """One question to a tool that is a program of tools/machine.py. It has a gigabyte and the time in ASK_MS, and can reach nothing."""
     os.environ.setdefault("BARE_CPU", "hvf" if (platform.system(), platform.machine()) == ("Darwin", "arm64") else "soft")
     import machine
-    run = machine.Arena(image, machine.Disk(blocks=1), size=1 << 30, ms=600_000, checked=b"")
+    run = machine.Arena(image, machine.Disk(blocks=1), size=1 << 30, ms=ASK_MS["hvf" if os.environ["BARE_CPU"] == "hvf" else "soft"], checked=b"")
     try:
         out = run.ask(message)
     finally:
